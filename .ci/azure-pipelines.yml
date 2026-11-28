@@ -104,3 +104,4 @@ jobs:
       displayName: Windows VS2022-64bit
       imageName: windows-2022
       extraFlags: "-DGRIDDYN_ENABLE_FMI=ON"
+      enableHelics: true

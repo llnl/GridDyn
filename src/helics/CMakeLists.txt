@@ -41,4 +41,13 @@ if(WIN32)
                 "$<TARGET_FILE_DIR:gridDynMain>"
         VERBATIM
     )
+    # Package the SDK notices with the HELICS runtime DLLs.
+    set(helics_notices_dir "$<TARGET_FILE_DIR:HELICS::helicscpp>/../share/doc/HELICS")
+    install(
+        FILES "${helics_notices_dir}/LICENSE" "${helics_notices_dir}/NOTICE"
+              "${helics_notices_dir}/THIRDPARTY_LICENSES"
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/HELICS
+        COMPONENT applications
+        OPTIONAL
+    )
 endif()

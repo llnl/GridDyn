@@ -95,7 +95,9 @@ class HelicsCommEndpoint {
             if (mCore->send(peerId(source), mCommunicator, message) == SEND_SUCCESS) {
                 delivered = true;
             } else {
-                logging::warning(&mModel, "GridDyn communicator '{}' is unavailable", mCommunicator);
+                logging::warning(&mModel,
+                                 "GridDyn communicator '{}' is unavailable",
+                                 mCommunicator);
             }
         }
         return delivered;
@@ -107,7 +109,9 @@ class HelicsCommEndpoint {
             if (message->mDestination.empty()) {
                 mEndpoint.send(message->mData.data(), message->mData.size());
             } else {
-                mEndpoint.sendTo(message->mData.data(), message->mData.size(), message->mDestination);
+                mEndpoint.sendTo(message->mData.data(),
+                                 message->mData.size(),
+                                 message->mDestination);
             }
         }
     }
@@ -362,21 +366,19 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
                 }
                 const auto offset = element.get<std::size_t>();
                 const auto unit = bindingUnits(input.getUnits());
-                incomingUpdates.emplace_back(
-                    [&input, property, offset, unit, &model]() {
-                        if (!input.isUpdated()) {
-                            return false;
-                        }
-                        const auto values = input.getValue<std::vector<double>>();
-                        if (offset >= values.size()) {
-                            throw ExecutionFailure(
-                                &model,
-                                "HELICS input '" + input.getDisplayName() +
-                                    "' vector is too short for its mapped element");
-                        }
-                        setNumericProperty(property, values[offset], unit);
-                        return true;
-                    });
+                incomingUpdates.emplace_back([&input, property, offset, unit, &model]() {
+                    if (!input.isUpdated()) {
+                        return false;
+                    }
+                    const auto values = input.getValue<std::vector<double>>();
+                    if (offset >= values.size()) {
+                        throw ExecutionFailure(&model,
+                                               "HELICS input '" + input.getDisplayName() +
+                                                   "' vector is too short for its mapped element");
+                    }
+                    setNumericProperty(property, values[offset], unit);
+                    return true;
+                });
                 return;
             }
             if (isStringProperty(property)) {

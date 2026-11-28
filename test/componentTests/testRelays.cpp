@@ -592,8 +592,8 @@ TEST(RelayDescriptionTests, SensorIndexedDispatchPreservesRoutingAndParentComman
 {
     class RoutingSensor: public Sensor {
       public:
-        int outputRoute(std::size_t index) const { return outputs.at(index); }
-        int inputRoute(std::size_t index) const { return blockInputs.at(index); }
+        [[nodiscard]] int outputRoute(std::size_t index) const { return outputs.at(index); }
+        [[nodiscard]] int inputRoute(std::size_t index) const { return blockInputs.at(index); }
     };
     RoutingSensor sensor;
     sensor.set("output", 0.0);

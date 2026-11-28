@@ -123,7 +123,7 @@ class HelicsCommEndpoint {
         if (const auto* name = std::get_if<std::string_view>(&destination)) {
             target = *name;
         } else if (const auto remoteId = std::get<std::uint64_t>(destination); remoteId != 0) {
-            const std::lock_guard lock(mPeersMutex);
+            const std::scoped_lock lock(mPeersMutex);
             const auto peer = mPeers.find(remoteId);
             if (peer == mPeers.end()) {
                 return DESTINATION_NOT_FOUND;
@@ -141,7 +141,7 @@ class HelicsCommEndpoint {
 
     std::uint64_t peerId(const std::string& source)
     {
-        const std::lock_guard lock(mPeersMutex);
+        const std::scoped_lock lock(mPeersMutex);
         const auto peer = std::find_if(mPeers.begin(), mPeers.end(), [&source](const auto& entry) {
             return entry.second == source;
         });

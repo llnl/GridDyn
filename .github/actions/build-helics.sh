@@ -15,10 +15,13 @@ curl --fail --silent --show-error --location --retry 3 \
 printf '%s  %s\n' "$source_sha256" "$archive" | sha256sum -c
 tar -xzf "$archive" -C "$build_dir/source"
 
+# Keep HELICS's bundled C++ dependencies, including CLI11, private to its shared library.
 cmake -S "$build_dir/source" -B "$build_dir/build" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER="$c_compiler" \
     -DCMAKE_CXX_COMPILER="$cxx_compiler" \
+    -DCMAKE_CXX_VISIBILITY_PRESET=hidden \
+    -DCMAKE_VISIBILITY_INLINES_HIDDEN=ON \
     -DCMAKE_INSTALL_PREFIX="$build_dir/install" \
     -DBUILD_TESTING=OFF \
     -DHELICS_DISABLE_GIT_OPERATIONS=ON \

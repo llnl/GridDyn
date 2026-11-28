@@ -34,6 +34,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             cmake \
+            gdb \
             ninja-build \
             lcov \
             libsuitesparse-dev \
@@ -64,8 +65,17 @@ jobs:
         run: cmake --build build --parallel
 
       - name: Run HELICS integration tests
+        id: helics-tests
         shell: bash
         run: ctest --test-dir build --output-on-failure --no-tests=error -L HELICS
+
+      - name: Capture HELICS backtrace after a test failure
+        if: failure() && steps.helics-tests.outcome == 'failure'
+        shell: bash
+        run: >
+          gdb --batch -iex 'set debuginfod enabled off'
+          -ex run -ex 'thread apply all backtrace' --args
+          build/bin/gridDynMain test/test_files/helics_tests/inline_standalone.json
 
       - name: Run remaining continuous tests
         shell: bash

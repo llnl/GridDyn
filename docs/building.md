@@ -49,6 +49,10 @@ GridDyn uses HELICS 3.7.1 or newer from the 3.x series. Build HELICS with
 configuration for both projects. The executable and integration tests link
 the native C++ library.
 
+On Linux, also configure HELICS with `-DCMAKE_CXX_VISIBILITY_PRESET=hidden`
+and `-DCMAKE_VISIBILITY_INLINES_HIDDEN=ON`. This keeps HELICS's copy of CLI11
+private when GridDyn links its own copy.
+
 ```sh
 cmake -S . -B build -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=ON -DHELICS_INSTALL_PATH=/path/to/helics
 cmake --build build --config Release --target gridDynMain HelicsTests --parallel 4

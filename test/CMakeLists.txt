@@ -104,10 +104,6 @@ endif()
 if(GRIDDYN_ENABLE_NETWORKING_LIBRARY AND GRIDDYN_ENABLE_ZMQ)
     list(APPEND optional_component_gtest_sources ../src/networking/test/zmqTest.cpp)
 endif()
-if(GRIDDYN_ENABLE_HELICS_EXECUTABLE)
-    list(APPEND optional_component_gtest_sources ../src/helics/test/helicsTest.cpp)
-    list(APPEND optional_component_gtest_sources exeTestHelper.cpp)
-endif()
 # The export test loads the generated FMU through the FMI import wrapper, so it requires both the
 # exporter and the optional FMI import library.
 if(GRIDDYN_ENABLE_FMI_EXPORT AND GRIDDYN_ENABLE_FMI)
@@ -270,6 +266,47 @@ foreach(test_target IN LISTS continuous_test_targets)
     add_gtest(${test_target} "Quick;Continuous")
 endforeach()
 add_gtest(ExtraTests "Nightly")
+
+if(GRIDDYN_ENABLE_HELICS_EXECUTABLE)
+    add_executable(HelicsTests helicsTests/testHelicsConfig.cpp)
+    add_dependencies(HelicsTests gridDynMain)
+    target_link_libraries(HelicsTests PRIVATE helicsLib griddyn_gtest_base)
+    target_compile_definitions(
+        HelicsTests PRIVATE
+        GRIDDYN_HELICS_TEST_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/test_files/helics_tests/"
+    )
+    # A fresh process isolates HELICS broker and core registries, including after startup failures.
+    include(GoogleTest)
+    target_link_libraries(HelicsTests PRIVATE gmock_main)
+    set_target_properties(HelicsTests PROPERTIES FOLDER tests)
+    gtest_discover_tests(
+        HelicsTests
+        DISCOVERY_MODE PRE_TEST
+        DISCOVERY_TIMEOUT 15
+        PROPERTIES LABELS "Continuous;HELICS" TIMEOUT 30 RESOURCE_LOCK griddyn_helics
+    )
+    add_test(
+        NAME HelicsCommandLine
+        COMMAND gridDynMain --helics-config
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_files/helics_tests/standalone.toml"
+                "${CMAKE_CURRENT_SOURCE_DIR}/test_files/helics_tests/info_model.xml"
+    )
+    add_test(
+        NAME HelicsXmlConfig
+        COMMAND gridDynMain "${CMAKE_CURRENT_SOURCE_DIR}/test_files/helics_tests/info_model.xml"
+    )
+    add_test(
+        NAME HelicsInlineJsonConfig
+        COMMAND gridDynMain "${CMAKE_CURRENT_SOURCE_DIR}/test_files/helics_tests/inline_standalone.json"
+    )
+    set_tests_properties(
+        HelicsCommandLine HelicsXmlConfig HelicsInlineJsonConfig
+        PROPERTIES LABELS "Continuous;HELICS" TIMEOUT 30
+                   PASS_REGULAR_EXPRESSION "Executing through HELICS runner"
+                   FAIL_REGULAR_EXPRESSION "GridDyn execution failed"
+    )
+    list(APPEND continuous_test_targets HelicsTests)
+endif()
 
 install(DIRECTORY DESTINATION ${CMAKE_INSTALL_BINDIR}/test/)
 install(TARGETS ${continuous_test_targets} ExtraTests

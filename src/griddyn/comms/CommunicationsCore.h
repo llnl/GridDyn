@@ -13,6 +13,8 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
+#include <variant>
 
 namespace griddyn {
 class Communicator;
@@ -33,13 +35,15 @@ typedef std::
 typedef std::unordered_map<std::uint64_t, Communicator*> commMapID;
 
 #define SEND_SUCCESS (0)
-#define DESTINATION_NOT_FOUND (-1);
+#define DESTINATION_NOT_FOUND (-1)
 /** communicationCore object represents a very basic communications router for internal use inside
 GridDyn
 @details it maintains a table and sends messages to the appropriate destination using callbacks
 */
 class CommunicationsCore {
   public:
+    using Destination = std::variant<std::uint64_t, std::string_view>;
+    using Transport = std::function<int(Destination, const CommMessage&)>;
     /** get an instance of the singleton core */
     static std::shared_ptr<CommunicationsCore> instance();
     virtual ~CommunicationsCore() = default;
@@ -75,11 +79,27 @@ class CommunicationsCore {
   @return the name of the communicator*/
     virtual std::string lookup(std::uint64_t did) const;
 
+    /** Route unresolved destinations from the named communicator to a transport. */
+    void registerTransport(const std::string& communicator, Transport transport);
+    void unregisterTransport(const std::string& communicator);
+
+    /** Reserve a numeric reply address for a remote sender for the life of its transport. */
+    std::uint64_t reserveRemoteId();
+    void releaseRemoteId(std::uint64_t id);
+
   private:
+    friend class Communicator;
+    void updateCommunicatorId(Communicator* comm, std::uint64_t id);
+
     /** private constructor*/
     CommunicationsCore() = default;
     commMapString mStringMap;  //!< map containing the strings
     commMapID mIdMap;  //!< map containing the id
+    std::unordered_map<std::string, Transport> mTransports;
+    std::unordered_set<std::uint64_t> mRemoteIds;
     CoreTime mTime = timeZero;  //!< current time of the communicator
+    int sendExternal(std::uint64_t source,
+                     Destination dest,
+                     const std::shared_ptr<CommMessage>& message);
 };
 }  // namespace griddyn

@@ -24,6 +24,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 namespace griddyn {
@@ -208,6 +209,7 @@ class GridDynSimulation: public GridSimulation {
 
     std::string powerFlowFile;  //!< the power flow output file if any
     std::string powerFlowInputFile;  //!< the power flow before solving the power flow
+    std::string helicsConfiguration;  //!< inline federate JSON or an absolute configuration path
     std::vector<std::shared_ptr<SolverInterface>> solverInterfaces;  //!< vector of solver data
     std::vector<const double*>
         extraStateInformation;  //!< a vector of additional state information for solveMode pairings
@@ -249,6 +251,12 @@ class GridDynSimulation: public GridSimulation {
     explicit GridDynSimulation(const std::string& objName = "gridDynSim_#");
     ~GridDynSimulation();
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
+
+    const std::string& getHelicsConfiguration() const { return helicsConfiguration; }
+    void setHelicsConfiguration(std::string configuration)
+    {
+        helicsConfiguration = std::move(configuration);
+    }
 
     /** @brief set a particular instantiation of the simulation object to be the master for various
     purposes this function along with getInstance is used by external libraries to get particular

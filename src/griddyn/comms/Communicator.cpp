@@ -138,6 +138,12 @@ CoreTime Communicator::getLastPingTime() const
 {
     return mLastReplyRx - mLastPingSend;
 }
+
+void Communicator::setCommID(std::uint64_t newID)
+{
+    CommunicationsCore::instance()->updateCommunicatorId(this, newID);
+    mId = newID;
+}
 void Communicator::set(std::string_view param, double val)
 {
     if (param == "id") {

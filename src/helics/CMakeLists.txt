@@ -12,83 +12,41 @@
 # LLNS Copyright End
 
 set(griddynHELICS_sources
-    helicsSource.cpp
-    helicsCollector.cpp
-    helicsGhostBus.cpp
-    helicsLoad.cpp
-    helicsLibrary.cpp
+    helicsBindings.cpp
     helicsSupport.cpp
     helicsRunner.cpp
-    helicsCoordinator.cpp
-    helicsCommunicator.cpp
-    helicsEvent.cpp
 )
 
 set(griddynHELICS_headers
-    helicsLibrary.h
-    helicsSource.h
-    helicsCollector.h
-    helicsGhostBus.h
-    helicsLoad.h
+    helicsBindings.h
     helicsRunner.h
     helicsSupport.h
-    helicsCoordinator.h
-    helicsCommunicator.h
-    helicsEvent.h
 )
 
 add_library(helicsLib STATIC ${griddynHELICS_sources} ${griddynHELICS_headers})
 
 set_target_properties(helicsLib PROPERTIES FOLDER libraries)
 
-message(STATUS "helics include ${HELICS_INCLUDE_DIR}")
-
-file(TO_NATIVE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/test test_dir)
+target_link_libraries(helicsLib PUBLIC HELICS::helicscpp runner)
+target_compile_definitions(helicsLib PUBLIC GRIDDYN_USE_HELICS_TIME_HEADER)
 
 if(WIN32)
-    # there are 4 slashes because cmake escapes "\" and regex escapes it so I need 4 to get the
-    # regex to work and I need two for visual studio to actually print it. thus to it looks like
-    # this to replace '\' with '\\' this will probably fail on macs yet
-
-    string(REGEX REPLACE "\\\\" "\\\\\\\\" test_dir ${test_dir})
-endif(WIN32)
-# message(${test_dir})
-
-target_compile_definitions(helicsLib PUBLIC -DHELICS_TEST_DIRECTORY="${test_dir}")
-
-target_compile_definitions(helicsLib PUBLIC -DHELICS_BROKER_EXECUTABLE="${HELICS_BROKER}")
-
-target_compile_definitions(helicsLib PUBLIC -DHELICS_PLAYER_EXECUTABLE="${HELICS_PLAYER}")
-target_compile_definitions(helicsLib PUBLIC -DHELICS_RECORDER_EXECUTABLE="${HELICS_RECORDER}")
-
-target_link_libraries(helicsLib PUBLIC HELICS::helics-apps-shared runner)
-
-list(APPEND optional_library_key_headers helics/helicsLibrary.h)
-list(APPEND optional_library_functions loadHelicsLibrary)
-
-set(optional_library_key_headers ${optional_library_key_headers} PARENT_SCOPE)
-set(optional_library_functions ${optional_library_functions} PARENT_SCOPE)
-
-list(APPEND optional_component_test_files ${CMAKE_CURRENT_SOURCE_DIR}/test/helicsTest.cpp)
-set(optional_component_test_files ${optional_component_test_files} PARENT_SCOPE)
-
-if(GRIDDYN_ENABLE_HELICS_EXECUTABLE AND WIN32)
-
+    set(helics_runtime_dlls "$<TARGET_FILE:HELICS::helicscpp>")
+    get_target_property(helics_imported_configs HELICS::helicscpp IMPORTED_CONFIGURATIONS)
+    foreach(config IN LISTS helics_imported_configs)
+        get_target_property(helics_dll HELICS::helicscpp IMPORTED_LOCATION_${config})
+        get_filename_component(helics_bin_dir "${helics_dll}" DIRECTORY)
+        # HELICS may ship its private ZeroMQ dependency beside the native library.
+        file(GLOB helics_zmq_dlls "${helics_bin_dir}/libzmq*.dll")
+        list(APPEND helics_runtime_dlls ${helics_zmq_dlls})
+    endforeach()
+    list(REMOVE_DUPLICATES helics_runtime_dlls)
     add_custom_command(
         TARGET helicsLib
-        POST_BUILD # Adds a post-build event to MyTest
-        COMMAND
-            ${CMAKE_COMMAND} -E copy_if_different # which executes "cmake - E copy_if_different..."
-            $<TARGET_FILE:HELICS::helics-apps-shared> # <--this is in-file
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/"
-    ) # <--this is out-file path
-    add_custom_command(
-        TARGET helicsLib
-        POST_BUILD # Adds a post-build event to MyTest
-        COMMAND
-            ${CMAKE_COMMAND} -E copy_if_different # which executes "cmake - E copy_if_different..."
-            $<TARGET_FILE:HELICS::helics-shared> # <--this is in-file
-            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/"
-    ) # <--this is out-file path
-
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:gridDynMain>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${helics_runtime_dlls} "$<TARGET_FILE_DIR:gridDynMain>"
+        VERBATIM
+    )
 endif()

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<griddyn name="legacy_helics">
+    <helics config="standalone.toml"/>
+    <bus name="swing" type="infinite">
+        <load name="demand" type="helics" p="0.5"/>
+    </bus>
+</griddyn>

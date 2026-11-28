@@ -1,0 +1,10 @@
+name = "griddyn_toml"
+coreType = "inproc"
+coreInitString = "--federates=1 --autobroker --timeout=5s"
+period = 1
+
+[[publications]]
+key = "load_power"
+type = "double"
+unit = "MW"
+info = '{"object":"swing::demand","property":"p"}'

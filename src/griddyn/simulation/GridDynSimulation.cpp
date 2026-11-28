@@ -336,6 +336,7 @@ CoreObject* GridDynSimulation::clone(CoreObject* obj) const
     sim->actionQueue = actionQueue;
     sim->default_ordering = default_ordering;
     sim->powerFlowFile = powerFlowFile;
+    sim->helicsConfiguration = helicsConfiguration;
     sim->defaultDynamicSolverMethod = defaultDynamicSolverMethod;
     sim->residualParallelMode = residualParallelMode;
     // std::vector < std::shared_ptr < SolverInterface >> solverInterfaces;

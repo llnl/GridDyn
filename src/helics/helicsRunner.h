@@ -6,9 +6,9 @@
 
 #pragma once
 
-#include "../core/CoreOwningPtr.hpp"
 #include "../runner/gridDynRunner.h"
 #include <memory>
+#include <string>
 
 namespace helics {
 class Federate;
@@ -17,7 +17,7 @@ class Federate;
 namespace griddyn {
 class ReaderInfo;
 namespace helicsLib {
-    class HelicsCoordinator;
+    class HelicsBindings;
 
     /** HelicsRunner is the execution object for executing in coordination with the Helics
 co-simulation environment it inherits from gridDynRunner and adds some extra features necessary for
@@ -25,24 +25,25 @@ executing with helics
 */
     class HelicsRunner: public GriddynRunner {
       private:
-        CoreOwningPtr<HelicsCoordinator> coord_;  //!< the coordinator object for managing object
-                                                  //!< that manage the HELICS coordination
-        std::shared_ptr<helics::Federate> fed_;  //!< pointer to the helics federate object
+        std::shared_ptr<helics::Federate> fed_;
+        std::shared_ptr<HelicsBindings> bindings_;
+        std::string configFile_;
+
+      protected:
+        std::shared_ptr<CLI::App>
+            generateBaseCommandLineParser(ReaderInfo& readerInformation) override;
+
       public:
         HelicsRunner();
         explicit HelicsRunner(std::shared_ptr<GridDynSimulation> sim);
         ~HelicsRunner();
 
-      public:
-        virtual std::shared_ptr<CLI::App>
-            generateLocalCommandLineParser(ReaderInfo& ReaderInformation) override;
+        void setHelicsConfig(std::string configFile);
 
-        virtual void simInitialize() override;
-        virtual CoreTime Run() override;
-
-        virtual CoreTime Step(CoreTime time) override;
-
-        virtual void Finalize() override;
+        void simInitialize() override;
+        CoreTime Run() override;
+        CoreTime Step(CoreTime time) override;
+        void Finalize() override;
     };
 
 }  // namespace helicsLib

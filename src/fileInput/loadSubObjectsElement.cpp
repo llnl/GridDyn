@@ -351,6 +351,14 @@ void loadSubObjects(std::shared_ptr<ReaderElement>& element,
         } else {
             // std::cout<<"library model :"<<fieldName<<":\n";
             auto objectName = readerInformation.objectNameTranslate(fieldName);
+            if ((objectName == "load" || objectName == "source" || objectName == "event" ||
+                 objectName == "collector" || objectName == "extra") &&
+                gmlc::utilities::convertToLowerCase(readerInformation.checkDefines(
+                    getElementField(element, "type", readerConfig::defMatchType))) == "helics") {
+                throw FileOperationError("move the HELICS " + objectName +
+                                         " declaration to the federate configuration in '" +
+                                         readerInformation.sourceFile + "'");
+            }
             if (objectName == "collector") {
                 loadCollectorElement(element, parentObject, readerInformation);
             } else if (objectName == "event") {

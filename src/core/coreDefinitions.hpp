@@ -7,7 +7,12 @@
 #pragma once
 
 #include "../utilities/indexTypes.hpp"
-#include "gmlc/utilities/timeRepresentation.hpp"
+// The native HELICS API ships the same GMLC time types under its own include path.
+#ifdef GRIDDYN_USE_HELICS_TIME_HEADER
+#    include "helics/utilities/timeRepresentation.hpp"
+#else
+#    include "gmlc/utilities/timeRepresentation.hpp"
+#endif
 #include <limits>
 #include <string>
 #include <type_traits>

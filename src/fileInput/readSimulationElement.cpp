@@ -5,11 +5,15 @@
  */
 
 #include "elementReaderTemplates.hpp"
+#include "formatInterpreters/XmlReaderElement.h"
+#include "formatInterpreters/jsonReaderElement.h"
 #include "griddyn/GridDynSimulation.h"
 #include "griddyn/measurement/Collector.h"
 #include "readElement.h"
 #include "readerHelper.h"
+#include <filesystem>
 #include <string>
+#include <utility>
 
 namespace griddyn {
 using readerConfig::defMatchType;
@@ -20,11 +24,48 @@ namespace {
     const IgnoreListType& simIgnoreFields()
     {
         static const auto* ignoreFields =
-            new IgnoreListType{"version", "basepower", "interareatransfer"};
+            new IgnoreListType{"version", "basepower", "interareatransfer", "helics"};
         return *ignoreFields;
     }
 
     bool isMasterObject(const CoreObject* searchObject, const GridSimulation* simulationObject);
+
+    void readHelicsConfiguration(const ReaderElement& model,
+                                 ReaderInfo& reader,
+                                 GridSimulation& simulation)
+    {
+        std::string config;
+        if (const auto* json = dynamic_cast<const JsonReaderElement*>(&model)) {
+            const auto* section = json->getMember("helics");
+            if (section == nullptr) {
+                return;
+            }
+            if (!section->is_object() || section->empty()) {
+                throw FileOperationError("expected a nonempty HELICS configuration object in '" +
+                                         reader.sourceFile + "'");
+            }
+            config = section->dump();
+        } else if (const auto* xml = dynamic_cast<const XmlReaderElement*>(&model);
+                   xml != nullptr && xml->hasElement("helics")) {
+            const auto section = xml->firstChild("helics");
+            const auto file = reader.checkDefines(section->getAttributeText("config"));
+            if (file.empty() || section->nextSibling("helics")) {
+                throw FileOperationError("expected one <helics config=\"...\"> in '" +
+                                         reader.sourceFile + "'");
+            }
+            const auto directory = std::filesystem::path(reader.sourceFile).parent_path();
+            config = std::filesystem::absolute(directory / file).lexically_normal().string();
+        } else {
+            return;
+        }
+
+        auto* grid = dynamic_cast<GridDynSimulation*>(&simulation);
+        if (grid == nullptr || !grid->getHelicsConfiguration().empty()) {
+            throw FileOperationError("multiple or unsupported HELICS configurations in '" +
+                                     reader.sourceFile + "'");
+        }
+        grid->setHelicsConfiguration(std::move(config));
+    }
 }  // namespace
 
 static constexpr char libstring[] = "library";
@@ -50,6 +91,7 @@ GridSimulation* readSimulationElement(std::shared_ptr<ReaderElement>& element,
     loadCustomSections(element, readerInformation);
     GridSimulation* simulation = elementReaderSetup(
         element, simulationObject, "simulation", readerInformation, searchObject);
+    readHelicsConfiguration(*element, readerInformation, *simulation);
 
     // load the simulation name and id
     const std::string simulationName = getElementField(element, "name", defMatchType);

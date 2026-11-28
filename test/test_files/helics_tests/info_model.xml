@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<griddyn name="info_model">
+    <helics config="standalone.toml"/>
+    <bus name="swing" type="infinite" voltage="1">
+        <load name="demand" p="0.5" q="0.2"/>
+    </bus>
+    <basepower>100</basepower>
+    <timestart>10</timestart>
+    <timestop>14</timestop>
+    <timestep>0.1</timestep>
+</griddyn>

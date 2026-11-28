@@ -1,0 +1,40 @@
+{
+  "name": "communicator_model",
+  "bus": {
+    "name": "swing",
+    "type": "infinite",
+    "voltage": 1,
+    "load": {
+      "name": "demand",
+      "p": 0.5,
+      "relay": {
+        "name": "control",
+        "type": "control",
+        "flags": "comm_enabled",
+        "commname": "load_controller",
+        "commid": 81
+      }
+    }
+  },
+  "timestop": 3,
+  "timestep": 1,
+  "helics": {
+    "name": "griddyn_comm",
+    "coreType": "inproc",
+    "coreName": "griddyn_comm_test",
+    "coreInitString": "--federates=2 --autobroker --timeout=5s",
+    "period": 1,
+    "endpoints": [
+      {
+        "name": "control",
+        "destination": "default_peer",
+        "info": {"communicator": "load_controller"}
+      },
+      {
+        "name": "application",
+        "destination": "default_peer",
+        "info": {"communicator": "application"}
+      }
+    ]
+  }
+}

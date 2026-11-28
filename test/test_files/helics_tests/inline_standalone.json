@@ -1,0 +1,27 @@
+{
+  "name": "info_model",
+  "bus": {
+    "name": "swing",
+    "type": "infinite",
+    "voltage": 1,
+    "load": {"name": "demand", "p": 0.5}
+  },
+  "basepower": 100,
+  "timestart": 10,
+  "timestop": 12,
+  "timestep": 1,
+  "helics": {
+    "name": "griddyn_inline",
+    "coreType": "inproc",
+    "coreInitString": "--federates=1 --autobroker --timeout=5s",
+    "period": 1,
+    "publications": [
+      {
+        "key": "load_power",
+        "type": "double",
+        "unit": "MW",
+        "info": {"object": "swing::demand", "property": "p"}
+      }
+    ]
+  }
+}

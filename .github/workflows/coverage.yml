@@ -34,10 +34,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             cmake \
+            gdb \
             ninja-build \
             lcov \
             libsuitesparse-dev \
-            libboost-dev
+            libboost-dev \
+            libzmq3-dev
+
+      - name: Build and install HELICS C++ library
+        shell: bash
+        run: CMAKE_GENERATOR=Ninja bash .github/actions/build-helics.sh "$RUNNER_TEMP/helics" gcc-15 g++-15
 
       - name: Configure
         shell: bash
@@ -51,15 +57,29 @@ jobs:
           -DGRIDDYN_ENABLE_OPTIMIZATION_LIBRARY=ON
           -DGRIDDYN_ENABLE_HIGHS=ON
           -DGRIDDYN_ENABLE_CODE_COVERAGE_TEST=ON
-          -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=OFF
+          -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=ON
+          -DHELICS_INSTALL_PATH="$RUNNER_TEMP/helics/install"
 
       - name: Build
         shell: bash
         run: cmake --build build --parallel
 
-      - name: Run continuous tests
+      - name: Run HELICS integration tests
+        id: helics-tests
         shell: bash
-        run: ctest --test-dir build --output-on-failure -L Continuous
+        run: ctest --test-dir build --output-on-failure --no-tests=error -L HELICS
+
+      - name: Capture HELICS backtrace after a test failure
+        if: failure() && steps.helics-tests.outcome == 'failure'
+        shell: bash
+        run: >
+          gdb --batch -iex 'set debuginfod enabled off'
+          -ex run -ex 'thread apply all backtrace' --args
+          build/bin/gridDynMain test/test_files/helics_tests/inline_standalone.json
+
+      - name: Run remaining continuous tests
+        shell: bash
+        run: ctest --test-dir build --output-on-failure -L Continuous -LE HELICS
 
       - name: Prepare coverage report
         shell: bash

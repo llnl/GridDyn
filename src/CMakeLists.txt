@@ -69,7 +69,7 @@ endif()
 if(GRIDDYN_ENABLE_HELICS_EXECUTABLE)
     include(addHELICS)
     add_subdirectory(helics)
-    target_link_libraries(griddyn_optional INTERFACE helicsLib)
+    target_link_libraries(gridDynMain helicsLib)
 endif(GRIDDYN_ENABLE_HELICS_EXECUTABLE)
 
 # ------------------------------------------------------------

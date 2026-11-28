@@ -27,6 +27,7 @@ jobs:
           - name: GCC 14
             c_compiler: gcc-14
             cxx_compiler: g++-14
+            helics: false
             extra_packages: ""
             cxx_flags: ""
             optimization_flag: "-DGRIDDYN_ENABLE_OPTIMIZATION_LIBRARY=OFF"
@@ -34,7 +35,8 @@ jobs:
           - name: Clang 18
             c_compiler: clang-18
             cxx_compiler: clang++-18
-            extra_packages: "libomp-18-dev"
+            helics: true
+            extra_packages: "libomp-18-dev libzmq3-dev"
             cxx_flags: "-Werror"
             optimization_flag: "-DGRIDDYN_ENABLE_OPTIMIZATION_LIBRARY=ON"
             highs_flag: "-DGRIDDYN_ENABLE_HIGHS=ON"
@@ -57,8 +59,18 @@ jobs:
           ${{ matrix.cxx_compiler }} \
           ${{ matrix.extra_packages }}
 
+    - name: Build and install HELICS C++ library
+      if: matrix.helics
+      shell: bash
+      env:
+        CC: ${{ matrix.c_compiler }}
+        CXX: ${{ matrix.cxx_compiler }}
+      run: CMAKE_GENERATOR=Ninja bash .github/actions/build-helics.sh "$RUNNER_TEMP/helics" "$CC" "$CXX"
+
     - name: Configure
       shell: bash
+      env:
+        HELICS_INSTALL_PATH: ${{ runner.temp }}/helics/install
       run: >
         cmake -S . -B build -G Ninja
         -DCMAKE_BUILD_TYPE=Release
@@ -70,10 +82,14 @@ jobs:
         ${{ matrix.optimization_flag }}
         ${{ matrix.highs_flag }}
         -DGRIDDYN_ENABLE_FMI=OFF
-        -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=OFF
+        -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=${{ matrix.helics && 'ON' || 'OFF' }}
 
     - name: Build
       run: cmake --build build --parallel
 
+    - name: Run HELICS integration tests
+      if: matrix.helics
+      run: ctest --test-dir build --output-on-failure --no-tests=error -L HELICS
+
     - name: Run continuous tests
-      run: ctest --test-dir build --output-on-failure -L Continuous
+      run: ctest --test-dir build --output-on-failure -L Continuous -LE HELICS

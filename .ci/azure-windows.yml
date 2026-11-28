@@ -19,6 +19,9 @@ parameters:
   - name: enableDependencyCache
     type: boolean
     default: false
+  - name: enableHelics
+    type: boolean
+    default: false
 
 jobs:
   - job: ${{ parameters.jobName }}
@@ -30,6 +33,8 @@ jobs:
       vsArch: x64
       extraFlags: ${{ parameters.extraFlags }}
       dependencyLauncherFlag: ""
+      ${{ if parameters.enableHelics }}:
+        HELICS_INSTALL_PATH: $(Agent.TempDirectory)/Helics-3.7.1-win64
       ${{ if parameters.enableDependencyCache }}:
         DEPENDENCY_CACHE_ENABLED: "false"
         DEPENDENCY_CACHE_FINGERPRINT: "disabled"
@@ -42,6 +47,7 @@ jobs:
         -DGRIDDYN_BUILD_TESTS=ON
         -DGRIDDYN_HDF5_USE_MSVC_PROBE_PRESETS=ON
         -DGRIDDYN_SUITESPARSE_FORCE_SUBPROJECT=ON
+        -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=${{ parameters.enableHelics }}
       BOOST_ROOT: $(Pipeline.Workspace)/ci-libs/boost
       BOOST_URL: https://sourceforge.net/projects/boost/files/boost/1.90.0/boost_1_90_0.tar.bz2/download
 
@@ -88,6 +94,18 @@ jobs:
           cp -r boost_*/* "$BOOST_ROOT"
         condition: ne(variables.BOOST_CACHE_RESTORED, 'true')
         displayName: Install Boost
+
+      - ${{ if parameters.enableHelics }}:
+          - pwsh: |
+              $package = 'Helics-3.7.1-msvc2022-win64.zip'
+              $archive = Join-Path $env:AGENT_TEMPDIRECTORY $package
+              $hash = '789b8d1a46b64cb2f2a36bfce01984e97da96704479bddab2c98da3d82d48b46'
+              Invoke-WebRequest -Uri "https://github.com/GMLC-TDC/HELICS/releases/download/v3.7.1/$package" -OutFile $archive -MaximumRetryCount 2 -RetryIntervalSec 5
+              if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $hash) {
+                  throw 'The HELICS download does not match its pinned SHA-256.'
+              }
+              Expand-Archive -LiteralPath $archive -DestinationPath $env:AGENT_TEMPDIRECTORY
+            displayName: Install HELICS 3.7.1 C++ SDK
 
       - pwsh: |
           $package = 'nsis-3.13'
@@ -238,6 +256,11 @@ jobs:
             condition: and(succeeded(), eq(variables['DEPENDENCY_CACHE_ENABLED'], 'true'))
             continueOnError: true
 
+      - ${{ if parameters.enableHelics }}:
+          - bash: ctest --output-on-failure --no-tests=error -C Release -L HELICS
+            displayName: "Run HELICS integration tests"
+            workingDirectory: build
+
       # -----------------------
       # Package GridDyn
       # -----------------------
@@ -262,6 +285,6 @@ jobs:
       # -----------------------
       # Test GridDyn
       # -----------------------
-      - bash: ctest --output-on-failure --timeout 480 -C Release -L "Continuous"
+      - bash: ctest --output-on-failure --timeout 480 -C Release -L Continuous -LE HELICS
         displayName: "Test GridDyn"
         workingDirectory: build

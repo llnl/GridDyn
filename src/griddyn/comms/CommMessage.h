@@ -204,12 +204,17 @@ class CommMessage {
             case PayloadType::vector:
                 ar(payload_V);
                 break;
-            case PayloadType::raw:
-                // Save to the vector
+            case PayloadType::raw: {
+                // Deserialized raw bytes are owned by the message.
                 size_t size;
                 ar(cereal::make_size_tag(size));
                 payload_V.resize(static_cast<std::size_t>(size));
                 ar(cereal::binary_data(payload_V.data(), size));
+                ptype = PayloadType::vector;
+                break;
+            }
+            default:
+                throw cereal::Exception("invalid communications payload type");
         }
     }
 };

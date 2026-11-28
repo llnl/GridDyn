@@ -1,0 +1,70 @@
+{
+  "name": "info_model",
+  "bus": {
+    "name": "swing",
+    "type": "infinite",
+    "voltage": 1,
+    "load": { "name": "demand", "p": 0.5, "q": 0.2 }
+  },
+  "basepower": 100,
+  "timestart": 10,
+  "timestop": 14,
+  "timestep": 0.1,
+  "helics": {
+    "name": "griddyn",
+    "coreType": "inproc",
+    "coreName": "griddyn_info_test",
+    "coreInitString": "--federates=2 --autobroker --timeout=5s",
+    "period": 1,
+    "publications": [
+      {
+        "key": "load_power",
+        "type": "double",
+        "unit": "MW",
+        "info": { "object": "swing::demand", "property": "p" }
+      },
+      {
+        "key": "complex_power",
+        "type": "complex",
+        "info": {
+          "object": "swing::demand",
+          "property": "p",
+          "imaginary_property": "q"
+        }
+      },
+      {
+        "key": "unmapped",
+        "type": "double"
+      }
+    ],
+    "subscriptions": [
+      {
+        "key": "load_command",
+        "unit": "MW",
+        "info": "{\"object\":\"swing::demand\",\"property\":\"p\"}"
+      },
+      {
+        "key": "complex_command",
+        "info": {
+          "object": "swing::demand",
+          "property": "p",
+          "imaginary_property": "q"
+        }
+      },
+      {
+        "key": "vector_command",
+        "info": { "object": "swing::demand", "property": "q", "element": 1 }
+      }
+    ],
+    "endpoints": [
+      {
+        "name": "load_messages",
+        "destination": "peer_endpoint",
+        "info": {
+          "publication_info": { "object": "swing::demand", "property": "q" },
+          "subscription_info": { "object": "swing::demand", "property": "q" }
+        }
+      }
+    ]
+  }
+}

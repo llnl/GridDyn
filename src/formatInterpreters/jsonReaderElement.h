@@ -10,6 +10,7 @@
 #include "readerElement.h"
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class JsonElement;
@@ -47,6 +48,8 @@ class JsonReaderElement: public ReaderElement {
     virtual double getValue() const override;
     virtual std::string getText() const override;
     virtual std::string getMultiText(const std::string& sep = " ") const override;
+    /** Access an object member without applying the reader's array traversal rules. */
+    const nlohmann::json* getMember(std::string_view name) const;
 
     virtual bool hasAttribute(const std::string& attributeName) const override;
     virtual bool hasElement(const std::string& elementName) const override;

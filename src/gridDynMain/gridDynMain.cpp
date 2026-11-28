@@ -15,7 +15,8 @@
 #include <iostream>
 #include <memory>
 #include <string>
-#ifdef ENABLE_HELICS_EXECUTABLE
+#include <string_view>
+#ifdef GRIDDYN_ENABLE_HELICS_EXECUTABLE
 #    include "helics/helicsRunner.h"
 #endif
 
@@ -65,18 +66,29 @@ int main(int argc, char* argv[])
                 break;
             }
 #endif
-#ifdef ENABLE_HELICS_EXECUTABLE
-            if (strcmp("--helics", argv[ii]) == 0) {
+            if (std::string_view{argv[ii]} == "--helics" ||
+                std::string_view{argv[ii]} == "--helics-config" ||
+                std::string_view{argv[ii]}.starts_with("--helics-config=")) {
                 executionMode = ExecMode::HELICS;
 
                 break;
             }
-#endif
         }
 
         switch (executionMode) {
-            case ExecMode::NORMAL: {
-                auto runner = std::make_unique<griddyn::GriddynRunner>(simulation);
+            case ExecMode::NORMAL:
+            case ExecMode::HELICS: {
+                std::unique_ptr<griddyn::GriddynRunner> runner;
+                if (executionMode == ExecMode::HELICS) {
+#ifdef GRIDDYN_ENABLE_HELICS_EXECUTABLE
+                    runner = std::make_unique<griddyn::helicsLib::HelicsRunner>(simulation);
+#else
+                    throw griddyn::ExecutionFailure(
+                        simulation.get(), "this GridDyn build has HELICS support disabled");
+#endif
+                } else {
+                    runner = std::make_unique<griddyn::GriddynRunner>(simulation);
+                }
                 auto returnCode = runner->Initialize(argc, argv);
                 if (returnCode > 0) {
                     return 0;
@@ -85,6 +97,15 @@ int main(int argc, char* argv[])
                     return -returnCode;
                 }
                 simulation = runner->getSim();
+                if (executionMode == ExecMode::NORMAL &&
+                    !simulation->getHelicsConfiguration().empty()) {
+#ifdef GRIDDYN_ENABLE_HELICS_EXECUTABLE
+                    runner = std::make_unique<griddyn::helicsLib::HelicsRunner>(simulation);
+#else
+                    throw griddyn::ExecutionFailure(
+                        simulation.get(), "this GridDyn build has HELICS support disabled");
+#endif
+                }
                 runner->simInitialize();
                 runner->Run();
             } break;
@@ -115,24 +136,6 @@ int main(int argc, char* argv[])
             }
 #endif
                 return 0;
-            case ExecMode::HELICS: {
-#ifdef ENABLE_HELICS_EXECUTABLE
-                auto runner = std::make_unique<helicsLib::HelicsRunner>(simulation);
-                simulation->log(nullptr,
-                                griddyn::PrintLevel::SUMMARY,
-                                std::string("Executing through HELICS runner"));
-                auto returnCode = runner->Initialize(argc, argv);
-                if (returnCode > 0) {
-                    return 0;
-                }
-                if (returnCode < 0) {
-                    return -returnCode;
-                }
-                simulation = runner->getSim();
-                runner->simInitialize();
-                runner->Run();
-#endif
-            } break;
             case ExecMode::BUILDGDZ:
                 simulation->log(nullptr,
                                 griddyn::PrintLevel::ERROR,

@@ -1,0 +1,12 @@
+{
+  "name": "invalid_info",
+  "coreType": "inproc",
+  "coreInitString": "--federates=1 --autobroker --timeout=5s",
+  "publications": [
+    {
+      "key": "bad_binding",
+      "type": "double",
+      "info": { "object": "missing_load", "property": "p" }
+    }
+  ]
+}

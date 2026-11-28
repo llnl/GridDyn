@@ -42,6 +42,115 @@ solvers are controlled by `GRIDDYN_*` CMake options. Check the top-level
 CMakeLists.txt and the relevant integration documentation before enabling an
 optional component; available settings can change as integrations evolve.
 
+## Build and run with HELICS
+
+GridDyn uses HELICS 3.7.1 or newer from the 3.x series. Build HELICS with
+`HELICS_BUILD_CXX_SHARED_LIB=ON` and use the same compiler and build
+configuration for both projects. The executable and integration tests link
+the native C++ library.
+
+On Linux, also configure HELICS with `-DCMAKE_CXX_VISIBILITY_PRESET=hidden`
+and `-DCMAKE_VISIBILITY_INLINES_HIDDEN=ON`. This keeps HELICS's copy of CLI11
+private when GridDyn links its own copy.
+
+```sh
+cmake -S . -B build -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=ON -DHELICS_INSTALL_PATH=/path/to/helics
+cmake --build build --config Release --target gridDynMain HelicsTests --parallel 4
+ctest --test-dir build -C Release --output-on-failure -L HELICS
+```
+
+CTest runs each HELICS case in its own process to isolate broker and core state.
+
+In a GridDyn JSON model, put the federate configuration in a top-level
+`helics` object. It accepts the same fields as a standalone HELICS JSON file.
+
+```json
+{
+  "name": "grid_model",
+  "helics": {
+    "name": "transmission",
+    "coreType": "zmq",
+    "publications": [
+      {
+        "key": "load_power",
+        "type": "double",
+        "unit": "MW",
+        "info": {"object": "bus2::load", "property": "p"}
+      }
+    ]
+  }
+}
+```
+
+In a GridDyn XML model, add a top-level reference to a HELICS JSON or TOML file.
+GridDyn resolves relative paths from the XML file that declares the reference.
+
+```xml
+<griddyn name="grid_model">
+    <helics config="federate.toml"/>
+</griddyn>
+```
+
+A model declaration starts HELICS automatically in a HELICS-enabled
+`gridDynMain`. To supply a standalone federation file or override the model's
+declaration for a run, pass `--helics-config`.
+
+```sh
+gridDynMain --helics-config federate.json model.xml
+```
+
+HELICS loads the file and registers its interfaces, targets, units, and timing
+options. GridDyn resolves the `object` and `property` in each interface's
+`info` field. For example, this subscription updates the load's active power
+using the subscription's configured units.
+
+```json
+{
+  "key": "controller/load_command",
+  "unit": "MW",
+  "info": {"object": "bus2::load", "property": "p"}
+}
+```
+
+JSON accepts an object or a string containing JSON. In TOML, write `info` as a
+string containing JSON. Publications read GridDyn measurements or string
+properties. Subscriptions write editable scalar properties when HELICS delivers
+an update. For a complex value, use `property` for the real component and
+`imaginary_property` for the imaginary component of the same object. For a
+vector input, set the zero-based `element` to copy one entry into `property`.
+Endpoints send or receive a scalar as plain text. A mapping with
+`object` and `property` sends when the endpoint has a default destination and
+receives otherwise. Use `publication_info` and `subscription_info` mappings
+for a bidirectional endpoint. GridDyn skips empty `info` fields and reports
+invalid mappings by interface name.
+
+To carry GridDyn communicator traffic, put the communicator's registered name
+in the endpoint's `info`. For a relay, use its `commname` with a basic
+communicator.
+
+```json
+{
+  "name": "control",
+  "destination": "controller/commands",
+  "info": {"communicator": "load_controller"}
+}
+```
+
+Messages addressed to a local communicator still use GridDyn's local router.
+For HELICS traffic, use the remote endpoint's name as the destination or
+send to the endpoint's configured default by leaving the destination empty.
+GridDyn maps each incoming HELICS source to a numeric sender ID so relay
+responses and other replies can use their existing message APIs. The payload
+uses the portable binary `CommMessage` format from `toDataString()` and
+`fromDataString()`.
+
+HELICS time zero corresponds to the GridDyn model's start time. GridDyn
+publishes its initialized values, then exchanges data at HELICS time grants.
+Set a HELICS `period` for regular exchanges between model events. For existing
+models with XML-defined HELICS objects, move the interface declarations to the
+federate file and map them to ordinary GridDyn objects. Configure any ramping
+or interpolation in the model or its controller.
+
 ## Install and find the command-line executable
 
 After building `gridDynMain`, install GridDyn with `cmake --install build`

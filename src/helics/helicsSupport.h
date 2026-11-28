@@ -7,19 +7,22 @@
 #pragma once
 
 #include "../griddyn/gridDynDefinitions.hpp"
+
+// The Windows SDK defines SINGLE as a macro, and HELICS uses it as an enum member.
+#ifdef SINGLE
+#    pragma push_macro("SINGLE")
+#    undef SINGLE
+#    define GRIDDYN_RESTORE_SINGLE
+#endif
 #include "helics/application_api.hpp"
-#include <complex>
-#include <future>
-#include <string>
-#include <string_view>
+#ifdef GRIDDYN_RESTORE_SINGLE
+#    pragma pop_macro("SINGLE")
+#    undef GRIDDYN_RESTORE_SINGLE
+#endif
 
 namespace griddyn::helicsLib {
 helics::Time gdToHelicsTime(CoreTime eventTime);
 
 CoreTime helicsToGdTime(helics::Time federateTime);
-
-std::future<int> runBroker(std::string_view cmd_args);
-std::future<int> runPlayer(std::string_view cmd_args);
-std::future<int> runRecorder(std::string_view cmd_args);
 
 }  // namespace griddyn::helicsLib

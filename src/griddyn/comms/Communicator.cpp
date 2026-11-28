@@ -138,17 +138,23 @@ CoreTime Communicator::getLastPingTime() const
 {
     return mLastReplyRx - mLastPingSend;
 }
+
+void Communicator::setCommID(std::uint64_t newID)
+{
+    CommunicationsCore::instance()->updateCommunicatorId(this, newID);
+    mId = newID;
+}
 void Communicator::set(std::string_view param, double val)
 {
     if (param == "id") {
         // The upper bound is exclusive because UINT64_MAX rounds up in a double.
-        if (!(val >= 0.0 && val < 0x1p64)) {
-            throw InvalidParameterValue(param);
+        if (val >= 0.0 && val < 0x1p64) {
+            setCommID(static_cast<std::uint64_t>(val));
+            return;
         }
-        setCommID(static_cast<std::uint64_t>(val));
-    } else {
-        HelperObject::set(param, val);
+        throw InvalidParameterValue(param);
     }
+    HelperObject::set(param, val);
 }
 
 void Communicator::setFlag(std::string_view flag, bool val)

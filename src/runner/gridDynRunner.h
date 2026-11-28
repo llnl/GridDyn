@@ -129,7 +129,7 @@ class GriddynRunner {
 
     virtual std::shared_ptr<CLI::App> generateLocalCommandLineParser(ReaderInfo& ReaderInformation);
 
-    std::shared_ptr<CLI::App> generateBaseCommandLineParser(ReaderInfo& ReaderInformation);
+    virtual std::shared_ptr<CLI::App> generateBaseCommandLineParser(ReaderInfo& ReaderInformation);
 
     /** actually load the command line arguments*/
     int loadCommandArgument(ReaderInfo& ReaderInformation, bool allowUnrecognized);

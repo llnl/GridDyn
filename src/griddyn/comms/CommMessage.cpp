@@ -196,8 +196,8 @@ void CommMessage::fromByteArray(const char* data, size_t bufferSize)
 {
     boost::iostreams::basic_array_source<char> device(data, bufferSize);
     boost::iostreams::stream<boost::iostreams::basic_array_source<char>> inputStream(device);
-    retriever inputArchive(inputStream);
     try {
+        retriever inputArchive(inputStream);
         load(inputArchive);
     }
     catch (const cereal::Exception&) {

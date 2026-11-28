@@ -8,6 +8,10 @@ is_third_party_file() {
     [[ "$source_file" == ThirdParty/* ]]
 }
 
+is_helics_file() {
+    [[ "$1" == src/helics/* || "$1" == test/helicsTests/* ]]
+}
+
 append_include_args() {
     local raw_paths="$1"
     local split_paths
@@ -44,19 +48,38 @@ fi
 FILES="${FILES%$'\n'}"
 echo "====Files Changed in PR===="
 echo "$FILES"
-filecount=$(
-    while read -r line; do
-        if [[ "$line" =~ \.(cpp|cc|cxx|c)$ ]] && ! is_third_party_file "$line"; then
-            echo "$line"
+source_files=()
+needs_helics=false
+while IFS= read -r line; do
+    if [[ "$line" =~ \.(cpp|cc|cxx|c)$ && -f "$line" ]] && ! is_third_party_file "$line"; then
+        source_files+=("$line")
+        if is_helics_file "$line"; then
+            needs_helics=true
         fi
-    done <<<"$FILES" | awk 'END { print NR }'
-)
+    fi
+done <<<"$FILES"
+filecount=${#source_files[@]}
 echo "Total changed: $filecount"
 tidyerr=0
 if ((filecount > 0 && filecount <= 25)); then
+    helics_args=()
+    if [[ "$needs_helics" == true ]]; then
+        helics_dir="$RUNNER_TEMP/helics"
+        echo "====Build HELICS C++ library===="
+        bash .github/actions/build-helics.sh "$helics_dir" clang clang++
+        helics_args=(
+            -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=ON
+            -DHELICS_INSTALL_PATH="$helics_dir/install"
+            -DBUILD_TESTING=ON
+            -DGRIDDYN_BUILD_TESTS=ON
+        )
+    fi
     echo "====Configure CMake===="
     mkdir build && cd build || exit
-    cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DGRIDDYN_BUILD_CXX_SHARED_LIBRARY=ON -DGRIDDYN_ENABLE_FMI_EXPORT=ON -DGRIDDYN_ENABLE_NETWORKING_LIBRARY=ON -DGRIDDYN_ENABLE_OPTIMIZATION_LIBRARY=ON -DGRIDDYN_ENABLE_TCP=ON -DGRIDDYN_ENABLE_ZMQ=ON ..
+    cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DGRIDDYN_BUILD_CXX_SHARED_LIBRARY=ON -DGRIDDYN_ENABLE_FMI_EXPORT=ON \
+        -DGRIDDYN_ENABLE_NETWORKING_LIBRARY=ON -DGRIDDYN_ENABLE_OPTIMIZATION_LIBRARY=ON \
+        -DGRIDDYN_ENABLE_TCP=ON -DGRIDDYN_ENABLE_ZMQ=ON "${helics_args[@]}" ..
     TIDY_EXTRA_ARGS=()
     KLU_INCLUDE_DIR=$(grep '^KLU_INCLUDE_DIR:' CMakeCache.txt | cut -d= -f2- || true)
     append_include_args "$KLU_INCLUDE_DIR"
@@ -81,28 +104,28 @@ if ((filecount > 0 && filecount <= 25)); then
         echo "clang-tidy not found in PATH and /usr/share/clang/run-clang-tidy.py is unavailable"
         exit 2
     fi
-    while read -r line; do
-        if echo "$line" | grep -E '\.(cpp|cc|cxx|c)$'; then
-            if is_third_party_file "$line"; then
-                echo "skipping ${line}: third-party source"
-                continue
-            fi
-            source_file="${ROOT_DIR}/${line}"
-            if ! file_in_compile_db "$source_file"; then
-                echo "skipping ${line}: not present in compilation database"
-                continue
-            fi
-            if "${TIDY_CMD[@]}" -p build -quiet "${TIDY_EXTRA_ARGS[@]}" "$line"; then
-                rc=0
-            else
-                rc=$?
-            fi
-            echo "clang-tidy exit code: $rc"
-            if [[ "$rc" != "0" ]]; then
+    for line in "${source_files[@]}"; do
+        echo "$line"
+        source_file="${ROOT_DIR}/${line}"
+        if ! file_in_compile_db "$source_file"; then
+            if is_helics_file "$line"; then
+                echo "error: ${line} is missing from the HELICS-enabled compilation database"
                 tidyerr=1
+            else
+                echo "skipping ${line}: not present in compilation database"
             fi
+            continue
         fi
-    done <<<"$FILES"
+        if "${TIDY_CMD[@]}" -p build -quiet "${TIDY_EXTRA_ARGS[@]}" "$line"; then
+            rc=0
+        else
+            rc=$?
+        fi
+        echo "clang-tidy exit code: $rc"
+        if [[ "$rc" != "0" ]]; then
+            tidyerr=1
+        fi
+    done
 else
     echo "No first-party C/C++ source files changed; skipping clang-tidy."
 fi

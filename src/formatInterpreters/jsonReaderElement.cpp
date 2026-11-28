@@ -198,6 +198,17 @@ std::string JsonReaderElement::getMultiText(const std::string& /*sep*/) const
     }
     return nullStr;
 }
+
+const nlohmann::json* JsonReaderElement::getMember(std::string_view name) const
+{
+    if (!isValid()) {
+        return nullptr;
+    }
+    const auto& object = mCurrent->getElement();
+    const auto member = object.find(name);
+    return member == object.end() ? nullptr : &*member;
+}
+
 // no attributes in json
 bool JsonReaderElement::hasAttribute(const std::string& attributeName) const
 {

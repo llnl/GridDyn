@@ -80,7 +80,7 @@ class Communicator:
     griddyn::CoreTime getLastPingTime() const;
 
     /** set the identifier for the communicator*/
-    void setCommID(std::uint64_t newID) { mId = newID; }
+    void setCommID(std::uint64_t newID);
     /** get the communicator id */
     std::uint64_t getCommID() const { return mId; }
     using rxMessageCallback_t = std::function<void(std::uint64_t, std::shared_ptr<CommMessage>)>;

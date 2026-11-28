@@ -165,8 +165,7 @@ TEST(CommunicatorTests, NameAndIdUseDistinctSetterTypes)
     EXPECT_THROW(helper.set("name", 56.0), UnrecognizedParameter);
     EXPECT_THROW(helper.set("id", -1.0), InvalidParameterValue);
     EXPECT_THROW(helper.set("id", 0x1p64), InvalidParameterValue);
-    EXPECT_THROW(helper.set("id", std::numeric_limits<double>::quiet_NaN()),
-                 InvalidParameterValue);
+    EXPECT_THROW(helper.set("id", std::numeric_limits<double>::quiet_NaN()), InvalidParameterValue);
     EXPECT_EQ(helper.getName(), "renamed");
     EXPECT_EQ(communicator.getCommID(), 34U);
 }

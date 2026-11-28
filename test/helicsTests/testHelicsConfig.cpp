@@ -137,9 +137,9 @@ TEST(HelicsConfig, RoutesCommunicatorMessagesAndRelayReplies)
     local.setCommID(84);
 
     griddyn::helicsLib::HelicsRunner runner;
-    ASSERT_EQ(
-        runner.InitializeFromString(std::string{"\""} + fixtures + "communicator_model.json\""),
-        0);
+    ASSERT_EQ(runner.InitializeFromString(std::string{"\""} + fixtures +
+                                          "communicator_model.json\""),
+              0);
     peer.enterExecutingModeAsync();
     runner.simInitialize();
     peer.enterExecutingModeComplete();

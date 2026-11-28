@@ -85,11 +85,11 @@ class CommunicationsCore {
 
     /** Reserve a numeric reply address for a remote sender for the life of its transport. */
     std::uint64_t reserveRemoteId();
-    void releaseRemoteId(std::uint64_t id);
+    void releaseRemoteId(std::uint64_t remoteId);
 
   private:
     friend class Communicator;
-    void updateCommunicatorId(Communicator* comm, std::uint64_t id);
+    void updateCommunicatorId(Communicator* comm, std::uint64_t newId);
 
     /** private constructor*/
     CommunicationsCore() = default;

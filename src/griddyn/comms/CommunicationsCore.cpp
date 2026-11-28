@@ -24,15 +24,15 @@ std::shared_ptr<CommunicationsCore> CommunicationsCore::instance()
 
 void CommunicationsCore::registerCommunicator(Communicator* comm)
 {
-    const auto id = comm->getCommID();
-    if (id == 0 || mRemoteIds.contains(id)) {
+    const auto commId = comm->getCommID();
+    if (commId == 0 || mRemoteIds.contains(commId)) {
         throw std::invalid_argument("communicator id is reserved");
     }
     auto ret = mStringMap.emplace(comm->getName(), comm);
     if (!ret.second) {
         throw(std::invalid_argument("communicator already registered"));
     }
-    auto ret2 = mIdMap.emplace(id, comm);
+    auto ret2 = mIdMap.emplace(commId, comm);
     if (!ret2.second) {
         // removing the successful mStringMap emplace operation the mStringMap emplace success for
         // exception safety
@@ -56,14 +56,14 @@ void CommunicationsCore::unregisterCommunicator(Communicator* comm)
     }
 }
 
-void CommunicationsCore::updateCommunicatorId(Communicator* comm, std::uint64_t id)
+void CommunicationsCore::updateCommunicatorId(Communicator* comm, std::uint64_t newId)
 {
     const auto previous = comm->getCommID();
     const auto current = mIdMap.find(previous);
-    if (id == previous || current == mIdMap.end() || current->second != comm) {
+    if (newId == previous || current == mIdMap.end() || current->second != comm) {
         return;
     }
-    if (id == 0 || mRemoteIds.contains(id) || !mIdMap.emplace(id, comm).second) {
+    if (newId == 0 || mRemoteIds.contains(newId) || !mIdMap.emplace(newId, comm).second) {
         throw std::invalid_argument("communicator id is reserved or already registered");
     }
     mIdMap.erase(previous);
@@ -119,17 +119,17 @@ void CommunicationsCore::unregisterTransport(const std::string& communicator)
 std::uint64_t CommunicationsCore::reserveRemoteId()
 {
     // Helper objects allocate IDs from the low end; check explicitly configured IDs as well.
-    auto id = (std::numeric_limits<std::uint64_t>::max)();
-    while (mIdMap.contains(id) || mRemoteIds.contains(id)) {
-        --id;
+    auto remoteId = std::numeric_limits<std::uint64_t>::max();
+    while (mIdMap.contains(remoteId) || mRemoteIds.contains(remoteId)) {
+        --remoteId;
     }
-    mRemoteIds.insert(id);
-    return id;
+    mRemoteIds.insert(remoteId);
+    return remoteId;
 }
 
-void CommunicationsCore::releaseRemoteId(std::uint64_t id)
+void CommunicationsCore::releaseRemoteId(std::uint64_t remoteId)
 {
-    mRemoteIds.erase(id);
+    mRemoteIds.erase(remoteId);
 }
 
 int CommunicationsCore::sendExternal(std::uint64_t source,

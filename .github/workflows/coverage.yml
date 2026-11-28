@@ -21,9 +21,6 @@ jobs:
     name: Coverage
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    env:
-      HELICS_VERSION: '3.7.1'
-      HELICS_SOURCE_SHA256: f1c689a7cca1fa155adaef9c7e9a9217e3ae80afbd49d53b2e68cde37b63528f
 
     steps:
       - uses: actions/checkout@v7
@@ -45,28 +42,7 @@ jobs:
 
       - name: Build and install HELICS C++ library
         shell: bash
-        working-directory: ${{ runner.temp }}
-        run: |
-          archive="Helics-v${HELICS_VERSION}-source.tar.gz"
-          curl --fail --silent --show-error --location --retry 3 \
-            --output "$archive" \
-            "https://github.com/GMLC-TDC/HELICS/releases/download/v${HELICS_VERSION}/$archive"
-          printf '%s  %s\n' "$HELICS_SOURCE_SHA256" "$archive" | sha256sum --check
-          mkdir helics-source
-          tar --extract --gzip --file "$archive" --directory helics-source
-          cmake -S helics-source -B helics-build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=gcc-15 \
-            -DCMAKE_CXX_COMPILER=g++-15 \
-            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/helics-install" \
-            -DBUILD_TESTING=OFF \
-            -DHELICS_DISABLE_GIT_OPERATIONS=ON \
-            -DHELICS_DISABLE_VCPKG=ON \
-            -DHELICS_BUILD_CXX_SHARED_LIB=ON \
-            -DHELICS_DISABLE_C_SHARED_LIB=ON \
-            -DHELICS_BUILD_APP_LIBRARY=OFF
-          cmake --build helics-build --parallel
-          cmake --install helics-build
+        run: CMAKE_GENERATOR=Ninja bash .github/actions/build-helics.sh "$RUNNER_TEMP/helics" gcc-15 g++-15
 
       - name: Configure
         shell: bash
@@ -81,7 +57,7 @@ jobs:
           -DGRIDDYN_ENABLE_HIGHS=ON
           -DGRIDDYN_ENABLE_CODE_COVERAGE_TEST=ON
           -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=ON
-          -DHELICS_INSTALL_PATH="$RUNNER_TEMP/helics-install"
+          -DHELICS_INSTALL_PATH="$RUNNER_TEMP/helics/install"
 
       - name: Build
         shell: bash

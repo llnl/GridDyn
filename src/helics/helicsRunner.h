@@ -38,7 +38,7 @@ executing with helics
         explicit HelicsRunner(std::shared_ptr<GridDynSimulation> sim);
         ~HelicsRunner();
 
-        void setHelicsConfig(std::string configFile);
+        void setHelicsConfig(const std::string& configFile);
 
         void simInitialize() override;
         CoreTime Run() override;

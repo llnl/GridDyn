@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace griddyn::helicsLib {
@@ -26,7 +27,7 @@ HelicsRunner::HelicsRunner(std::shared_ptr<GridDynSimulation> sim): GriddynRunne
 
 HelicsRunner::~HelicsRunner() = default;
 
-void HelicsRunner::setHelicsConfig(std::string configFile)
+void HelicsRunner::setHelicsConfig(const std::string& configFile)
 {
     if (fed_) {
         throw ExecutionFailure(m_gds.get(), "HELICS is already initialized");
@@ -125,7 +126,7 @@ CoreTime HelicsRunner::Step(CoreTime time)
                     const auto elapsedNs = elapsed.toCount(time_units::ns);
                     const auto untilNextPeriod = elapsedNs < offsetNs ?
                         offsetNs - elapsedNs :
-                        periodNs - (elapsedNs - offsetNs) % periodNs;
+                        periodNs - ((elapsedNs - offsetNs) % periodNs);
                     nextTime = origin + elapsed + CoreTime{untilNextPeriod, time_units::ns};
                 }
                 granted = fed_->requestTime(gdToHelicsTime(nextTime - origin));

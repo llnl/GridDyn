@@ -27,26 +27,27 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace griddyn::helicsLib {
 class HelicsCommEndpoint {
   public:
     HelicsCommEndpoint(helics::Endpoint& endpoint, CoreObject& model, std::string communicator):
-        endpoint(endpoint), model(model), communicator(std::move(communicator)),
-        core(CommunicationsCore::instance())
+        mEndpoint(endpoint), mModel(model), mCommunicator(std::move(communicator)),
+        mCore(CommunicationsCore::instance())
     {
-        core->registerTransport(this->communicator,
-                                [this](CommunicationsCore::Destination destination,
-                                       const CommMessage& message) {
-                                    return enqueue(destination, message);
-                                });
+        mCore->registerTransport(mCommunicator,
+                                 [this](CommunicationsCore::Destination destination,
+                                        const CommMessage& message) {
+                                     return enqueue(destination, message);
+                                 });
     }
 
     ~HelicsCommEndpoint()
     {
-        core->unregisterTransport(communicator);
-        for (const auto& [id, name] : peers) {
-            core->releaseRemoteId(id);
+        mCore->unregisterTransport(mCommunicator);
+        for (const auto& [remoteId, name] : mPeers) {
+            mCore->releaseRemoteId(remoteId);
         }
     }
 
@@ -55,18 +56,18 @@ class HelicsCommEndpoint {
 
     void validate() const
     {
-        if (core->lookup(communicator) == 0) {
-            throw ExecutionFailure(&model,
-                                   "HELICS endpoint '" + endpoint.getName() +
+        if (mCore->lookup(mCommunicator) == 0) {
+            throw ExecutionFailure(&mModel,
+                                   "HELICS endpoint '" + mEndpoint.getName() +
                                        "' names unregistered GridDyn communicator '" +
-                                       communicator + "'");
+                                       mCommunicator + "'");
         }
     }
 
     bool receive()
     {
         bool delivered = false;
-        while (auto incoming = endpoint.getMessage()) {
+        while (auto incoming = mEndpoint.getMessage()) {
             auto message = std::make_shared<CommMessage>();
             try {
                 message->fromDataString(incoming->to_string());
@@ -78,23 +79,23 @@ class HelicsCommEndpoint {
             if (type == CommMessage::UNKNOWN_MESSAGE_TYPE ||
                 (!message->getPayloadPointer() &&
                  CorePayloadFactory::instance().getFactory(type) != nullptr)) {
-                logging::warning(&model,
+                logging::warning(&mModel,
                                  "HELICS endpoint '{}' discarded an invalid CommMessage",
-                                 endpoint.getName());
+                                 mEndpoint.getName());
                 continue;
             }
             const auto& source =
                 incoming->original_source.empty() ? incoming->source : incoming->original_source;
             if (source.empty()) {
-                logging::warning(&model,
+                logging::warning(&mModel,
                                  "HELICS endpoint '{}' discarded a message without a source",
-                                 endpoint.getName());
+                                 mEndpoint.getName());
                 continue;
             }
-            if (core->send(peerId(source), communicator, message) == SEND_SUCCESS) {
+            if (mCore->send(peerId(source), mCommunicator, message) == SEND_SUCCESS) {
                 delivered = true;
             } else {
-                logging::warning(&model, "GridDyn communicator '{}' is unavailable", communicator);
+                logging::warning(&mModel, "GridDyn communicator '{}' is unavailable", mCommunicator);
             }
         }
         return delivered;
@@ -102,11 +103,11 @@ class HelicsCommEndpoint {
 
     void send()
     {
-        while (auto message = outgoing.pop()) {
-            if (message->destination.empty()) {
-                endpoint.send(message->data.data(), message->data.size());
+        while (auto message = mOutgoing.pop()) {
+            if (message->mDestination.empty()) {
+                mEndpoint.send(message->mData.data(), message->mData.size());
             } else {
-                endpoint.sendTo(message->data.data(), message->data.size(), message->destination);
+                mEndpoint.sendTo(message->mData.data(), message->mData.size(), message->mDestination);
             }
         }
     }
@@ -117,53 +118,54 @@ class HelicsCommEndpoint {
         std::string target;
         if (const auto* name = std::get_if<std::string_view>(&destination)) {
             target = *name;
-        } else if (const auto id = std::get<std::uint64_t>(destination); id != 0) {
-            const std::lock_guard lock(peersMutex);
-            const auto peer = peers.find(id);
-            if (peer == peers.end()) {
+        } else if (const auto remoteId = std::get<std::uint64_t>(destination); remoteId != 0) {
+            const std::lock_guard lock(mPeersMutex);
+            const auto peer = mPeers.find(remoteId);
+            if (peer == mPeers.end()) {
                 return DESTINATION_NOT_FOUND;
             }
             target = peer->second;
         }
-        if (target.empty() && endpoint.getDefaultDestination().empty() &&
-            endpoint.getDestinationTargetCount() == 0) {
+        if (target.empty() && mEndpoint.getDefaultDestination().empty() &&
+            mEndpoint.getDestinationTargetCount() == 0) {
             return DESTINATION_NOT_FOUND;
         }
-        outgoing.push(OutgoingMessage{std::move(target), message.toDataString()});
+        mOutgoing.push(
+            OutgoingMessage{.mDestination = std::move(target), .mData = message.toDataString()});
         return SEND_SUCCESS;
     }
 
     std::uint64_t peerId(const std::string& source)
     {
-        const std::lock_guard lock(peersMutex);
-        const auto peer = std::find_if(peers.begin(), peers.end(), [&source](const auto& entry) {
+        const std::lock_guard lock(mPeersMutex);
+        const auto peer = std::find_if(mPeers.begin(), mPeers.end(), [&source](const auto& entry) {
             return entry.second == source;
         });
-        if (peer != peers.end()) {
+        if (peer != mPeers.end()) {
             return peer->first;
         }
-        const auto id = core->reserveRemoteId();
+        const auto remoteId = mCore->reserveRemoteId();
         try {
-            peers.emplace(id, source);
+            mPeers.emplace(remoteId, source);
         }
         catch (...) {
-            core->releaseRemoteId(id);
+            mCore->releaseRemoteId(remoteId);
             throw;
         }
-        return id;
+        return remoteId;
     }
 
     struct OutgoingMessage {
-        std::string destination;
-        std::string data;
+        std::string mDestination;
+        std::string mData;
     };
-    helics::Endpoint& endpoint;
-    CoreObject& model;
-    std::string communicator;
-    std::shared_ptr<CommunicationsCore> core;
-    std::mutex peersMutex;
-    std::unordered_map<std::uint64_t, std::string> peers;
-    gmlc::containers::SimpleQueue<OutgoingMessage> outgoing;
+    helics::Endpoint& mEndpoint;
+    CoreObject& mModel;
+    std::string mCommunicator;
+    std::shared_ptr<CommunicationsCore> mCore;
+    std::mutex mPeersMutex;
+    std::unordered_map<std::uint64_t, std::string> mPeers;
+    gmlc::containers::SimpleQueue<OutgoingMessage> mOutgoing;
 };
 
 HelicsBindings::HelicsBindings() = default;
@@ -173,9 +175,9 @@ namespace {
     using Json = nlohmann::json;
 
     struct Property {
-        CoreObject* object;
-        std::string name;
-        const ModelField* field;
+        CoreObject* mObject;
+        std::string mName;
+        const ModelField* mField;
     };
 
     void checkMapping(const Json& info)
@@ -198,7 +200,7 @@ namespace {
             throw std::invalid_argument("property must name a GridDyn field");
         }
         const auto* field = object->getModelDescription().find(name);
-        return {object, std::move(name), field};
+        return {.mObject = object, .mName = std::move(name), .mField = field};
     }
 
     units::unit bindingUnits(const std::string& unitName)
@@ -215,9 +217,9 @@ namespace {
 
     std::shared_ptr<GridGrabber> makePublicationGrabber(const Property& property, units::unit unit)
     {
-        auto grabbers = makeGrabbers(property.name, property.object);
+        auto grabbers = makeGrabbers(property.mName, property.mObject);
         if (grabbers.size() != 1 || !grabbers.front()->loaded) {
-            throw std::invalid_argument("expected one GridDyn measurement for '" + property.name +
+            throw std::invalid_argument("expected one GridDyn measurement for '" + property.mName +
                                         "'");
         }
         auto& grabber = grabbers.front();
@@ -229,25 +231,25 @@ namespace {
 
     bool isStringProperty(const Property& property)
     {
-        return property.field != nullptr && property.field->valueType() == ModelFieldType::STRING;
+        return property.mField != nullptr && property.mField->valueType() == ModelFieldType::STRING;
     }
 
     void checkWritable(const Property& property)
     {
-        if (property.field == nullptr || !property.field->editable() ||
-            property.field->valueType() == ModelFieldType::REAL_VECTOR ||
-            property.field->valueType() == ModelFieldType::FLAGS) {
+        if (property.mField == nullptr || !property.mField->editable() ||
+            property.mField->valueType() == ModelFieldType::REAL_VECTOR ||
+            property.mField->valueType() == ModelFieldType::FLAGS) {
             throw std::invalid_argument("expected an editable scalar GridDyn property for '" +
-                                        property.name + "'");
+                                        property.mName + "'");
         }
     }
 
     void setNumericProperty(const Property& property, double value, units::unit unit)
     {
-        if (property.field->kind() == ModelFieldKind::FLAG) {
-            property.object->setFlag(property.name, value != 0.0);
+        if (property.mField->kind() == ModelFieldKind::FLAG) {
+            property.mObject->setFlag(property.mName, value != 0.0);
         } else {
-            property.object->set(property.name, value, unit);
+            property.mObject->set(property.mName, value, unit);
         }
     }
 
@@ -268,6 +270,9 @@ namespace {
     }
 }  // namespace
 
+// These callbacks propagate errors to the runner. Clang-tidy can flag the lambda declarations
+// as non-throwing when checking their generated special members.
+// NOLINTBEGIN(bugprone-exception-escape)
 void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& model)
 {
     using helics::DataType;
@@ -298,7 +303,7 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
             }
             if (isStringProperty(property)) {
                 publications.emplace_back([&publication, property]() {
-                    publication.publish(property.object->getString(property.name));
+                    publication.publish(property.mObject->getString(property.mName));
                 });
                 return;
             }
@@ -357,19 +362,21 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
                 }
                 const auto offset = element.get<std::size_t>();
                 const auto unit = bindingUnits(input.getUnits());
-                incomingUpdates.emplace_back([&input, property, offset, unit, &model]() {
-                    if (!input.isUpdated()) {
-                        return false;
-                    }
-                    const auto values = input.getValue<std::vector<double>>();
-                    if (offset >= values.size()) {
-                        throw ExecutionFailure(&model,
-                                               "HELICS input '" + input.getDisplayName() +
-                                                   "' vector is too short for its mapped element");
-                    }
-                    setNumericProperty(property, values[offset], unit);
-                    return true;
-                });
+                incomingUpdates.emplace_back(
+                    [&input, property, offset, unit, &model]() {
+                        if (!input.isUpdated()) {
+                            return false;
+                        }
+                        const auto values = input.getValue<std::vector<double>>();
+                        if (offset >= values.size()) {
+                            throw ExecutionFailure(
+                                &model,
+                                "HELICS input '" + input.getDisplayName() +
+                                    "' vector is too short for its mapped element");
+                        }
+                        setNumericProperty(property, values[offset], unit);
+                        return true;
+                    });
                 return;
             }
             if (isStringProperty(property)) {
@@ -377,7 +384,7 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
                     if (!input.isUpdated()) {
                         return false;
                     }
-                    property.object->set(property.name, input.getValue<std::string>());
+                    property.mObject->set(property.mName, input.getValue<std::string>());
                     return true;
                 });
             } else {
@@ -415,7 +422,7 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
                 const auto property = resolveProperty(mapping, model);
                 if (isStringProperty(property)) {
                     outgoingMessages.emplace_back([&endpoint, property]() {
-                        endpoint.send(property.object->getString(property.name));
+                        endpoint.send(property.mObject->getString(property.mName));
                     });
                 } else {
                     auto grabber = makePublicationGrabber(property, units::defunit);
@@ -436,11 +443,12 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
                         updated = true;
                         const auto value = message->to_string();
                         if (isStringProperty(property)) {
-                            property.object->set(property.name, value);
+                            property.mObject->set(property.mName, value);
                         } else {
                             double number = 0.0;
-                            const auto* end = value.data() + value.size();
-                            const auto result = std::from_chars(value.data(), end, number);
+                            const auto* start = value.data();
+                            const auto* end = start + value.size();
+                            const auto result = std::from_chars(start, end, number);
                             if (result.ec != std::errc{} || result.ptr != end ||
                                 !std::isfinite(number)) {
                                 throw ExecutionFailure(&model,
@@ -468,6 +476,7 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
         });
     }
 }
+// NOLINTEND(bugprone-exception-escape)
 
 void HelicsBindings::validateCommunicators() const
 {

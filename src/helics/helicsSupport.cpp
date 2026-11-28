@@ -9,12 +9,12 @@
 namespace griddyn::helicsLib {
 helics::Time gdToHelicsTime(CoreTime eventTime)
 {
-    return helics::Time(eventTime.toCount(time_units::ns), time_units::ns);
+    return {eventTime.toCount(time_units::ns), time_units::ns};
 }
 
 CoreTime helicsToGdTime(helics::Time federateTime)
 {
-    return CoreTime(federateTime.toCount(time_units::ns), time_units::ns);
+    return {federateTime.toCount(time_units::ns), time_units::ns};
 }
 
 }  // namespace griddyn::helicsLib

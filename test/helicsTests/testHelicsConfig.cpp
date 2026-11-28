@@ -16,12 +16,13 @@
 #include <complex>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace {
-const std::string fixtures = GRIDDYN_HELICS_TEST_DIRECTORY;
-}
+constexpr char fixtures[] = GRIDDYN_HELICS_TEST_DIRECTORY;
+}  // namespace
 
 TEST(HelicsConfig, ExchangesValuesAndMessagesWithAPeer)
 {
@@ -40,7 +41,7 @@ TEST(HelicsConfig, ExchangesValuesAndMessagesWithAPeer)
     endpoint.setDefaultDestination("griddyn/load_messages");
 
     HelicsRunner runner;
-    ASSERT_EQ(runner.InitializeFromString("\"" + fixtures + "info_model.json\""), 0);
+    ASSERT_EQ(runner.InitializeFromString(std::string{"\""} + fixtures + "info_model.json\""), 0);
     peer.enterExecutingModeAsync();
     runner.simInitialize();
     peer.enterExecutingModeComplete();
@@ -95,7 +96,9 @@ TEST(HelicsConfig, RejectsDirectHelicsObjects)
 {
     griddyn::helicsLib::HelicsRunner runner;
     EXPECT_THAT(
-        [&runner]() { runner.InitializeFromString("\"" + fixtures + "legacy_object.xml\""); },
+        [&runner]() {
+            runner.InitializeFromString(std::string{"\""} + fixtures + "legacy_object.xml\"");
+        },
         testing::ThrowsMessage<griddyn::FileOperationError>(
             testing::HasSubstr("move the HELICS load declaration")));
 }
@@ -103,8 +106,8 @@ TEST(HelicsConfig, RejectsDirectHelicsObjects)
 TEST(HelicsConfig, InvalidMappingIdentifiesInterfaceAndObject)
 {
     griddyn::helicsLib::HelicsRunner runner;
-    ASSERT_EQ(runner.InitializeFromString("\"" + fixtures + "info_model.xml\""), 0);
-    runner.setHelicsConfig(fixtures + "invalid_info.json");
+    ASSERT_EQ(runner.InitializeFromString(std::string{"\""} + fixtures + "info_model.xml\""), 0);
+    runner.setHelicsConfig(std::string{fixtures} + "invalid_info.json");
 
     EXPECT_THAT([&runner]() { runner.simInitialize(); },
                 testing::ThrowsMessage<griddyn::ExecutionFailure>(
@@ -134,7 +137,9 @@ TEST(HelicsConfig, RoutesCommunicatorMessagesAndRelayReplies)
     local.setCommID(84);
 
     griddyn::helicsLib::HelicsRunner runner;
-    ASSERT_EQ(runner.InitializeFromString("\"" + fixtures + "communicator_model.json\""), 0);
+    ASSERT_EQ(
+        runner.InitializeFromString(std::string{"\""} + fixtures + "communicator_model.json\""),
+        0);
     peer.enterExecutingModeAsync();
     runner.simInitialize();
     peer.enterExecutingModeComplete();

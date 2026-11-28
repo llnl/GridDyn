@@ -28,12 +28,12 @@
       {
         "name": "control",
         "destination": "default_peer",
-        "info": {"communicator": "load_controller"}
+        "info": { "communicator": "load_controller" }
       },
       {
         "name": "application",
         "destination": "default_peer",
-        "info": {"communicator": "application"}
+        "info": { "communicator": "application" }
       }
     ]
   }

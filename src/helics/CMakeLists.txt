@@ -11,17 +11,9 @@
 # For details, see the LICENSE file.
 # LLNS Copyright End
 
-set(griddynHELICS_sources
-    helicsBindings.cpp
-    helicsSupport.cpp
-    helicsRunner.cpp
-)
+set(griddynHELICS_sources helicsBindings.cpp helicsSupport.cpp helicsRunner.cpp)
 
-set(griddynHELICS_headers
-    helicsBindings.h
-    helicsRunner.h
-    helicsSupport.h
-)
+set(griddynHELICS_headers helicsBindings.h helicsRunner.h helicsSupport.h)
 
 add_library(helicsLib STATIC ${griddynHELICS_sources} ${griddynHELICS_headers})
 
@@ -45,8 +37,8 @@ if(WIN32)
         TARGET helicsLib
         POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:gridDynMain>"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                ${helics_runtime_dlls} "$<TARGET_FILE_DIR:gridDynMain>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${helics_runtime_dlls}
+                "$<TARGET_FILE_DIR:gridDynMain>"
         VERBATIM
     )
 endif()

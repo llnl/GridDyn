@@ -8,7 +8,11 @@
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 find_package(
-    HELICS 3.7.1 CONFIG REQUIRED GLOBAL
+    HELICS
+    3.7.1
+    CONFIG
+    REQUIRED
+    GLOBAL
     HINTS
     "${HELICS_INSTALL_PATH}"
     "$ENV{HELICS_INSTALL_PATH}"

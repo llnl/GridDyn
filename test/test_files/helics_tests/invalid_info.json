@@ -6,7 +6,7 @@
     {
       "key": "bad_binding",
       "type": "double",
-      "info": {"object": "missing_load", "property": "p"}
+      "info": { "object": "missing_load", "property": "p" }
     }
   ]
 }

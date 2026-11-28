@@ -4,7 +4,7 @@
     "name": "swing",
     "type": "infinite",
     "voltage": 1,
-    "load": {"name": "demand", "p": 0.5, "q": 0.2}
+    "load": { "name": "demand", "p": 0.5, "q": 0.2 }
   },
   "basepower": 100,
   "timestart": 10,
@@ -21,12 +21,16 @@
         "key": "load_power",
         "type": "double",
         "unit": "MW",
-        "info": {"object": "swing::demand", "property": "p"}
+        "info": { "object": "swing::demand", "property": "p" }
       },
       {
         "key": "complex_power",
         "type": "complex",
-        "info": {"object": "swing::demand", "property": "p", "imaginary_property": "q"}
+        "info": {
+          "object": "swing::demand",
+          "property": "p",
+          "imaginary_property": "q"
+        }
       },
       {
         "key": "unmapped",
@@ -41,11 +45,15 @@
       },
       {
         "key": "complex_command",
-        "info": {"object": "swing::demand", "property": "p", "imaginary_property": "q"}
+        "info": {
+          "object": "swing::demand",
+          "property": "p",
+          "imaginary_property": "q"
+        }
       },
       {
         "key": "vector_command",
-        "info": {"object": "swing::demand", "property": "q", "element": 1}
+        "info": { "object": "swing::demand", "property": "q", "element": 1 }
       }
     ],
     "endpoints": [
@@ -53,8 +61,8 @@
         "name": "load_messages",
         "destination": "peer_endpoint",
         "info": {
-          "publication_info": {"object": "swing::demand", "property": "q"},
-          "subscription_info": {"object": "swing::demand", "property": "q"}
+          "publication_info": { "object": "swing::demand", "property": "q" },
+          "subscription_info": { "object": "swing::demand", "property": "q" }
         }
       }
     ]

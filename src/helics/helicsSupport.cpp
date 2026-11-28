@@ -6,7 +6,6 @@
 
 #include "helicsSupport.h"
 
-
 namespace griddyn::helicsLib {
 helics::Time gdToHelicsTime(CoreTime eventTime)
 {

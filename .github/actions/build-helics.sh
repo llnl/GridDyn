@@ -12,8 +12,8 @@ mkdir -p "$build_dir/source"
 curl --fail --silent --show-error --location --retry 3 \
     --output "$archive" \
     "https://github.com/GMLC-TDC/HELICS/releases/download/v${version}/${archive##*/}"
-printf '%s  %s\n' "$source_sha256" "$archive" | sha256sum --check
-tar --extract --gzip --file "$archive" --directory "$build_dir/source"
+printf '%s  %s\n' "$source_sha256" "$archive" | sha256sum -c
+tar -xzf "$archive" -C "$build_dir/source"
 
 cmake -S "$build_dir/source" -B "$build_dir/build" \
     -DCMAKE_BUILD_TYPE=Release \

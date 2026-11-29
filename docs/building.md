@@ -61,6 +61,19 @@ ctest --test-dir build -C Release --output-on-failure -L HELICS
 
 CTest runs each HELICS case in its own process to isolate broker and core state.
 
+The {download}`all-bindings JSON example <../examples/helics/all_bindings.json>`
+shows all GridDyn HELICS binding forms together, including scalar, complex,
+vector, and string values, one-way and bidirectional endpoints, and a relay
+communicator. It runs as a single federate with local targets and starts its
+own broker.
+
+```sh
+gridDynMain examples/helics/all_bindings.json
+```
+
+For native HELICS options such as timing, logging, transport, filters, and
+translators, see the [all-options JSON sample in the HELICS 3.7.1 configuration reference](https://github.com/GMLC-TDC/HELICS/blob/v3.7.1/docs/references/configuration_options_reference.md#sample-configurations).
+
 In a GridDyn JSON model, put the federate configuration in a top-level
 `helics` object. It accepts the same fields as a standalone HELICS JSON file.
 
@@ -75,7 +88,7 @@ In a GridDyn JSON model, put the federate configuration in a top-level
         "key": "load_power",
         "type": "double",
         "unit": "MW",
-        "info": {"object": "bus2::load", "property": "p"}
+        "info": { "object": "bus2::load", "property": "p" }
       }
     ]
   }
@@ -108,7 +121,7 @@ using the subscription's configured units.
 {
   "key": "controller/load_command",
   "unit": "MW",
-  "info": {"object": "bus2::load", "property": "p"}
+  "info": { "object": "bus2::load", "property": "p" }
 }
 ```
 
@@ -132,7 +145,7 @@ communicator.
 {
   "name": "control",
   "destination": "controller/commands",
-  "info": {"communicator": "load_controller"}
+  "info": { "communicator": "load_controller" }
 }
 ```
 

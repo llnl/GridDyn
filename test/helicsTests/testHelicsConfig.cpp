@@ -37,6 +37,8 @@ TEST(HelicsConfig, ExchangesValuesAndMessagesWithAPeer)
     auto& vectorCommand = peer.registerGlobalPublication<std::vector<double>>("vector_command");
     auto& power = peer.registerSubscription("griddyn/load_power", "MW");
     auto& complexPower = peer.registerSubscription("griddyn/complex_power");
+    auto& voltageV = peer.registerSubscription("griddyn/voltage_v");
+    auto& voltageKV = peer.registerSubscription("griddyn/voltage_kv");
     auto& endpoint = peer.registerGlobalEndpoint("peer_endpoint");
     endpoint.setDefaultDestination("griddyn/load_messages");
 
@@ -47,6 +49,8 @@ TEST(HelicsConfig, ExchangesValuesAndMessagesWithAPeer)
     peer.enterExecutingModeComplete();
     EXPECT_NEAR(power.getValue<double>(), 50.0, 1e-8);
     EXPECT_EQ(complexPower.getValue<std::complex<double>>(), (std::complex{0.5, 0.2}));
+    EXPECT_NEAR(voltageV.getValue<double>(), 12470.0, 1e-8);
+    EXPECT_NEAR(voltageKV.getValue<double>(), 12.47, 1e-8);
 
     command.publish(80000.0);
     endpoint.send("0.35");

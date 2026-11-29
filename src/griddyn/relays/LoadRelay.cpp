@@ -27,15 +27,15 @@ const ModelDescription& LoadRelay::getModelDescription() const
          command({"delay"}, units::defunit, "Delay"),
          parameter({"voltagedelay"},
                    &LoadRelay::mVoltageDelay,
-                   units::defunit,
+                   units::s,
                    "The delay on the voltage trip"),
          parameter({"frequencydelay"},
                    &LoadRelay::mFrequencyDelay,
-                   units::defunit,
+                   units::s,
                    "The delay on the frequency tripping"),
          parameter({"offtime"},
                    &LoadRelay::mOffTime,
-                   units::defunit,
+                   units::s,
                    "The time before the load comes back on line if the trip")});
     return description;
 }
@@ -81,10 +81,11 @@ void LoadRelay::set(std::string_view param, double val, units::unit unitType)
     if ((param == "cutoutvoltage") || (param == "voltagelimit")) {
         mCutoutVoltage = units::convert(val, unitType, units::puV, systemBasePower, baseVoltage());
     } else if ((param == "cutoutfrequency") || (param == "freqlimit")) {
-        mCutoutFrequency = units::convert(val, unitType, units::puHz, systemBaseFrequency);
+        mCutoutFrequency =
+            units::convert(val, unitType, units::puHz, get("basefrequency", units::Hz));
     } else if (param == "delay") {
-        mVoltageDelay = val;
-        mFrequencyDelay = val;
+        mVoltageDelay = units::convert(val, unitType, units::s);
+        mFrequencyDelay = mVoltageDelay;
     } else {
         Relay::set(param, val, unitType);
     }

@@ -10,16 +10,20 @@
  * @brief Shared engineering-unit context for scalar, vector, and solver-state measurements.
  */
 
+#include "../GridBus.h"
+#include "../Link.h"
 #include "core/CoreObject.h"
 #include "units/units.hpp"
 #include <cmath>
+#include <string_view>
 
 namespace griddyn {
 /** @brief Convert measurement values using the target object's system bases.
  *
  * Captures base power and voltage once so a vector can reuse the same conversion
- * context for every element. Per-unit frequency uses the configured frequency
- * base, rather than the power base. Gain and bias belong to the caller.
+ * context when its elements share a base. Voltage uses volts, current,
+ * impedance, and admittance use watts and volts, and frequency uses hertz. Gain and
+ * bias belong to the caller.
  *
  * The object is queried during construction and is not retained. Reconstruct
  * this context after changing system bases. This helper does not infer units
@@ -39,23 +43,40 @@ class GrabberUnitConversion {
      * @param input Native measurement units.
      * @param output Requested measurement units, or units::defunit for native values.
      * @param object Target supplying basepower, basevoltage, and basefrequency.
-     *        May be null, in which case basepower defaults to 100, basevoltage
-     *        to 1 (in the object's base-parameter conventions), and frequency to 60 Hz.
+     *        May be null, in which case the bases default to 100 MW, 1 V, and 60 Hz.
+     * @param field Link measurement field used to select the terminal's voltage or frequency base.
      * @note An absent or invalid frequency base retains the 60 Hz fallback.
      */
-    GrabberUnitConversion(units::unit input, units::unit output, const CoreObject* object):
+    GrabberUnitConversion(units::unit input,
+                          units::unit output,
+                          const CoreObject* object,
+                          std::string_view field = {}):
         mInputUnits(input), mOutputUnits(output),
         mUseFrequencyBase(input == units::puHz || output == units::puHz)
     {
+        const auto physicalUnits = input.is_per_unit() ? output : input;
+        const bool usesElectricalBase = physicalUnits.has_same_base(units::A) ||
+            physicalUnits.has_same_base(units::ohm) || physicalUnits.has_same_base(units::S);
         if (object != nullptr) {
-            mBasePower = object->get("basepower");
-            mBaseVoltage = object->get("basevoltage");
+            mBasePower = object->get("basepower", usesElectricalBase ? units::W : units::defunit);
+            const bool useVolts = usesElectricalBase || physicalUnits.has_same_base(units::V);
+            const CoreObject* terminalBase = object;
+            if (!field.empty() && (useVolts || mUseFrequencyBase)) {
+                if (const auto* link = dynamic_cast<const Link*>(object)) {
+                    if (const auto* bus = link->getTerminalBus(field.ends_with('2') ? 2 : 1)) {
+                        terminalBase = bus;
+                    }
+                }
+            }
+            mBaseVoltage = terminalBase->get("basevoltage", useVolts ? units::V : units::defunit);
             if (mUseFrequencyBase) {
-                const auto frequency = object->get("basefrequency", units::Hz);
+                const auto frequency = terminalBase->get("basefrequency", units::Hz);
                 if (std::isfinite(frequency) && frequency > 0.0) {
                     mBaseFrequency = frequency;
                 }
             }
+        } else if (usesElectricalBase) {
+            mBasePower = units::convert(mBasePower, units::MW, units::W);
         }
     }
 

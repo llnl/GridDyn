@@ -19,6 +19,27 @@ class SourceTests: public GridDynSimulationTestFixture, public ::testing::Test {
 using namespace griddyn;
 using namespace griddyn::sources;
 
+TEST(SourceUnitTests, WaveformTimingAndPhaseUseExplicitUnits)
+{
+    PulseSource pulse;
+    pulse.set("period", 500.0, units::ms);
+    EXPECT_NEAR(pulse.get("period", units::s), 0.5, 1e-6);
+    pulse.set("frequency", 120.0, units::one / units::minute);
+    EXPECT_NEAR(pulse.get("period", units::s), 0.5, 1e-6);
+
+    struct SineProbe: SineSource {
+        using SineSource::frequency;
+    } sine;
+    sine.set("frequency", 120.0, units::one / units::minute);
+    EXPECT_NEAR(sine.frequency, 2.0, 1e-6);
+    sine.set("period", 250.0, units::ms);
+    EXPECT_NEAR(sine.frequency, 4.0, 1e-6);
+    sine.set("phase", 90.0, units::deg);
+    sine.set("dfdt", 60.0, units::Hz / units::minute);
+    EXPECT_NEAR(sine.get("phase", units::rad), kPI / 2.0, 1e-6);
+    EXPECT_NEAR(sine.get("dfdt", units::Hz / units::s), 1.0, 1e-6);
+}
+
 TEST_F(SourceTests, SourceTest1)
 {
     Source* src1 = new Source("gs", 45.0);

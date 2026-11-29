@@ -647,9 +647,9 @@ void Svd::set(std::string_view param, double val, unit unitType)
     } else if (param == "qmax") {
         Qmax = convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
     } else if (param == "vmax") {
-        Vmax = convert(val, unitType, puV, systemBasePower, localBaseVoltage);
+        Vmax = convert(val, unitType, puV, get("basevoltage", units::V));
     } else if (param == "vmin") {
-        Vmin = convert(val, unitType, puV, systemBasePower, localBaseVoltage);
+        Vmin = convert(val, unitType, puV, get("basevoltage", units::V));
     } else if (param == "yq") {
         const double convertedValue =
             convert(val, unitType, puMW, systemBasePower, localBaseVoltage);

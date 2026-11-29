@@ -62,23 +62,26 @@ void RampLoad::set(std::string_view param, double val, unit unitType)
     if (isSetHandled(RampLoad::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
     }
+    const auto rateUnits = [unitType](unit quantity) {
+        return unitType.has_same_base(quantity / units::s) ? unitType * units::s : unitType;
+    };
     if (param.length() == 4) {
         if ((param[0] == 'd') && (param[2] == 'd') && (param[3] == 't')) {
             switch (param[1]) {
                 case 'p':  // dpdt
-                    dPdt = convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
+                    dPdt = convert(val, rateUnits(units::W), puMW, systemBasePower);
                     break;
                 case 'r':  // drdt
-                    drdt = convert(val, unitType, puA, systemBasePower, localBaseVoltage);
+                    drdt = convertElectrical(val, rateUnits(units::ohm), puOhm);
                     break;
                 case 'x':  // dxdt
-                    dxdt = convert(val, unitType, puOhm, systemBasePower, localBaseVoltage);
+                    dxdt = convertElectrical(val, rateUnits(units::ohm), puOhm);
                     break;
                 case 'q':  // dqdt
-                    dQdt = convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
+                    dQdt = convert(val, rateUnits(units::W), puMW, systemBasePower);
                     break;
                 case 'i':  // didt
-                    dIpdt = convert(val, unitType, puOhm, systemBasePower, localBaseVoltage);
+                    dIpdt = convertElectrical(val, rateUnits(units::A), puA);
                     break;
                 case 'z':
                 case 'y':  // dzdt dydt
@@ -97,8 +100,7 @@ void RampLoad::set(std::string_view param, double val, unit unitType)
                 case 'p':
                     switch (param[1]) {
                         case 'i':  // dirdt dipdt
-                            dIpdt =
-                                convert(val, unitType, puOhm, systemBasePower, localBaseVoltage);
+                            dIpdt = convertElectrical(val, rateUnits(units::A), puA);
                             break;
                         case 'z':
                         case 'y':  // dzrdt dyrdt dzpdt dzrdt
@@ -111,8 +113,7 @@ void RampLoad::set(std::string_view param, double val, unit unitType)
                 case 'q':
                     switch (param[1]) {
                         case 'i':  // diqdt
-                            dIqdt =
-                                convert(val, unitType, puOhm, systemBasePower, localBaseVoltage);
+                            dIqdt = convertElectrical(val, rateUnits(units::A), puA);
                             break;
                         case 'z':
                         case 'y':  // dzqdt dyqdt

@@ -126,6 +126,35 @@ class StateReductionTests: public ::testing::Test {
     }
 };
 
+TEST_F(StateReductionTests, AreaVoltageVectorsAndJacobianUseEachBusBase)
+{
+    first->set("basevoltage", 12.47, units::kV);
+    second->set("basevoltage", 24940.0, units::V);
+
+    auto object = makeGrabbers("voltage(V)", &simulation);
+    auto state = makeStateGrabbers("voltage(V)", &simulation);
+    ASSERT_EQ(object.size(), 1U);
+    ASSERT_EQ(state.size(), 1U);
+
+    std::vector<double> voltages;
+    object.front()->grabVectorData(voltages);
+    ASSERT_EQ(voltages.size(), 2U);
+    EXPECT_NEAR(voltages[0], values[0] * 12470.0, 1e-9);
+    EXPECT_NEAR(voltages[1], values[2] * 24940.0, 1e-9);
+
+    state.front()->grabVectorData(data, cPflowSolverMode, voltages);
+    ASSERT_EQ(voltages.size(), 2U);
+    EXPECT_NEAR(voltages[0], values[0] * 12470.0, 1e-9);
+    EXPECT_NEAR(voltages[1], values[2] * 24940.0, 1e-9);
+
+    MatrixDataSparse<double> firstJacobian;
+    MatrixDataSparse<double> secondJacobian;
+    state.front()->outputVectorPartialDerivatives(data, firstJacobian, cPflowSolverMode, 0);
+    state.front()->outputVectorPartialDerivatives(data, secondJacobian, cPflowSolverMode, 1);
+    EXPECT_NEAR(firstJacobian.at(0, 0), 12470.0, 1e-9);
+    EXPECT_NEAR(secondJacobian.at(0, 2), 24940.0, 1e-9);
+}
+
 TEST_F(StateReductionTests, ReductionsReadTheSuppliedStateAndMatchObjectValues)
 {
     for (const auto& example : {FunctionCase{"sum(voltage)", 2.0},

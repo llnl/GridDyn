@@ -1342,15 +1342,25 @@ count_t GridArea::getLinkVector(std::vector<Link*>& linkVector, index_t start) c
 
 count_t GridArea::getVoltage(std::vector<double>& voltages, index_t start) const
 {
+    return getVoltage(voltages, defunit, start);
+}
+
+count_t GridArea::getVoltage(std::vector<double>& voltages, unit outputUnits, index_t start) const
+{
     count_t cnt = 0;
     for (auto* area : m_GridAreas) {
-        cnt += area->getVoltage(voltages, start + cnt);
+        cnt += area->getVoltage(voltages, outputUnits, start + cnt);
     }
 
     auto bsize = static_cast<index_t>(m_Buses.size());
     ensureSizeAtLeast(voltages, start + cnt + m_Buses.size());
     for (index_t kk = 0; kk < bsize; ++kk) {
-        voltages[static_cast<std::size_t>(start) + cnt + kk] = m_Buses[kk]->getVoltage();
+        const auto* bus = m_Buses[kk];
+        const double voltage = bus->getVoltage();
+        voltages[static_cast<std::size_t>(start) + cnt + kk] =
+            (outputUnits == defunit || outputUnits == units::puV) ?
+            voltage :
+            convert(voltage, units::puV, outputUnits, bus->get("basevoltage", units::V));
     }
     cnt += bsize;
     return cnt;

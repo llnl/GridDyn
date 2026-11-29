@@ -430,7 +430,8 @@ void GenModelClassical::set(std::string_view param, std::string_view val)
 void GenModelClassical::set(std::string_view param, double val, units::unit unitType)
 {
     if (param == "d") {
-        const auto damping = units::convert(val, unitType, units::puHz, systemBaseFrequency);
+        const auto damping =
+            units::convert(val, unitType, units::puHz, get("basefrequency", units::Hz));
         (void)GenModelClassical::getModelDescription().trySetLocal(*this, param, damping);
         return;
     }
@@ -451,7 +452,7 @@ double GenModelClassical::get(std::string_view param, units::unit unitType) cons
         return 2.0 * H;
     }
     if (param == "d") {
-        return units::convert(D, units::puHz, unitType, systemBaseFrequency);
+        return units::convert(D, units::puHz, unitType, GenModel::get("basefrequency", units::Hz));
     }
     if (const auto value =
             GenModelClassical::getModelDescription().tryGet(*this, param, unitType)) {

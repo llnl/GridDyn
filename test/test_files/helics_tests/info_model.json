@@ -4,6 +4,7 @@
     "name": "swing",
     "type": "infinite",
     "voltage": 1,
+    "basevoltage": 12.47,
     "load": { "name": "demand", "p": 0.5, "q": 0.2 }
   },
   "basepower": 100,
@@ -31,6 +32,18 @@
           "property": "p",
           "imaginary_property": "q"
         }
+      },
+      {
+        "key": "voltage_v",
+        "type": "double",
+        "unit": "V",
+        "info": { "object": "swing", "property": "voltage" }
+      },
+      {
+        "key": "voltage_kv",
+        "type": "double",
+        "unit": "kV",
+        "info": { "object": "swing", "property": "voltage" }
       },
       {
         "key": "unmapped",

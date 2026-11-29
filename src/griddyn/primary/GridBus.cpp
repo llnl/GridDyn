@@ -624,7 +624,7 @@ void GridBus::set(std::string_view param, double val, unit unitType)
         }
         voltage = convert(val, unitType, puV, localBaseVoltage * 1000.0);
     } else if ((param == "freq") || (param == "frequency") || (param == "dadt")) {
-        freq = convert(val, unitType, puHz, systemBaseFrequency);
+        freq = convert(val, unitType, puHz, get("basefrequency", units::Hz));
     } else if ((param == "basevoltage") || (param == "base vol") || (param == "vbase") ||
                (param == "voltagebase")) {
         localBaseVoltage = convert(val, unitType, kV);

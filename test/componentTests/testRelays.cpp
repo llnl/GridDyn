@@ -14,8 +14,12 @@
 #include "griddyn/comms/Communicator.h"
 #include "griddyn/comms/ControlMessage.h"
 #include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/relays/Breaker.h"
+#include "griddyn/relays/BusRelay.h"
 #include "griddyn/relays/ControlRelay.h"
 #include "griddyn/relays/DGProtectionRelay.h"
+#include "griddyn/relays/Fuse.h"
+#include "griddyn/relays/LoadRelay.h"
 #include "griddyn/relays/Pmu.h"
 #include "griddyn/relays/Sensor.h"
 #include "griddyn/relays/TimeOverCurrentRelay.h"
@@ -39,6 +43,57 @@
 using namespace griddyn;
 
 class RelayTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(RelayUnitTests, CurrentThresholdsUseAmpsAndThermalEnergyUsesSquaredAmps)
+{
+    struct BreakerProbe: relays::Breaker {
+        using Breaker::mLimit;
+    } breaker;
+    struct FuseProbe: relays::Fuse {
+        using Fuse::limit;
+        using Fuse::mp_I2T;
+    } fuse;
+    relays::TimeOverCurrentRelay relay;
+    for (auto* component : std::array<Relay*, 3>{&breaker, &fuse, &relay}) {
+        component->set("basepower", 100.0, units::MW);
+        component->set("basevoltage", 20000.0, units::V);
+    }
+    relay.set("voltagebase", 20000.0, units::V);
+
+    breaker.set("limit", 5000.0, units::A);
+    fuse.set("limit", 5000.0, units::A);
+    fuse.set("i2t", 25e6, units::A * units::A * units::s);
+    relay.set("pickup", 5000.0, units::A);
+    relay.set("instantaneous", 10000.0, units::A);
+    relay.set("resetmargin", 500.0, units::A);
+    EXPECT_NEAR(breaker.mLimit, 1.0, 1e-12);
+    EXPECT_NEAR(fuse.limit, 1.0, 1e-12);
+    EXPECT_NEAR(fuse.mp_I2T, 1.0, 1e-12);
+    EXPECT_NEAR(relay.get("pickup"), 1.0, 1e-12);
+    EXPECT_NEAR(relay.get("instantaneous"), 2.0, 1e-12);
+    EXPECT_NEAR(relay.get("resetmargin"), 0.1, 1e-12);
+}
+
+TEST(RelayUnitTests, FrequencyCutoutsUseTheConfiguredHertzBase)
+{
+    struct BusRelayProbe: relays::BusRelay {
+        using BusRelay::mCutoutFrequency;
+        using BusRelay::mFrequencyDelay;
+    } busRelay;
+    struct LoadRelayProbe: relays::LoadRelay {
+        using LoadRelay::mCutoutFrequency;
+        using LoadRelay::mFrequencyDelay;
+    } loadRelay;
+    for (auto* relay : std::array<Relay*, 2>{&busRelay, &loadRelay}) {
+        relay->set("basefrequency", 50.0, units::Hz);
+        relay->set("cutoutfrequency", 47.5, units::Hz);
+        relay->set("frequencydelay", 250.0, units::ms);
+    }
+    EXPECT_NEAR(busRelay.mCutoutFrequency, 0.95, 1e-12);
+    EXPECT_NEAR(loadRelay.mCutoutFrequency, 0.95, 1e-12);
+    EXPECT_NEAR(static_cast<double>(busRelay.mFrequencyDelay), 0.25, 1e-6);
+    EXPECT_NEAR(static_cast<double>(loadRelay.mFrequencyDelay), 0.25, 1e-6);
+}
 
 TEST(ZonalRelayTests, IndexedSettersUseTheEntireSuffix)
 {
@@ -367,6 +422,7 @@ TEST_F(RelayTests, DyrLoadsConstrainedTIOCR1TransformerRelay)
 {
     const std::string fileName = std::string(RELAY_TEST_DIRECTORY "test_tiocr1_dyr.xml");
     gds = readSimXMLFile(fileName);
+    gds->set("basepower", 125.0, units::MW);
 
     auto* highSide = gds->getBus(0);
     auto* lowSide = gds->getBus(1);
@@ -404,7 +460,8 @@ TEST_F(RelayTests, DyrLoadsConstrainedTIOCR1TransformerRelay)
     EXPECT_EQ(relay->get("terminal"), 2.0);
     EXPECT_EQ(relay->timeCurrentCurveSize(), 6U);
     EXPECT_NEAR(relay->get("pickup", units::A), 10050.0, 1e-9);
-    const auto secondPoint = relay->get("pickup", units::puA) * (10.60 / 10.05);
+    EXPECT_NEAR(relay->get("pickup", units::puA), 10050.0 * 20000.0 / 125e6, 1e-12);
+    const auto secondPoint = 10600.0 * 20000.0 / 125e6;
     EXPECT_NEAR(relay->operatingTime(secondPoint), 120.0, 1e-9);
 }
 

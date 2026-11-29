@@ -319,6 +319,19 @@ TEST(OptimizationFactoryTests, PrepObjectsIgnoresInvalidRequests)
 }
 #endif
 
+TEST(SimulationDescriptionTests, EngineeringTolerancesUseTheirOwnBases)
+{
+    griddyn::GridDynSimulation simulation;
+    simulation.set("basepower", 125.0, units::MW);
+    simulation.set("basevoltage", 20.0, units::kV);
+    simulation.set("voltagetolerance", 2.0, units::V);
+    simulation.set("poweradjustthreshold", 250.0, units::kW);
+    EXPECT_NEAR(simulation.get("voltagetolerance"), 1e-4, 1e-12);
+    EXPECT_NEAR(simulation.get("voltagetolerance", units::V), 2.0, 1e-12);
+    EXPECT_NEAR(simulation.get("poweradjustthreshold"), 0.002, 1e-12);
+    EXPECT_NEAR(simulation.get("poweradjustthreshold", units::kW), 250.0, 1e-12);
+}
+
 TEST(SimulationDescriptionTests, InheritedClockSettingsAndSimulationFlags)
 {
     griddyn::GridDynSimulation simulation;

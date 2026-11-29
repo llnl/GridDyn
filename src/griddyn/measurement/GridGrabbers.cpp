@@ -145,8 +145,8 @@ double GridGrabber::grabData()
     double val;
     if (mGrabberFunction) {
         val = mGrabberFunction(mObject);
-        if (outputUnits != defunit) {
-            val = GrabberUnitConversion(inputUnits, outputUnits, mObject).convert(val);
+        if (outputUnits != defunit && val != kNullVal) {
+            val = GrabberUnitConversion(inputUnits, outputUnits, mObject, field).convert(val);
         }
     } else {
         val = mObject->get(field, outputUnits);
@@ -159,17 +159,24 @@ double GridGrabber::grabData()
 void GridGrabber::grabVectorData(std::vector<double>& vdata)
 {
     vdata.clear();
-    if ((loaded) && (vectorGrab)) {
-        mVectorGrabberFunction(mObject, vdata);
-        scaleVector(vdata);
-    } else {
-        vdata.resize(0);
+    if (!loaded || !vectorGrab) {
+        return;
     }
+    if (inputUnits == units::puV && outputUnits != defunit &&
+        canonicalGrabberField(field) == "voltage") {
+        if (const auto* area = dynamic_cast<const GridArea*>(mObject)) {
+            area->getVoltage(vdata, outputUnits);
+            scaleVector(vdata, false);
+            return;
+        }
+    }
+    mVectorGrabberFunction(mObject, vdata);
+    scaleVector(vdata);
 }
 
-void GridGrabber::scaleVector(std::vector<double>& values) const
+void GridGrabber::scaleVector(std::vector<double>& values, bool convertUnits) const
 {
-    if (outputUnits != defunit) {
+    if (convertUnits && outputUnits != defunit) {
         const GrabberUnitConversion conversion(inputUnits, outputUnits, mObject);
         for (auto& value : values) {
             value = conversion.convert(value);

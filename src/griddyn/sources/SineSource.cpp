@@ -22,8 +22,8 @@ const ModelDescription& SineSource::getModelDescription() const
          command({"period", "sineperiod"}, units::defunit, "Period"),
          command({"pulseperiod"}, units::defunit, "Pulse period"),
          command({"pulseamplitude"}, units::defunit, "Pulse amplitude"),
-         parameter({"phase"}, &SineSource::phase, units::defunit, "Sine phase offset"),
-         parameter({"dfdt"}, &SineSource::dfdt, units::defunit, "Frequency ramp rate"),
+         parameter({"phase"}, &SineSource::phase, units::rad, "Sine phase offset"),
+         parameter({"dfdt"}, &SineSource::dfdt, units::Hz / units::s, "Frequency ramp rate"),
          parameter({"dadt"}, &SineSource::dAdt, units::defunit, "The rate of change of amplitude"),
          command({"pulsed"}, units::defunit, "Pulse the sinusoid"),
          localState("current_amplitude", &SineSource::Amp, "Instantaneous sine amplitude"),
@@ -135,11 +135,12 @@ void SineSource::set(std::string_view param, double val, units::unit unitType)
     if ((param == "a") || (param == "amplitude") || (param == "amp")) {
         Amp = val;
     } else if ((param == "frequency") || (param == "freq") || (param == "f")) {
-        frequency = val;
+        frequency = units::convert(val, unitType, units::Hz);
         sinePeriod = 1.0 / frequency;
     } else if ((param == "period") || (param == "sineperiod")) {
-        sinePeriod = val;
-        frequency = 1.0 / val;
+        const double seconds = units::convert(val, unitType, units::s);
+        sinePeriod = seconds;
+        frequency = 1.0 / seconds;
     } else if (param == "pulseperiod") {
         PulseSource::set("period", val, unitType);
     } else if (param == "pulseamplitude") {

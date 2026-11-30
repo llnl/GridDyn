@@ -356,9 +356,9 @@ static const std::map<std::string, fstateobjectPair> LINK_FUNCTIONS{
 {"linkreal", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getRealPower (1);}, puMW}},
 {"linkreactive", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getReactivePower (1);}, puMW}},
 {"z", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getTotalImpedance (1);}, puOhm}},
-{"y", {FUNCTION_SIGNATURE_OBJ_ONLY{return 1.0 / (static_cast<Link *> (obj)->getTotalImpedance (1));}, puOhm}},
+{"y", {FUNCTION_SIGNATURE_OBJ_ONLY{return 1.0 / (static_cast<Link *> (obj)->getTotalImpedance (1));}, units::pu * units::S}},
 {"r", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getRealImpedance (1);}, puOhm}},
-{"x", {FUNCTION_SIGNATURE_OBJ_ONLY{return 1.0 / (static_cast<Link *> (obj)->getImagImpedance (1));}, puOhm}},
+{"x", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getImagImpedance (1);}, puOhm}},
 {"current", {FUNCTION_SIGNATURE_OBJ_ONLY{return (static_cast<Link *> (obj)->getCurrent (1));}, puA}},
 {"realcurrent", {FUNCTION_SIGNATURE_OBJ_ONLY{return (static_cast<Link *> (obj)->getRealCurrent (1));}, puA}},
 {"imagcurrent", {FUNCTION_SIGNATURE_OBJ_ONLY{return (static_cast<Link *> (obj)->getImagCurrent (1));}, puA}},
@@ -371,9 +371,9 @@ static const std::map<std::string, fstateobjectPair> LINK_FUNCTIONS{
 {"linkreal2", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getRealPower (2);}, puMW}},
 {"linkreactive2", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getReactivePower (2);}, puMW}},
 {"z2", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getTotalImpedance (2);}, puOhm}},
-{"y2", {FUNCTION_SIGNATURE_OBJ_ONLY{return 1.0 / (static_cast<Link *> (obj)->getTotalImpedance (2));}, puOhm}},
+{"y2", {FUNCTION_SIGNATURE_OBJ_ONLY{return 1.0 / (static_cast<Link *> (obj)->getTotalImpedance (2));}, units::pu * units::S}},
 {"r2", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getRealImpedance (2);}, puOhm}},
-{"x2", {FUNCTION_SIGNATURE_OBJ_ONLY{return 1.0 / (static_cast<Link *> (obj)->getImagImpedance (2));}, puOhm}},
+{"x2", {FUNCTION_SIGNATURE_OBJ_ONLY{return static_cast<Link *> (obj)->getImagImpedance (2);}, puOhm}},
 {"current2", {FUNCTION_SIGNATURE_OBJ_ONLY{return (static_cast<Link *> (obj)->getCurrent (2));}, puA}},
 {"realcurrent2", {FUNCTION_SIGNATURE_OBJ_ONLY{return (static_cast<Link *> (obj)->getRealCurrent (2));}, puA}},
 {"imagcurrent2", {FUNCTION_SIGNATURE_OBJ_ONLY{return (static_cast<Link *> (obj)->getImagCurrent (2));}, puA}},
@@ -580,7 +580,7 @@ double StateGrabber::grabData(const StateData& stateDataValue, const SolverMode&
         }
         double val = fptr(cobj, stateDataValue, sMode);
         if (outputUnits != units::defunit) {
-            val = GrabberUnitConversion(inputUnits, outputUnits, cobj).convert(val);
+            val = GrabberUnitConversion(inputUnits, outputUnits, cobj, field).convert(val);
         }
         val = std::fma(val, gain, bias);
         return val;
@@ -641,7 +641,7 @@ void StateGrabber::outputPartialDerivatives(const StateData& stateDataValue,
     }
     double scale = gain;
     if (outputUnits != units::defunit) {
-        const GrabberUnitConversion conversion(inputUnits, outputUnits, cobj);
+        const GrabberUnitConversion conversion(inputUnits, outputUnits, cobj, field);
         scale *= conversion.affineScale();
     }
     if (scale != 1.0) {

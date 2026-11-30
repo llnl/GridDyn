@@ -90,12 +90,13 @@ namespace {
         std::vector<std::unique_ptr<StateGrabber>> mElements;  //!< Owned readers in output order.
 
         /** @brief Combine this vector's gain and affine unit-conversion Jacobian scale. */
-        [[nodiscard]] double derivativeScale() const
+        [[nodiscard]] double derivativeScale(size_t index) const
         {
             if (outputUnits == units::defunit) {
                 return gain;
             }
-            const GrabberUnitConversion conversion(inputUnits, outputUnits, cobj);
+            const auto* target = inputUnits == units::puV ? mElements[index]->getObject() : cobj;
+            const GrabberUnitConversion conversion(inputUnits, outputUnits, target);
             return gain * conversion.affineScale();
         }
 
@@ -195,11 +196,17 @@ namespace {
                 return;
             }
             const GrabberUnitConversion conversion(inputUnits, outputUnits, cobj);
+            const bool useBusBase = inputUnits == units::puV && outputUnits != units::defunit;
             values.reserve(mElements.size());
             for (const auto& element : mElements) {
-                const double value = element->grabData(data, mode);
-                values.push_back(std::fma(
-                    outputUnits == units::defunit ? value : conversion.convert(value), gain, bias));
+                double value = element->grabData(data, mode);
+                if (useBusBase) {
+                    value = GrabberUnitConversion(inputUnits, outputUnits, element->getObject())
+                                .convert(value);
+                } else if (outputUnits != units::defunit) {
+                    value = conversion.convert(value);
+                }
+                values.push_back(std::fma(value, gain, bias));
             }
         }
 
@@ -218,7 +225,7 @@ namespace {
             if (!vectorGrab) {
                 StateGrabber::outputVectorPartialDerivatives(data, matrix, mode, element);
             } else if (loaded && element < mElements.size()) {
-                MatrixDataScale<double> scaled(matrix, derivativeScale());
+                MatrixDataScale<double> scaled(matrix, derivativeScale(element));
                 mElements[element]->outputPartialDerivatives(data, scaled, mode);
             }
         }

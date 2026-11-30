@@ -423,20 +423,20 @@ void Governor::set(std::string_view param, double val, unit unitType)
             *this, param, convert(val, unitType, puMW, systemBasePower));
         delay.set("min", Pmin);
     } else if (param == "deadband") {
-        deadbandHigh = convert(val, unitType, puHz, systemBaseFrequency);
+        deadbandHigh = convert(val, unitType, puHz, get("basefrequency", units::Hz));
         if (deadbandHigh > 1.0) {
             deadbandHigh = deadbandHigh - 1.0;
         }
         deadbandLow = -deadbandHigh;
         dbb.set("deadband", deadbandHigh);
     } else if (param == "deadbandhigh") {
-        deadbandHigh = convert(val, unitType, puHz, systemBaseFrequency);
+        deadbandHigh = convert(val, unitType, puHz, get("basefrequency", units::Hz));
         if (deadbandHigh > 1.0) {
             deadbandHigh = deadbandHigh - 1.0;
         }
         dbb.set("deadbandhigh", deadbandHigh);
     } else if (param == "deadbandlow") {
-        deadbandLow = -convert(val, unitType, puHz, systemBaseFrequency);
+        deadbandLow = -convert(val, unitType, puHz, get("basefrequency", units::Hz));
         if (deadbandLow > 0.95) {
             deadbandLow = deadbandLow - 1.0;
         }
@@ -470,9 +470,9 @@ double Governor::get(std::string_view param, units::unit unitType) const
     } else if (param == "pmin") {
         out = convert(Pmin, puMW, unitType, systemBasePower);
     } else if ((param == "deadband") || (param == "deadbandhigh")) {
-        out = convert(deadbandHigh, puHz, unitType, systemBaseFrequency);
+        out = convert(deadbandHigh, puHz, unitType, GridSubModel::get("basefrequency", units::Hz));
     } else if (param == "deadbandlow") {
-        out = convert(deadbandLow, puHz, unitType, systemBaseFrequency);
+        out = convert(deadbandLow, puHz, unitType, GridSubModel::get("basefrequency", units::Hz));
     } else if (const auto value = Governor::getModelDescription().tryGet(*this, param, unitType)) {
         out = *value;
     } else {

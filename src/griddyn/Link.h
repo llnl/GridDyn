@@ -282,6 +282,11 @@ class Link: public GridPrimary {
         set(std::string_view param, double val, units::unit unitType = units::defunit) override;
 
     GridBus* getBus(index_t busInd) const override;
+    /** @brief Get a bus by terminal number, independent of bus IDs. */
+    GridBus* getTerminalBus(index_t terminal) const
+    {
+        return terminal == 1 ? B1 : (terminal == 2 ? B2 : nullptr);
+    }
 
     CoreObject* getSubObject(std::string_view typeName, index_t num) const override;
 

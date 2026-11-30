@@ -95,10 +95,18 @@ void Fuse::set(std::string_view param, double val, units::unit unitType)
     if (isSetHandled(Fuse::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
     }
-    if (param == "limit") {
-        limit = convert(val, unitType, puA, systemBasePower, Vbase);
-    } else if (param == "i2t") {
-        mp_I2T = convert(val, unitType, puA, systemBasePower, Vbase);
+    if (param == "limit" || param == "i2t") {
+        const double configuredBase = get("basevoltage", units::kV);
+        const double voltageBase = configuredBase > 0.0 ? configuredBase : Vbase;
+        const double currentBase = 1000.0 * systemBasePower / voltageBase;
+        constexpr auto thermalUnits = units::A * units::A * units::s;
+        if (param == "limit") {
+            limit = convert(val, unitType, puA, currentBase);
+        } else if (unitType.has_same_base(thermalUnits)) {
+            mp_I2T = convert(val, unitType, units::pu * thermalUnits, currentBase * currentBase);
+        } else {
+            mp_I2T = convert(val, unitType, puA, currentBase);
+        }
     } else if (param == "minblowtime") {
         if (val > 0.001) {
             minBlowTime = val;

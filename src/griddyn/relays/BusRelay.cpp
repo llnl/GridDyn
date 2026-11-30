@@ -79,24 +79,25 @@ void BusRelay::set(std::string_view param, double val, units::unit unitType)
             setConditionLevel(0, mCutoutVoltage);
         }
     } else if ((param == "cutoutfrequency") || (param == "freqlimit")) {
-        mCutoutFrequency = units::convert(val, unitType, units::puHz, systemBaseFrequency);
+        mCutoutFrequency =
+            units::convert(val, unitType, units::puHz, get("basefrequency", units::Hz));
         if (opFlags[DYN_INITIALIZED]) {
             setConditionLevel(1, mCutoutFrequency);
         }
     } else if (param == "delay") {
-        mVoltageDelay = val;
-        mFrequencyDelay = val;
+        mVoltageDelay = units::convert(val, unitType, units::s);
+        mFrequencyDelay = mVoltageDelay;
         if (opFlags[DYN_INITIALIZED]) {
             setActionTrigger(0, 0, mVoltageDelay);
             setActionTrigger(0, 1, mFrequencyDelay);
         }
     } else if (param == "voltagedelay") {
-        mVoltageDelay = val;
+        mVoltageDelay = units::convert(val, unitType, units::s);
         if (opFlags[DYN_INITIALIZED]) {
             setActionTrigger(0, 0, mVoltageDelay);
         }
     } else if (param == "frequencydelay") {
-        mFrequencyDelay = val;
+        mFrequencyDelay = units::convert(val, unitType, units::s);
         if (opFlags[DYN_INITIALIZED]) {
             setActionTrigger(0, 1, mFrequencyDelay);
         }

@@ -52,6 +52,22 @@ using namespace griddyn;
 
 class GovernorTests: public GridDynSimulationTestFixture, public ::testing::Test {};
 
+TEST(GovernorModelTests, DeadbandsInHertzUseTheConfiguredFrequencyBase)
+{
+    Governor governor;
+    governor.set("basefrequency", 50.0, units::Hz);
+    governor.set("deadband", 0.05, units::Hz);
+    EXPECT_NEAR(governor.get("deadbandhigh"), 0.001, 1e-12);
+    EXPECT_NEAR(governor.get("deadbandlow"), -0.001, 1e-12);
+
+    governor.set("deadbandhigh", 0.1, units::Hz);
+    governor.set("deadbandlow", 0.15, units::Hz);
+    EXPECT_NEAR(governor.get("deadbandhigh"), 0.002, 1e-12);
+    EXPECT_NEAR(governor.get("deadbandlow"), -0.003, 1e-12);
+    EXPECT_NEAR(governor.get("deadbandhigh", units::Hz), 0.1, 1e-12);
+    EXPECT_NEAR(governor.get("deadbandlow", units::Hz), -0.15, 1e-12);
+}
+
 namespace {
 void configureTgov1(governors::GovernorTgov1& governor)
 {

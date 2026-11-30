@@ -37,7 +37,7 @@ class GridGrabber: public ObjectOperatorInterface {
     double gain = 1.0;  //!< gain multiplier on the output data
     double bias = 0.0;  //!< bias shift on the output
   protected:
-    void scaleVector(std::vector<double>& values) const;
+    void scaleVector(std::vector<double>& values, bool convertUnits = true) const;
     mutable std::string mDescription;  //!< a description of the grabber
     CoreObject* mObject = nullptr;  //!< the target core object to grab the data from
     std::function<double(CoreObject*)>

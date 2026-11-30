@@ -97,7 +97,7 @@ const ModelDescription& TimeOverCurrentRelay::getModelDescription() const
                    "Link terminal (1 or 2)"),
          parameter({"voltagebase"},
                    &TimeOverCurrentRelay::mVoltageBase,
-                   units::defunit,
+                   units::kV,
                    "Voltage base for current conversion")});
     return description;
 }
@@ -139,6 +139,11 @@ void TimeOverCurrentRelay::set(std::string_view param, std::string_view val)
     }
 }
 
+double TimeOverCurrentRelay::currentBaseInAmps() const
+{
+    return 1000.0 * systemBasePower / mVoltageBase;
+}
+
 void TimeOverCurrentRelay::setTimeCurrentCurve(std::span<const TimeCurrentPoint> points,
                                                units::unit currentUnit)
 {
@@ -148,13 +153,13 @@ void TimeOverCurrentRelay::setTimeCurrentCurve(std::span<const TimeCurrentPoint>
 
     std::vector<TimeCurrentPoint> converted;
     converted.reserve(points.size());
+    const auto currentBase = currentBaseInAmps();
     for (const auto& point : points) {
         if (!std::isfinite(point.current) || point.current <= 0.0 ||
             !std::isfinite(static_cast<double>(point.time)) || point.time < timeZero) {
             throw InvalidParameterValue("time-current curve point is invalid");
         }
-        const auto current =
-            units::convert(point.current, currentUnit, units::puA, systemBasePower, mVoltageBase);
+        const auto current = units::convert(point.current, currentUnit, units::puA, currentBase);
         if (!std::isfinite(current) || current <= 0.0) {
             throw InvalidParameterValue("time-current curve current conversion is invalid");
         }
@@ -182,13 +187,12 @@ void TimeOverCurrentRelay::set(std::string_view param, double val, units::unit u
         return;
     }
     if (key == "pickup" || key == "pickuplevel" || key == "ipickup" || key == "limit") {
-        mPickup = units::convert(val, unitType, units::puA, systemBasePower, mVoltageBase);
+        mPickup = units::convert(val, unitType, units::puA, currentBaseInAmps());
     } else if (key == "instantaneous" || key == "instantaneouspickup" || key == "instpickup" ||
                key == "highset") {
-        mInstantaneousPickup =
-            units::convert(val, unitType, units::puA, systemBasePower, mVoltageBase);
+        mInstantaneousPickup = units::convert(val, unitType, units::puA, currentBaseInAmps());
     } else if (key == "resetmargin" || key == "margin") {
-        mResetMargin = units::convert(val, unitType, units::puA, systemBasePower, mVoltageBase);
+        mResetMargin = units::convert(val, unitType, units::puA, currentBaseInAmps());
     } else {
         Relay::set(param, val, unitType);
     }
@@ -202,15 +206,14 @@ double TimeOverCurrentRelay::get(std::string_view param, units::unit unitType) c
         return *value;
     }
     if (key == "pickup" || key == "pickuplevel" || key == "ipickup" || key == "limit") {
-        return units::convert(mPickup, units::puA, unitType, systemBasePower, mVoltageBase);
+        return units::convert(mPickup, units::puA, unitType, currentBaseInAmps());
     }
     if (key == "instantaneous" || key == "instantaneouspickup" || key == "instpickup" ||
         key == "highset") {
-        return units::convert(
-            mInstantaneousPickup, units::puA, unitType, systemBasePower, mVoltageBase);
+        return units::convert(mInstantaneousPickup, units::puA, unitType, currentBaseInAmps());
     }
     if (key == "resetmargin" || key == "margin") {
-        return units::convert(mResetMargin, units::puA, unitType, systemBasePower, mVoltageBase);
+        return units::convert(mResetMargin, units::puA, unitType, currentBaseInAmps());
     }
 
     if (key == "tripped") {

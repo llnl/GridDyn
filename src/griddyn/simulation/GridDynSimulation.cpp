@@ -50,6 +50,12 @@ std::atomic<GridDynSimulation*> GridDynSimulation::s_instance{nullptr};
 // local search functions for MPI based objects
 static count_t searchForGridlabDobject(const CoreObject* obj);
 
+static double voltageToleranceBase(const GridDynSimulation& simulation)
+{
+    const double configuredBase = simulation.get("basevoltage", units::V);
+    return configuredBase > 0.0 ? configuredBase : 120000.0;
+}
+
 void GridDynSimulation::partitionedDiagnostic(std::string_view message) const
 {
     if (!controlFlags[PARTITIONED_DIAGNOSTICS_FLAG]) {
@@ -1007,7 +1013,8 @@ void GridDynSimulation::set(std::string_view param, double val, units::unit unit
         return;
     }
     if (param == "voltagetolerance") {
-        tols.voltageTolerance = units::convert(val, unitType, units::puV, systemBasePower);
+        tols.voltageTolerance =
+            units::convert(val, unitType, units::puV, voltageToleranceBase(*this));
     } else if (param == "poweradjustthreshold") {
         powerAdjustThreshold = units::convert(val, unitType, units::puMW, systemBasePower);
     } else if (param == "defpowerflow") {
@@ -1134,9 +1141,12 @@ double GridDynSimulation::get(std::string_view param, units::unit unitType) cons
             fval = 0;
         }
     } else if (param == "voltagetolerance") {
-        fval = tols.voltageTolerance;
+        fval = units::convert(tols.voltageTolerance,
+                              units::puV,
+                              unitType,
+                              voltageToleranceBase(*this));
     } else if (param == "poweradjustthreshold") {
-        fval = powerAdjustThreshold;
+        fval = units::convert(powerAdjustThreshold, units::puMW, unitType, systemBasePower);
     } else {
         fval = GridSimulation::get(param, unitType);
     }

@@ -385,6 +385,9 @@ class GridArea: public GridPrimary {
     @return an index where the last value was placed
     */
     count_t getVoltage(std::vector<double>& voltages, index_t start = 0) const;
+    /** @brief Get bus voltages converted using each bus's voltage base. */
+    count_t
+        getVoltage(std::vector<double>& voltages, units::unit outputUnits, index_t start = 0) const;
     /** @brief get a vector of voltage from the attached buses
     @param[out] voltages the vector to put the bus  voltages
     @param[in] state  the system state

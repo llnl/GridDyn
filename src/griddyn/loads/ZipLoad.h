@@ -111,6 +111,7 @@ class ZipLoad: public GridLoad {
     double getr() const;
 
     double getx() const;
+    double convertElectrical(double value, units::unit from, units::unit to) const;
 
     void setup(double newYp);
 

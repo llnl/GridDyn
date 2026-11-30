@@ -23,7 +23,7 @@ const ModelDescription& PulseSource::getModelDescription() const
         &Source::getModelDescription(),
         {command({"type", "pulsetype"}, units::defunit, "Type", ModelFieldType::STRING),
          command({"a", "amplitude", "amp"}, units::defunit, "Denominator coefficients"),
-         parameter({"period"}, &PulseSource::period, units::defunit, "Pulse period"),
+         parameter({"period"}, &PulseSource::period, units::s, "Pulse period"),
          command({"frequency"}, units::defunit, "Frequency"),
          command({"dutycycle"}, units::defunit, "Dutycycle"),
          command({"shift"}, units::defunit, "Shift"),
@@ -159,7 +159,7 @@ void PulseSource::set(std::string_view param, double val, unit unitType)
         // done to ensure a new value is computed at the next update
         cycleTime -= period;
     } else if (param == "frequency") {
-        period = 1.0 / val;
+        period = 1.0 / units::convert(val, unitType, units::Hz);
     } else if (param == "dutycycle") {
         dutyCycle = val;
         // done to ensure a new value is computed at the next update

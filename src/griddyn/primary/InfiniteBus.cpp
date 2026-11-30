@@ -59,7 +59,7 @@ void infiniteBus::updateVoltageAngle(CoreTime time)
 {
     auto dt = static_cast<double>(time - prevTime);
 
-    angle += 2.0 * kPI * dt * (dfdt / 2.0 + (freq - 1.0));
+    angle += systemBaseFrequency * dt * ((freq - 1.0) + dfdt * dt / 2.0);
     freq += dfdt * dt;
     voltage += dvdt * dt;
 }
@@ -97,9 +97,13 @@ void infiniteBus::set(std::string_view param, double val, unit unitType)
         return;
     }
     if (param == "dvdt") {
-        dvdt = convert(val, unitType, puV, systemBasePower, localBaseVoltage);
+        const auto voltageUnits =
+            unitType.has_same_base(units::V / units::s) ? unitType * units::s : unitType;
+        dvdt = convert(val, voltageUnits, puV, get("basevoltage", units::V));
     } else if (param == "dfdt") {
-        dfdt = convert(val, unitType, puHz, systemBaseFrequency);
+        const auto frequencyUnits =
+            unitType.has_same_base(units::Hz / units::s) ? unitType * units::s : unitType;
+        dfdt = convert(val, frequencyUnits, puHz, get("basefrequency", units::Hz));
     } else {
         GridBus::set(param, val, unitType);
     }
@@ -124,7 +128,7 @@ double infiniteBus::getVoltage(const StateData& sD, const SolverMode& /*sMode*/)
 double infiniteBus::getAngle(const StateData& sD, const SolverMode& /*sMode*/) const
 {
     const double dt = (!sD.empty()) ? static_cast<double>(sD.time - prevTime) : 0.0;
-    return angle + 2 * kPI * (dt * ((freq - 1.0) + dfdt / 2));
+    return angle + systemBaseFrequency * dt * ((freq - 1.0) + dfdt * dt / 2.0);
 }
 
 double infiniteBus::getFreq(const StateData& sD, const SolverMode& /*sMode*/) const

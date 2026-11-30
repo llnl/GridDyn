@@ -44,6 +44,57 @@
 using namespace griddyn;
 using namespace griddyn::loads;
 
+TEST(LoadUnitTests, ZipParametersUseElectricalBasesAndPreserveNominalPowerUnits)
+{
+    ZipLoad load;
+    load.set("basepower", 100.0, units::MW);
+    load.set("basevoltage", 20.0, units::kV);
+    load.set("ip", 500.0, units::A);
+    load.set("iq+", 250.0, units::A);
+    load.set("r", 8.0, units::ohm);
+    load.set("x", 4.0, units::ohm);
+
+    EXPECT_NEAR(load.get("ip"), 0.1, 1e-12);
+    EXPECT_NEAR(load.get("iq", units::A), 250.0, 1e-9);
+    EXPECT_NEAR(load.get("ip", units::MW), 10.0, 1e-12);
+    EXPECT_NEAR(load.get("r"), 2.0, 1e-12);
+    EXPECT_NEAR(load.get("x", units::ohm), 4.0, 1e-12);
+    EXPECT_NEAR(load.get("y", units::S), 1.0 / std::hypot(8.0, 4.0), 1e-12);
+}
+
+TEST(LoadUnitTests, RampAndSwitchedShuntConvertEngineeringUnits)
+{
+    struct RampProbe: RampLoad {
+        using RampLoad::dIpdt;
+        using RampLoad::dIqdt;
+        using RampLoad::dPdt;
+        using RampLoad::drdt;
+        using RampLoad::dxdt;
+    } ramp;
+    ramp.set("basepower", 100.0, units::MW);
+    ramp.set("basevoltage", 20.0, units::kV);
+    ramp.set("dipdt", 500.0, units::A / units::s);
+    ramp.set("diqdt", 250.0, units::A);
+    ramp.set("dpdt", 10.0, units::MW / units::s);
+    ramp.set("drdt", 0.4, units::ohm / units::s);
+    ramp.set("dxdt", 0.2, units::ohm / units::s);
+    EXPECT_NEAR(ramp.dIpdt, 0.1, 1e-12);
+    EXPECT_NEAR(ramp.dIqdt, 0.05, 1e-12);
+    EXPECT_NEAR(ramp.dPdt, 0.1, 1e-12);
+    EXPECT_NEAR(ramp.drdt, 0.1, 1e-12);
+    EXPECT_NEAR(ramp.dxdt, 0.05, 1e-12);
+
+    struct ShuntProbe: Svd {
+        using Svd::Vmax;
+        using Svd::Vmin;
+    } shunt;
+    shunt.set("basevoltage", 20.0, units::kV);
+    shunt.set("vmin", 19.0, units::kV);
+    shunt.set("vmax", 21000.0, units::V);
+    EXPECT_NEAR(shunt.Vmin, 0.95, 1e-12);
+    EXPECT_NEAR(shunt.Vmax, 1.05, 1e-12);
+}
+
 static constexpr std::string_view loadTestDirectory{GRIDDYN_TEST_DIRECTORY "/load_tests/"};
 static constexpr std::string_view gridlabdTestDirectory{GRIDDYN_TEST_DIRECTORY "/gridlabD_tests/"};
 

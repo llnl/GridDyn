@@ -94,6 +94,7 @@ class TimeOverCurrentRelay: public Relay {
   private:
     static Curve curveFromString(std::string_view curveName);
     static std::string curveToString(Curve curve);
+    double currentBaseInAmps() const;
     void validateParameters() const;
 
     Curve mCurve = Curve::IEC_STANDARD_INVERSE;
@@ -104,7 +105,7 @@ class TimeOverCurrentRelay: public Relay {
     double mTimeDial = 1.0;  //!< dimensionless inverse-time multiplier
     double mResetMargin = 0.0;  //!< [puA] amount below pickup required to reset
     index_t mTerminal = 1;  //!< link terminal (1 or 2)
-    double mVoltageBase = 120.0;  //!< [kV], retained for puA conversion parity with other relays
+    double mVoltageBase = 120.0;  //!< [kV] voltage base for current conversion
     std::vector<TimeCurrentPoint> mTimeCurrentCurve;  //!< current [puA], time [s]
     bool mTripped = false;
     bool mRetirementPending = false;

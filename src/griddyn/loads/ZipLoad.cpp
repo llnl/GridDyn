@@ -228,6 +228,15 @@ void ZipLoad::set(std::string_view param, std::string_view val)
     }
 }
 
+double ZipLoad::convertElectrical(double value, unit from, unit to) const
+{
+    return convert(value,
+                   from,
+                   to,
+                   convert(systemBasePower, units::MW, units::W),
+                   get("basevoltage", units::V));
+}
+
 double ZipLoad::get(std::string_view param, unit unitType) const
 {
     if (const auto value = ZipLoad::getModelDescription().tryGet(*this, param, unitType)) {
@@ -243,16 +252,18 @@ double ZipLoad::get(std::string_view param, unit unitType) const
                 val = convert(getQ(), puMW, unitType, systemBasePower);
                 break;
             case 'r':
-                val = getr();
+                val = convertElectrical(getr(), puOhm, unitType);
                 break;
             case 'x':
-                val = getx();
+                val = convertElectrical(getx(), puOhm, unitType);
                 break;
             case 'z':
-                val = std::abs(std::complex<double>(getr(), getx()));
+                val = convertElectrical(std::hypot(getr(), getx()), puOhm, unitType);
                 break;
             case 'y':
-                val = std::abs(1.0 / std::complex<double>(getr(), getx()));
+                val = convertElectrical(std::abs(1.0 / std::complex<double>(getr(), getx())),
+                                        units::pu * units::S,
+                                        unitType);
                 break;
             case 'g':
                 val = 1 / getr();
@@ -270,9 +281,11 @@ double ZipLoad::get(std::string_view param, unit unitType) const
     } else if (param == "yq") {
         val = convert(Yq, puMW, unitType, systemBasePower);
     } else if (param == "ip") {
-        val = convert(Ip, puMW, unitType, systemBasePower);
+        val = unitType.has_same_base(units::A) ? convertElectrical(Ip, puA, unitType) :
+                                                 convert(Ip, puMW, unitType, systemBasePower);
     } else if (param == "iq") {
-        val = convert(Iq, puMW, unitType, systemBasePower);
+        val = unitType.has_same_base(units::A) ? convertElectrical(Iq, puA, unitType) :
+                                                 convert(Iq, puMW, unitType, systemBasePower);
     } else if (param == "pf") {
         val = pfq;
     } else if (param == "basevoltage" || param == "vbase") {
@@ -288,6 +301,11 @@ void ZipLoad::set(std::string_view param, double val, unit unitType)
     if (isSetHandled(ZipLoad::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
     }
+    const auto currentInPerUnit = [&] {
+        return unitType.has_same_base(units::A) ?
+            convertElectrical(val, unitType, puA) :
+            convert(val, unitType, puA, systemBasePower, localBaseVoltage);
+    };
     if (param.length() == 1) {
         switch (param[0]) {
             case 'p':
@@ -297,10 +315,10 @@ void ZipLoad::set(std::string_view param, double val, unit unitType)
                 setQ(convert(val, unitType, puMW, systemBasePower, localBaseVoltage));
                 break;
             case 'r':
-                setr(convert(val, unitType, puOhm, systemBasePower, localBaseVoltage));
+                setr(convertElectrical(val, unitType, puOhm));
                 break;
             case 'x':
-                setx(convert(val, unitType, puOhm, systemBasePower, localBaseVoltage));
+                setx(convertElectrical(val, unitType, puOhm));
                 break;
             case 'g':
                 setup(convert(val, unitType, puMW, systemBasePower, localBaseVoltage));
@@ -330,10 +348,10 @@ void ZipLoad::set(std::string_view param, double val, unit unitType)
             Yq += convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
             checkFaultChange();
         } else if ((param == "ir+") || (param == "ip+")) {
-            Ip += convert(val, unitType, puA, systemBasePower, localBaseVoltage);
+            Ip += currentInPerUnit();
             checkFaultChange();
         } else if (param == "iq+") {
-            Iq += convert(val, unitType, puA, systemBasePower, localBaseVoltage);
+            Iq += currentInPerUnit();
             checkFaultChange();
         } else {
             GridSecondary::set(param, val, unitType);  // NOLINT
@@ -370,9 +388,9 @@ void ZipLoad::set(std::string_view param, double val, unit unitType)
     } else if ((param == "yq") || (param == "shunt b") || (param == "zq")) {
         setYq(convert(val, unitType, puMW, systemBasePower, localBaseVoltage));
     } else if ((param == "ir") || (param == "ip")) {
-        setIp(convert(val, unitType, puA, systemBasePower, localBaseVoltage));
+        setIp(currentInPerUnit());
     } else if (param == "iq") {
-        setIq(convert(val, unitType, puA, systemBasePower, localBaseVoltage));
+        setIq(currentInPerUnit());
     } else if ((param == "pf") || (param == "powerfactor")) {
         if (val != 0.0) {
             if (std::abs(val) <= 1.0) {
@@ -398,12 +416,12 @@ void ZipLoad::set(std::string_view param, double val, unit unitType)
         opFlags.set(USE_POWER_FACTOR_FLAG);
     } else if (param == "vpqmin") {
         if (!opFlags[NO_PQVOLTAGE_LIMIT]) {
-            Vpqmin = convert(val, unitType, puV, systemBasePower, localBaseVoltage);
+            Vpqmin = convert(val, unitType, puV, get("basevoltage", units::V));
             trigVVlow = 1.0 / (Vpqmin * Vpqmin);
         }
     } else if (param == "vpqmax") {
         if (!opFlags[NO_PQVOLTAGE_LIMIT]) {
-            Vpqmax = convert(val, unitType, puV, systemBasePower, localBaseVoltage);
+            Vpqmax = convert(val, unitType, puV, get("basevoltage", units::V));
             trigVVhigh = 1.0 / (Vpqmax * Vpqmax);
         }
     } else if (param == "pqlowvlimit") {

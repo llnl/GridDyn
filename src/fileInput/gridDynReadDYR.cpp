@@ -1499,9 +1499,7 @@ namespace {
 
         std::array<relays::TimeOverCurrentRelay::TimeCurrentPoint, 6> points{};
         for (std::size_t point = 0; point < points.size(); ++point) {
-            // The observed TIOCR1 values are interpreted as kA on the
-            // monitored transformer terminal.  Convert to A here because the
-            // relay's public table API accepts an explicit units argument.
+            // The observed values are interpreted as kA on the monitored terminal.
             points[point] = {.current = params[17U + (2U * point)] * 1000.0,
                              .time = params[18U + (2U * point)]};
         }
@@ -1510,6 +1508,7 @@ namespace {
         relay->setSource(transformer);
         relay->setSink(transformer);
         relay->set("terminal", static_cast<double>(terminal));
+        relay->set("basepower", owner->get("basepower", units::MW), units::MW);
         relay->set("voltagebase", voltageBase, units::kV);
         relay->setTimeCurrentCurve(points, units::A);
         owner->add(relay.release());

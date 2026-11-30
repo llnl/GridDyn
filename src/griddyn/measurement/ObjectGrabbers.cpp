@@ -396,10 +396,9 @@ static const std::map<std::string_view, fobjectPair, std::less<std::string_view>
     {"z", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getTotalImpedance(1); }, puOhm}},
     {"y",
      {[](CoreObject* obj) { return 1.0 / (static_cast<Link*>(obj)->getTotalImpedance(1)); },
-      puOhm}},
+      units::pu* units::S}},
     {"r", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getRealImpedance(1); }, puOhm}},
-    {"x",
-     {[](CoreObject* obj) { return 1.0 / (static_cast<Link*>(obj)->getImagImpedance(1)); }, puOhm}},
+    {"x", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getImagImpedance(1); }, puOhm}},
     {"current", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getCurrent(1)); }, puA}},
     {"realcurrent",
      {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getRealCurrent(1)); }, puA}},
@@ -410,7 +409,11 @@ static const std::map<std::string_view, fobjectPair, std::less<std::string_view>
     {"voltage", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getVoltage(1)); }, puV}},
     {"busangle", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getBusAngle(1)); }, rad}},
     {"busfreq",
-     {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getBus(1)->getFreq()); }, Hz}},
+     {[](CoreObject* obj) {
+          const auto* bus = static_cast<Link*>(obj)->getTerminalBus(1);
+          return bus != nullptr ? bus->getFreq() : kNullVal;
+      },
+      puHz}},
     // functions for to side
     {"real2", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getRealPower(2); }, puMW}},
     {"reactive2",
@@ -421,10 +424,9 @@ static const std::map<std::string_view, fobjectPair, std::less<std::string_view>
     {"z2", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getTotalImpedance(2); }, puOhm}},
     {"y2",
      {[](CoreObject* obj) { return 1.0 / (static_cast<Link*>(obj)->getTotalImpedance(2)); },
-      puOhm}},
+      units::pu* units::S}},
     {"r2", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getRealImpedance(2); }, puOhm}},
-    {"x2",
-     {[](CoreObject* obj) { return 1.0 / (static_cast<Link*>(obj)->getImagImpedance(2)); }, puOhm}},
+    {"x2", {[](CoreObject* obj) { return static_cast<Link*>(obj)->getImagImpedance(2); }, puOhm}},
     {"current2", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getCurrent(2)); }, puA}},
     {"realcurrent2",
      {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getRealCurrent(2)); }, puA}},
@@ -435,7 +437,11 @@ static const std::map<std::string_view, fobjectPair, std::less<std::string_view>
     {"voltage2", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getVoltage(2)); }, puV}},
     {"busangle2", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getBusAngle(2)); }, rad}},
     {"busfreq2",
-     {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getBus(1)->getFreq()); }, Hz}},
+     {[](CoreObject* obj) {
+          const auto* bus = static_cast<Link*>(obj)->getTerminalBus(2);
+          return bus != nullptr ? bus->getFreq() : kNullVal;
+      },
+      puHz}},
     // non numbered fields
     {"angle", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getAngle()); }, rad}},
     {"loss", {[](CoreObject* obj) { return (static_cast<Link*>(obj)->getLoss()); }, puMW}},

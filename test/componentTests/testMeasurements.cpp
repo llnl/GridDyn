@@ -8,6 +8,7 @@
 #include "core/CoreExceptions.h"
 #include "griddyn/Exciter.h"
 #include "griddyn/Governor.h"
+#include "griddyn/Link.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/genmodels/GenModelClassical.h"
 #include "griddyn/measurement/Collector.h"
@@ -473,7 +474,8 @@ TEST(GrabberTests, FrequencyConversionsUseTheConfiguredSystemBase)
         auto* bus = new AcBus("bus");
         simulation.add(bus);
         simulation.set("basefrequency", frequency);
-        bus->set("freq", 1.02);
+        bus->set("freq", 1.02 * frequency, units::Hz);
+        EXPECT_NEAR(bus->getFreq(), 1.02, 1e-12);
         auto objectGrabbers = makeGrabbers("freq(Hz)", bus);
         auto stateGrabbers = makeStateGrabbers("freq(Hz)", bus);
         auto vectorGrabbers = makeGrabbers("freq(Hz)", &simulation);
@@ -488,6 +490,91 @@ TEST(GrabberTests, FrequencyConversionsUseTheConfiguredSystemBase)
         vectorGrabbers[0]->grabVectorData(values);
         ASSERT_EQ(values.size(), 1U);
         EXPECT_NEAR(values.front(), 1.02 * frequency, 1e-6);
+    }
+}
+
+TEST(GrabberTests, ClassicalGeneratorDampingUsesTheHertzBase)
+{
+    genmodels::GenModelClassical model;
+    model.set("basefrequency", 50.0, units::Hz);
+    model.set("d", 25.0, units::Hz);
+    EXPECT_NEAR(model.get("d"), 0.5, 1e-12);
+    EXPECT_NEAR(model.get("d", units::Hz), 25.0, 1e-12);
+}
+
+TEST(GrabberTests, LineCurrentAndImpedanceUseWattsAndVolts)
+{
+    class UnitFlowLink final: public Link {
+      public:
+        void updateLocalCache(const IOdata&, const StateData&, const SolverMode&) override {}
+        double getCurrent(id_type_t /*busId*/) const override { return 1.0; }
+        double getTotalImpedance(id_type_t /*busId*/) const override { return 1.0; }
+        double getImagImpedance(id_type_t /*busId*/) const override { return 0.25; }
+    } line;
+    line.set("basepower", 100.0, units::MW);
+    line.set("basevoltage", 12470.0, units::V);
+    auto grabbers = makeGrabbers("current(A),z(ohm),x2(ohm),y2(S)", &line);
+    ASSERT_EQ(grabbers.size(), 4U);
+    EXPECT_NEAR(grabbers[0]->grabData(), 1e8 / 12470.0, 1e-8);
+    EXPECT_NEAR(grabbers[1]->grabData(), 12470.0 * 12470.0 / 1e8, 1e-10);
+    EXPECT_NEAR(grabbers[2]->grabData(), 0.25 * 12470.0 * 12470.0 / 1e8, 1e-10);
+    EXPECT_NEAR(grabbers[3]->grabData(), 1e8 / (12470.0 * 12470.0), 1e-10);
+    auto stateGrabbers = makeStateGrabbers("x(ohm),y(S)", &line);
+    ASSERT_EQ(stateGrabbers.size(), 2U);
+    EXPECT_NEAR(stateGrabbers[0]->grabData(emptyStateData, cLocalSolverMode),
+                grabbers[2]->grabData(),
+                1e-10);
+    EXPECT_NEAR(stateGrabbers[1]->grabData(emptyStateData, cLocalSolverMode),
+                grabbers[3]->grabData(),
+                1e-10);
+}
+
+TEST(GrabberTests, LinkTerminalFrequenciesConvertFromPerUnit)
+{
+    GridBus from("from");
+    GridBus to("to");
+    Link line;
+    line.updateBus(&from, 1);
+    line.updateBus(&to, 2);
+    from.set("basefrequency", 50.0, units::Hz);
+    to.set("basefrequency", 60.0, units::Hz);
+    from.set("frequency", 0.98);
+    to.set("frequency", 1.02);
+
+    auto grabbers = makeGrabbers("busfreq(Hz),busfreq2(Hz)", &line);
+    ASSERT_EQ(grabbers.size(), 2U);
+    EXPECT_NEAR(grabbers[0]->grabData(), 49.0, 1e-12);
+    EXPECT_NEAR(grabbers[1]->grabData(), 61.2, 1e-12);
+}
+
+TEST(GrabberTests, LinkElectricalMeasurementsUseTheSelectedTerminalBase)
+{
+    class TerminalLink final: public Link {
+      public:
+        void updateLocalCache(const IOdata&, const StateData&, const SolverMode&) override {}
+        double getVoltage(id_type_t /*busId*/) const override { return 1.0; }
+        double getCurrent(id_type_t /*busId*/) const override { return 1.0; }
+    };
+    GridBus from("from");
+    GridBus to("to");
+    TerminalLink link;
+    from.set("basevoltage", 20.0, units::kV);
+    to.set("basevoltage", 100.0, units::kV);
+    link.set("basepower", 100.0, units::MW);
+    link.updateBus(&from, 1);
+    link.updateBus(&to, 2);
+
+    constexpr std::string_view fields = "voltage(kV),voltage2(kV),current(A),current2(A)";
+    const std::array<double, 4> expected{20.0, 100.0, 5000.0, 1000.0};
+    auto grabbers = makeGrabbers(fields, &link);
+    auto stateGrabbers = makeStateGrabbers(fields, &link);
+    ASSERT_EQ(grabbers.size(), expected.size());
+    ASSERT_EQ(stateGrabbers.size(), expected.size());
+    for (size_t index = 0; index < expected.size(); ++index) {
+        EXPECT_NEAR(grabbers[index]->grabData(), expected[index], 1e-10);
+        EXPECT_NEAR(stateGrabbers[index]->grabData(emptyStateData, cLocalSolverMode),
+                    expected[index],
+                    1e-10);
     }
 }
 

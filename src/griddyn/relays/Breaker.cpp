@@ -115,7 +115,9 @@ void Breaker::set(std::string_view param, double val, units::unit unitType)
         mRecloseTime1 = val;
         mRecloseTime2 = val;
     } else if (param == "limit") {
-        mLimit = convert(val, unitType, puA, systemBasePower, mVoltageBase);
+        const double configuredBase = get("basevoltage", units::kV);
+        const double voltageBase = configuredBase > 0.0 ? configuredBase : mVoltageBase;
+        mLimit = convert(val, unitType, puA, 1000.0 * systemBasePower / voltageBase);
     } else {
         Relay::set(param, val, unitType);
     }

@@ -17,6 +17,7 @@
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/primary/DcBus.h"
+#include "griddyn/primary/InfiniteBus.h"
 #include "griddyn/solvers/SolverInterface.h"
 #include "units/units.hpp"
 #include "utilities/MatrixDataCompact.hpp"
@@ -153,6 +154,39 @@ TEST(BusTests, ZipLoadBaseVoltageUsesExplicitUnitsAtApiBoundary)
     EXPECT_DOUBLE_EQ(ramp->get("basevoltage", units::V), 200000.0);
     std::unique_ptr<ZipLoad> copy(static_cast<ZipLoad*>(zip->clone()));
     EXPECT_DOUBLE_EQ(copy->get("basevoltage", units::V), 200000.0);
+}
+
+TEST(BusTests, ZipLoadVoltageLimitsUseTheBusBaseInVolts)
+{
+    GridBus bus("bus");
+    bus.set("basevoltage", 12.47, units::kV);
+    auto* zip = new ZipLoad(1.0, 0.0);
+    bus.add(zip);
+    zip->set("vpqmin", 11.223, units::kV);
+    zip->set("vpqmax", 13717.0, units::V);
+
+    EXPECT_NEAR(zip->getRealPower(0.8), (0.8 * 0.8) / (0.9 * 0.9), 1e-9);
+    EXPECT_DOUBLE_EQ(zip->getRealPower(1.0), 1.0);
+    EXPECT_NEAR(zip->getRealPower(1.2), (1.2 * 1.2) / (1.1 * 1.1), 1e-9);
+}
+
+TEST(BusTests, InfiniteBusRampsUsePhysicalRatesAndIntegratedFrequency)
+{
+    infiniteBus bus(1.0, 0.0, "ramp_bus");
+    bus.set("basevoltage", 20.0, units::kV);
+    bus.set("basefrequency", 50.0, units::Hz);
+    bus.set("dvdt", 1.0, units::kV / units::s);
+    bus.set("dfdt", 0.5, units::Hz / units::s);
+    bus.pFlowInitializeA(0.0, 0);
+
+    double unusedState = 0.0;
+    StateData state{2.0, &unusedState};
+    EXPECT_NEAR(bus.getVoltage(state, cLocalSolverMode), 1.1, 1e-12);
+    EXPECT_NEAR(bus.getFreq(state, cLocalSolverMode), 1.02, 1e-12);
+    EXPECT_NEAR(bus.getAngle(state, cLocalSolverMode), 2.0 * kPI, 1e-12);
+    bus.timestep(1.0, noInputs, cLocalSolverMode);
+    bus.timestep(2.0, noInputs, cLocalSolverMode);
+    EXPECT_NEAR(bus.getAngle(state, cLocalSolverMode), 2.0 * kPI, 1e-12);
 }
 
 TEST(BusTests, CheckCapableRejectsLoadAboveMaximumGeneration)

@@ -53,9 +53,9 @@ const ModelDescription& ExciterAC3Base::getModelDescription() const
          parameter({"kn"}, &ExciterAC3Base::mKn, units::one, "High-level damping slope"),
          parameter(
              {"efdn"}, &ExciterAC3Base::mEfdn, units::one, "Damping characteristic breakpoint"),
-         parameter({"kc"}, &ExciterAC3Base::mKc, units::one, "Rectifier commutating factor"),
+         parameter({"kc"}, &ExciterAC3Base::mKc, units::one, "Rectifier commuting factor"),
          parameter({"kd"}, &ExciterAC3Base::mKd, units::one, "Exciter loading factor"),
-         parameter({"ke"}, &ExciterAC3Base::mKe, units::one, "Field resistance"),
+         parameter({"ke"}, &ExciterAC3Base::make, units::one, "Field resistance"),
          parameter({"e1"}, &ExciterAC3Base::mE1, units::one, "First saturation voltage"),
          parameter({"se1"}, &ExciterAC3Base::mSe1, units::one, "First saturation factor"),
          parameter({"e2"}, &ExciterAC3Base::mE2, units::one, "Second saturation voltage"),
@@ -105,7 +105,7 @@ void ExciterAC3Base::copyParametersTo(ExciterAC3Base& target) const
     target.mEfdn = mEfdn;
     target.mKc = mKc;
     target.mKd = mKd;
-    target.mKe = mKe;
+    target.make = make;
     target.mE1 = mE1;
     target.mSe1 = mSe1;
     target.mE2 = mE2;
@@ -165,7 +165,7 @@ void ExciterAC3Base::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
                                mEfdn,
                                mKc,
                                mKd,
-                               mKe,
+                               make,
                                mE1,
                                mSe1,
                                mE2,
@@ -182,7 +182,7 @@ void ExciterAC3Base::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         maximumFieldValue() <= 0.0 ||
         (!updatedVariant() && maximumFieldValue() <= minimumFieldVoltage()) ||
         (mTb == 0.0 && mTc != 0.0) || mSe1 < 0.0 || mSe2 < 0.0 ||
-        (updatedVariant() && mKe <= 0.0)) {
+        (updatedVariant() && make <= 0.0)) {
         throw InvalidParameterValue("AC3 gains, time constants, field or regulator limits");
     }
     if (mSe2 == 0.0) {
@@ -217,8 +217,8 @@ ExciterAC3Base::Signal ExciterAC3Base::fieldFeedback(const Signal& field,
 {
     const auto saturation = mSaturation.evaluate(field.value);
     return detail::addSignals(detail::applyFunction(field,
-                                                    (mKe * field.value) + saturation.value,
-                                                    mKe + saturation.derivative),
+                                                    (make * field.value) + saturation.value,
+                                                    make + saturation.derivative),
                               detail::scaleSignal(detail::inputSignal<5>(inputs,
                                                                          exciterXadIfdInLocation),
                                                   mKd));
@@ -231,15 +231,15 @@ ExciterAC3Base::Signal ExciterAC3Base::fieldUpperBound(const IOdata& inputs) con
     }
     const double target = maximumFieldValue() - (mKd * inputs[exciterXadIfdInLocation]);
     const double minimum = minimumFieldVoltage();
-    if (target <= (mKe * minimum) + mSaturation(minimum)) {
+    if (target <= (make * minimum) + mSaturation(minimum)) {
         // Preserve the integrator floor if the current-dependent ceiling falls below it.
         return detail::constantSignal<5>(minimum);
     }
     double lower = minimum;
-    double upper = std::max(minimum + 1.0, target / mKe);
+    double upper = std::max(minimum + 1.0, target / make);
     for (int iteration = 0; iteration < 60; ++iteration) {
         const double middle = 0.5 * (lower + upper);
-        if ((mKe * middle) + mSaturation(middle) < target) {
+        if ((make * middle) + mSaturation(middle) < target) {
             lower = middle;
         } else {
             upper = middle;
@@ -247,7 +247,8 @@ ExciterAC3Base::Signal ExciterAC3Base::fieldUpperBound(const IOdata& inputs) con
     }
     const double voltage = 0.5 * (lower + upper);
     auto result = detail::constantSignal<5>(voltage);
-    result.input[exciterXadIfdInLocation] = -mKd / (mKe + mSaturation.evaluate(voltage).derivative);
+    result.input[exciterXadIfdInLocation] =
+        -mKd / (make + mSaturation.evaluate(voltage).derivative);
     return result;
 }
 

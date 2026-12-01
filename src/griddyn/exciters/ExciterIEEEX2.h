@@ -45,7 +45,7 @@ class ExciterIEEEX2: public detail::ExciterBlockDynamics<6> {
     double mTr = 0.02;
     double mTb = 0.0;
     double mTc = 0.0;
-    double mKe = 1.0;
+    double make = 1.0;
     double mTe = 1.0;
     double mKf = 0.1;
     double mTf1 = 1.0;

@@ -95,13 +95,11 @@ void InterpolatingPlayer::setNextValue()
     }
 
     const auto lastIndex = static_cast<index_t>(ts.size()) - 1;
-    const auto intervalSlope = [](double firstValue,
-                                  double lastValue,
-                                  CoreTime firstTime,
-                                  CoreTime lastTime) {
-        const auto interval = lastTime - firstTime;
-        return (interval == timeZero) ? 0.0 : (lastValue - firstValue) / interval;
-    };
+    const auto intervalSlope =
+        [](double firstValue, double lastValue, CoreTime firstTime, CoreTime lastTime) {
+            const auto interval = lastTime - firstTime;
+            return (interval == timeZero) ? 0.0 : (lastValue - firstValue) / interval;
+        };
 
     if (useSlopeField) {
         if (currIndex < lastIndex) {
@@ -110,10 +108,7 @@ void InterpolatingPlayer::setNextValue()
                                   ts.time(currIndex),
                                   ts.time(currIndex + 1));
         } else if (period > timeZero) {
-            slope = intervalSlope(ts.lastData(),
-                                  ts.data(0),
-                                  ts.lastTime(),
-                                  ts.time(0) + period);
+            slope = intervalSlope(ts.lastData(), ts.data(0), ts.lastTime(), ts.time(0) + period);
         } else {
             slope = 0.0;
         }
@@ -135,11 +130,9 @@ void InterpolatingPlayer::setNextValue()
             triggerTime = std::min(ts.time(0) + timeOffset, triggerTime + samplePeriod);
             value = ts.lastData() + slope * (triggerTime - previousCycleLastTime);
         } else {
-            slope = (lastIndex > 0) ? intervalSlope(ts.data(0),
-                                                    ts.data(1),
-                                                    ts.time(0),
-                                                    ts.time(1)) :
-                                      0.0;
+            slope = (lastIndex > 0) ?
+                intervalSlope(ts.data(0), ts.data(1), ts.time(0), ts.time(1)) :
+                0.0;
             if (triggerTime == negTime) {
                 triggerTime = ts.time(0) + timeOffset;
             }
@@ -154,8 +147,7 @@ void InterpolatingPlayer::setNextValue()
                           ts.time(currIndex - 1),
                           ts.time(currIndex));
     triggerTime = std::min(ts.time(currIndex) + timeOffset, triggerTime + samplePeriod);
-    value = ts.data(currIndex - 1) +
-        slope * (triggerTime - (ts.time(currIndex - 1) + timeOffset));
+    value = ts.data(currIndex - 1) + slope * (triggerTime - (ts.time(currIndex - 1) + timeOffset));
 }
 
 std::string InterpolatingPlayer::to_string() const

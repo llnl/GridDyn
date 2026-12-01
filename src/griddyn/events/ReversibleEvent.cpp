@@ -25,6 +25,9 @@ ReversibleEvent::ReversibleEvent(const EventInfo& gdEI, CoreObject* rootObject):
 void ReversibleEvent::updateEvent(const EventInfo& gdEI, CoreObject* rootObject)
 {
     Event::updateEvent(gdEI, rootObject);
+    hasUndo = false;
+    undoValue = kNullVal;
+    undoString.clear();
     grabber = createGrabber(field, m_obj);
     grabber->outputUnits = unitType;
     canUndo = grabber->loaded;
@@ -46,25 +49,37 @@ void ReversibleEvent::cloneTo(Event* evnt) const
     if (newEvent == nullptr) {
         return;
     }
-    newEvent->grabber = createGrabber(field, m_obj);
-    newEvent->grabber->outputUnits = grabber->outputUnits;
+    if (grabber) {
+        newEvent->grabber = createGrabber(field, m_obj);
+        if (newEvent->grabber) {
+            newEvent->grabber->outputUnits = grabber->outputUnits;
+        }
+    } else {
+        newEvent->grabber.reset();
+    }
     newEvent->canUndo = canUndo;
+    newEvent->hasUndo = hasUndo;
+    newEvent->undoValue = undoValue;
+    newEvent->stringEvent = stringEvent;
+    newEvent->undoString = undoString;
+    newEvent->newStringValue = newStringValue;
 }
 
 // virtual void updateEvent(EventInfo &gdEI, CoreObject *rootObject) override;
 ChangeCode ReversibleEvent::trigger()
 {
-    if (canUndo) {
-        undoValue = grabber->grabData();
-        hasUndo = true;
-    }
     if (stringEvent) {
         if (m_obj == nullptr) {
             armed = false;
             return ChangeCode::EXECUTION_FAILURE;
         }
+        const auto previousString = m_obj->getString(field);
         try {
             m_obj->set(field, newStringValue);
+            hasUndo = previousString != "NA";
+            if (hasUndo) {
+                undoString = previousString;
+            }
             return ChangeCode::PARAMETER_CHANGE;
         }
         catch (const std::invalid_argument&) {
@@ -72,40 +87,63 @@ ChangeCode ReversibleEvent::trigger()
         }
 
     } else {
-        return Event::trigger();
+        const double previousValue = (canUndo && grabber) ? grabber->grabData() : kNullVal;
+        const auto result = Event::trigger();
+        if (canUndo && result == ChangeCode::PARAMETER_CHANGE) {
+            undoValue = previousValue;
+            hasUndo = true;
+        }
+        return result;
     }
 }
 
 ChangeCode ReversibleEvent::trigger(CoreTime time)
 {
-    if (canUndo) {
-        undoValue = grabber->grabData();
-        hasUndo = true;
-    }
     if (stringEvent) {
-        ChangeCode ret = ChangeCode::NOT_TRIGGERED;
-        if (time >= triggerTime) {
-            if (m_obj == nullptr) {
-                armed = false;
-                return ChangeCode::EXECUTION_FAILURE;
-            }
-            try {
-                m_obj->set(field, newStringValue);
-                ret = ChangeCode::PARAMETER_CHANGE;
-            }
-            catch (const std::invalid_argument&) {
-                ret = ChangeCode::EXECUTION_FAILURE;
+        if (time < triggerTime) {
+            return ChangeCode::NOT_TRIGGERED;
+        }
+        if (m_obj == nullptr) {
+            armed = false;
+            return ChangeCode::EXECUTION_FAILURE;
+        }
+        const auto previousString = m_obj->getString(field);
+        try {
+            m_obj->set(field, newStringValue);
+            hasUndo = previousString != "NA";
+            if (hasUndo) {
+                undoString = previousString;
             }
             armed = false;
+            return ChangeCode::PARAMETER_CHANGE;
         }
-        return ret;
+        catch (const std::invalid_argument&) {
+            armed = false;
+            return ChangeCode::EXECUTION_FAILURE;
+        }
     }
-    return Event::trigger(time);
+    if (time < triggerTime) {
+        return ChangeCode::NOT_TRIGGERED;
+    }
+    const double previousValue = (canUndo && grabber) ? grabber->grabData() : kNullVal;
+    const auto result = Event::trigger(time);
+    if (canUndo && result == ChangeCode::PARAMETER_CHANGE) {
+        undoValue = previousValue;
+        hasUndo = true;
+    }
+    return result;
 }
 
 bool ReversibleEvent::setTarget(CoreObject* gdo, std::string_view var)
 {
+    const auto* previousObject = m_obj;
+    const auto previousField = field;
     auto res = Event::setTarget(gdo, var);
+    if (m_obj != previousObject || field != previousField) {
+        hasUndo = false;
+        undoValue = kNullVal;
+        undoString.clear();
+    }
     if (grabber) {
         grabber->updateObject(m_obj);
         grabber->updateField(field);
@@ -134,9 +172,25 @@ void ReversibleEvent::updateObject(CoreObject* gco, ObjectUpdateMode mode)
 ChangeCode ReversibleEvent::undo()
 {
     if (hasUndo) {
+        if (stringEvent) {
+            if (m_obj == nullptr) {
+                return ChangeCode::EXECUTION_FAILURE;
+            }
+            try {
+                m_obj->set(field, undoString);
+                hasUndo = false;
+                return ChangeCode::PARAMETER_CHANGE;
+            }
+            catch (const std::invalid_argument&) {
+                return ChangeCode::EXECUTION_FAILURE;
+            }
+        }
         setValue(undoValue);
-        hasUndo = false;
-        return Event::trigger();
+        const auto result = Event::trigger();
+        if (result == ChangeCode::PARAMETER_CHANGE) {
+            hasUndo = false;
+        }
+        return result;
     }
     return ChangeCode::NOT_TRIGGERED;
 }

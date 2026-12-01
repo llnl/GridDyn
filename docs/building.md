@@ -132,10 +132,68 @@ an update. For a complex value, use `property` for the real component and
 `imaginary_property` for the imaginary component of the same object. For a
 vector input, set the zero-based `element` to copy one entry into `property`.
 Endpoints send or receive a scalar as plain text. A mapping with
-`object` and `property` sends when the endpoint has a default destination and
-receives otherwise. Use `publication_info` and `subscription_info` mappings
-for a bidirectional endpoint. GridDyn skips empty `info` fields and reports
-invalid mappings by interface name.
+`object` and `property` sends when the endpoint has an outgoing destination
+and receives otherwise. Use `publication_info` and `subscription_info` to
+declare the direction explicitly or to bind a bidirectional endpoint.
+GridDyn skips empty `info` fields and reports invalid mappings by interface
+name. The [GridDyn command reference](command-interface.md) describes the
+action language and includes examples of field selectors.
+
+### Connect GridDyn interfaces with HELICS Connector
+
+Use the HELICS Connector app when a federation needs to choose which GridDyn
+interfaces to create and wire at startup. Put potential publications, inputs,
+and endpoints in `potential_interfaces` in a HELICS JSON file or the model's
+inline `helics` object. Use the same GridDyn `info` mappings as for ordinary
+interfaces. This fragment offers a load measurement and a setpoint input.
+
+```json
+{
+  "potential_interfaces": {
+    "publications": [
+      {
+        "name": "grid/load_power",
+        "global": true,
+        "type": "double",
+        "unit": "MW",
+        "info": { "object": "swing::demand", "property": "p" }
+      }
+    ],
+    "inputs": [
+      {
+        "name": "grid/load_setpoint",
+        "global": true,
+        "type": "double",
+        "unit": "MW",
+        "info": { "object": "swing::demand", "property": "p" }
+      }
+    ]
+  }
+}
+```
+
+Start `helics_connector` as a member of the same federation. A match file for
+a controller with a `controller/power` input and a `controller/setpoint`
+publication contains these pairs.
+
+```text
+grid/load_power controller/power from_to
+grid/load_setpoint controller/setpoint from_to
+```
+
+```sh
+helics_connector matchfile.txt
+```
+
+Include the Connector in the federation's expected federate count. GridDyn
+binds the interfaces HELICS has registered on entry to initialization.
+Ordinary interfaces are always registered. Unmatched potential interfaces
+are left unregistered. Here `from_to` identifies the GridDyn interface as the
+one to match when it is unconnected. Data still flows from publications to
+inputs. For HELICS naming templates and match rules, see the
+[Connector reference](https://github.com/GMLC-TDC/HELICS/blob/v3.7.1/docs/references/apps/Connector.md).
+
+### Route GridDyn communicator messages
 
 To carry GridDyn communicator traffic, put the communicator's registered name
 in the endpoint's `info`. For a relay, use its `commname` with a basic
@@ -156,6 +214,42 @@ GridDyn maps each incoming HELICS source to a numeric sender ID so relay
 responses and other replies can use their existing message APIs. The payload
 uses the portable binary `CommMessage` format from `toDataString()` and
 `fromDataString()`.
+
+The same `communicator` mapping works on a Connector-selected endpoint.
+HELICS creates these endpoints as targeted endpoints. For a command and
+reply exchange, configure HELICS endpoint links in both directions so the
+reply has a path back to the sender.
+
+### Query and control GridDyn through HELICS
+
+GridDyn answers these custom HELICS queries by default.
+
+| Query | JSON result |
+| --- | --- |
+| `griddyn/queries` | List of GridDyn query forms. |
+| `griddyn/time` | GridDyn simulation time in seconds in `time`. |
+| `griddyn/get <selector>` | The numeric or string `value` and the simulation `time`. |
+
+For example, `query("griddyn", "griddyn/get swing::demand:p(MW)")` reads
+the load's active power in MW from the federate named `griddyn`. The selector
+uses the same object and unit syntax as the GridDyn `get` action. A query
+that arrives before the model is ready or while GridDyn is updating it can
+return error code 503. Retry at a time grant to read a consistent state.
+
+Send action text using HELICS `sendCommand`. The runner queues the actions on
+its simulation thread before advancing within a HELICS time grant. For example,
+`sendCommand("griddyn", "set swing::demand:p(MW) 75")` uses the same `set`
+action as a script. A command can contain a semicolon-separated list. An
+optional `griddyn ` prefix identifies an action list explicitly when its
+first word might overlap with a command reserved by HELICS. Actions use their
+normal output destinations and queue error handling. With ordered sequencing
+on both the command and the following query, the query can confirm command
+delivery. Read the result after GridDyn processes the queue.
+
+Pass `--no-helics-control` to disable GridDyn custom queries and native action
+commands. C++ callers can call `HelicsRunner::setHelicsControlEnabled(false)`
+before initialization. The switch applies to the GridDyn query callback and
+action dispatch from `sendCommand`.
 
 HELICS time zero corresponds to the GridDyn model's start time. GridDyn
 publishes its initialized values, then exchanges data at HELICS time grants.

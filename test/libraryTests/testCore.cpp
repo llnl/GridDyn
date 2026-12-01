@@ -8,6 +8,7 @@
 #include "core/CoreExceptions.h"
 #include "core/ModelDescription.h"
 #include "core/ObjectFactory.hpp"
+#include "core/PropertyBuffer.h"
 #include "griddyn/Governor.h"
 #include "griddyn/exciters/ExciterIEEEtype1.h"
 #include "griddyn/genmodels/GenModel4.h"
@@ -76,6 +77,55 @@ TEST(CoreTests, CoreObject)
     delete obj1;
     delete obj2;
     delete obj3;
+}
+
+TEST(CoreTests, PropertyBufferAppliesAllPropertyTypesThroughSharedPointers)
+{
+    PropertyBuffer properties;
+    properties.set("name", "buffered object");
+    properties.set("nextupdatetime", 0.25);
+    properties.set("nextupdatetime", 500.0, units::ms);
+    properties.set("id", 17);
+    properties.setFlag("enabled", false);
+    properties.set("description", "configured before construction");
+
+    auto target = std::make_shared<CoreObject>();
+    properties.apply(target);
+
+    EXPECT_EQ(target->getName(), "buffered object");
+    EXPECT_NEAR(target->getNextUpdateTime(), 0.5, 1.0e-7);
+    EXPECT_EQ(target->getUserID(), 17);
+    EXPECT_FALSE(target->isEnabled());
+    EXPECT_EQ(target->getDescription(), "configured before construction");
+}
+
+TEST(CoreTests, PropertyBufferRemovesAllMatchingEntriesAndCanBeCleared)
+{
+    PropertyBuffer properties;
+    EXPECT_TRUE(properties.empty());
+    properties.set("id", 17);
+    properties.set("id", 29);
+    properties.set("name", "kept");
+    properties.remove("id");
+
+    CoreObject target;
+    properties.apply(&target);
+    EXPECT_EQ(target.getUserID(), 0);
+    EXPECT_EQ(target.getName(), "kept");
+
+    properties.clear();
+    EXPECT_TRUE(properties.empty());
+}
+
+TEST(CoreTests, PropertyBufferAppliesUnitsThroughCoreObjectPointerOverload)
+{
+    PropertyBuffer properties;
+    properties.set("nextupdatetime", 250.0, units::ms);
+
+    CoreObject target;
+    properties.apply(&target);
+
+    EXPECT_NEAR(target.getNextUpdateTime(), 0.25, 1.0e-7);
 }
 
 // testcase for GenModel Object

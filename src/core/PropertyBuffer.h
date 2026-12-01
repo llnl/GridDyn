@@ -69,8 +69,21 @@ class PropertyBuffer {
                     obj->set(prop.first, std::get<double>(prop.second));
                     break;
                 case 1:
-                    obj->set(prop.first,
-                             std::get<std::pair<double, units::unit>>(prop.second).first);
+                    if constexpr (requires {
+                                      obj->set(prop.first,
+                                               std::get<std::pair<double, units::unit>>(
+                                                   prop.second)
+                                                   .first,
+                                               std::get<std::pair<double, units::unit>>(
+                                                   prop.second)
+                                                   .second);
+                                  }) {
+                        const auto& value = std::get<std::pair<double, units::unit>>(prop.second);
+                        obj->set(prop.first, value.first, value.second);
+                    } else {
+                        obj->set(prop.first,
+                                 std::get<std::pair<double, units::unit>>(prop.second).first);
+                    }
                     break;
                 case 2:
                     obj->set(prop.first, std::get<int>(prop.second));

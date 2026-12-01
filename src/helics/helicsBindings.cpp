@@ -419,7 +419,7 @@ void HelicsBindings::bind(helics::CombinationFederate& federate, CoreObject& mod
             const bool hasDestination = !endpoint.getDefaultDestination().empty();
             auto addSender = [&](const Json& mapping) {
                 if (!hasDestination) {
-                    throw std::invalid_argument("outgoing endpoint requires a default destination");
+                    throw std::invalid_argument("outgoing endpoint requires a destination target");
                 }
                 const auto property = resolveProperty(mapping, model);
                 if (isStringProperty(property)) {

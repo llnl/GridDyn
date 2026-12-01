@@ -620,6 +620,12 @@ class GridDynSimulation: public GridSimulation {
     /** Queue a semicolon-separated action list, with an optional source for diagnostics. */
     void addActions(std::string_view actions, std::string_view source = {});
 
+    /** Number of entries still in the action queue, including a paused action. */
+    [[nodiscard]] std::size_t pendingActionCount() const { return actionQueue.size(); }
+
+    /** Read a field using the same selector and units as the get action. */
+    [[nodiscard]] std::variant<double, std::string> getActionValue(std::string_view selector) const;
+
     /** Queue a script file to read when the queue reaches it. */
     void addScriptFile(std::string_view file, std::string_view source = {});
 

@@ -10,7 +10,9 @@
 #include "fileInput/fileInput.h"
 #include "griddyn/events/CompoundEventPlayer.h"
 #include "griddyn/events/Event.h"
+#include "griddyn/events/InterpolatingPlayer.h"
 #include "griddyn/events/Player.h"
+#include "griddyn/events/ReversibleEvent.h"
 #include "griddyn/measurement/Recorder.h"
 #include <gtest/gtest.h>
 #include <limits>
@@ -22,6 +24,30 @@
 static const char event_test_directory[] = GRIDDYN_TEST_DIRECTORY "/event_tests/";
 
 class EventTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+namespace {
+    class InterpolatingEventTarget: public griddyn::CoreObject {
+      public:
+        double value = 0.0;
+        double slope = 0.0;
+
+        void set(std::string_view param, double val, units::unit unitType) override
+        {
+            if (param == "value") {
+                value = val;
+            } else if (param == "slope") {
+                slope = val;
+            } else {
+                griddyn::CoreObject::set(param, val, unitType);
+            }
+        }
+    };
+
+    class StringReversibleEvent: public griddyn::events::ReversibleEvent {
+      public:
+        StringReversibleEvent(): griddyn::events::ReversibleEvent(0.0) { stringEvent = true; }
+    };
+}  // namespace
 
 TEST_F(EventTests, HelpersIgnoreEmptyAndCommentKeys)
 {
@@ -79,4 +105,173 @@ TEST_F(EventTests, PlayerPeriodChangesRepeatTimeWithoutChangingTheSample)
     player.trigger(2.0);
     EXPECT_EQ(target.getUserID(), 4);
     EXPECT_EQ(player.nextTriggerTime(), griddyn::CoreTime(6.0));
+}
+
+TEST(InterpolatingPlayerTests, SamplesLinearSegmentsAtTheConfiguredRate)
+{
+    griddyn::CoreObject target;
+    griddyn::EventInfo info;
+    info.type = "interpolating";
+    info.targetObjs.push_back(&target);
+    info.fieldList.push_back("nextupdatetime");
+    info.time = {0.0, 1.0, 2.0};
+    info.value = {0.0, 10.0, 30.0};
+
+    auto event = griddyn::makeEvent(info, &target);
+    auto* player = dynamic_cast<griddyn::events::InterpolatingPlayer*>(event.get());
+    ASSERT_NE(player, nullptr);
+    player->set("samplerate", 2.0);
+
+    EXPECT_EQ(player->nextTriggerTime(), griddyn::CoreTime(0.0));
+    EXPECT_EQ(player->trigger(0.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 0.0);
+    EXPECT_EQ(player->nextTriggerTime(), griddyn::CoreTime(0.5));
+
+    EXPECT_EQ(player->trigger(0.49), griddyn::ChangeCode::NOT_TRIGGERED);
+    EXPECT_EQ(player->trigger(0.5), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 5.0);
+    EXPECT_EQ(player->trigger(1.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 10.0);
+    EXPECT_EQ(player->trigger(1.5), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 20.0);
+    EXPECT_EQ(player->trigger(2.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 30.0);
+
+    auto clone = player->clone();
+    ASSERT_NE(dynamic_cast<griddyn::events::InterpolatingPlayer*>(clone.get()), nullptr);
+    EXPECT_EQ(clone->to_string(), player->to_string());
+}
+
+TEST(InterpolatingPlayerTests, RejectsInvalidSamplingRatesAndAllowsConfigurationBeforeData)
+{
+    griddyn::events::InterpolatingPlayer player;
+    EXPECT_THROW(player.set("sampleperiod", 0.0), griddyn::InvalidParameterValue);
+    EXPECT_THROW(player.set("sampleperiod", -0.5), griddyn::InvalidParameterValue);
+    EXPECT_THROW(player.set("sampleperiod", std::numeric_limits<double>::infinity()),
+                 griddyn::InvalidParameterValue);
+    EXPECT_THROW(player.set("samplerate", 0.0), griddyn::InvalidParameterValue);
+    EXPECT_THROW(player.set("samplerate", std::numeric_limits<double>::infinity()),
+                 griddyn::InvalidParameterValue);
+
+    EXPECT_NO_THROW(player.set("slopefield", "slope"));
+    EXPECT_NO_THROW(player.setFlag("useslopefield", false));
+    EXPECT_NO_THROW(player.setTimeValue(std::vector<griddyn::CoreTime>{0.0, 1.0},
+                                        std::vector<double>{2.0, 4.0}));
+}
+
+TEST(InterpolatingPlayerTests, SlopeFieldModeEmitsEachPointAndItsForwardSlope)
+{
+    InterpolatingEventTarget target;
+    griddyn::events::InterpolatingPlayer player;
+    ASSERT_TRUE(player.setTarget(&target, "value"));
+    player.setTimeValue(std::vector<griddyn::CoreTime>{0.0, 1.0, 2.0},
+                        std::vector<double>{0.0, 10.0, 30.0});
+    player.set("slopefield", "slope");
+
+    EXPECT_EQ(player.trigger(0.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 0.0);
+    EXPECT_DOUBLE_EQ(target.slope, 10.0);
+    EXPECT_EQ(player.trigger(1.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 10.0);
+    EXPECT_DOUBLE_EQ(target.slope, 20.0);
+}
+
+TEST(InterpolatingPlayerTests, PeriodicSeriesInterpolatesAcrossTheLoopBoundary)
+{
+    griddyn::CoreObject target;
+    griddyn::events::InterpolatingPlayer player(0.0, 3.0);
+    ASSERT_TRUE(player.setTarget(&target, "nextupdatetime"));
+    player.set("sampleperiod", 0.5);
+    player.setTimeValue(std::vector<griddyn::CoreTime>{0.0, 1.0, 2.0},
+                        std::vector<double>{0.0, 10.0, 30.0});
+
+    EXPECT_EQ(player.trigger(0.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(player.trigger(0.5), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(player.trigger(1.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(player.trigger(1.5), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(player.trigger(2.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 30.0);
+    EXPECT_EQ(player.nextTriggerTime(), griddyn::CoreTime(2.5));
+
+    EXPECT_EQ(player.trigger(2.5), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 15.0);
+    EXPECT_EQ(player.trigger(3.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 0.0);
+}
+
+TEST(ReversibleEventTests, ScheduledEventsCaptureUndoOnlyWhenTheyFire)
+{
+    griddyn::CoreObject target;
+    target.set("nextupdatetime", 3.0);
+
+    griddyn::EventInfo info;
+    info.type = "reversible";
+    info.targetObjs.push_back(&target);
+    info.fieldList.push_back("nextupdatetime");
+    info.time.push_back(2.0);
+    info.value.push_back(10.0);
+
+    auto event = griddyn::makeEvent(info, &target);
+    auto* reversible = dynamic_cast<griddyn::events::ReversibleEvent*>(event.get());
+    ASSERT_NE(reversible, nullptr);
+    EXPECT_DOUBLE_EQ(reversible->query(), 3.0);
+
+    EXPECT_EQ(reversible->trigger(1.0), griddyn::ChangeCode::NOT_TRIGGERED);
+    target.set("nextupdatetime", 5.0);
+    EXPECT_EQ(reversible->undo(), griddyn::ChangeCode::NOT_TRIGGERED);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 5.0);
+
+    auto clone = reversible->clone();
+    auto* reversibleClone = dynamic_cast<griddyn::events::ReversibleEvent*>(clone.get());
+    ASSERT_NE(reversibleClone, nullptr);
+    EXPECT_DOUBLE_EQ(reversibleClone->query(), 5.0);
+
+    EXPECT_EQ(reversible->trigger(2.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 10.0);
+    EXPECT_EQ(reversible->undo(), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.getNextUpdateTime(), 5.0);
+    EXPECT_EQ(reversible->undo(), griddyn::ChangeCode::NOT_TRIGGERED);
+}
+
+TEST(ReversibleEventTests, UnconfiguredEventsCanBeCloned)
+{
+    griddyn::events::ReversibleEvent event("unconfigured");
+
+    auto clone = event.clone();
+
+    ASSERT_NE(clone, nullptr);
+    EXPECT_NE(dynamic_cast<griddyn::events::ReversibleEvent*>(clone.get()), nullptr);
+}
+
+TEST(ReversibleEventTests, RetargetingDiscardsThePreviousUndoSnapshot)
+{
+    griddyn::CoreObject originalTarget;
+    originalTarget.set("nextupdatetime", 3.0);
+    griddyn::CoreObject replacementTarget;
+    replacementTarget.set("nextupdatetime", 7.0);
+    griddyn::events::ReversibleEvent event;
+    ASSERT_TRUE(event.setTarget(&originalTarget, "nextupdatetime"));
+    event.setValue(10.0);
+
+    EXPECT_EQ(event.trigger(), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(originalTarget.getNextUpdateTime(), 10.0);
+    ASSERT_TRUE(event.setTarget(&replacementTarget, "nextupdatetime"));
+
+    EXPECT_EQ(event.undo(), griddyn::ChangeCode::NOT_TRIGGERED);
+    EXPECT_DOUBLE_EQ(originalTarget.getNextUpdateTime(), 10.0);
+    EXPECT_DOUBLE_EQ(replacementTarget.getNextUpdateTime(), 7.0);
+}
+
+TEST(ReversibleEventTests, StringEventsRestorePreviousSupportedValues)
+{
+    griddyn::CoreObject target;
+    target.set("description", "before");
+    StringReversibleEvent event;
+    ASSERT_TRUE(event.setTarget(&target, "description"));
+    event.updateStringValue("after");
+
+    EXPECT_EQ(event.trigger(), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(target.getDescription(), "after");
+    EXPECT_EQ(event.undo(), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(target.getDescription(), "before");
 }

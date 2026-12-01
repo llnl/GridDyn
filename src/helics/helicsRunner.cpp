@@ -13,14 +13,75 @@
 #include "helicsBindings.h"
 #include "helicsSupport.h"
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 
 namespace griddyn::helicsLib {
+struct HelicsQueryState {
+    std::mutex mutex;
+    std::weak_ptr<GridDynSimulation> model;
+};
+
+namespace {
+    using Json = nlohmann::json;
+
+    std::string queryError(int code, std::string_view message)
+    {
+        return Json{{"error", {{"code", code}, {"message", message}}}}.dump(
+            -1, ' ', false, Json::error_handler_t::replace);
+    }
+
+    std::string queryGridDyn(std::string_view query, HelicsQueryState& state)
+    {
+        constexpr std::string_view getPrefix = "griddyn/get ";
+        if (!query.starts_with("griddyn/")) {
+            return {};  // Let HELICS and the Connector answer their own queries.
+        }
+        if (query == "griddyn/queries") {
+            return Json::array({"griddyn/queries", "griddyn/time", "griddyn/get <selector>"})
+                .dump();
+        }
+        if (query != "griddyn/time" && !query.starts_with(getPrefix)) {
+            return queryError(400, "expected griddyn/time or griddyn/get <selector>");
+        }
+        // The HELICS query thread must stay available while GridDyn advances or handles events.
+        const std::unique_lock lock(state.mutex, std::try_to_lock);
+        const auto simulation = lock.owns_lock() ? state.model.lock() : nullptr;
+        if (!simulation) {
+            return queryError(503,
+                              "GridDyn model is unavailable for a query. Retry at a time grant.");
+        }
+
+        try {
+            Json response{{"time", static_cast<double>(simulation->getSimulationTime())}};
+            if (query.starts_with(getPrefix)) {
+                const auto value = simulation->getActionValue(query.substr(getPrefix.size()));
+                if (const auto* number = std::get_if<double>(&value);
+                    number && !std::isfinite(*number)) {
+                    return queryError(422, "GridDyn field value is not finite");
+                }
+                std::visit([&response](const auto& field) { response["value"] = field; }, value);
+            }
+            return response.dump(-1, ' ', false, Json::error_handler_t::replace);
+        }
+        catch (const ActionError& error) {
+            return queryError(error.kind() == ActionError::Kind::TARGET ? 404 : 400, error.what());
+        }
+        catch (const std::exception& error) {
+            return queryError(500, error.what());
+        }
+    }
+}  // namespace
+
 HelicsRunner::HelicsRunner(): HelicsRunner(std::make_shared<GridDynSimulation>()) {}
 
 HelicsRunner::HelicsRunner(std::shared_ptr<GridDynSimulation> sim): GriddynRunner(std::move(sim)) {}
@@ -37,10 +98,21 @@ void HelicsRunner::setHelicsConfig(const std::string& configFile)
         std::filesystem::absolute(configFile).lexically_normal().string();
 }
 
+void HelicsRunner::setHelicsControlEnabled(bool enabled)
+{
+    if (fed_) {
+        throw ExecutionFailure(m_gds.get(), "HELICS is already initialized");
+    }
+    helicsControlDisabled_ = !enabled;
+}
+
 std::shared_ptr<CLI::App> HelicsRunner::generateBaseCommandLineParser(ReaderInfo& readerInformation)
 {
     auto parser = GriddynRunner::generateBaseCommandLineParser(readerInformation);
     parser->add_flag("--helics", "run GridDyn as a HELICS federate");
+    parser->add_flag("--no-helics-control",
+                     helicsControlDisabled_,
+                     "disable GridDyn queries and action commands over HELICS");
     parser
         ->add_option_function<std::string>(
             "--helics-config",
@@ -71,9 +143,15 @@ void HelicsRunner::simInitialize()
     }
     auto federate = std::make_shared<helics::CombinationFederate>(std::string_view{}, info);
     auto bindings = std::make_shared<HelicsBindings>();
+    auto queryState = std::make_shared<HelicsQueryState>();
     try {
-        bindings->bind(*federate, *m_gds);
+        if (!helicsControlDisabled_) {
+            federate->setQueryCallback(
+                [queryState](std::string_view query) { return queryGridDyn(query, *queryState); });
+        }
         federate->enterInitializingMode();
+        // HELICS registers Connector-selected potential interfaces during this transition.
+        bindings->bind(*federate, *m_gds);
         GriddynRunner::simInitialize();
         if (m_gds->getErrorCode() != 0) {
             throw ExecutionFailure(m_gds.get(), "GridDyn initialization failed");
@@ -81,8 +159,12 @@ void HelicsRunner::simInitialize()
         bindings->validateCommunicators();
         bindings->publishValues();
         federate->enterExecutingMode();
-        bindings->applyUpdates(m_gds->getStartTime());
-        bindings->sendMessages();
+        {
+            const std::scoped_lock lock(queryState->mutex);
+            bindings->applyUpdates(m_gds->getStartTime());
+            bindings->sendMessages();
+            queryState->model = m_gds;
+        }
     }
     catch (const std::exception& error) {
         federate->localError(FUNCTION_EXECUTION_FAILURE, error.what());
@@ -91,6 +173,7 @@ void HelicsRunner::simInitialize()
     }
     fed_ = std::move(federate);
     bindings_ = std::move(bindings);
+    queryState_ = std::move(queryState);
 }
 
 CoreTime HelicsRunner::Run()
@@ -98,6 +181,32 @@ CoreTime HelicsRunner::Run()
     const auto reachedTime = Step(m_gds->getStopTime());
     Finalize();
     return reachedTime;
+}
+
+void HelicsRunner::receiveCommands()
+{
+    constexpr std::string_view actionPrefix = "griddyn ";
+    const auto pendingBefore = m_gds->pendingActionCount();
+    for (auto command = fed_->getCommand(); !command.first.empty(); command = fed_->getCommand()) {
+        if (!helicsControlDisabled_) {
+            std::string_view actions = command.first;
+            if (actions.starts_with(actionPrefix)) {
+                actions.remove_prefix(actionPrefix.size());
+            }
+            m_gds->addActions(actions, "HELICS federate '" + command.second + "'");
+        }
+    }
+    helicsActionsPending_ = helicsActionsPending_ || m_gds->pendingActionCount() > pendingBefore;
+}
+
+void HelicsRunner::runGrantedStep(CoreTime time)
+{
+    const int status = m_gds->run(time);
+    if (status != FUNCTION_EXECUTION_SUCCESS) {
+        const auto& error = m_gds->getLastActionError();
+        throw std::runtime_error(
+            error.empty() ? "GridDyn failed to run with status " + std::to_string(status) : error);
+    }
 }
 
 CoreTime HelicsRunner::Step(CoreTime time)
@@ -135,6 +244,8 @@ CoreTime HelicsRunner::Step(CoreTime time)
                 break;
             }
             const auto grantedTime = origin + helicsToGdTime(granted);
+            const std::scoped_lock lock(queryState_->mutex);
+            receiveCommands();
             if (grantedTime <= modelTime) {
                 bindings_->applyUpdates(modelTime);
                 continue;
@@ -148,12 +259,14 @@ CoreTime HelicsRunner::Step(CoreTime time)
                 };
                 m_gds->add(std::make_shared<FunctionEventAdapter>(std::move(update), grantedTime));
             }
-            const int status = m_gds->run(stepEnd);
-            if (status != FUNCTION_EXECUTION_SUCCESS) {
-                const auto& error = m_gds->getLastActionError();
-                throw std::runtime_error(error.empty() ? "GridDyn failed to run with status " +
-                                                 std::to_string(status) :
-                                                         error);
+            runGrantedStep(stepEnd);
+            if (helicsActionsPending_ && m_gds->pendingActionCount() == 0) {
+                helicsActionsPending_ = false;
+                // An action list of assignments or queries can finish without advancing the clock.
+                const auto actionTime = m_gds->getSimulationTime();
+                if (actionTime >= modelTime && actionTime < stepEnd) {
+                    runGrantedStep(stepEnd);
+                }
             }
             if (m_gds->getSimulationTime() >= grantedTime) {
                 bindings_->publishValues();
@@ -176,6 +289,10 @@ void HelicsRunner::Finalize()
 {
     bindings_.reset();
     if (fed_) {
+        {
+            const std::scoped_lock lock(queryState_->mutex);
+            queryState_->model.reset();
+        }
         fed_->finalize();
     }
 }

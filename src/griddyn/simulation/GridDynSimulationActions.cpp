@@ -233,7 +233,8 @@ namespace {
         }
     }
 
-    std::string getActionValue(std::string_view selector, const CoreObject& root)
+    std::variant<double, std::string> readActionField(std::string_view selector,
+                                                      const CoreObject& root)
     {
         const auto info = actionField(selector, root);
         const auto* object = info.mObject;
@@ -251,7 +252,7 @@ namespace {
                 throw ActionError(ActionError::Kind::TARGET,
                                   std::format("incompatible unit in '{}'", selector));
             }
-            return std::format("{}\n", number);
+            return number;
         }
 
         auto value = object->getString(info.mField);
@@ -272,7 +273,7 @@ namespace {
             throw ActionError(ActionError::Kind::TARGET,
                               std::format("string field '{}' does not accept units", selector));
         }
-        return formatActionString(value);
+        return value;
     }
 
     void printGetActionHelp(std::string_view selector, const CoreObject& root)
@@ -577,6 +578,11 @@ int GridDynSimulation::run(CoreTime tEnd)
         return execute(action);
     }
     return runActions(actionQueue, tEnd);
+}
+
+std::variant<double, std::string> GridDynSimulation::getActionValue(std::string_view selector) const
+{
+    return readActionField(selector, *this);
 }
 
 int GridDynSimulation::runActions(std::deque<QueuedAction>& queue, CoreTime tEnd)
@@ -891,7 +897,10 @@ try {
                 printGetActionHelp(cmd.string1, *this);
                 break;
             }
-            const auto value = getActionValue(cmd.string1, *this);
+            const auto field = getActionValue(cmd.string1);
+            const auto* number = std::get_if<double>(&field);
+            const auto value = number != nullptr ? std::format("{}\n", *number) :
+                                                   formatActionString(std::get<std::string>(field));
             if (cmd.string2.empty()) {
                 if (!(std::cout << value << std::flush)) {
                     throw ActionError(ActionError::Kind::EXECUTION, "unable to write get output");

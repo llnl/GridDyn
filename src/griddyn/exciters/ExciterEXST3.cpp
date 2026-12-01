@@ -9,6 +9,7 @@
 #include "core/ModelParameter.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <string>
 
@@ -130,7 +131,7 @@ ExciterEXST3::Signal ExciterEXST3::sourceVoltage(const IOdata& inputs) const
                                              exciterVdInLocation,
                                              exciterVqInLocation,
                                              exciterXadIfdInLocation};
-    for (index_t index = 0; index < indices.size(); ++index) {
+    for (std::size_t index = 0; index < indices.size(); ++index) {
         result.input[indices[index]] = source.derivatives[index];
     }
     return result;
@@ -275,7 +276,8 @@ ExciterFeedbackData ExciterEXST3::getLimiterFeedback(ExciterFeedbackSignal signa
                                                      const SolverMode& /*mode*/) const
 {
     // The ST3 diagram has no excitation-system stabilizing washout.
-    return providesLimiterFeedback(signal) ? ExciterFeedbackData{.value = 0.0} :
-                                             ExciterFeedbackData{};
+    return providesLimiterFeedback(signal) ?
+        ExciterFeedbackData{.value = 0.0, .stateDerivatives = {}, .inputDerivatives = {}} :
+        ExciterFeedbackData{};
 }
 }  // namespace griddyn::exciters

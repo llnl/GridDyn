@@ -36,8 +36,10 @@ Modelica code was not incorporated into the library.
 Both models filter terminal voltage, apply the optional TB/TC lead-lag,
 and drive a limited KA/TA regulator followed by the TE field integrator:
 
-    fieldFeedback = EFD * (KE + A * exp(B * abs(EFD)))
-    TE * dEFD/dt = VR - fieldFeedback
+```text
+fieldFeedback = EFD * (KE + A * exp(B * abs(EFD)))
+TE * dEFD/dt = VR - fieldFeedback
+```
 
 Positive SE1/SE2 values calibrate the exponential saturation factor at E1/E2.
 SE2=0 disables saturation. An enabled exponential fit requires two positive
@@ -62,11 +64,13 @@ and subtracts VOEL, following the host's OEL-route convention.
 Both models implement the self-excited AC field loop and shared IEEE
 rectifier-loading function:
 
-    VFE = KE*VE + saturationFeedback(VE) + KD*XadIfd
-    IN = KC*XadIfd/VE
-    EFD = VE*FEX(IN) * optionalSpeed
-    VR = VA*KR*EFD
-    TE*dVE/dt = VR - VFE
+```text
+VFE = KE*VE + saturationFeedback(VE) + KD*XadIfd
+IN = KC*XadIfd/VE
+EFD = VE*FEX(IN) * optionalSpeed
+VR = VA*KR*EFD
+TE*dVE/dt = VR - VFE
+```
 
 The saturation factors calibrate a cutoff quadratic **feedback voltage**
 at E1*SE1 and E2*SE2. The fit orders the voltage/feedback pairs internally
@@ -75,9 +79,11 @@ voltage-point records in the corpus. SE2=0 disables saturation.
 
 Nonlinear damping uses the actual EFD output:
 
-    h(EFD) = KF*EFD                         when EFD <= EFDN
-           = KF*EFDN + KN*(EFD-EFDN)         otherwise
-    VF = s*h(EFD)/(1+s*TF)
+```text
+h(EFD) = KF*EFD                         when EFD <= EFDN
+       = KF*EFDN + KN*(EFD-EFDN)         otherwise
+VF = s*h(EFD)/(1+s*TF)
+```
 
 The minimum-excitation controls differ:
 
@@ -112,12 +118,14 @@ or the documented extended positional input below.
 EXST3 has a separate single-regulator implementation. It uses the existing
 compound-source rectifier helper to form:
 
-    VE = abs(Kp_complex*VT + j*(KI + Kp_complex*XL)*IT)
-    VB = VE*FEX(KC*XadIfd/VE)
-    VA = KJ * leadLag(clamp(voltageError, VIMIN, VIMAX))
-    TA*dVR/dt = KA*(VA - min(KG*EFD_beforeSpeed, VGMAX)) - VR
-    EFD_beforeSpeed = min(VR*VB, EFDMAX)
-    EFD = EFD_beforeSpeed * optionalSpeed
+```text
+VE = abs(Kp_complex*VT + j*(KI + Kp_complex*XL)*IT)
+VB = VE*FEX(KC*XadIfd/VE)
+VA = KJ * leadLag(clamp(voltageError, VIMIN, VIMAX))
+TA*dVR/dt = KA*(VA - min(KG*EFD_beforeSpeed, VGMAX)) - VR
+EFD_beforeSpeed = min(VR*VB, EFDMAX)
+EFD = EFD_beforeSpeed * optionalSpeed
+```
 
 VR has anti-windup bounds. TA=0 analytically eliminates the direct field
 feedback loop, including the VGMAX branch. The field ceiling applies
@@ -167,18 +175,20 @@ policy.
 Standard DYR counts and order match the published parameter tables and the
 observed corpus records:
 
-    IEEEX2 (16):
-      TR KA TA TB TC VRMAX VRMIN KE TE KF TF1 TF2 E1 SE1 E2 SE2
-    IEEX2A (15):
-      TR KA TA TB TC VRMAX VRMIN KE TE KF TF1 E1 SE1 E2 SE2
-    EXAC3 (22):
-      TR TB TC KA TA VAMAX VAMIN TE KLV KR KF TF KN EFDN KC KD KE VLV
-      E1 SE1 E2 SE2
-    ESAC3A (22):
-      TR TB TC KA TA VAMAX VAMIN TE VFEMIN KR KF TF KN EFDN KC KD KE VFEMAX
-      E1 SE1 E2 SE2
-    EXST3 (18):
-      TR VIMAX VIMIN KJ TC TB KA TA VRMAX VRMIN KG KP KI EFDMAX KC XL VGMAX THETAPDEG
+```text
+IEEEX2 (16):
+  TR KA TA TB TC VRMAX VRMIN KE TE KF TF1 TF2 E1 SE1 E2 SE2
+IEEX2A (15):
+  TR KA TA TB TC VRMAX VRMIN KE TE KF TF1 E1 SE1 E2 SE2
+EXAC3 (22):
+  TR TB TC KA TA VAMAX VAMIN TE KLV KR KF TF KN EFDN KC KD KE VLV
+  E1 SE1 E2 SE2
+ESAC3A (22):
+  TR TB TC KA TA VAMAX VAMIN TE VFEMIN KR KF TF KN EFDN KC KD KE VFEMAX
+  E1 SE1 E2 SE2
+EXST3 (18):
+  TR VIMAX VIMIN KJ TC TB KA TA VRMAX VRMIN KG KP KI EFDMAX KC XL VGMAX THETAPDEG
+```
 
 DYR shape is BUS 'MODEL' ID parameters /.
 Compact DYD shape is MODEL BUS "BUS NAME" BASE_KV "ID" : parameters /;

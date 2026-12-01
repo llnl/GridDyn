@@ -61,7 +61,7 @@ class ExciterAC3Base: public detail::ExciterBlockDynamics<5> {
     double mEfdn = 1.0;
     double mKc = 0.1;
     double mKd = 0.0;
-    double mKe = 1.0;
+    double make = 1.0;
     double mE1 = 2.0;
     double mSe1 = 0.0;
     double mE2 = 3.0;

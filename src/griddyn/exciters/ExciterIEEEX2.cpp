@@ -42,7 +42,7 @@ const ModelDescription& ExciterIEEEX2::getModelDescription() const
         {parameter({"tr"}, &ExciterIEEEX2::mTr, units::second, "Voltage transducer time constant"),
          parameter({"tb"}, &ExciterIEEEX2::mTb, units::second, "Lead-lag denominator"),
          parameter({"tc"}, &ExciterIEEEX2::mTc, units::second, "Lead-lag numerator"),
-         parameter({"ke"}, &ExciterIEEEX2::mKe, units::one, "Field resistance coefficient"),
+         parameter({"ke"}, &ExciterIEEEX2::make, units::one, "Field resistance coefficient"),
          parameter({"te"}, &ExciterIEEEX2::mTe, units::second, "Field time constant"),
          parameter({"kf"}, &ExciterIEEEX2::mKf, units::one, "Damping gain"),
          parameter({"tf1", "tf"}, &ExciterIEEEX2::mTf1, units::second, "Damping washout time"),
@@ -78,7 +78,7 @@ CoreObject* ExciterIEEEX2::clone(CoreObject* object) const
     result->mTr = mTr;
     result->mTb = mTb;
     result->mTc = mTc;
-    result->mKe = mKe;
+    result->make = make;
     result->mTe = mTe;
     result->mKf = mKf;
     result->mTf1 = mTf1;
@@ -109,7 +109,7 @@ void ExciterIEEEX2::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
                                Ta,
                                Vrmax,
                                Vrmin,
-                               mKe,
+                               make,
                                mTe,
                                mKf,
                                mTf1,
@@ -150,8 +150,8 @@ ExciterIEEEX2::Signal ExciterIEEEX2::saturationFeedback(const Signal& field) con
     const double saturation = mSaturationA * std::exp(mSaturationB * std::abs(field.value));
     const double sign = field.value < 0.0 ? -1.0 : 1.0;
     return detail::applyFunction(field,
-                                 field.value * (mKe + saturation),
-                                 mKe + saturation +
+                                 field.value * (make + saturation),
+                                 make + saturation +
                                      (field.value * saturation * mSaturationB * sign));
 }
 

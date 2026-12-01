@@ -16,6 +16,7 @@
 #include "ExciterDC2A.h"
 #include "ExciterESAC1A.h"
 #include "ExciterESAC2A.h"
+#include "ExciterESAC3A.h"
 #include "ExciterESAC5A.h"
 #include "ExciterESAC6A.h"
 #include "ExciterESST1A.h"
@@ -24,13 +25,17 @@
 #include "ExciterESST4B.h"
 #include "ExciterEXAC1.h"
 #include "ExciterEXAC2.h"
+#include "ExciterEXAC3.h"
 #include "ExciterEXAC4.h"
 #include "ExciterEXPIC1.h"
 #include "ExciterEXST1.h"
+#include "ExciterEXST3.h"
 #include "ExciterIEEET3.h"
 #include "ExciterIEEEX1.h"
+#include "ExciterIEEEX2.h"
 #include "ExciterIEEEtype1.h"
 #include "ExciterIEEEtype2.h"
+#include "ExciterIEEX2A.h"
 #include "ExciterSCRX.h"
 #include "ExciterSEXS.h"
 #include "core/CoreObject.h"
@@ -69,13 +74,18 @@ namespace exciters {
         static ChildTypeFactory<ExciterESAC5A, Exciter> gfeEsac5a("exciter", "esac5a");  // NOLINT
         static ChildTypeFactory<ExciterESAC6A, Exciter> gfeEsac6a("exciter", "esac6a");  // NOLINT
         static ChildTypeFactory<ExciterEXAC2, Exciter> gfeExac2("exciter", "exac2");  // NOLINT
+        static ChildTypeFactory<ExciterEXAC3, Exciter> gfeExac3("exciter", "exac3");  // NOLINT
+        static ChildTypeFactory<ExciterESAC3A, Exciter> gfeEsac3a("exciter", "esac3a");  // NOLINT
         static ChildTypeFactory<ExciterEXAC4, Exciter> gfeExac4("exciter", "exac4");  // NOLINT
         static ChildTypeFactory<ExciterEXST1, Exciter> gfeExst1("exciter", "exst1");  // NOLINT
+        static ChildTypeFactory<ExciterEXST3, Exciter> gfeExst3("exciter", "exst3");  // NOLINT
         static ChildTypeFactory<ExciterIEEEtype1, Exciter> gfeType1("exciter", "type1");  // NOLINT
         ChildTypeFactory<ExciterIEEEtype1, Exciter> gFeIeeet1("exciter", "ieeet1");  // NOLINT
         ChildTypeFactory<ExciterIEEEtype2, Exciter> gFeIeeet2("exciter", "ieeet2");  // NOLINT
         ChildTypeFactory<ExciterIEEET3, Exciter> gFeIeeet3("exciter", "ieeet3");  // NOLINT
         ChildTypeFactory<ExciterIEEEX1, Exciter> gFeIeeex1("exciter", "ieeex1");  // NOLINT
+        static ChildTypeFactory<ExciterIEEEX2, Exciter> gfeIeeex2("exciter", "ieeex2");  // NOLINT
+        static ChildTypeFactory<ExciterIEEX2A, Exciter> gfeIeex2a("exciter", "ieex2a");  // NOLINT
         static TypeFactory<Exciter> gfeDefault(  // NOLINT
             "exciter",
             stringVec{"basic", "fast"},

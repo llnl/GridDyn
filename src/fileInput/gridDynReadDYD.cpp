@@ -94,7 +94,8 @@ namespace {
             "regca1", "regcp1", "reeca1", "reeca1e", "reeca1g", "reecb1", "repca1", "regcv1",
             "regcv2", "regf1",  "regf2",  "regf3",   "wtdta1",  "wtara1", "wtpta1", "wttqa1",
             "wtds",   "wt3g1",  "wt3e1",  "wt4g1",   "wt4e1",   "epcgen", "gpwscc", "stab2a",
-            "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c"};
+            "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
+            "esac3a", "exst3"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -916,7 +917,9 @@ namespace {
             }
             if ((canonicalModelName == "comp" || canonicalModelName == "oel3c" ||
                  canonicalModelName == "oel4c" || canonicalModelName == "uel1" ||
-                 canonicalModelName == "uel2c") &&
+                 canonicalModelName == "uel2c" || canonicalModelName == "ieeex2" ||
+                 canonicalModelName == "ieex2a" || canonicalModelName == "exac3" ||
+                 canonicalModelName == "esac3a" || canonicalModelName == "exst3") &&
                 token.contains('=')) {
                 // These documented compact payloads are strictly positional.
                 payload.mHasUnsupportedField = true;

@@ -115,12 +115,16 @@ void verifyStabilityCase(ExciterTests& fixture,
     const auto exciterList = factory->getTypeNames("exciter");
 
     for (const auto& exciterName : exciterList) {
+        // The five legacy additions have dedicated component tests and GENROU
+        // reader fixtures in testLegacyExciters.cpp and testLegacyExciterReaders.cpp.
         if (exciterName.starts_with("fmi") || (exciterName == "esst1a") ||
             (exciterName == "esst3a") || (exciterName == "esst4b") || (exciterName == "exst1") ||
             (exciterName == "exac1") || (exciterName == "esac1a") || (exciterName == "esac2a") ||
             (exciterName == "exac2") || (exciterName == "exac4") || (exciterName == "expic1") ||
             (exciterName == "scrx") || (exciterName == "esac6a") || (exciterName == "ac7b") ||
-            (exciterName == "ac8b") || (exciterName == "ieeet3") || (exciterName == "esst2a")) {
+            (exciterName == "ac8b") || (exciterName == "ieeet3") || (exciterName == "esst2a") ||
+            (exciterName == "ieeex2") || (exciterName == "ieex2a") || (exciterName == "exac3") ||
+            (exciterName == "esac3a") || (exciterName == "exst3")) {
             continue;
         }
         if (std::find(skippedExcters.begin(), skippedExcters.end(), exciterName) !=
@@ -4132,7 +4136,9 @@ TEST_F(ExciterTests, ExciterTest2AlgDiffTests)
             (excname == "esst4b") || (excname == "exac1") || (excname == "exac2") ||
             (excname == "esac1a") || (excname == "esac2a") || (excname == "exac4") ||
             (excname == "scrx") || (excname == "esac6a") || (excname == "ac7b") ||
-            (excname == "ac8b") || (excname == "ieeet3") || (excname == "esst2a")) {
+            (excname == "ac8b") || (excname == "ieeet3") || (excname == "esst2a") ||
+            (excname == "ieeex2") || (excname == "ieex2a") || (excname == "exac3") ||
+            (excname == "esac3a") || (excname == "exst3")) {
             continue;
         }
         gds = readSimXMLFile(fileName);
@@ -4183,7 +4189,9 @@ TEST_F(ExciterTests, ExciterAlgDiffJacobianTests)
             (excname == "esst4b") || (excname == "exac1") || (excname == "exac2") ||
             (excname == "esac1a") || (excname == "esac2a") || (excname == "exac4") ||
             (excname == "scrx") || (excname == "esac6a") || (excname == "ac7b") ||
-            (excname == "ac8b") || (excname == "ieeet3") || (excname == "esst2a")) {
+            (excname == "ac8b") || (excname == "ieeet3") || (excname == "esst2a") ||
+            (excname == "ieeex2") || (excname == "ieex2a") || (excname == "exac3") ||
+            (excname == "esac3a") || (excname == "exst3")) {
             continue;
         }
         gds = readSimXMLFile(fileName);

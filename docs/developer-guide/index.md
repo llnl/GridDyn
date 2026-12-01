@@ -29,6 +29,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [ESAC5A exciter](esac5a-model.md)
 - [ESST2A exciter](esst2a-model.md)
 - [Exciter model descriptions](exciter-model-description.md)
+- [Legacy Type 2, AC3 and ST3 exciters](legacy-exciter-models.md)
 - [Component model descriptions](component-model-descriptions.md)
 - [COMP compensation model](comp-model.md)
 - [Governor variants](governor-variants.md)

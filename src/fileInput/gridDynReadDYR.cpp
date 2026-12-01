@@ -124,6 +124,9 @@ namespace {
     void loadIEEET1(CoreObject* parentObject, stringVec& tokens);
     void loadIEEET2(CoreObject* parentObject, stringVec& tokens);
     void loadIEEET3(CoreObject* parentObject, stringVec& tokens);
+    void loadLegacyExciterRecord(CoreObject* parentObject,
+                                 const stringVec& tokens,
+                                 std::string_view name);
     void loadIEEEX1(CoreObject* parentObject, stringVec& tokens);
     void loadAC7B(CoreObject* parentObject, stringVec& tokens);
     void loadAC8B(CoreObject* parentObject, stringVec& tokens);
@@ -400,6 +403,9 @@ namespace detail {
             loadIEEET3(parentObject, lineTokens);
         } else if (type == "'IEEEX1'") {
             loadIEEEX1(parentObject, lineTokens);
+        } else if (type == "'IEEEX2'" || type == "'IEEX2A'" || type == "'EXAC3'" ||
+                   type == "'ESAC3A'" || type == "'EXST3'") {
+            loadLegacyExciterRecord(parentObject, lineTokens, type.substr(1, type.size() - 2));
         } else if (type == "'AC7B'") {
             loadAC7B(parentObject, lineTokens);
         } else if (type == "'AC8B'") {
@@ -2293,6 +2299,128 @@ namespace {
             model->set(names[index], params[index + 3]);
         }
         gen->add(model);
+    }
+
+    template<std::size_t N, std::size_t Extra>
+    void loadLegacyExciter(CoreObject* parentObject,
+                           const stringVec& tokens,
+                           std::string_view name,
+                           const std::array<std::string_view, N>& fields,
+                           const std::array<std::string_view, Extra>& extensions)
+    {
+        if (tokens.size() != N + 3 && (Extra == 0 || tokens.size() != N + Extra + 3)) {
+            throw InvalidParameterValue(std::string{name} + " invalid positional parameter count");
+        }
+        auto* generator =
+            dynamic_cast<DynamicGenerator*>(requireDyrGenerator(parentObject, tokens, name));
+        if (generator == nullptr) {
+            throw InvalidParameterValue(std::string{name} + " requires a dynamic generator");
+        }
+        const auto factoryName = gmlc::utilities::convertToLowerCase(name);
+        std::unique_ptr<Exciter> model(static_cast<Exciter*>(
+            CoreObjectFactory::instance()->createObject("exciter", factoryName)));
+        if (model == nullptr) {
+            throw InvalidParameterValue(std::string{name} + " exciter factory is unavailable");
+        }
+        auto parameter = [&](std::size_t index) {
+            char* end = nullptr;
+            const double value = std::strtod(tokens[index].c_str(), &end);
+            if (end == tokens[index].c_str() || *end != '\0' || !std::isfinite(value)) {
+                throw InvalidParameterValue(std::string{name} +
+                                            " nonfinite or nonnumeric parameter " +
+                                            std::to_string(index - 2));
+            }
+            return value;
+        };
+        for (std::size_t index = 0; index < N; ++index) {
+            model->set(fields[index], parameter(index + 3));
+        }
+        if (tokens.size() == N + Extra + 3) {
+            for (std::size_t index = 0; index < Extra; ++index) {
+                model->set(extensions[index], parameter(index + N + 3));
+            }
+        }
+        // Reject invalid model parameters before replacing the existing controller.
+        model->dynInitializeA(0.0, 0);
+        generator->add(model.release());
+    }
+
+    void loadLegacyExciterRecord(CoreObject* parentObject,
+                                 const stringVec& tokens,
+                                 std::string_view name)
+    {
+        static constexpr std::array<std::string_view, 0> noExtensions{};
+        static constexpr std::array<std::string_view, 1> speedExtension{"spdmlt"};
+        if (name == "IEEEX2") {
+            static constexpr std::array<std::string_view, 16> fields{"tr",
+                                                                     "ka",
+                                                                     "ta",
+                                                                     "tb",
+                                                                     "tc",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "ke",
+                                                                     "te",
+                                                                     "kf",
+                                                                     "tf1",
+                                                                     "tf2",
+                                                                     "e1",
+                                                                     "se1",
+                                                                     "e2",
+                                                                     "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "IEEX2A") {
+            static constexpr std::array<std::string_view, 15> fields{"tr",
+                                                                     "ka",
+                                                                     "ta",
+                                                                     "tb",
+                                                                     "tc",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "ke",
+                                                                     "te",
+                                                                     "kf",
+                                                                     "tf1",
+                                                                     "e1",
+                                                                     "se1",
+                                                                     "e2",
+                                                                     "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "EXAC3") {
+            static constexpr std::array<std::string_view, 22> fields{"tr",  "tb",    "tc",    "ka",
+                                                                     "ta",  "vamax", "vamin", "te",
+                                                                     "klv", "kr",    "kf",    "tf",
+                                                                     "kn",  "efdn",  "kc",    "kd",
+                                                                     "ke",  "vlv",   "e1",    "se1",
+                                                                     "e2",  "se2"};
+            static constexpr std::array<std::string_view, 2> extensions{"vfemax", "spdmlt"};
+            loadLegacyExciter(parentObject, tokens, name, fields, extensions);
+        } else if (name == "ESAC3A") {
+            static constexpr std::array<std::string_view, 22> fields{
+                "tr", "tb", "tc",   "ka", "ta", "vamax", "vamin",  "te", "vfemin", "kr", "kf",
+                "tf", "kn", "efdn", "kc", "kd", "ke",    "vfemax", "e1", "se1",    "e2", "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, speedExtension);
+        } else {
+            static constexpr std::array<std::string_view, 18> fields{"tr",
+                                                                     "vimax",
+                                                                     "vimin",
+                                                                     "kj",
+                                                                     "tc",
+                                                                     "tb",
+                                                                     "ka",
+                                                                     "ta",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "kg",
+                                                                     "kp",
+                                                                     "ki",
+                                                                     "efdmax",
+                                                                     "kc",
+                                                                     "xl",
+                                                                     "vgmax",
+                                                                     "thetapdeg"};
+            loadLegacyExciter(parentObject, tokens, name, fields, speedExtension);
+        }
     }
 
     void loadIEEEX1(CoreObject* parentObject, stringVec& tokens)

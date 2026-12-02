@@ -26,27 +26,27 @@ static const char event_test_directory[] = GRIDDYN_TEST_DIRECTORY "/event_tests/
 class EventTests: public GridDynSimulationTestFixture, public ::testing::Test {};
 
 namespace {
-    class InterpolatingEventTarget: public griddyn::CoreObject {
-      public:
-        double value = 0.0;
-        double slope = 0.0;
+class InterpolatingEventTarget: public griddyn::CoreObject {
+  public:
+    double value = 0.0;
+    double slope = 0.0;
 
-        void set(std::string_view param, double val, units::unit unitType) override
-        {
-            if (param == "value") {
-                value = val;
-            } else if (param == "slope") {
-                slope = val;
-            } else {
-                griddyn::CoreObject::set(param, val, unitType);
-            }
+    void set(std::string_view param, double val, units::unit unitType) override
+    {
+        if (param == "value") {
+            value = val;
+        } else if (param == "slope") {
+            slope = val;
+        } else {
+            griddyn::CoreObject::set(param, val, unitType);
         }
-    };
+    }
+};
 
-    class StringReversibleEvent: public griddyn::events::ReversibleEvent {
-      public:
-        StringReversibleEvent(): griddyn::events::ReversibleEvent(0.0) { stringEvent = true; }
-    };
+class StringReversibleEvent: public griddyn::events::ReversibleEvent {
+  public:
+    StringReversibleEvent(): griddyn::events::ReversibleEvent(0.0) { stringEvent = true; }
+};
 }  // namespace
 
 TEST_F(EventTests, HelpersIgnoreEmptyAndCommentKeys)

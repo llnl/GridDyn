@@ -37,7 +37,9 @@
       {
         "name": "load_status",
         "global": true,
-        "info": { "publication_info": { "object": "swing::demand", "property": "p" } }
+        "info": {
+          "publication_info": { "object": "swing::demand", "property": "p" }
+        }
       }
     ]
   }

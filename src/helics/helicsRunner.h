@@ -18,6 +18,7 @@ namespace griddyn {
 class ReaderInfo;
 namespace helicsLib {
     class HelicsBindings;
+    struct HelicsQueryState;
 
     /** HelicsRunner is the execution object for executing in coordination with the Helics
 co-simulation environment it inherits from gridDynRunner and adds some extra features necessary for
@@ -27,7 +28,13 @@ executing with helics
       private:
         std::shared_ptr<helics::Federate> fed_;
         std::shared_ptr<HelicsBindings> bindings_;
+        std::shared_ptr<HelicsQueryState> queryState_;
         std::string configFile_;
+        bool helicsControlDisabled_ = false;
+        bool helicsActionsPending_ = false;
+
+        void receiveCommands();
+        void runGrantedStep(CoreTime time);
 
       protected:
         std::shared_ptr<CLI::App>
@@ -39,6 +46,7 @@ executing with helics
         ~HelicsRunner();
 
         void setHelicsConfig(const std::string& configFile);
+        void setHelicsControlEnabled(bool enabled);
 
         void simInitialize() override;
         CoreTime Run() override;

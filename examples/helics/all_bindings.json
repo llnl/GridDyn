@@ -1,0 +1,119 @@
+{
+  "name": "helics_example",
+  "basepower": 100,
+  "timestop": 3,
+  "timestep": 1,
+  "bus": {
+    "name": "swing",
+    "type": "infinite",
+    "voltage": 1,
+    "load": {
+      "name": "demand",
+      "description": "Demonstration load",
+      "p": 0.5,
+      "q": 0.2,
+      "relay": {
+        "name": "control",
+        "type": "control",
+        "flags": "comm_enabled",
+        "commname": "load_controller"
+      }
+    }
+  },
+  "helics": {
+    "name": "griddyn",
+    "core_type": "inproc",
+    "core_init_string": "--federates=1 --autobroker --timeout=5s",
+    "log_level": "warning",
+    "period": 1,
+    "offset": 0,
+    "publications": [
+      {
+        "key": "active_power",
+        "type": "double",
+        "unit": "MW",
+        "info": {
+          "message_type": "GENERAL",
+          "object": "swing::demand",
+          "property": "p"
+        }
+      },
+      {
+        "key": "complex_power",
+        "type": "complex",
+        "info": {
+          "object": "swing::demand",
+          "property": "p",
+          "imaginary_property": "q"
+        }
+      },
+      {
+        "key": "bus_reactive_loads",
+        "type": "vector",
+        "info": { "object": "helics_example", "property": "busloadreactive" }
+      },
+      {
+        "key": "load_description",
+        "type": "string",
+        "info": { "object": "swing::demand", "property": "description" }
+      }
+    ],
+    "subscriptions": [
+      {
+        "key": "griddyn/complex_power",
+        "type": "complex",
+        "info": {
+          "object": "swing::demand",
+          "property": "p",
+          "imaginary_property": "q"
+        }
+      },
+      {
+        "key": "griddyn/bus_reactive_loads",
+        "type": "vector",
+        "info": { "object": "swing::demand", "property": "q", "element": 0 }
+      },
+      {
+        "key": "griddyn/load_description",
+        "type": "string",
+        "info": "{\"object\":\"swing::demand\",\"property\":\"description\"}"
+      }
+    ],
+    "inputs": [
+      {
+        "key": "active_power_setpoint",
+        "type": "double",
+        "unit": "MW",
+        "targets": ["griddyn/active_power"],
+        "info": { "object": "swing::demand", "property": "p" }
+      }
+    ],
+    "endpoints": [
+      {
+        "name": "send_reactive_power",
+        "destination": "griddyn/receive_reactive_power",
+        "info": { "object": "swing::demand", "property": "q" }
+      },
+      {
+        "name": "receive_reactive_power",
+        "info": { "object": "swing::demand", "property": "q" }
+      },
+      {
+        "name": "exchange_reactive_power",
+        "destination": "griddyn/exchange_reactive_power",
+        "info": {
+          "publication_info": { "object": "swing::demand", "property": "q" },
+          "subscription_info": { "object": "swing::demand", "property": "q" }
+        }
+      },
+      {
+        "name": "relay_commands",
+        "destination": "griddyn/relay_peer",
+        "info": { "communicator": "load_controller" }
+      },
+      {
+        "name": "relay_peer"
+      }
+    ]
+  }
+}

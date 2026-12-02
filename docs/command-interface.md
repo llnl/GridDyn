@@ -18,6 +18,10 @@ Put settings needed during that initial solve in the case or in ordinary
 `--param name=value` overrides. Direct C++ and Python callers can set up a
 freshly loaded simulation before its first solve.
 
+For co-simulation configuration and model field bindings, see [Build and run
+with HELICS](building.md#build-and-run-with-helics). A peer federate can also
+queue actions with [`sendCommand`](building.md#query-and-control-griddyn-through-helics).
+
 ## Syntax and selectors
 
 - Write one action per line in a file, or separate actions with semicolons.

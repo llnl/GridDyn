@@ -10,6 +10,7 @@
 #include "core/ObjectInterpreter.h"
 #include "gmlc/utilities/stringOps.h"
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -51,13 +52,17 @@ void InterpolatingPlayer::cloneTo(Event* event) const
 void InterpolatingPlayer::set(std::string_view param, double val)
 {
     if (param == "sampleperiod") {
-        samplePeriod = val;
-    } else if (param == "samplerate") {
-        if (val > 0) {
-            samplePeriod = 1.0 / val;
-        } else {
+        if (!(val > 0.0) || !std::isfinite(val)) {
             throw(InvalidParameterValue(param));
         }
+        samplePeriod = val;
+    } else if (param == "samplerate") {
+        const double newSamplePeriod = 1.0 / val;
+        if (!(val > 0.0) || !std::isfinite(val) || !(newSamplePeriod > 0.0) ||
+            !std::isfinite(newSamplePeriod)) {
+            throw(InvalidParameterValue(param));
+        }
+        samplePeriod = newSamplePeriod;
     } else {
         Player::set(param, val);
     }
@@ -85,35 +90,64 @@ void InterpolatingPlayer::setFlag(std::string_view flag, bool val)
 }
 void InterpolatingPlayer::setNextValue()
 {
-    if (std::cmp_less_equal(ts.size(), currIndex)) {
+    if (ts.empty() || currIndex < 0 || std::cmp_greater_equal(currIndex, ts.size())) {
         return;
     }
-    if (currIndex >= static_cast<index_t>(ts.size()) - 1) {
-        if (period > timeZero) {
-            slope = (ts.data(0) - ts.lastData()) / (ts.time(0) - ts.lastTime() - period);
-        } else {
-            slope = 0;
-        }
-    } else {
-        slope = (ts.data(currIndex + 1) - ts.data(currIndex)) /
-            (ts.time(currIndex + 1) - ts.time(currIndex));
-    }
+
+    const auto lastIndex = static_cast<index_t>(ts.size()) - 1;
+    const auto intervalSlope =
+        [](double firstValue, double lastValue, CoreTime firstTime, CoreTime lastTime) {
+            const auto interval = lastTime - firstTime;
+            return (interval == timeZero) ? 0.0 : (lastValue - firstValue) / interval;
+        };
 
     if (useSlopeField) {
-        value = ts.data(currIndex);
-        triggerTime = ts.time(currIndex);
-    } else {
-        triggerTime = std::min(ts.time(currIndex), triggerTime + samplePeriod);
-        if (currIndex == 0) {
-            if (period > timeZero) {
-                value = ts.lastData() + slope * (triggerTime - ts.lastTime());
-            } else {
-                value = ts.data(currIndex);
-            }
+        if (currIndex < lastIndex) {
+            slope = intervalSlope(ts.data(currIndex),
+                                  ts.data(currIndex + 1),
+                                  ts.time(currIndex),
+                                  ts.time(currIndex + 1));
+        } else if (period > timeZero) {
+            slope = intervalSlope(ts.lastData(), ts.data(0), ts.lastTime(), ts.time(0) + period);
         } else {
-            value = ts.data(currIndex - 1) + slope * (triggerTime - ts.time(currIndex - 1));
+            slope = 0.0;
         }
+        value = ts.data(currIndex);
+        triggerTime = ts.time(currIndex) + timeOffset;
+        return;
     }
+
+    if (currIndex == 0) {
+        if (period > timeZero) {
+            const auto previousCycleLastTime = ts.lastTime() + timeOffset - period;
+            slope = intervalSlope(ts.lastData(),
+                                  ts.data(0),
+                                  previousCycleLastTime,
+                                  ts.time(0) + timeOffset);
+            if (triggerTime == negTime) {
+                triggerTime = ts.time(0) + timeOffset;
+            }
+            triggerTime = std::min(ts.time(0) + timeOffset, triggerTime + samplePeriod);
+            value = ts.lastData() + slope * (triggerTime - previousCycleLastTime);
+        } else {
+            slope = (lastIndex > 0) ?
+                intervalSlope(ts.data(0), ts.data(1), ts.time(0), ts.time(1)) :
+                0.0;
+            if (triggerTime == negTime) {
+                triggerTime = ts.time(0) + timeOffset;
+            }
+            triggerTime = std::min(ts.time(0) + timeOffset, triggerTime + samplePeriod);
+            value = ts.data(0);
+        }
+        return;
+    }
+
+    slope = intervalSlope(ts.data(currIndex - 1),
+                          ts.data(currIndex),
+                          ts.time(currIndex - 1),
+                          ts.time(currIndex));
+    triggerTime = std::min(ts.time(currIndex) + timeOffset, triggerTime + samplePeriod);
+    value = ts.data(currIndex - 1) + slope * (triggerTime - (ts.time(currIndex - 1) + timeOffset));
 }
 
 std::string InterpolatingPlayer::to_string() const

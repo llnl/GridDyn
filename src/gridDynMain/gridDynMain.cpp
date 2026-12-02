@@ -68,6 +68,7 @@ int main(int argc, char* argv[])
 #endif
             if (std::string_view{argv[ii]} == "--helics" ||
                 std::string_view{argv[ii]} == "--helics-config" ||
+                std::string_view{argv[ii]} == "--no-helics-control" ||
                 std::string_view{argv[ii]}.starts_with("--helics-config=")) {
                 executionMode = ExecMode::HELICS;
 

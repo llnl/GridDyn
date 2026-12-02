@@ -1,0 +1,46 @@
+{
+  "name": "griddyn_connector",
+  "coreType": "inproc",
+  "coreName": "griddyn_connector_test",
+  "coreInitString": "--federates=2 --autobroker --timeout=5s",
+  "period": 1,
+  "potential_interfaces": {
+    "publication_templates": [
+      {
+        "name": "${device}/${measurement}",
+        "device": ["swing"],
+        "measurement": ["load_power"],
+        "template": {
+          "global": true,
+          "type": "double",
+          "unit": "MW",
+          "info": { "object": "swing::demand", "property": "p" }
+        }
+      }
+    ],
+    "inputs": [
+      {
+        "name": "load_setpoint",
+        "global": true,
+        "type": "double",
+        "unit": "MW",
+        "info": { "object": "swing::demand", "property": "p" }
+      },
+      {
+        "name": "unused_setpoint",
+        "global": true,
+        "type": "double",
+        "info": { "object": "unused_load", "property": "p" }
+      }
+    ],
+    "endpoints": [
+      {
+        "name": "load_status",
+        "global": true,
+        "info": {
+          "publication_info": { "object": "swing::demand", "property": "p" }
+        }
+      }
+    ]
+  }
+}

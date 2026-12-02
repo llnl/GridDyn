@@ -27,8 +27,8 @@
 
 namespace griddyn::helicsLib {
 struct HelicsQueryState {
-    std::mutex mutex;
-    std::weak_ptr<GridDynSimulation> model;
+    std::mutex mMutex;
+    std::weak_ptr<GridDynSimulation> mModel;
 };
 
 namespace {
@@ -54,8 +54,8 @@ namespace {
             return queryError(400, "expected griddyn/time or griddyn/get <selector>");
         }
         // The HELICS query thread must stay available while GridDyn advances or handles events.
-        const std::unique_lock lock(state.mutex, std::try_to_lock);
-        const auto simulation = lock.owns_lock() ? state.model.lock() : nullptr;
+        const std::unique_lock lock(state.mMutex, std::try_to_lock);
+        const auto simulation = lock.owns_lock() ? state.mModel.lock() : nullptr;
         if (!simulation) {
             return queryError(503,
                               "GridDyn model is unavailable for a query. Retry at a time grant.");
@@ -66,7 +66,7 @@ namespace {
             if (query.starts_with(getPrefix)) {
                 const auto value = simulation->getActionValue(query.substr(getPrefix.size()));
                 if (const auto* number = std::get_if<double>(&value);
-                    number && !std::isfinite(*number)) {
+                    number != nullptr && !std::isfinite(*number)) {
                     return queryError(422, "GridDyn field value is not finite");
                 }
                 std::visit([&response](const auto& field) { response["value"] = field; }, value);
@@ -160,10 +160,10 @@ void HelicsRunner::simInitialize()
         bindings->publishValues();
         federate->enterExecutingMode();
         {
-            const std::scoped_lock lock(queryState->mutex);
+            const std::scoped_lock lock(queryState->mMutex);
             bindings->applyUpdates(m_gds->getStartTime());
             bindings->sendMessages();
-            queryState->model = m_gds;
+            queryState->mModel = m_gds;
         }
     }
     catch (const std::exception& error) {
@@ -244,7 +244,7 @@ CoreTime HelicsRunner::Step(CoreTime time)
                 break;
             }
             const auto grantedTime = origin + helicsToGdTime(granted);
-            const std::scoped_lock lock(queryState_->mutex);
+            const std::scoped_lock lock(queryState_->mMutex);
             receiveCommands();
             if (grantedTime <= modelTime) {
                 bindings_->applyUpdates(modelTime);
@@ -290,8 +290,8 @@ void HelicsRunner::Finalize()
     bindings_.reset();
     if (fed_) {
         {
-            const std::scoped_lock lock(queryState_->mutex);
-            queryState_->model.reset();
+            const std::scoped_lock lock(queryState_->mMutex);
+            queryState_->mModel.reset();
         }
         fed_->finalize();
     }

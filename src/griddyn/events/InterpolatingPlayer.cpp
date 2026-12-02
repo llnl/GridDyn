@@ -90,7 +90,7 @@ void InterpolatingPlayer::setFlag(std::string_view flag, bool val)
 }
 void InterpolatingPlayer::setNextValue()
 {
-    if (ts.empty() || currIndex < 0 || static_cast<size_t>(currIndex) >= ts.size()) {
+    if (ts.empty() || currIndex < 0 || std::cmp_greater_equal(currIndex, ts.size())) {
         return;
     }
 

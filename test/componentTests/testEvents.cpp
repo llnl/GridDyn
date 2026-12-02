@@ -113,7 +113,7 @@ TEST(InterpolatingPlayerTests, SamplesLinearSegmentsAtTheConfiguredRate)
     griddyn::EventInfo info;
     info.type = "interpolating";
     info.targetObjs.push_back(&target);
-    info.fieldList.push_back("nextupdatetime");
+    info.fieldList.emplace_back("nextupdatetime");
     info.time = {0.0, 1.0, 2.0};
     info.value = {0.0, 10.0, 30.0};
 
@@ -207,8 +207,8 @@ TEST(ReversibleEventTests, ScheduledEventsCaptureUndoOnlyWhenTheyFire)
     griddyn::EventInfo info;
     info.type = "reversible";
     info.targetObjs.push_back(&target);
-    info.fieldList.push_back("nextupdatetime");
-    info.time.push_back(2.0);
+    info.fieldList.emplace_back("nextupdatetime");
+    info.time.emplace_back(2.0);
     info.value.push_back(10.0);
 
     auto event = griddyn::makeEvent(info, &target);

@@ -4,8 +4,8 @@ set -euo pipefail
 version=$1
 sha256=$2
 destination=$3
-# Azure passes a Windows path, but Git Bash's tar expects an MSYS path for -C.
-if [[ $OSTYPE == msys ]]; then
+# Azure can supply a drive path with mixed slashes to Git Bash.
+if command -v cygpath >/dev/null 2>&1; then
     destination=$(cygpath -u -- "$destination")
 fi
 
@@ -22,4 +22,8 @@ if [[ ${checksum%% *} != "$sha256" ]]; then
 fi
 
 mkdir -p "$destination"
-tar -xzf "$archive" -C "$destination" --strip-components=1 "$directory/boost"
+# Let Bash handle the destination path and give tar the archive on stdin.
+(
+    cd -- "$destination"
+    tar -xzf - --strip-components=1 "$directory/boost"
+) < "$archive"

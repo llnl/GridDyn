@@ -26,4 +26,4 @@ mkdir -p "$destination"
 (
     cd -- "$destination"
     tar -xzf - --strip-components=1 "$directory/boost"
-) < "$archive"
+) <"$archive"

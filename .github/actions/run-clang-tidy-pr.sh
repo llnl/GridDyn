@@ -27,8 +27,8 @@ file_in_compile_db() {
 # A PR checkout is a merge commit whose first parent is the base branch.
 # On a manual run the same diff selects the changes in the chosen commit.
 git -c safe.directory="$ROOT_DIR" diff --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- \
-    '*.cpp' '*.cc' '*.cxx' '*.c' ':(exclude)ThirdParty/**' > "$RUNNER_TEMP/tidy-files"
-mapfile -d '' -t source_files < "$RUNNER_TEMP/tidy-files"
+    '*.cpp' '*.cc' '*.cxx' '*.c' ':(exclude)ThirdParty/**' >"$RUNNER_TEMP/tidy-files"
+mapfile -d '' -t source_files <"$RUNNER_TEMP/tidy-files"
 needs_helics=false
 for line in "${source_files[@]}"; do
     if is_helics_file "$line"; then

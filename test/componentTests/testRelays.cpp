@@ -172,8 +172,7 @@ TEST(ControlMessagePayloadTests, RejectsEmptyAndMalformedActionIds)
     using griddyn::comms::ControlMessagePayload;
     ControlMessagePayload payload;
 
-    EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "", 0),
-                 std::invalid_argument);
+    EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "", 0), std::invalid_argument);
     EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "(bad)p=1", 0),
                  std::invalid_argument);
     EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "(19p=1", 0),

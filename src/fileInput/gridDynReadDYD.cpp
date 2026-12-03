@@ -95,7 +95,7 @@ namespace {
             "regcv2", "regf1",  "regf2",  "regf3",   "wtdta1",  "wtara1", "wtpta1", "wttqa1",
             "wtds",   "wt3g1",  "wt3e1",  "wt4g1",   "wt4e1",   "epcgen", "gpwscc", "stab2a",
             "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
-            "esac3a", "exst3"};
+            "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -250,6 +250,21 @@ namespace {
                            stringVec& payload)
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
+
+        if (source == "st5b" || source == "esst5b") {
+            if (sourcePayload.size() != 18U) {
+                return false;
+            }
+            payload = sourcePayload;
+            return true;
+        }
+        if (source == "ieeet4" || source == "ieeex4" || source == "exdc4") {
+            if (sourcePayload.size() != 11U && sourcePayload.size() != 12U) {
+                return false;
+            }
+            payload = sourcePayload;
+            return true;
+        }
 
         if (source == "esac2a" || source == "pss2b" || source == "esst2a") {
             // Accept only the documented core payloads, including GridDyn's
@@ -919,7 +934,10 @@ namespace {
                  canonicalModelName == "oel4c" || canonicalModelName == "uel1" ||
                  canonicalModelName == "uel2c" || canonicalModelName == "ieeex2" ||
                  canonicalModelName == "ieex2a" || canonicalModelName == "exac3" ||
-                 canonicalModelName == "esac3a" || canonicalModelName == "exst3") &&
+                 canonicalModelName == "esac3a" || canonicalModelName == "exst3" ||
+                 canonicalModelName == "ieeet4" || canonicalModelName == "ieeex4" ||
+                 canonicalModelName == "exdc4" || canonicalModelName == "st5b" ||
+                 canonicalModelName == "esst5b") &&
                 token.contains('=')) {
                 // These documented compact payloads are strictly positional.
                 payload.mHasUnsupportedField = true;
@@ -987,6 +1005,35 @@ namespace {
             } else {
                 payload.mPositional.insert(payload.mPositional.begin(), gpwsccMWCap);
             }
+        }
+        if ((sourceModelName == "esst5b" || sourceModelName == "st5b") &&
+            payload.mPositional.size() == 1U &&
+            gmlc::utilities::convertToLowerCase(payload.mPositional.front()) == "def") {
+            // Explicit compatibility choice: this fixture does not publish its PSLF defaults.
+            payload.mPositional = {"0.025",
+                                   "0.1",
+                                   "0.2",
+                                   "1",
+                                   "1",
+                                   "1",
+                                   "10",
+                                   "-10",
+                                   "0.58",
+                                   "0.3",
+                                   "1",
+                                   "1",
+                                   "1",
+                                   "1",
+                                   "1",
+                                   "1",
+                                   "1",
+                                   "1"};
+            logging::warning(
+                context.mParentObject,
+                "{}:{} {} default record uses OpenIPSL ST5B defaults; PSLF-version trajectory parity is unverified",
+                context.mFileName,
+                recordLineNumber,
+                sourceModelName);
         }
         payload.mIsSupported = !payload.mHasUnsupportedField &&
             prepareDydPayload(sourceModelName,

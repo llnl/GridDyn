@@ -404,7 +404,9 @@ namespace detail {
         } else if (type == "'IEEEX1'") {
             loadIEEEX1(parentObject, lineTokens);
         } else if (type == "'IEEEX2'" || type == "'IEEX2A'" || type == "'EXAC3'" ||
-                   type == "'ESAC3A'" || type == "'EXST3'") {
+                   type == "'ESAC3A'" || type == "'EXST3'" || type == "'IEEET4'" ||
+                   type == "'IEEEX4'" || type == "'EXDC4'" || type == "'ST5B'" ||
+                   type == "'ESST5B'") {
             loadLegacyExciterRecord(parentObject, lineTokens, type.substr(1, type.size() - 2));
         } else if (type == "'AC7B'") {
             loadAC7B(parentObject, lineTokens);
@@ -2351,7 +2353,40 @@ namespace {
     {
         static constexpr std::array<std::string_view, 0> noExtensions{};
         static constexpr std::array<std::string_view, 1> speedExtension{"spdmlt"};
-        if (name == "IEEEX2") {
+        if (name == "IEEET4" || name == "IEEEX4" || name == "EXDC4") {
+            const std::array<std::string_view, 11> fields{name == "IEEEX4" ? "tr" : "kr",
+                                                          "trh",
+                                                          "kv",
+                                                          "vrmax",
+                                                          "vrmin",
+                                                          "te",
+                                                          "ke",
+                                                          "e1",
+                                                          "se1",
+                                                          "e2",
+                                                          "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, speedExtension);
+        } else if (name == "ST5B" || name == "ESST5B") {
+            static constexpr std::array<std::string_view, 18> fields{"tr",
+                                                                     "tc1",
+                                                                     "tb1",
+                                                                     "tc2",
+                                                                     "tb2",
+                                                                     "kr",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "t1",
+                                                                     "kc",
+                                                                     "tuc1",
+                                                                     "tub1",
+                                                                     "tuc2",
+                                                                     "tub2",
+                                                                     "toc1",
+                                                                     "tob1",
+                                                                     "toc2",
+                                                                     "tob2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "IEEEX2") {
             static constexpr std::array<std::string_view, 16> fields{"tr",
                                                                      "ka",
                                                                      "ta",

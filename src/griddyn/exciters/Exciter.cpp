@@ -27,17 +27,21 @@
 #include "ExciterEXAC2.h"
 #include "ExciterEXAC3.h"
 #include "ExciterEXAC4.h"
+#include "ExciterEXDC4.h"
 #include "ExciterEXPIC1.h"
 #include "ExciterEXST1.h"
 #include "ExciterEXST3.h"
 #include "ExciterIEEET3.h"
+#include "ExciterIEEET4.h"
 #include "ExciterIEEEX1.h"
 #include "ExciterIEEEX2.h"
+#include "ExciterIEEEX4.h"
 #include "ExciterIEEEtype1.h"
 #include "ExciterIEEEtype2.h"
 #include "ExciterIEEX2A.h"
 #include "ExciterSCRX.h"
 #include "ExciterSEXS.h"
+#include "ExciterST5B.h"
 #include "core/CoreObject.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -79,6 +83,11 @@ namespace exciters {
         static ChildTypeFactory<ExciterEXAC4, Exciter> gfeExac4("exciter", "exac4");  // NOLINT
         static ChildTypeFactory<ExciterEXST1, Exciter> gfeExst1("exciter", "exst1");  // NOLINT
         static ChildTypeFactory<ExciterEXST3, Exciter> gfeExst3("exciter", "exst3");  // NOLINT
+        static ChildTypeFactory<ExciterIEEET4, Exciter> gfeIeeet4("exciter", "ieeet4");  // NOLINT
+        static ChildTypeFactory<ExciterIEEEX4, Exciter> gfeIeeex4("exciter", "ieeex4");  // NOLINT
+        static ChildTypeFactory<ExciterEXDC4, Exciter> gfeExdc4("exciter", "exdc4");  // NOLINT
+        static ChildTypeFactory<ExciterST5B, Exciter> gfeSt5b("exciter", "st5b");  // NOLINT
+        static ChildTypeFactory<ExciterST5B, Exciter> gfeEsst5b("exciter", "esst5b");  // NOLINT
         static ChildTypeFactory<ExciterIEEEtype1, Exciter> gfeType1("exciter", "type1");  // NOLINT
         ChildTypeFactory<ExciterIEEEtype1, Exciter> gFeIeeet1("exciter", "ieeet1");  // NOLINT
         ChildTypeFactory<ExciterIEEEtype2, Exciter> gFeIeeet2("exciter", "ieeet2");  // NOLINT

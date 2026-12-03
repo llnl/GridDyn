@@ -7,6 +7,7 @@
 
 #include "../gridDynDefinitions.hpp"
 #include "gmlc/utilities/stringConversion.h"
+#include "gmlc/utilities/stringOps.h"
 #include <charconv>
 #include <stdexcept>
 #include <string>
@@ -88,7 +89,9 @@ std::string ControlMessagePayload::to_string(uint32_t type, uint32_t /*code*/) c
             for (const auto& fld : multiFields) {
                 temp += ' ' + fld + ',';
             }
-            temp.pop_back();  // get rid of the last comma
+            if (!temp.empty()) {
+                temp.pop_back();  // get rid of the last comma
+            }
             break;
         case GET_PERIODIC:
             temp = m_field;
@@ -98,10 +101,15 @@ std::string ControlMessagePayload::to_string(uint32_t type, uint32_t /*code*/) c
             temp += " @" + std::to_string(m_time);
             break;
         case GET_RESULT_MULTIPLE:
+            if (multiFields.size() != multiValues.size()) {
+                throw std::invalid_argument("multiple result fields and values must match");
+            }
             for (size_t ii = 0; ii < multiFields.size(); ++ii) {
                 temp += ' ' + multiFields[ii] + '=' + std::to_string(multiValues[ii]) + ',';
             }
-            temp.pop_back();  // get rid of the last comma
+            if (!temp.empty()) {
+                temp.pop_back();  // get rid of the last comma
+            }
             break;
         case SET_SUCCESS:
         case SET_FAIL:
@@ -132,19 +140,36 @@ void ControlMessagePayload::from_string(uint32_t type,
                                         std::string_view fromString,
                                         size_t offset)
 {
-    std::string idstring;
     bool vstrid = false;
 
     auto vstring = fromString.substr(offset);
-    if (vstring[0] == '(') {
+    if (vstring.empty()) {
+        switch (type) {
+            case SET_SUCCESS:
+            case SET_FAIL:
+            case SET_SCHEDULED:
+            case GET_SCHEDULED:
+            case CANCEL:
+            case CANCEL_SUCCESS:
+            case CANCEL_FAIL:
+                m_actionID = 0;
+                return;
+            default:
+                throw std::invalid_argument("empty control message payload");
+        }
+    }
+    if (vstring.front() == '(') {
         const auto closeParen = vstring.find_first_of(')');
+        if (closeParen == std::string_view::npos) {
+            throw std::invalid_argument("invalid action id");
+        }
         const auto idview = vstring.substr(1, closeParen - 1);
-        idstring = std::string{idview};
-        if (idstring.empty()) {
+        if (idview.empty()) {
             m_actionID = 0;
         } else {
             m_actionID = parseActionId(idview);
         }
+        vstring.remove_prefix(closeParen + 1);
     }
 
     switch (type) {
@@ -152,9 +177,9 @@ void ControlMessagePayload::from_string(uint32_t type,
             auto svec = gmlc::utilities::stringOps::splitline(std::string{vstring}, "=@");
             auto psep = gmlc::utilities::stringOps::splitline(svec[0], "()");
             if (psep.size() > 1) {
-                m_units = psep[1];
+                m_units = gmlc::utilities::stringOps::trim(psep[1]);
             }
-            m_field = psep[0];
+            m_field = gmlc::utilities::stringOps::trim(psep[0]);
             m_value = gmlc::utilities::numeric_conversion(svec[1], kNullVal);
             if (svec.size() > 2) {
                 m_time = gmlc::utilities::numeric_conversion(svec[2], kNullVal);
@@ -164,9 +189,9 @@ void ControlMessagePayload::from_string(uint32_t type,
             auto svec = gmlc::utilities::stringOps::splitline(std::string{vstring}, '@');
             auto psep = gmlc::utilities::stringOps::splitline(svec[0], "()");
             if (psep.size() > 1) {
-                m_units = psep[1];
+                m_units = gmlc::utilities::stringOps::trim(psep[1]);
             }
-            m_field = psep[0];
+            m_field = gmlc::utilities::stringOps::trim(psep[0]);
 
             if (svec.size() > 1) {
                 m_time = gmlc::utilities::numeric_conversion(svec[1], kNullVal);
@@ -174,11 +199,11 @@ void ControlMessagePayload::from_string(uint32_t type,
         } break;
         case GET_PERIODIC: {
             auto svec = gmlc::utilities::stringOps::splitline(std::string{vstring}, '@');
-            auto psep = gmlc::utilities::stringOps::splitline(std::string{vstring}, ',');
+            auto psep = gmlc::utilities::stringOps::splitline(svec[0], "()");
             if (psep.size() > 1) {
-                m_units = psep[1];
+                m_units = gmlc::utilities::stringOps::trim(psep[1]);
             }
-            m_field = psep[0];
+            m_field = gmlc::utilities::stringOps::trim(psep[0]);
 
             if (svec.size() > 1) {
                 m_time = gmlc::utilities::numeric_conversion(svec[1], kNullVal);
@@ -186,6 +211,9 @@ void ControlMessagePayload::from_string(uint32_t type,
         } break;
         case GET_MULTIPLE: {
             multiFields = gmlc::utilities::stringOps::splitline(std::string{vstring}, ',');
+            for (auto& field : multiFields) {
+                field = gmlc::utilities::stringOps::trim(field);
+            }
         } break;
         case GET_RESULT_MULTIPLE: {
             auto multiFieldStrings =
@@ -195,7 +223,7 @@ void ControlMessagePayload::from_string(uint32_t type,
             for (auto& mfl : multiFieldStrings) {
                 auto fsep = gmlc::utilities::stringOps::splitline(mfl, '=');
                 if (fsep.size() == 2) {
-                    multiFields.push_back(fsep[0]);
+                    multiFields.push_back(gmlc::utilities::stringOps::trim(fsep[0]));
                     multiValues.push_back(gmlc::utilities::numeric_conversion(fsep[1], kNullVal));
                 }
             }
@@ -204,9 +232,9 @@ void ControlMessagePayload::from_string(uint32_t type,
             auto svec = gmlc::utilities::stringOps::splitline(std::string{vstring}, "=@");
             auto psep = gmlc::utilities::stringOps::splitline(svec[0], "()");
             if (psep.size() > 1) {
-                m_units = psep[1];
+                m_units = gmlc::utilities::stringOps::trim(psep[1]);
             }
-            m_field = psep[0];
+            m_field = gmlc::utilities::stringOps::trim(psep[0]);
             m_value = gmlc::utilities::numeric_conversion(svec[1], kNullVal);
             if (svec.size() > 2) {
                 m_time = gmlc::utilities::numeric_conversion(svec[2], kNullVal);

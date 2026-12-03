@@ -6,6 +6,7 @@
 
 #include "../gtestHelper.h"
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectList.h"
 #include "core/ModelDescription.h"
 #include "core/ObjectFactory.hpp"
 #include "core/PropertyBuffer.h"
@@ -15,6 +16,7 @@
 #include "griddyn/loads/FileLoad.h"
 #include "griddyn/loads/SourceLoad.h"
 #include "griddyn/loads/ZipLoad.h"
+#include <algorithm>
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
@@ -23,6 +25,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <typeindex>
 #include <variant>
@@ -30,6 +33,26 @@
 // test case for CoreObject object
 
 using namespace griddyn;
+
+namespace {
+class ComponentFactoryProbe final: public ObjectFactory {
+  public:
+    ComponentFactoryProbe(std::string_view typeName, std::string_view defaultObjectName):
+        ObjectFactory("coverage_test", typeName), mDefaultObjectName(defaultObjectName)
+    {
+    }
+
+    CoreObject* makeObject() override { return new CoreObject(mDefaultObjectName); }
+
+    CoreObject* makeObject(std::string_view objectName) override
+    {
+        return new CoreObject(objectName);
+    }
+
+  private:
+    std::string mDefaultObjectName;
+};
+}  // namespace
 
 TEST(CoreTests, CoreObject)
 {
@@ -77,6 +100,126 @@ TEST(CoreTests, CoreObject)
     delete obj1;
     delete obj2;
     delete obj3;
+}
+
+TEST(CoreTests, BaseCoreObjectHandlesUnsupportedChildOperations)
+{
+    CoreObject parent("parent");
+    CoreObject child("child");
+
+    EXPECT_THROW(parent.add(&child), ObjectAddFailure);
+    EXPECT_THROW(parent.remove(&child), ObjectRemoveFailure);
+    EXPECT_NO_THROW(parent.add(nullptr));
+    EXPECT_NO_THROW(parent.remove(nullptr));
+    EXPECT_EQ(parent.getSubObject("any", 0), nullptr);
+    EXPECT_EQ(parent.findByUserID("any", parent.getUserID()), &parent);
+    EXPECT_EQ(parent.findByUserID("any", parent.getUserID() + 1), nullptr);
+    EXPECT_TRUE(parent.isCloneable());
+
+    const auto originalID = parent.getID();
+    parent.makeNewOID();
+    EXPECT_GT(parent.getID(), originalID);
+}
+
+TEST(CoreTests, CoreObjectListMaintainsNameAndUserIDIndexes)
+{
+    CoreObjectList objects;
+    CoreObject alpha("alpha");
+    CoreObject beta("beta");
+    alpha.set("id", 7.0);
+    beta.set("id", 7.0);
+
+    EXPECT_FALSE(objects.insert(nullptr));
+    ASSERT_TRUE(objects.insert(&alpha));
+    EXPECT_FALSE(objects.insert(&alpha));
+
+    CoreObject duplicateName("alpha");
+    EXPECT_FALSE(objects.insert(&duplicateName));
+    ASSERT_TRUE(objects.insert(&beta));
+    EXPECT_EQ(objects.size(), 2);
+    EXPECT_EQ(objects.find("alpha"), &alpha);
+    EXPECT_EQ(objects.find("beta"), &beta);
+    auto matches = objects.find(7);
+    ASSERT_EQ(matches.size(), 2U);
+    EXPECT_NE(std::find(matches.begin(), matches.end(), &alpha), matches.end());
+    EXPECT_NE(std::find(matches.begin(), matches.end(), &beta), matches.end());
+
+    alpha.setName("renamed");
+    alpha.set("id", 9.0);
+    objects.updateObject(&alpha);
+    EXPECT_EQ(objects.find("alpha"), nullptr);
+    EXPECT_EQ(objects.find("renamed"), &alpha);
+    EXPECT_EQ(objects.find(7), (std::vector<CoreObject*>{&beta}));
+    EXPECT_EQ(objects.find(9), (std::vector<CoreObject*>{&alpha}));
+
+    CoreObject replacement("beta");
+    replacement.set("id", 11.0);
+    ASSERT_TRUE(objects.insert(&replacement, true));
+    EXPECT_EQ(objects.find("beta"), &replacement);
+    EXPECT_TRUE(objects.find(7).empty());
+    EXPECT_EQ(objects.find(11), (std::vector<CoreObject*>{&replacement}));
+    EXPECT_FALSE(objects.isMember(&beta));
+    EXPECT_TRUE(objects.isMember(&replacement));
+
+    EXPECT_FALSE(objects.remove(static_cast<CoreObject*>(nullptr)));
+    EXPECT_FALSE(objects.remove("missing"));
+    EXPECT_TRUE(objects.remove(&replacement));
+    EXPECT_FALSE(objects.remove(&replacement));
+    EXPECT_FALSE(objects.remove("beta"));
+    EXPECT_TRUE(objects.remove("renamed"));
+    EXPECT_EQ(objects.size(), 0);
+}
+
+TEST(CoreTests, ComponentFactoryDispatchesAndFallsBackToItsDefault)
+{
+    ComponentFactory factory("coverage_test");
+    ComponentFactoryProbe alpha("alpha", "alpha_default");
+    ComponentFactoryProbe beta("beta", "beta_default");
+    ComponentFactoryProbe replacementAlpha("alpha", "replacement_default");
+
+    EXPECT_EQ(factory.makeObject(), nullptr);
+    EXPECT_EQ(factory.makeObject("unknown"), nullptr);
+    EXPECT_FALSE(factory.isValidType("alpha"));
+
+    factory.registerFactory(&alpha);
+    factory.registerFactory("beta", &beta);
+    EXPECT_TRUE(factory.isValidType("alpha"));
+    EXPECT_TRUE(factory.isValidType("beta"));
+    EXPECT_FALSE(factory.isValidType("unknown"));
+    EXPECT_EQ(factory.getFactory("unknown"), nullptr);
+    EXPECT_EQ(factory.getTypeNames(), (stringVec{"alpha", "beta"}));
+
+    std::unique_ptr<CoreObject> namedAlpha(factory.makeObject("alpha"));
+    ASSERT_NE(namedAlpha, nullptr);
+    EXPECT_EQ(namedAlpha->getName(), "alpha_default");
+    std::unique_ptr<CoreObject> explicitlyNamed(factory.makeObject("alpha", "named"));
+    ASSERT_NE(explicitlyNamed, nullptr);
+    EXPECT_EQ(explicitlyNamed->getName(), "named");
+
+    factory.setDefault("unknown");
+    EXPECT_EQ(factory.makeObject(), nullptr);
+    factory.setDefault("beta");
+    std::unique_ptr<CoreObject> defaultObject(factory.makeObject());
+    ASSERT_NE(defaultObject, nullptr);
+    EXPECT_EQ(defaultObject->getName(), "beta_default");
+    std::unique_ptr<CoreObject> fallbackObject(factory.makeObject("unknown"));
+    ASSERT_NE(fallbackObject, nullptr);
+    EXPECT_EQ(fallbackObject->getName(), "beta_default");
+    std::unique_ptr<CoreObject> fallbackNamed(factory.makeObject("unknown", "fallback_named"));
+    ASSERT_NE(fallbackNamed, nullptr);
+    EXPECT_EQ(fallbackNamed->getName(), "fallback_named");
+    EXPECT_EQ(factory.getFactory(""), &beta);
+
+    factory.registerFactory("alpha", &replacementAlpha);
+    std::unique_ptr<CoreObject> replacedObject(factory.makeObject("alpha"));
+    ASSERT_NE(replacedObject, nullptr);
+    EXPECT_EQ(replacedObject->getName(), "replacement_default");
+
+    factory.setDefault("");
+    EXPECT_EQ(factory.makeObject(), nullptr);
+    EXPECT_EQ(factory.makeObject("unknown"), nullptr);
+    alpha.prepObjects(2, nullptr);
+    EXPECT_EQ(alpha.remainingPrepped(), 0);
 }
 
 TEST(CoreTests, PropertyBufferAppliesAllPropertyTypesThroughSharedPointers)

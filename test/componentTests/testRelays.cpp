@@ -32,6 +32,7 @@
 #include <gtest/gtest.h>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,142 @@
 using namespace griddyn;
 
 class RelayTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(ControlMessagePayloadTests, RoundTripsSetAndGetRequests)
+{
+    using griddyn::comms::ControlMessagePayload;
+
+    ControlMessagePayload setRequest;
+    setRequest.m_actionID = 19;
+    setRequest.m_field = "p";
+    setRequest.m_units = "MW";
+    setRequest.m_value = 2.5;
+    setRequest.m_time = 3.0;
+    const auto setText = setRequest.to_string(ControlMessagePayload::SET, 0);
+
+    ControlMessagePayload decodedSet;
+    decodedSet.from_string(ControlMessagePayload::SET, 0, setText, 0);
+    EXPECT_EQ(decodedSet.m_actionID, 19);
+    EXPECT_EQ(decodedSet.m_field, "p");
+    EXPECT_EQ(decodedSet.m_units, "MW");
+    EXPECT_DOUBLE_EQ(decodedSet.m_value, 2.5);
+    EXPECT_DOUBLE_EQ(decodedSet.m_time, 3.0);
+
+    griddyn::CommMessage outgoing(ControlMessagePayload::SET);
+    auto* outgoingPayload = outgoing.getPayload<ControlMessagePayload>();
+    ASSERT_NE(outgoingPayload, nullptr);
+    *outgoingPayload = setRequest;
+    griddyn::CommMessage incoming;
+    incoming.from_string(outgoing.to_string());
+    const auto* wireSet = incoming.getPayload<ControlMessagePayload>();
+    ASSERT_NE(wireSet, nullptr);
+    EXPECT_EQ(wireSet->m_actionID, 19);
+    EXPECT_EQ(wireSet->m_field, "p");
+    EXPECT_EQ(wireSet->m_units, "MW");
+    EXPECT_DOUBLE_EQ(wireSet->m_value, 2.5);
+    EXPECT_DOUBLE_EQ(wireSet->m_time, 3.0);
+
+    ControlMessagePayload getRequest;
+    getRequest.m_field = "voltage";
+    getRequest.m_units = "kV";
+    const auto getText = getRequest.to_string(ControlMessagePayload::GET, 0);
+    ControlMessagePayload decodedGet;
+    decodedGet.from_string(ControlMessagePayload::GET, 0, getText, 0);
+    EXPECT_EQ(decodedGet.m_field, "voltage");
+    EXPECT_EQ(decodedGet.m_units, "kV");
+
+    ControlMessagePayload noIdSet;
+    noIdSet.m_field = "q";
+    noIdSet.m_value = 1.0;
+    const auto noIdText = noIdSet.to_string(ControlMessagePayload::SET, 0);
+    ControlMessagePayload decodedNoIdSet;
+    decodedNoIdSet.from_string(ControlMessagePayload::SET, 0, noIdText, 0);
+    EXPECT_EQ(decodedNoIdSet.m_field, "q");
+    EXPECT_EQ(decodedNoIdSet.m_actionID, 0);
+}
+
+TEST(ControlMessagePayloadTests, RoundTripsPeriodicAndMultipleGets)
+{
+    using griddyn::comms::ControlMessagePayload;
+
+    ControlMessagePayload periodic;
+    periodic.m_field = "frequency";
+    periodic.m_units = "Hz";
+    periodic.m_time = 1.5;
+    const auto periodicText = periodic.to_string(ControlMessagePayload::GET_PERIODIC, 0);
+    ControlMessagePayload decodedPeriodic;
+    decodedPeriodic.from_string(ControlMessagePayload::GET_PERIODIC, 0, periodicText, 0);
+    EXPECT_EQ(decodedPeriodic.m_field, "frequency");
+    EXPECT_EQ(decodedPeriodic.m_units, "Hz");
+    EXPECT_DOUBLE_EQ(decodedPeriodic.m_time, 1.5);
+
+    ControlMessagePayload multiple;
+    multiple.multiFields = {"p", "q"};
+    const auto multipleText = multiple.to_string(ControlMessagePayload::GET_MULTIPLE, 0);
+    ControlMessagePayload decodedMultiple;
+    decodedMultiple.from_string(ControlMessagePayload::GET_MULTIPLE, 0, multipleText, 0);
+    EXPECT_EQ(decodedMultiple.multiFields, (std::vector<std::string>{"p", "q"}));
+
+    multiple.multiValues = {1.25, 2.5};
+    const auto resultText = multiple.to_string(ControlMessagePayload::GET_RESULT_MULTIPLE, 0);
+    ControlMessagePayload decodedResult;
+    decodedResult.from_string(ControlMessagePayload::GET_RESULT_MULTIPLE, 0, resultText, 0);
+    EXPECT_EQ(decodedResult.multiFields, (std::vector<std::string>{"p", "q"}));
+    ASSERT_EQ(decodedResult.multiValues.size(), 2U);
+    EXPECT_DOUBLE_EQ(decodedResult.multiValues[0], 1.25);
+    EXPECT_DOUBLE_EQ(decodedResult.multiValues[1], 2.5);
+}
+
+TEST(ControlMessagePayloadTests, FormatsResultsAndActionResponses)
+{
+    using griddyn::comms::ControlMessagePayload;
+
+    ControlMessagePayload result;
+    result.m_field = "p";
+    result.m_units = "MW";
+    result.m_value = 4.0;
+    result.m_time = 2.0;
+    const auto resultText = result.to_string(ControlMessagePayload::GET_RESULT, 0);
+    ControlMessagePayload decodedResult;
+    decodedResult.from_string(ControlMessagePayload::GET_RESULT, 0, resultText, 0);
+    EXPECT_EQ(decodedResult.m_field, "p");
+    EXPECT_EQ(decodedResult.m_units, "MW");
+    EXPECT_DOUBLE_EQ(decodedResult.m_value, 4.0);
+    EXPECT_DOUBLE_EQ(decodedResult.m_time, 2.0);
+
+    result.m_actionID = 23;
+    const auto responseText = result.to_string(ControlMessagePayload::CANCEL_SUCCESS, 0);
+    EXPECT_EQ(responseText, "23");
+    ControlMessagePayload decodedResponse;
+    decodedResponse.from_string(ControlMessagePayload::CANCEL_SUCCESS, 0, responseText, 0);
+    EXPECT_EQ(decodedResponse.m_actionID, 23);
+
+    result.m_actionID = 0;
+    EXPECT_TRUE(result.to_string(ControlMessagePayload::CANCEL_SUCCESS, 0).empty());
+    EXPECT_TRUE(result.to_string(ControlMessagePayload::SET_MULTIPLE, 0).empty());
+    EXPECT_TRUE(result.to_string(ControlMessagePayload::CANCEL, 0).empty());
+
+    ControlMessagePayload emptyLists;
+    EXPECT_TRUE(emptyLists.to_string(ControlMessagePayload::GET_MULTIPLE, 0).empty());
+    EXPECT_TRUE(emptyLists.to_string(ControlMessagePayload::GET_RESULT_MULTIPLE, 0).empty());
+    emptyLists.multiFields = {"p"};
+    EXPECT_THROW(emptyLists.to_string(ControlMessagePayload::GET_RESULT_MULTIPLE, 0),
+                 std::invalid_argument);
+}
+
+TEST(ControlMessagePayloadTests, RejectsEmptyAndMalformedActionIds)
+{
+    using griddyn::comms::ControlMessagePayload;
+    ControlMessagePayload payload;
+
+    EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "", 0), std::invalid_argument);
+    EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "(bad)p=1", 0),
+                 std::invalid_argument);
+    EXPECT_THROW(payload.from_string(ControlMessagePayload::SET, 0, "(19p=1", 0),
+                 std::invalid_argument);
+    EXPECT_NO_THROW(payload.from_string(ControlMessagePayload::CANCEL_SUCCESS, 0, "", 0));
+    EXPECT_EQ(payload.m_actionID, 0);
+}
 
 TEST(RelayUnitTests, CurrentThresholdsUseAmpsAndThermalEnergyUsesSquaredAmps)
 {

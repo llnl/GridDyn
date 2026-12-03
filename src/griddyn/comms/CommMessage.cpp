@@ -123,7 +123,12 @@ void CommMessage::from_string(std::string_view fromString)
         code = 0xFFFF'FFFF;
     }
     payload = CorePayloadFactory::instance().createPayload(m_messageType);
-    payload->from_string(m_messageType, code, fromString, delimiterPos + 1);
+    if (payload) {
+        ptype = PayloadType::shared;
+        payload->from_string(m_messageType, code, fromString, delimiterPos + 1);
+    } else {
+        ptype = PayloadType::none;
+    }
 }
 
 int CommMessage::toByteArray(char* data, size_t bufferSize) const

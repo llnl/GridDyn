@@ -10,8 +10,11 @@
 #include "griddyn/exciters/ExciterESAC3A.h"
 #include "griddyn/exciters/ExciterEXAC3.h"
 #include "griddyn/exciters/ExciterEXST3.h"
+#include "griddyn/exciters/ExciterIEEET4.h"
 #include "griddyn/exciters/ExciterIEEEX2.h"
+#include "griddyn/exciters/ExciterIEEEX4.h"
 #include "griddyn/exciters/ExciterIEEX2A.h"
+#include "griddyn/exciters/ExciterST5B.h"
 #include "utilities/MatrixDataSparse.hpp"
 #include <algorithm>
 #include <array>
@@ -21,6 +24,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -128,6 +132,422 @@ TEST(LegacyExciterTests, FactoriesCloneAndInitializeAllFiveModels)
         EXPECT_DOUBLE_EQ(exciter->get("ka"), 73.0);
         initialize(*exciter, inputs);
         EXPECT_NEAR(exciter->getOutput(), 2.0, 1e-10);
+    }
+}
+
+TEST(LegacyExciterTests, RheostatAndSt5bFactoriesCloneAndInitialize)
+{
+    const auto inputs = machineInputs();
+    for (const auto* name : {"ieeet4", "ieeex4", "exdc4", "st5b", "esst5b"}) {
+        SCOPED_TRACE(name);
+        auto model = makeExciter(name);
+        ASSERT_NE(model, nullptr);
+        initialize(*model, inputs);
+        EXPECT_NEAR(model->getOutput(), 2.0, 1e-12);
+        std::vector<double> residual(model->getStates().size(), 0.0);
+        model->residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
+        for (const double value : residual) {
+            EXPECT_NEAR(value, 0.0, 1e-10);
+        }
+        std::unique_ptr<CoreObject> cloned(model->clone());
+        auto* exciter = dynamic_cast<Exciter*>(cloned.get());
+        ASSERT_NE(exciter, nullptr);
+        EXPECT_EQ(exciter->getModelDescription().name(), model->getModelDescription().name());
+        initialize(*exciter, inputs);
+        EXPECT_NEAR(exciter->getOutput(), 2.0, 1e-12);
+    }
+}
+
+TEST(LegacyExciterTests, RheostatDeadbandTravelAndFastContactsMatchPublishedEquations)
+{
+    const auto baseline = machineInputs();
+    for (const auto* name : {"ieeet4", "ieeex4"}) {
+        SCOPED_TRACE(name);
+        auto model = makeExciter(name);
+        model->set("vrmax", 5.0);
+        model->set("vrmin", -1.0);
+        if (std::string{name} == "ieeex4") {
+            model->set("tr", 0.0);
+        }
+        initialize(*model, baseline);
+        for (const double error : {0.01, 0.03, 0.08, -0.08}) {
+            auto inputs = baseline;
+            inputs[exciterVsetInLocation] += error;
+            std::vector<double> rates(model->getStates().size(), 0.0);
+            model->rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
+            model->derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+            double travel = 6.0 * std::clamp(error, -0.05, 0.05);
+            if (std::string{name} == "ieeet4") {
+                travel = std::abs(error) < 0.02 ? 0.0 : std::copysign(0.05, error);
+            }
+            double fieldRate = 0.0;
+            if (std::abs(error) >= 0.05) {
+                fieldRate = error > 0.0 ? 3.0 : -3.0;
+            }
+            EXPECT_NEAR(rates[2], travel, 1e-12);
+            EXPECT_NEAR(rates[1], fieldRate, 1e-12);
+            checkJacobian(*model, inputs, model->getStates());
+        }
+    }
+    exciters::ExciterIEEET4 continuous;
+    continuous.set("kr", 0.0);
+    initialize(continuous, baseline);
+    auto inputs = baseline;
+    inputs[exciterVsetInLocation] += 0.01;
+    std::array<double, 4> rates{};
+    continuous.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+    EXPECT_NEAR(rates[2], 0.01 / 20.0, 1e-12);
+    checkJacobian(continuous, inputs, continuous.getStates());
+}
+
+TEST(LegacyExciterTests, RheostatAutomaticFieldResistanceAndCeilingUseTheOperatingPoint)
+{
+    const auto inputs = machineInputs();
+    for (const auto* name : {"ieeet4", "ieeex4"}) {
+        auto model = makeExciter(name);
+        model->set("ke", 0.0);
+        model->set("vrmax", 5.0);
+        model->set("vrmin", -1.0);
+        model->set("e1", 2.0);
+        model->set("se1", 0.1);
+        model->set("e2", 3.0);
+        model->set("se2", 0.3);
+        initialize(*model, inputs);
+        EXPECT_NEAR(model->get("ke_effective"), 0.15, 1e-12);
+        EXPECT_NEAR(model->getStates()[2], 0.5, 1e-12);
+        model->set("vrmax", 0.0);
+        initialize(*model, inputs);
+        EXPECT_NEAR(model->get("vrmax_effective"), 0.9, 1e-12);
+        EXPECT_NEAR(model->get("vrmin_effective"), -0.9, 1e-12);
+        EXPECT_NEAR(model->get("ke_effective"), -0.055, 1e-12);
+        EXPECT_NEAR(model->getStates()[2], 0.09, 1e-12);
+    }
+}
+
+TEST(LegacyExciterTests, RheostatContactRootsEnterReleaseAndRearm)
+{
+    exciters::ExciterIEEET4 model;
+    const auto baseline = machineInputs();
+    initialize(model, baseline);
+    model.setRootOffset(0, cLocalSolverMode);
+    std::array<double, 7> roots{};
+    for (const auto& [threshold, root] : {std::pair{0.05, 3U}, std::pair{0.02, 5U}}) {
+        auto inputs = baseline;
+        model.rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
+        inputs[exciterVsetInLocation] += threshold + 2e-7;
+        model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_LT(roots[root], 0.0);
+        std::vector<int> mask(7, 0);
+        mask[root] = 1;
+        model.rootTrigger(0.0, inputs, mask, cLocalSolverMode);
+        model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_GT(roots[root], 0.0);
+        inputs[exciterVsetInLocation] = baseline[exciterVsetInLocation] + threshold - 2e-7;
+        model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_LT(roots[root], 0.0);
+        model.rootTrigger(0.0, inputs, mask, cLocalSolverMode);
+        model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_GT(roots[root], 0.0);
+    }
+}
+
+TEST(LegacyExciterTests, RheostatSpeedScalingFollowsTheVariantDefaultAndExplicitOverride)
+{
+    auto inputs = machineInputs();
+    inputs[exciterOmegaInLocation] = 1.1;
+    for (const auto* name : {"ieeet4", "ieeex4", "exdc4"}) {
+        SCOPED_TRACE(name);
+        auto model = makeExciter(name);
+        const bool defaultScaling = std::string{name} == "exdc4";
+        EXPECT_DOUBLE_EQ(model->get("spdmlt"), defaultScaling ? 1.0 : 0.0);
+        for (const bool scaling : {defaultScaling, !defaultScaling}) {
+            model->set("spdmlt", scaling ? 1.0 : 0.0);
+            initialize(*model, inputs);
+            EXPECT_NEAR(model->getStates()[1], scaling ? 2.0 / 1.1 : 2.0, 1e-12);
+            auto states = model->getStates();
+            states[1] = 2.0;
+            std::vector<double> rates(states.size(), 0.0);
+            model->setState(0.0, states.data(), rates.data(), cLocalSolverMode);
+            model->timestep(0.0, inputs, cLocalSolverMode);
+            EXPECT_NEAR(model->getOutput(), scaling ? 2.2 : 2.0, 1e-12);
+            checkJacobian(*model, inputs, model->getStates());
+        }
+        EXPECT_THROW(model->set("spdmlt", 2.0), InvalidParameterValue);
+    }
+}
+
+TEST(LegacyExciterTests, St5bAllThreeFilterPathsUseTheirOwnTimeConstants)
+{
+    exciters::ExciterST5B model;
+    auto baseline = machineInputs();
+    model.set("tr", 0.0);
+    model.set("kr", 2.0);
+    model.set("vrmax", 8.0);
+    model.set("vrmin", -4.0);
+    model.set("kc", 0.2);
+    model.set("t1", 0.5);
+    model.set("tc1", 0.1);
+    model.set("tb1", 0.4);
+    model.set("tc2", 0.2);
+    model.set("tb2", 0.4);
+    model.set("tuc1", 0.3);
+    model.set("tub1", 0.4);
+    model.set("tuc2", 0.1);
+    model.set("tub2", 0.2);
+    model.set("toc1", 0.05);
+    model.set("tob1", 0.2);
+    model.set("toc2", 0.15);
+    model.set("tob2", 0.3);
+    initialize(model, baseline);
+    model.set("absolute_limiter_inputs", 1.0);
+    auto states = model.getStates();
+    for (std::size_t index = 2; index < 8; ++index) {
+        states[index] = 0.3 + (0.1 * static_cast<double>(index));
+    }
+    model.setOffset(0, cDaeSolverMode);
+    struct Branch {
+        double mUnder;
+        double mOver;
+        double mFieldRate;
+    };
+    const std::array branches{Branch{.mUnder = -10.0, .mOver = 10.0, .mFieldRate = -1.865},
+                              Branch{.mUnder = 1.5, .mOver = 2.0, .mFieldRate = -0.165},
+                              // Hand-calculated rate, unrelated to inverse sqrt(pi).
+                              // NOLINTNEXTLINE(modernize-use-std-numbers)
+                              Branch{.mUnder = -10.0, .mOver = 1.0, .mFieldRate = -0.565}};
+    for (const auto& branch : branches) {
+        auto inputs = baseline;
+        inputs[exciterVsetInLocation] += 0.09;
+        inputs[exciterVssInLocation] = 0.05;
+        inputs[exciterVuelInLocation] = branch.mUnder;
+        inputs[exciterVoelInLocation] = branch.mOver;
+        StateData data(0.1, states.data());
+        data.stateSize = static_cast<count_t>(states.size());
+        std::vector<double> rates(states.size(), 0.0);
+        model.rootCheck(inputs, data, cDaeSolverMode, CheckLevel::FULL_CHECK);
+        model.derivative(inputs, data, rates.data(), cDaeSolverMode);
+        EXPECT_NEAR(rates[8], branch.mFieldRate, 1e-11);
+        checkJacobian(model, inputs, states);
+    }
+}
+
+TEST(LegacyExciterTests, RheostatTrajectoriesMatchClosedFormRampAndFastContactSolutions)
+{
+    for (const auto* name : {"ieeet4", "ieeex4"}) {
+        SCOPED_TRACE(name);
+        auto model = makeExciter(name);
+        model->set("vrmax", 5.0);
+        model->set("vrmin", -1.0);
+        model->set("te", 0.5);
+        if (std::string{name} == "ieeex4") {
+            model->set("tr", 0.0);
+        }
+        auto inputs = machineInputs();
+        initialize(*model, inputs);
+        inputs[exciterVsetInLocation] += 0.03;
+        const double slope = std::string{name} == "ieeet4" ? 0.05 : 0.18;
+        // A ramp driving the KE=1, TE=.5 field loop has this exact response.
+        for (int step = 1; step <= 1000; ++step) {
+            const double time = 0.001 * step;
+            model->timestep(time, inputs, cLocalSolverMode);
+            const double expected = 2.0 + (slope * (time - (0.5 * (1.0 - std::exp(-2.0 * time)))));
+            EXPECT_NEAR(model->getOutput(), expected, 2e-7);
+        }
+        const double atContact = model->getOutput();
+        inputs[exciterVsetInLocation] += 0.05;
+        // Fast contact bypasses rheostat travel and applies VRMAX directly.
+        for (int step = 1; step <= 1000; ++step) {
+            const double elapsed = 0.001 * step;
+            model->timestep(1.0 + elapsed, inputs, cLocalSolverMode);
+            EXPECT_NEAR(model->getOutput(),
+                        5.0 + ((atContact - 5.0) * std::exp(-2.0 * elapsed)),
+                        2e-6);
+        }
+    }
+}
+
+TEST(LegacyExciterTests, St5bStepResponseMatchesItsPublishedTransferFunction)
+{
+    exciters::ExciterST5B model;
+    auto inputs = machineInputs();
+    model.set("tr", 0.0);
+    model.set("kc", 0.0);
+    model.set("kr", 2.0);
+    model.set("tc1", 0.05);
+    model.set("tb1", 0.2);
+    model.set("tc2", 0.3);
+    model.set("tb2", 0.6);
+    model.set("t1", 0.4);
+    initialize(model, inputs);
+    inputs[exciterVsetInLocation] += 0.05;
+    // Partial fractions of (1+.05s)(1+.3s)/(s(1+.2s)(1+.6s)(1+.4s)).
+    // Independent of the limited-feedback state realization in the model.
+    for (int step = 1; step <= 1000; ++step) {
+        const double time = 0.001 * step;
+        model.timestep(time, inputs, cLocalSolverMode);
+        const double response = 1.0 + (0.1875 * std::exp(-time / 0.2)) -
+            (2.0625 * std::exp(-time / 0.6)) + (0.875 * std::exp(-time / 0.4));
+        EXPECT_NEAR(model.getOutput(), 2.0 + (0.1 * response), 2e-7);
+    }
+}
+
+TEST(LegacyExciterTests, St5bBypassesAndFieldLimitsUseActualTerminalVoltage)
+{
+    exciters::ExciterST5B model;
+    auto inputs = machineInputs();
+    for (const auto* parameter : {"tr",
+                                  "t1",
+                                  "tc1",
+                                  "tb1",
+                                  "tc2",
+                                  "tb2",
+                                  "tuc1",
+                                  "tub1",
+                                  "tuc2",
+                                  "tub2",
+                                  "toc1",
+                                  "tob1",
+                                  "toc2",
+                                  "tob2"}) {
+        model.set(parameter, 0.0);
+    }
+    model.set("kr", 2.0);
+    model.set("vrmax", 3.0);
+    model.set("vrmin", -1.0);
+    model.set("kc", 0.1);
+    initialize(model, inputs);
+    inputs[exciterVsetInLocation] += 1.0;
+    inputs[exciterVuelInLocation] = inputs[exciterVoelInLocation] = -0.01;
+    model.timestep(0.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(model.getOutput(), 2.89, 1e-12);
+    checkJacobian(model, inputs, model.getStates());
+    inputs[exciterVdInLocation] = 0.5;
+    model.timestep(0.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(model.getOutput(), 1.5, 1e-12);
+    checkJacobian(model, inputs, model.getStates());
+}
+
+TEST(LegacyExciterTests, St5bLimiterActionsTakeOverWithTheOppositeGateInactive)
+{
+    exciters::ExciterST5B model;
+    const auto baseline = machineInputs();
+    model.set("tr", 0.0);
+    model.set("tc1", 1.0);
+    model.set("tb1", 1.0);
+    model.set("kr", 2.0);
+    model.set("t1", 0.5);
+    initialize(model, baseline);
+    model.setRootOffset(0, cLocalSolverMode);
+    std::array<double, 10> roots{};
+    std::vector<int> mask(10, 0);
+    std::vector<double> rates(model.getStates().size(), 0.0);
+    for (const auto& [port, action, expectedRate, root] :
+         {std::tuple{exciterVuelInLocation, 0.2, 0.8, 8},
+          std::tuple{exciterVoelInLocation, 0.3, -1.2, 9}}) {
+        auto inputs = baseline;
+        inputs[port] = action;
+        model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_LT(roots[root], 0.0);
+        mask[root] = 1;
+        model.rootTrigger(0.0, inputs, mask, cLocalSolverMode);
+        model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_GT(roots[root], 0.0);
+        model.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+        EXPECT_NEAR(rates[8], expectedRate, 1e-12);
+        inputs[port == exciterVuelInLocation ? exciterVoelInLocation : exciterVuelInLocation] =
+            -0.01;
+        checkJacobian(model, inputs, model.getStates());
+        model.rootTest(baseline, emptyStateData, roots.data(), cLocalSolverMode);
+        EXPECT_LT(roots[root], 0.0);
+        model.rootTrigger(0.0, baseline, mask, cLocalSolverMode);
+        model.derivative(baseline, emptyStateData, rates.data(), cLocalSolverMode);
+        EXPECT_NEAR(rates[8], 0.0, 1e-12);
+        mask[root] = 0;
+    }
+}
+
+TEST(LegacyExciterTests, St5bNeutralLimiterProbesPreserveTheSelectedFilterPath)
+{
+    exciters::ExciterST5B model;
+    const auto inputs = machineInputs();
+    initialize(model, inputs);
+    auto states = model.getStates();
+    // Different histories persist after release. Probing a zero limiter
+    // must not switch histories before the corresponding root event.
+    states[4] += 0.1;
+    states[6] -= 0.1;
+    checkJacobian(model, inputs, states);
+}
+
+TEST(LegacyExciterTests, St5bMovingFieldCeilingRetainsAndReleasesItsState)
+{
+    for (const bool explicitStep : {false, true}) {
+        SCOPED_TRACE(explicitStep);
+        exciters::ExciterST5B model;
+        auto inputs = machineInputs();
+        model.set("tr", 0.0);
+        model.set("tc1", 1.0);
+        model.set("tb1", 1.0);
+        model.set("kr", 2.0);
+        model.set("kc", 0.0);
+        model.set("t1", 1.0);
+        model.set("vrmax", 3.0);
+        initialize(model, inputs);
+        model.setRootOffset(0, cLocalSolverMode);
+        inputs[exciterVsetInLocation] += 1.0;
+        inputs[exciterVdInLocation] = 2.0 / 3.0;
+        model.rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
+        inputs[exciterVdInLocation] = 0.5;
+        if (explicitStep) {
+            model.timestep(0.01, inputs, cLocalSolverMode);
+        } else {
+            model.rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
+        }
+        EXPECT_NEAR(model.getStates()[8], 2.0, 1e-12);
+        std::vector<double> rates(model.getStates().size(), 0.0);
+        std::vector<double> output(rates.size(), 0.0);
+        model.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(rates[8], 0.0);
+        model.algebraicUpdate(inputs, emptyStateData, output.data(), cLocalSolverMode, 1.0);
+        EXPECT_NEAR(output[0], 1.5, 1e-12);
+        inputs[exciterVsetInLocation] -= 1.5;
+        if (explicitStep) {
+            model.timestep(0.02, inputs, cLocalSolverMode);
+            EXPECT_LT(model.getStates()[8], 1.5);
+            EXPECT_GT(model.getStates()[8], 1.49);
+        } else {
+            std::array<double, 10> roots{};
+            std::vector<int> mask(10, 0);
+            mask[7] = 1;
+            model.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+            EXPECT_LT(roots[7], 0.0);
+            model.rootTrigger(0.0, inputs, mask, cLocalSolverMode);
+            EXPECT_NEAR(model.getStates()[8], 1.5, 1e-12);
+            model.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+            EXPECT_NEAR(rates[8], -0.5, 1e-12);
+        }
+    }
+}
+
+TEST(LegacyExciterTests, RheostatAndSt5bRejectInvalidParametersAndMissingMachineSignals)
+{
+    for (const auto* name : {"ieeet4", "ieeex4", "st5b"}) {
+        SCOPED_TRACE(name);
+        auto model = makeExciter(name);
+        model->set(std::string{name} == "st5b" ? "tb1" : "trh", 0.0);
+        EXPECT_THROW(model->dynInitializeA(0.0, 0), InvalidParameterValue);
+        model = makeExciter(name);
+        model->dynInitializeA(0.0, 0);
+        IOdata fieldSet;
+        EXPECT_THROW(model->dynInitializeB(machineInputs(), {}, fieldSet), InvalidParameterValue);
+    }
+    exciters::ExciterST5B model;
+    model.dynInitializeA(0.0, 0);
+    IOdata fieldSet;
+    for (const auto port : {exciterXadIfdInLocation, exciterVdInLocation, exciterVqInLocation}) {
+        auto inputs = machineInputs();
+        inputs[port] = kNullVal;
+        EXPECT_THROW(model.dynInitializeB(inputs, {2.0}, fieldSet), InvalidParameterValue);
     }
 }
 

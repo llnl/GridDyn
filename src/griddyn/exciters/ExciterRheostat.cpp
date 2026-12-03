@@ -44,7 +44,7 @@ const ModelDescription& ExciterRheostat::getModelDescription() const
          parameter({"kv"}, &ExciterRheostat::mKv, units::one, "Fast raise/lower contact threshold"),
          parameter({"te"}, &ExciterRheostat::mTe, units::second, "Field time constant"),
          parameter({"ke"},
-                   &ExciterRheostat::mKe,
+                   &ExciterRheostat::make,
                    units::one,
                    "Field resistance; zero selects initialization calculation"),
          parameter({"e1"}, &ExciterRheostat::mE1, units::one, "First saturation voltage"),
@@ -106,7 +106,7 @@ void ExciterRheostat::copyParametersTo(ExciterRheostat& target) const
     target.mTrh = mTrh;
     target.mKv = mKv;
     target.mTe = mTe;
-    target.mKe = mKe;
+    target.make = make;
     target.mE1 = mE1;
     target.mSe1 = mSe1;
     target.mE2 = mE2;
@@ -165,7 +165,7 @@ void ExciterRheostat::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
     mFastRegion = 0;
     mDeadbandRegion = 0;
     for (const double value :
-         {Vref, Vrmax, Vrmin, mKr, mTr, mTrh, mKv, mTe, mKe, mE1, mSe1, mE2, mSe2}) {
+         {Vref, Vrmax, Vrmin, mKr, mTr, mTrh, mKv, mTe, make, mE1, mSe1, mE2, mSe2}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("rheostat exciter nonfinite parameter");
         }
@@ -183,7 +183,7 @@ void ExciterRheostat::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         mSaturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
         mSaturation.setParam(mE1, mE1 * mSe1, mE2, mE2 * mSe2);
     }
-    mEffectiveKe = mKe;
+    mEffectiveKe = make;
     resetEffectiveLimits();
 }
 
@@ -195,7 +195,7 @@ void ExciterRheostat::resetEffectiveLimits()
         if (mE2 <= 0.0) {
             throw InvalidParameterValue("automatic rheostat ceiling requires positive E2");
         }
-        mEffectiveMaximum = mSaturation(mE2) + (std::max(0.0, mKe) * mE2);
+        mEffectiveMaximum = mSaturation(mE2) + (std::max(0.0, make) * mE2);
         mEffectiveMinimum = -mEffectiveMaximum;
     }
     if (!std::isfinite(mEffectiveMaximum) || mEffectiveMaximum <= mEffectiveMinimum) {
@@ -295,8 +295,8 @@ void ExciterRheostat::dynObjectInitializeB(const IOdata& inputs,
     }
     const double field = desiredOutput[0] / speed;
     resetEffectiveLimits();
-    mEffectiveKe = mKe;
-    if (mKe == 0.0) {
+    mEffectiveKe = make;
+    if (make == 0.0) {
         if (field <= 0.0) {
             throw InvalidParameterValue("automatic rheostat KE requires positive initial field");
         }

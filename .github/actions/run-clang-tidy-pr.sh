@@ -3,11 +3,6 @@ set -euo pipefail
 
 ROOT_DIR=$(pwd)
 
-is_third_party_file() {
-    local source_file="$1"
-    [[ "$source_file" == ThirdParty/* ]]
-}
-
 is_helics_file() {
     [[ "$1" == src/helics/* || "$1" == test/helicsTests/* ]]
 }
@@ -29,35 +24,18 @@ file_in_compile_db() {
         build/compile_commands.json >/dev/null
 }
 
-FILES="$(jq -r '.pull_request.files[]?.filename // empty' "$GITHUB_EVENT_PATH")"
-
-if [[ -z "$FILES" ]]; then
-    PR_NUMBER="$(jq -r '.pull_request.number // empty' "$GITHUB_EVENT_PATH")"
-    REPO_NAME="$(jq -r '.repository.full_name // empty' "$GITHUB_EVENT_PATH")"
-    if [[ -n "$PR_NUMBER" && -n "$REPO_NAME" ]]; then
-        FILES_URL="https://api.github.com/repos/${REPO_NAME}/pulls/${PR_NUMBER}/files?per_page=100"
-        CURL_ARGS=(-fsSL -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
-        if [[ -n "${GITHUB_TOKEN:-}" ]]; then
-            CURL_ARGS+=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
-        fi
-        FILES=$(curl "${CURL_ARGS[@]}" \
-            "$FILES_URL" | jq -r '.[] | .filename')
-    fi
-fi
-
-FILES="${FILES%$'\n'}"
-echo "====Files Changed in PR===="
-echo "$FILES"
-source_files=()
+# A PR checkout is a merge commit whose first parent is the base branch.
+# On a manual run the same diff selects the changes in the chosen commit.
+git -c safe.directory="$ROOT_DIR" diff --name-only --diff-filter=ACMRT -z HEAD^1 HEAD -- \
+    '*.cpp' '*.cc' '*.cxx' '*.c' ':(exclude)ThirdParty/**' > "$RUNNER_TEMP/tidy-files"
+mapfile -d '' -t source_files < "$RUNNER_TEMP/tidy-files"
 needs_helics=false
-while IFS= read -r line; do
-    if [[ "$line" =~ \.(cpp|cc|cxx|c)$ && -f "$line" ]] && ! is_third_party_file "$line"; then
-        source_files+=("$line")
-        if is_helics_file "$line"; then
-            needs_helics=true
-        fi
+for line in "${source_files[@]}"; do
+    if is_helics_file "$line"; then
+        needs_helics=true
+        break
     fi
-done <<<"$FILES"
+done
 filecount=${#source_files[@]}
 echo "Total changed: $filecount"
 tidyerr=0
@@ -126,6 +104,8 @@ if ((filecount > 0 && filecount <= 25)); then
             tidyerr=1
         fi
     done
+elif ((filecount > 25)); then
+    echo "Skipping clang-tidy: $filecount source files changed (limit 25)."
 else
     echo "No first-party C/C++ source files changed; skipping clang-tidy."
 fi

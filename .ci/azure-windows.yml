@@ -10,15 +10,9 @@ parameters:
   - name: timeoutInMinutes
     type: number
     default: 60
-  - name: buildGenerator
-    type: string
-    default: MSBuild
-    values:
-      - MSBuild
-      - Ninja
   - name: enableDependencyCache
     type: boolean
-    default: false
+    default: true
   - name: enableHelics
     type: boolean
     default: false
@@ -49,7 +43,8 @@ jobs:
         -DGRIDDYN_SUITESPARSE_FORCE_SUBPROJECT=ON
         -DGRIDDYN_ENABLE_HELICS_EXECUTABLE=${{ parameters.enableHelics }}
       BOOST_ROOT: $(Pipeline.Workspace)/ci-libs/boost
-      BOOST_URL: https://sourceforge.net/projects/boost/files/boost/1.90.0/boost_1_90_0.tar.bz2/download
+      BOOST_VERSION: "1.90.0"
+      BOOST_SHA256: 5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9
 
     steps:
       # -----------------------
@@ -80,20 +75,15 @@ jobs:
       - task: Cache@2
         inputs:
           path: $(BOOST_ROOT)
-          key: '"boost-1.90.0"'
+          key: '"boost-headers" | "$(BOOST_SHA256)"'
           cacheHitVar: BOOST_CACHE_RESTORED
         # A cache restore failure should fall through to the dependency install.
         continueOnError: true
         displayName: Restore Boost cache
 
-      - bash: |
-          cd "$(mktemp -d)"
-          curl --location --output "download.tar.bz2" "$BOOST_URL"
-          tar xfj "download.tar.bz2"
-          mkdir -p "$BOOST_ROOT"
-          cp -r boost_*/* "$BOOST_ROOT"
-        condition: ne(variables.BOOST_CACHE_RESTORED, 'true')
-        displayName: Install Boost
+      - bash: bash .ci/install-boost-headers.sh "$BOOST_VERSION" "$BOOST_SHA256" "$BOOST_ROOT"
+        condition: and(succeeded(), ne(variables.BOOST_CACHE_RESTORED, 'true'))
+        displayName: Install Boost headers
 
       - ${{ if parameters.enableHelics }}:
           - pwsh: |
@@ -161,91 +151,73 @@ jobs:
       # -----------------------
       # Configure GRIDDYN
       # -----------------------
-      - bash: |
-          echo "BOOST_ROOT=$BOOST_ROOT"
-          env
-        displayName: Show environment info
-      - ${{ if eq(parameters.buildGenerator, 'Ninja') }}:
-          - pwsh: |
-              $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-              $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-              if ($LASTEXITCODE -ne 0 -or !$installation) {
-                  throw 'No Visual Studio installation with x64 MSVC was found.'
-              }
-              $vsDevCmd = Join-Path $installation 'Common7\Tools\VsDevCmd.bat'
-              Write-Host "##vso[task.setvariable variable=VS_DEVCMD]$vsDevCmd"
-            displayName: Find x64 MSVC tools
+      - pwsh: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $installation = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($LASTEXITCODE -ne 0 -or !$installation) {
+              throw 'No Visual Studio installation with x64 MSVC was found.'
+          }
+          $vsDevCmd = Join-Path $installation 'Common7\Tools\VsDevCmd.bat'
+          Write-Host "##vso[task.setvariable variable=VS_DEVCMD]$vsDevCmd"
+        displayName: Find x64 MSVC tools
 
-          - script: |
-              call "$(VS_DEVCMD)" -no_logo -arch=$(vsArch) -host_arch=x64
-              if errorlevel 1 exit /b 1
-              echo ##vso[task.setvariable variable=GRIDDYN_WINDOWS_SDK]%WindowsSDKVersion:\=%
-              cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DBOOST_INSTALL_PATH=$(BOOST_ROOT)" $(cmakeFlags) $(extraFlags) $(dependencyLauncherFlag)
-            displayName: "Configure GridDyn"
+      - script: |
+          call "$(VS_DEVCMD)" -no_logo -arch=$(vsArch) -host_arch=x64
+          if errorlevel 1 exit /b 1
+          echo ##vso[task.setvariable variable=GRIDDYN_WINDOWS_SDK]%WindowsSDKVersion:\=%
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "-DBOOST_INSTALL_PATH=$(BOOST_ROOT)" $(cmakeFlags) $(extraFlags) $(dependencyLauncherFlag)
+        displayName: "Configure GridDyn"
+        workingDirectory: $(Build.SourcesDirectory)
+
+      - ${{ if parameters.enableDependencyCache }}:
+          - pwsh: |
+              # Git trees cover submodule pins, bundled sources, and dependency build recipes.
+              $gitInputs = @(git rev-parse HEAD:ThirdParty HEAD:config/cmake HEAD:CMakeLists.txt)
+              if ($LASTEXITCODE -ne 0 -or $gitInputs.Count -ne 3 -or !$env:GRIDDYN_WINDOWS_SDK) {
+                  Write-Warning 'Dependency revisions or Windows SDK version unavailable. Skipping Azure cache restore.'
+                  exit 0
+              }
+              $compilerFile = Get-ChildItem -Path 'build/CMakeFiles/*/CMakeCXXCompiler.cmake' -File | Select-Object -First 1
+              if (!$compilerFile) {
+                  Write-Warning 'CMake compiler metadata unavailable. Skipping Azure cache restore.'
+                  exit 0
+              }
+              $compiler = Select-String -LiteralPath $compilerFile.FullName -Pattern '^set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)$'
+              if (!$compiler) {
+                  Write-Warning 'MSVC version unavailable. Skipping Azure cache restore.'
+                  exit 0
+              }
+              $inputs = $gitInputs + @(
+                  $compiler.Matches[0].Groups[1].Value
+                  $compilerFile.Directory.Name
+                  $env:GRIDDYN_WINDOWS_SDK
+                  $env:VSARCH
+                  $env:CMAKEFLAGS
+                  $env:EXTRAFLAGS
+                  $env:BOOST_SHA256
+                  $env:SCCACHE_RELEASE
+              )
+              $bytes = [System.Text.Encoding]::UTF8.GetBytes($inputs -join "`n")
+              $fingerprint = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes))
+              Write-Host "##vso[task.setvariable variable=DEPENDENCY_CACHE_FINGERPRINT]$fingerprint"
+            displayName: Fingerprint the dependency compiler cache
+            condition: and(succeeded(), eq(variables['DEPENDENCY_CACHE_ENABLED'], 'true'))
             workingDirectory: $(Build.SourcesDirectory)
 
-          - ${{ if parameters.enableDependencyCache }}:
-              - pwsh: |
-                  # Git trees cover submodule pins, bundled sources, and dependency build recipes.
-                  $gitInputs = @(git rev-parse HEAD:ThirdParty HEAD:config/cmake HEAD:CMakeLists.txt)
-                  if ($LASTEXITCODE -ne 0 -or $gitInputs.Count -ne 3 -or !$env:GRIDDYN_WINDOWS_SDK) {
-                      Write-Warning 'Dependency revisions or Windows SDK version unavailable. Skipping Azure cache restore.'
-                      exit 0
-                  }
-                  $compilerFile = Get-ChildItem -Path 'build/CMakeFiles/*/CMakeCXXCompiler.cmake' -File | Select-Object -First 1
-                  if (!$compilerFile) {
-                      Write-Warning 'CMake compiler metadata unavailable. Skipping Azure cache restore.'
-                      exit 0
-                  }
-                  $compiler = Select-String -LiteralPath $compilerFile.FullName -Pattern '^set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)$'
-                  if (!$compiler) {
-                      Write-Warning 'MSVC version unavailable. Skipping Azure cache restore.'
-                      exit 0
-                  }
-                  $inputs = $gitInputs + @(
-                      $compiler.Matches[0].Groups[1].Value
-                      $compilerFile.Directory.Name
-                      $env:GRIDDYN_WINDOWS_SDK
-                      $env:VSARCH
-                      $env:CMAKEFLAGS
-                      $env:EXTRAFLAGS
-                      $env:BOOST_URL
-                      $env:SCCACHE_RELEASE
-                  )
-                  $bytes = [System.Text.Encoding]::UTF8.GetBytes($inputs -join "`n")
-                  $fingerprint = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes))
-                  Write-Host "##vso[task.setvariable variable=DEPENDENCY_CACHE_FINGERPRINT]$fingerprint"
-                displayName: Fingerprint the dependency compiler cache
-                condition: and(succeeded(), eq(variables['DEPENDENCY_CACHE_ENABLED'], 'true'))
-                workingDirectory: $(Build.SourcesDirectory)
-
-              - task: Cache@2
-                inputs:
-                  path: $(SCCACHE_DIR)
-                  key: '"sccache-windows-dependencies-release-v1" | "$(DEPENDENCY_CACHE_FINGERPRINT)"'
-                displayName: Restore dependency compiler cache
-                condition: and(succeeded(), ne(variables['DEPENDENCY_CACHE_FINGERPRINT'], 'disabled'))
-                continueOnError: true
-
-          - script: |
-              call "$(VS_DEVCMD)" -no_logo -arch=$(vsArch) -host_arch=x64
-              if errorlevel 1 exit /b 1
-              cmake --build .
-            displayName: "Build GridDyn"
-            workingDirectory: build
-
-      - ${{ else }}:
-          - task: CMake@1
+          - task: Cache@2
             inputs:
-              cmakeArgs: >-
-                -A $(vsArch)
-                -DBOOST_INSTALL_PATH=$(BOOST_ROOT)
-                $(cmakeFlags) $(extraFlags) ..
-            displayName: "Configure GridDyn"
+              path: $(SCCACHE_DIR)
+              key: '"sccache-windows-dependencies-release-v1" | "$(DEPENDENCY_CACHE_FINGERPRINT)"'
+            displayName: Restore dependency compiler cache
+            condition: and(succeeded(), ne(variables['DEPENDENCY_CACHE_FINGERPRINT'], 'disabled'))
+            continueOnError: true
 
-          - bash: cmake --build . --config Release
-            displayName: "Build GridDyn"
-            workingDirectory: build
+      - script: |
+          call "$(VS_DEVCMD)" -no_logo -arch=$(vsArch) -host_arch=x64
+          if errorlevel 1 exit /b 1
+          cmake --build .
+        displayName: "Build GridDyn"
+        workingDirectory: build
 
       - ${{ if parameters.enableDependencyCache }}:
           - pwsh: |
@@ -285,6 +257,6 @@ jobs:
       # -----------------------
       # Test GridDyn
       # -----------------------
-      - bash: ctest --output-on-failure --timeout 480 -C Release -L Continuous -LE HELICS
+      - bash: ctest --output-on-failure --no-tests=error --timeout 480 -C Release -L Continuous -LE HELICS
         displayName: "Test GridDyn"
         workingDirectory: build

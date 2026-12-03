@@ -92,4 +92,4 @@ jobs:
       run: ctest --test-dir build --output-on-failure --no-tests=error -L HELICS
 
     - name: Run continuous tests
-      run: ctest --test-dir build --output-on-failure -L Continuous -LE HELICS
+      run: ctest --test-dir build --output-on-failure --no-tests=error -L Continuous -LE HELICS

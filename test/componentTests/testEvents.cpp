@@ -92,6 +92,72 @@ TEST_F(EventTests, EventTestLoadstring)
     EXPECT_EQ(gdEI.period, griddyn::CoreTime(3));
 }
 
+TEST_F(EventTests, EventInfoParsesSampleListsFilesAndInvalidSchedules)
+{
+    griddyn::CoreObject target;
+    griddyn::EventInfo samples("@1, 2+5|value=3, 4", &target);
+    ASSERT_EQ(samples.time.size(), 2U);
+    ASSERT_EQ(samples.value.size(), 2U);
+    EXPECT_EQ(samples.time[0], griddyn::CoreTime(1.0));
+    EXPECT_EQ(samples.time[1], griddyn::CoreTime(2.0));
+    EXPECT_EQ(samples.period, griddyn::CoreTime(5.0));
+    EXPECT_DOUBLE_EQ(samples.value[0], 3.0);
+    EXPECT_DOUBLE_EQ(samples.value[1], 4.0);
+
+    griddyn::EventInfo trailingTime("value=8 @3", &target);
+    ASSERT_EQ(trailingTime.time.size(), 1U);
+    EXPECT_EQ(trailingTime.time[0], griddyn::CoreTime(3.0));
+    EXPECT_DOUBLE_EQ(trailingTime.value[0], 8.0);
+
+    griddyn::EventInfo fileEvent("@1|value={samples.csv#3}+4", &target);
+    EXPECT_EQ(fileEvent.file, "samples.csv");
+    ASSERT_EQ(fileEvent.columns.size(), 1U);
+    EXPECT_EQ(fileEvent.columns[0], 3);
+    EXPECT_EQ(fileEvent.period, griddyn::CoreTime(4.0));
+
+    EXPECT_THROW(griddyn::EventInfo("@nan|value=1", &target), griddyn::InvalidParameterValue);
+    EXPECT_THROW(griddyn::EventInfo("@1|value=nan", &target), griddyn::InvalidParameterValue);
+    EXPECT_THROW(griddyn::EventInfo("@1|value", &target), griddyn::InvalidParameterValue);
+    EXPECT_THROW(griddyn::EventInfo("@1|value={}", &target), griddyn::InvalidParameterValue);
+}
+
+TEST_F(EventTests, CompoundEventAppliesAndClonesMultipleAssignments)
+{
+    InterpolatingEventTarget first;
+    InterpolatingEventTarget second;
+    griddyn::EventInfo info;
+    info.targetObjs = {&first, &second};
+    info.fieldList = {"value", "slope"};
+    info.units = {units::MW, units::MW};
+    info.value = {1.0, 2.0};
+    info.time = {3.0};
+
+    auto event = griddyn::makeEvent(info, &first);
+    auto* compound = dynamic_cast<griddyn::events::CompoundEvent*>(event.get());
+    ASSERT_NE(compound, nullptr);
+    EXPECT_EQ(compound->getObject(), &first);
+    std::vector<griddyn::CoreObject*> targets;
+    compound->getObjects(targets);
+    EXPECT_EQ(targets, (std::vector<griddyn::CoreObject*>{&first, &second}));
+    EXPECT_NE(compound->to_string().find("value(MW)"), std::string::npos);
+
+    auto clone = compound->clone();
+    auto* compoundClone = dynamic_cast<griddyn::events::CompoundEvent*>(clone.get());
+    ASSERT_NE(compoundClone, nullptr);
+    EXPECT_EQ(compoundClone->getObject(), &first);
+
+    compound->setValue(std::vector<double>{4.0, 5.0});
+    EXPECT_EQ(compound->trigger(2.0), griddyn::ChangeCode::NOT_TRIGGERED);
+    EXPECT_EQ(compound->trigger(3.0), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(first.value, 4.0);
+    EXPECT_DOUBLE_EQ(second.slope, 5.0);
+    EXPECT_FALSE(compound->isArmed());
+
+    EXPECT_EQ(clone->trigger(), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(first.value, 1.0);
+    EXPECT_DOUBLE_EQ(second.slope, 2.0);
+}
+
 TEST_F(EventTests, PlayerPeriodChangesRepeatTimeWithoutChangingTheSample)
 {
     griddyn::CoreObject target;
@@ -105,6 +171,22 @@ TEST_F(EventTests, PlayerPeriodChangesRepeatTimeWithoutChangingTheSample)
     player.trigger(2.0);
     EXPECT_EQ(target.getUserID(), 4);
     EXPECT_EQ(player.nextTriggerTime(), griddyn::CoreTime(6.0));
+}
+
+TEST(PlayerTests, ClonePreservesCurrentSampleAndTimeOffset)
+{
+    InterpolatingEventTarget target;
+    griddyn::events::Player player;
+    ASSERT_TRUE(player.setTarget(&target, "value"));
+    player.set("timeoffset", 0.25);
+    player.setTimeValue(std::vector<griddyn::CoreTime>{1.0, 2.0}, std::vector<double>{3.0, 4.0});
+
+    auto clone = player.clone();
+    EXPECT_EQ(clone->nextTriggerTime(), griddyn::CoreTime(1.25));
+    EXPECT_EQ(clone->to_string(), player.to_string());
+    EXPECT_EQ(clone->trigger(1.25), griddyn::ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 3.0);
+    EXPECT_EQ(clone->nextTriggerTime(), griddyn::CoreTime(2.25));
 }
 
 TEST(InterpolatingPlayerTests, SamplesLinearSegmentsAtTheConfiguredRate)

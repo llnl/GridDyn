@@ -62,4 +62,4 @@ jobs:
 
       - name: Run ASan tests
         shell: bash
-        run: ctest --test-dir build --output-on-failure -L Continuous
+        run: ctest --test-dir build --output-on-failure --no-tests=error -L Continuous

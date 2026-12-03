@@ -79,7 +79,7 @@ jobs:
 
       - name: Run remaining continuous tests
         shell: bash
-        run: ctest --test-dir build --output-on-failure -L Continuous -LE HELICS
+        run: ctest --test-dir build --output-on-failure --no-tests=error -L Continuous -LE HELICS
 
       - name: Prepare coverage report
         shell: bash

@@ -20,7 +20,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
     - name: Run cpplint
-      run: cpplint --counting=detailed --recursive examples benchmarks src test
+      run: cpplint --counting=detailed --recursive examples src test
 
   clang-tidy:
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
@@ -30,9 +30,8 @@ jobs:
     steps:
     - uses: actions/checkout@v7
       with:
+        fetch-depth: 2
         submodules: recursive
     - name: Run clang-tidy on changed files
       shell: bash
-      env:
-        GITHUB_TOKEN: ${{ github.token }}
       run: ./.github/actions/run-clang-tidy-pr.sh

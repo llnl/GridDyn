@@ -40,7 +40,7 @@ jobs:
       - name: Prepare MSan runtime libraries
         shell: bash
         run: |
-          libunwind_path="$(ldconfig -p | awk '/libunwind\.so/ { print $NF; exit }')"
+          libunwind_path="$(ldconfig -p | awk '/libunwind\.so/ && !found { print $NF; found=1 }')"
           if [ -z "${libunwind_path}" ]; then
             echo "Unable to locate a libunwind shared library"
             exit 1
@@ -72,4 +72,4 @@ jobs:
 
       - name: Run MSan tests
         shell: bash
-        run: LD_LIBRARY_PATH="/root/develop/libcxx_msan/lib:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH}" ctest --test-dir build --output-on-failure -L Continuous
+        run: LD_LIBRARY_PATH="/root/develop/libcxx_msan/lib:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH}" ctest --test-dir build --output-on-failure --no-tests=error -L Continuous

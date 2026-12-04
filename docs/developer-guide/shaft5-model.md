@@ -26,12 +26,12 @@ All parameters use the generator's machine base. Parameter names are
 case-insensitive. Inertias are `2H` in seconds. Inertias and stiffnesses must
 be finite and positive, and damping values must be finite.
 
-| Parameters | Defaults in order | Meaning |
-| --- | --- | --- |
-| `mhp`, `mip`, `mlp`, `mex` | 0.092, 0.156, 0.858, 0.068 | Turbine and exciter inertia |
+| Parameters                 | Defaults in order            | Meaning                                                        |
+| -------------------------- | ---------------------------- | -------------------------------------------------------------- |
+| `mhp`, `mip`, `mlp`, `mex` | 0.092, 0.156, 0.858, 0.068   | Turbine and exciter inertia                                    |
 | `khp`, `kip`, `klp`, `kex` | 19.303, 34.929, 52.038, 1.55 | Stiffness of the HP–IP, IP–LP, LP–rotor, and rotor–EX sections |
-| `dhp`, `dip`, `dlp`, `dex` | 0 | Damping of each added mass relative to nominal speed |
-| `d12`, `d23`, `d34`, `d45` | 0 | Damping across each of the four sections in shaft order |
+| `dhp`, `dip`, `dlp`, `dex` | 0                            | Damping of each added mass relative to nominal speed           |
+| `d12`, `d23`, `d34`, `d45` | 0                            | Damping across each of the four sections in shaft order        |
 
 Native ANDES JSON attachment remains open.
 

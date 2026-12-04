@@ -38,8 +38,13 @@ void ParameterOperator::updateObject(CoreObject* target, ObjectUpdateMode mode)
         auto* nobj = dynamic_cast<GridComponent*>(target);
         if (nobj != nullptr) {
             comp = nobj;
+        } else if (target != nullptr) {
+            throw ObjectUpdateFailException();
         }
     } else {
+        if (comp == nullptr || target == nullptr) {
+            throw ObjectUpdateFailException();
+        }
         auto* newTarget = dynamic_cast<GridComponent*>(findMatchingObject(comp, target));
         if (newTarget != nullptr) {
             setTarget(newTarget);

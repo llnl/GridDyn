@@ -13,6 +13,8 @@
 #include "griddyn/comms/CommunicationsCore.h"
 #include "griddyn/comms/Communicator.h"
 #include "griddyn/comms/ControlMessage.h"
+#include "griddyn/comms/SchedulerMessage.h"
+#include "griddyn/controllers/Scheduler.h"
 #include "griddyn/links/AdjustableTransformer.h"
 #include "griddyn/relays/Breaker.h"
 #include "griddyn/relays/BusRelay.h"
@@ -27,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -179,6 +182,93 @@ TEST(ControlMessagePayloadTests, RejectsEmptyAndMalformedActionIds)
                  std::invalid_argument);
     EXPECT_NO_THROW(payload.from_string(ControlMessagePayload::CANCEL_SUCCESS, 0, "", 0));
     EXPECT_EQ(payload.m_actionID, 0);
+}
+
+TEST(SchedulerMessagePayloadTests, RoundTripsTargetsThroughSchedulerMessages)
+{
+    using griddyn::comms::SchedulerMessagePayload;
+
+    const std::vector<double> times{1.25, 2.5};
+    const std::vector<double> targets{10.0, 20.0};
+    const std::array messageTypes{
+        SchedulerMessagePayload::ADD_TARGETS,
+        SchedulerMessagePayload::UPDATE_REGULATION_RESERVE,
+        SchedulerMessagePayload::UPDATE_REGULATION_TARGET,
+    };
+
+    for (const auto messageType : messageTypes) {
+        griddyn::CommMessage outgoing(messageType);
+        auto* outgoingPayload = outgoing.getPayload<SchedulerMessagePayload>();
+        ASSERT_NE(outgoingPayload, nullptr);
+        outgoingPayload->loadMessage(times, targets);
+
+        griddyn::CommMessage incoming;
+        incoming.from_string(outgoing.to_string());
+
+        EXPECT_EQ(incoming.getMessageType(), messageType);
+        const auto* incomingPayload = incoming.getPayload<SchedulerMessagePayload>();
+        ASSERT_NE(incomingPayload, nullptr);
+        EXPECT_EQ(incomingPayload->m_time, times);
+        EXPECT_EQ(incomingPayload->m_target, targets);
+    }
+}
+
+TEST(SchedulerMessagePayloadTests, HandlesScalarAndMalformedPayloads)
+{
+    using griddyn::comms::SchedulerMessagePayload;
+
+    SchedulerMessagePayload startup({3.5}, {});
+    const auto startupText = startup.to_string(SchedulerMessagePayload::STARTUP, 0);
+    SchedulerMessagePayload decodedStartup;
+    decodedStartup.from_string(SchedulerMessagePayload::STARTUP, 0, startupText, 0);
+    ASSERT_EQ(decodedStartup.m_time.size(), 1U);
+    EXPECT_DOUBLE_EQ(decodedStartup.m_time[0], 3.5);
+    EXPECT_TRUE(decodedStartup.m_target.empty());
+
+    SchedulerMessagePayload empty;
+    EXPECT_THROW(empty.from_string(SchedulerMessagePayload::STARTUP, 0, "", 0),
+                 std::invalid_argument);
+    EXPECT_THROW(empty.from_string(SchedulerMessagePayload::ADD_TARGETS, 0, "10@1 20", 0),
+                 std::invalid_argument);
+    EXPECT_THROW(empty.from_string(SchedulerMessagePayload::ADD_TARGETS, 0, "bad@1", 0),
+                 std::invalid_argument);
+    EXPECT_THROW(empty.from_string(SchedulerMessagePayload::ADD_TARGETS, 0, "1", 2),
+                 std::invalid_argument);
+    EXPECT_THROW(empty.to_string(SchedulerMessagePayload::STARTUP, 0), std::invalid_argument);
+
+    SchedulerMessagePayload mismatched({1.0}, {});
+    EXPECT_THROW(mismatched.to_string(SchedulerMessagePayload::ADD_TARGETS, 0),
+                 std::invalid_argument);
+}
+
+TEST(SchedulerMessagePayloadTests, AppliesDecodedTargetsToScheduler)
+{
+    using griddyn::comms::SchedulerMessagePayload;
+    class SchedulerProbe: public griddyn::Scheduler {
+      public:
+        using Scheduler::receiveMessage;
+    } scheduler;
+
+    auto sendTargets = [&scheduler](std::uint32_t messageType,
+                                    const std::vector<double>& times,
+                                    const std::vector<double>& targets) {
+        auto outgoing = std::make_shared<griddyn::CommMessage>(messageType);
+        auto* outgoingPayload = outgoing->getPayload<SchedulerMessagePayload>();
+        if (outgoingPayload == nullptr) {
+            throw std::invalid_argument("scheduler payload factory is unavailable");
+        }
+        outgoingPayload->loadMessage(times, targets);
+
+        auto incoming = std::make_shared<griddyn::CommMessage>();
+        incoming->from_string(outgoing->to_string());
+        scheduler.receiveMessage(1, incoming);
+    };
+
+    sendTargets(SchedulerMessagePayload::ADD_TARGETS, {1.0, 2.0}, {10.0, 20.0});
+    EXPECT_DOUBLE_EQ(scheduler.getTarget(), 10.0);
+
+    sendTargets(SchedulerMessagePayload::UPDATE_TARGETS, {3.0}, {30.0});
+    EXPECT_DOUBLE_EQ(scheduler.getTarget(), 30.0);
 }
 
 TEST(RelayUnitTests, CurrentThresholdsUseAmpsAndThermalEnergyUsesSquaredAmps)

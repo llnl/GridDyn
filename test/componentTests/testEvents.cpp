@@ -8,9 +8,12 @@
 #include "core/CoreExceptions.h"
 #include "core/CoreObject.h"
 #include "fileInput/fileInput.h"
+#include "griddyn/GridBus.h"
+#include "griddyn/Load.h"
 #include "griddyn/events/CompoundEventPlayer.h"
 #include "griddyn/events/Event.h"
 #include "griddyn/events/InterpolatingPlayer.h"
+#include "griddyn/events/ParameterOperator.h"
 #include "griddyn/events/Player.h"
 #include "griddyn/events/ReversibleEvent.h"
 #include "griddyn/measurement/Recorder.h"
@@ -356,4 +359,71 @@ TEST(ReversibleEventTests, StringEventsRestorePreviousSupportedValues)
     EXPECT_EQ(target.getDescription(), "after");
     EXPECT_EQ(event.undo(), griddyn::ChangeCode::PARAMETER_CHANGE);
     EXPECT_EQ(target.getDescription(), "before");
+}
+
+TEST(ParameterOperatorTests, NamedParameterAndParameterSetUpdateGridComponent)
+{
+    griddyn::GridLoad load("load");
+    load.set("p", 0.25);
+    load.set("q", 0.1);
+
+    auto parameter = griddyn::make_parameterOperator("p as activePower", &load);
+    ASSERT_NE(parameter, nullptr);
+    EXPECT_EQ(parameter->getName(), "activePower");
+    EXPECT_EQ(parameter->getObject(), &load);
+    EXPECT_DOUBLE_EQ(parameter->getParameter(), 0.25);
+
+    parameter->setParameter(0.5);
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.5);
+    parameter->setTarget(&load, "q");
+    EXPECT_DOUBLE_EQ(parameter->getParameter(), 0.1);
+    parameter->setTarget(nullptr);
+    parameter->setParameter(0.2);
+    EXPECT_DOUBLE_EQ(load.get("q"), 0.2);
+
+    std::vector<griddyn::CoreObject*> objects;
+    parameter->getObjects(objects);
+    EXPECT_EQ(objects, (std::vector<griddyn::CoreObject*>{&load}));
+
+    griddyn::ParameterSet parameters;
+    const auto index = parameters.add("p", &load);
+    ASSERT_EQ(index, 0);
+    ASSERT_NE(parameters[index], nullptr);
+    parameters[index]->setParameter(0.75);
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.75);
+}
+
+TEST(ParameterOperatorTests, RetargetsDirectlyAndMatchesEquivalentComponent)
+{
+    griddyn::GridBus originalRoot("bus");
+    auto* originalLoad = new griddyn::GridLoad("load");
+    originalRoot.add(originalLoad);
+    griddyn::GridBus replacementRoot("bus");
+    auto* replacementLoad = new griddyn::GridLoad("load");
+    replacementRoot.add(replacementLoad);
+
+    griddyn::ParameterOperator parameter(originalLoad, "p");
+    parameter.updateObject(&replacementRoot, griddyn::ObjectUpdateMode::MATCH);
+    EXPECT_EQ(parameter.getObject(), replacementLoad);
+    parameter.setParameter(0.3);
+    EXPECT_DOUBLE_EQ(replacementLoad->get("p"), 0.3);
+    EXPECT_DOUBLE_EQ(originalLoad->get("p"), 0.0);
+
+    griddyn::GridBus unmatchedRoot("bus");
+    unmatchedRoot.add(new griddyn::GridLoad("other"));
+    EXPECT_THROW(parameter.updateObject(&unmatchedRoot, griddyn::ObjectUpdateMode::MATCH),
+                 griddyn::ObjectUpdateFailException);
+    EXPECT_EQ(parameter.getObject(), replacementLoad);
+
+    griddyn::GridLoad directReplacement("direct");
+    parameter.updateObject(&directReplacement);
+    EXPECT_EQ(parameter.getObject(), &directReplacement);
+    parameter.setParameter(0.4);
+    EXPECT_DOUBLE_EQ(directReplacement.get("p"), 0.4);
+
+    griddyn::CoreObject wrongType;
+    EXPECT_THROW(parameter.updateObject(&wrongType), griddyn::ObjectUpdateFailException);
+    EXPECT_EQ(parameter.getObject(), &directReplacement);
+    EXPECT_THROW(parameter.updateObject(nullptr, griddyn::ObjectUpdateMode::MATCH),
+                 griddyn::ObjectUpdateFailException);
 }

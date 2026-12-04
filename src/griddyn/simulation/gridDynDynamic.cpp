@@ -1104,23 +1104,17 @@ int GridDynSimulation::generatePartitionedDynamicInitialConditions(const SolverM
     auto dynDataAlg = getSolverInterface(sModeAlg);
     auto dynDataDiff = getSolverInterface(sModeDiff);
     int retval = FUNCTION_EXECUTION_FAILURE;
-    // check and deal with voltage Reset
+    CoreTime tRet;
+    const auto algebraicTime = advanceTime ? currentTime + probeStepTime : currentTime;
     if (opFlags[RESET_VOLTAGE_FLAG]) {
         opFlags.reset(RESET_VOLTAGE_FLAG);
-        /*faultResetRecovery frr(this, dynData);
-        while (frr.hasMoreFixes())
-        {
-                retval = frr.attemptFix();
-                if (retval == FUNCTION_EXECUTION_SUCCESS)
-                {
-                        retval = checkAlgebraicRoots(dynData);
-                        if (retval == FUNCTION_EXECUTION_SUCCESS)
-                        {
-                                return retval;
-                        }
-                }
-        }
-        */
+        // A near-zero voltage left by a fault can converge to the zero-voltage
+        // solution after clearing. Use the DAE recovery voltage seed on the
+        // algebraic guess while keeping the differential state at the event.
+        reset(ResetLevels::LOW_VOLTAGE_DYN0);
+        guessState(algebraicTime, dynDataAlg->stateData(), nullptr, sModeAlg);
+        faultResetRecovery::seedVoltageGuess(*this, *dynDataAlg);
+        dynDataAlg->sparseReInit(SolverInterface::SparseReinitMode::REFACTOR);
     }
     if (opFlags[LOW_BUS_VOLTAGE]) {
         /*StateData sD(getSimulationTime(), dynData->stateData(), dynData->derivData());
@@ -1130,8 +1124,6 @@ int GridDynSimulation::generatePartitionedDynamicInitialConditions(const SolverM
         SolverInterface::IcModes::FIXED_DIFF, true); opFlags.reset(LOW_BUS_VOLTAGE);
         */
     }
-    CoreTime tRet;
-    const auto algebraicTime = advanceTime ? currentTime + probeStepTime : currentTime;
     if (controlFlags[PARTITIONED_DIAGNOSTICS_FLAG]) {
         const auto message = std::format(
             "Partitioned algebraic reinitialization start: current_time={} solve_time={} advance_time={}",

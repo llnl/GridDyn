@@ -372,8 +372,6 @@ void ExciterESST3A::jacobianElements(const IOdata& inputs,
     const bool dynamicVoltageRegulator = hasDynamicVoltageRegulator();
     const index_t fieldRegulatorState =
         dynamicVoltageRegulator ? dynamicFieldRegulatorState : staticFieldRegulatorState;
-    const index_t regulatorLocation =
-        dynamicVoltageRegulator ? refDiff + dynamicVoltageRegulatorState : refAlg + 1;
 
     if (hasAlgebraic(sMode)) {
         const auto rectifier = detail::computeRectifierData(inputs, Kp, Ki, Kc, Xl, ThetaP, Vbmax);
@@ -457,12 +455,18 @@ void ExciterESST3A::jacobianElements(const IOdata& inputs,
                           refDiff + fieldRegulatorState,
                           -stateData.cj);
     } else {
-        const bool feedbackLimitActive = Kg * locations.algStateLoc[0] >= Vgmax;
         matrixData.assign(refDiff + fieldRegulatorState,
                           refDiff + fieldRegulatorState,
                           -1.0 / Tm - stateData.cj);
-        matrixData.assign(refDiff + fieldRegulatorState, regulatorLocation, Km / Tm);
-        if (!feedbackLimitActive) {
+        if (dynamicVoltageRegulator) {
+            matrixData.assign(refDiff + fieldRegulatorState,
+                              refDiff + dynamicVoltageRegulatorState,
+                              Km / Tm);
+        } else if (hasAlgebraic(sMode)) {
+            matrixData.assign(refDiff + fieldRegulatorState, refAlg + 1, Km / Tm);
+        }
+        // The partitioned differential solve reads field voltage from the paired vector.
+        if (hasAlgebraic(sMode) && Kg * locations.algStateLoc[0] < Vgmax) {
             matrixData.assign(refDiff + fieldRegulatorState, refAlg, -Km * Kg / Tm);
         }
     }

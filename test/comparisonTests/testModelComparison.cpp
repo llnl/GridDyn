@@ -38,6 +38,7 @@
 #include "griddyn/exciters/ExciterIEEEtype2.h"
 #include "griddyn/exciters/ExciterSCRX.h"
 #include "griddyn/generators/DynamicGenerator.h"
+#include "griddyn/generators/Shaft5.h"
 #include "griddyn/genmodels/GenModelCSVGN1.h"
 #include "griddyn/genmodels/GenModelClassical.h"
 #include "griddyn/genmodels/GenModelGENROE.h"
@@ -3194,6 +3195,8 @@ class AndesIeee14FaultDynamicTest: public ::testing::Test {
     bool faultCleared = false;
     std::vector<std::pair<double, double>> generatorReactiveBounds;
 
+    virtual void configureMachineModels() {}
+
     [[nodiscard]] double toleranceFor(std::string_view signal, double expected) const
     {
         const auto& tolerance = reference.at("tolerances").at(std::string(signal));
@@ -3217,6 +3220,7 @@ class AndesIeee14FaultDynamicTest: public ::testing::Test {
             loadComparisonDynamicCase("ieee14_genrou.dyr",
                                       {"ieee14_esst3a.dyr", "ieee14_fault_tgov1_exst1.dyr"},
                                       &readerInfo);
+        ASSERT_NO_FATAL_FAILURE(configureMachineModels());
         simulation->consolePrintLevel = griddyn::PrintLevel::NO_PRINT;
         simulation->set("tolerance", 1e-9);
         simulation->getSolverInterface("powerflow")->set("tolerance", 1e-10);
@@ -3303,7 +3307,8 @@ class AndesIeee14FaultDynamicTest: public ::testing::Test {
         }
     }
 
-    void advanceToSample(const nlohmann::json& sample)
+    void advanceToSample(const nlohmann::json& sample,
+                         const griddyn::SolverMode& algebraicMode = griddyn::cDaeSolverMode)
     {
         const auto time = sample.at("time").get<double>();
         const auto& eventTimes = reference.at("event").at("time");
@@ -3321,7 +3326,10 @@ class AndesIeee14FaultDynamicTest: public ::testing::Test {
             ASSERT_NEAR(static_cast<double>(simulation->getSimulationTime()), eventTime, 1e-9);
             EXPECT_DOUBLE_EQ(fault->get("yp"), 0.0);
             EXPECT_DOUBLE_EQ(fault->get("yq"), 0.0);
-            EXPECT_EQ(runResidualCheck(simulation, griddyn::cDaeSolverMode, false), 0);
+            const auto* faultBus = dynamic_cast<griddyn::GridBus*>(fault->getParent());
+            ASSERT_NE(faultBus, nullptr);
+            EXPECT_GT(faultBus->getVoltage(), 0.5);
+            EXPECT_EQ(runResidualCheck(simulation, algebraicMode, false), 0);
             faultCleared = true;
         }
         ASSERT_EQ(simulation->run(time), 0);
@@ -3337,7 +3345,146 @@ class AndesIeee14FaultDynamicTest: public ::testing::Test {
     }
 };
 
+class AndesIeee14Shaft5Test:
+    public AndesIeee14FaultDynamicTest,
+    public ::testing::WithParamInterface<bool> {
+  protected:
+    griddyn::DynamicGenerator* generator = nullptr;
+    griddyn::Shaft5* shaft = nullptr;
+
+    void configureMachineModels() override
+    {
+        const auto busId = shaftReference.at("shaft_bus").get<index_t>();
+        auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", busId));
+        ASSERT_NE(bus, nullptr);
+        generator = dynamic_cast<griddyn::DynamicGenerator*>(bus->getGen(0));
+        ASSERT_NE(generator, nullptr);
+        griddyn::loadFile(generator, makeComparisonTestPath("ieee14_shaft5.xml"));
+        shaft = dynamic_cast<griddyn::Shaft5*>(generator->find("shaft"));
+        ASSERT_NE(shaft, nullptr);
+        for (const auto& [parameter, value] : shaftReference.at("damping").items()) {
+            EXPECT_DOUBLE_EQ(shaft->get(parameter), value.get<double>());
+        }
+        if (GetParam()) {
+            simulation->set("dynamicsolvermethod", "partitioned");
+            simulation->set("timestep", 0.001);
+        }
+    }
+
+    void SetUp() override
+    {
+        std::ifstream input(makeComparisonTestPath("ieee14_shaft5_reference.json"));
+        ASSERT_TRUE(input.is_open());
+        input >> shaftReference;
+        AndesIeee14FaultDynamicTest::SetUp();
+        ASSERT_FALSE(HasFatalFailure());
+        ASSERT_EQ(shaftReference.at("event"), reference.at("event"));
+    }
+
+    nlohmann::json shaftReference;
+};
+
 }  // namespace
+
+TEST_P(AndesIeee14Shaft5Test, TorsionalStatesAndRotorMatchAndesAfterClearedFault)
+{
+    ASSERT_EQ(shaft->getStates().size(), 8U);
+    const auto modes = GetParam() ?
+        std::vector{simulation->getSolverMode("dynalg"), simulation->getSolverMode("dyndiff")} :
+        std::vector{griddyn::cDaeSolverMode};
+    for (const auto& mode : modes) {
+        EXPECT_EQ(runJacobianCheck(simulation, mode, 5e-5, false), 0);
+    }
+    auto* governor = dynamic_cast<griddyn::GridSubModel*>(generator->find("governor"));
+    ASSERT_NE(governor, nullptr);
+    EXPECT_NEAR(shaft->get("rotor_torque"), governor->getOutput(), 1e-10);
+
+    double maximumSlip = 0.0;
+    for (const auto& sample : shaftReference.at("samples")) {
+        const auto time = sample[0].get<double>();
+        SCOPED_TRACE(time);
+        ASSERT_NO_FATAL_FAILURE(advanceToSample({{"time", time}}, modes.front()));
+        const auto& state = shaft->getStates();
+        for (std::size_t index = 0; index < state.size(); ++index) {
+            EXPECT_NEAR(state[index], sample[index + 1].get<double>(), index % 2 == 0 ? 2e-4 : 1e-5)
+                << shaftReference.at("columns")[index + 1].get<std::string>();
+        }
+        const auto rotorAngle =
+            generator->getAngle(griddyn::emptyStateData, griddyn::cLocalSolverMode);
+        const auto rotorSpeed =
+            generator->getFreq(griddyn::emptyStateData, griddyn::cLocalSolverMode);
+        EXPECT_NEAR(rotorAngle, sample[9].get<double>(), 2e-4);
+        EXPECT_NEAR(rotorSpeed, sample[10].get<double>(), 1e-5);
+        maximumSlip = std::max(maximumSlip, std::abs(state[1] - rotorSpeed));
+    }
+    EXPECT_GT(maximumSlip, 1e-4);
+}
+
+INSTANTIATE_TEST_SUITE_P(SolverModes,
+                         AndesIeee14Shaft5Test,
+                         ::testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                             return info.param ? "Partitioned" : "Dae";
+                         });
+
+TEST(Shaft5IntegrationTests, DaeAndPartitionedAgreeAfterGovernorSetpointStep)
+{
+    std::vector<std::vector<double>> daeSamples;
+    for (const bool partitioned : {false, true}) {
+        SCOPED_TRACE(partitioned);
+        auto simulation = loadComparisonDynamicCase("ieee14_genrou.dyr", {});
+        auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+        ASSERT_NE(bus, nullptr);
+        auto* generator = bus->getGen(0);
+        generator->add(new griddyn::governors::GovernorTgov1());
+        griddyn::loadFile(generator, makeComparisonTestPath("ieee14_shaft5.xml"));
+        auto* shaft = dynamic_cast<griddyn::Shaft5*>(generator->find("shaft"));
+        ASSERT_NE(shaft, nullptr);
+
+        if (partitioned) {
+            simulation->set("dynamicsolvermethod", "partitioned");
+            simulation->set("timestep", 0.001);
+        }
+        simulation->set("tolerance", 1e-9);
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        auto step = std::make_shared<griddyn::Event>(0.1);
+        ASSERT_TRUE(step->setTarget(generator, "pset"));
+        step->setValue(generator->get("pset") + 0.05);
+        simulation->add(step);
+
+        const auto modes = partitioned ?
+            std::vector{simulation->getSolverMode("dynalg"), simulation->getSolverMode("dyndiff")} :
+            std::vector{griddyn::cDaeSolverMode};
+        for (const auto& mode : modes) {
+            EXPECT_EQ(runJacobianCheck(simulation, mode, 5e-5, false), 0);
+        }
+        std::size_t sampleIndex = 0;
+        double maximumSlip = 0.0;
+        for (const double time : {0.11, 0.13, 0.17, 0.25, 0.5}) {
+            SCOPED_TRACE(time);
+            ASSERT_EQ(simulation->run(time), 0);
+            auto states = shaft->getStates();
+            const auto rotorSpeed =
+                generator->getFreq(griddyn::emptyStateData, griddyn::cLocalSolverMode);
+            maximumSlip = std::max(maximumSlip, std::abs(states[1] - rotorSpeed));
+            states.push_back(
+                generator->getAngle(griddyn::emptyStateData, griddyn::cLocalSolverMode));
+            states.push_back(rotorSpeed);
+            if (partitioned) {
+                for (std::size_t index = 0; index < states.size(); ++index) {
+                    EXPECT_NEAR(states[index],
+                                daeSamples[sampleIndex][index],
+                                index % 2 == 0 ? 2e-4 : 1e-5)
+                        << index;
+                }
+            } else {
+                daeSamples.push_back(states);
+            }
+            ++sampleIndex;
+        }
+        EXPECT_GT(maximumSlip, 1e-5);
+    }
+}
 
 TEST_F(AndesIeee14FaultDynamicTest, GenrouSpeedMatchesAndesReference)
 {

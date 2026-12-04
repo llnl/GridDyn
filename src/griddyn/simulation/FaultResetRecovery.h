@@ -57,6 +57,9 @@ class faultResetRecovery {
     int attempts() const;
     bool hasMoreFixes() const;
 
+    /** Seed low bus voltages before a fault recovery solve. */
+    static void seedVoltageGuess(GridDynSimulation& simulation, SolverInterface& solver);
+
   protected:
     int attempt_number = 0;  //!< the current attempt number
     GridDynSimulation* sim;  //!< the gridDynsimulation to work from

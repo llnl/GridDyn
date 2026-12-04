@@ -64,6 +64,13 @@
 \begin{document}
 \maketitle
 
+\noindent\textbf{Status (December 2026).} This design note describes
+candidate formulations for AC state estimation. GridDyn currently supplies
+simulated measurements through sensors, recorders, and HELICS. A runnable
+AC state-estimation routine remains open. The deferred implementation plan
+uses weighted least squares with SUNDIALS/KLU and is maintained in
+\texttt{docs/developer-guide/state-estimation-plan.md}.
+
 \section{Background}
 
 In power systems it is desirable to create an estimate of the state of the system from measurements of the system.  In our case $x$ is the state of the system,  $z$ are the measurements, and $h(x)$ is the nonlinear functions relating measurements to the states.  The measurements are corrupted by noise n such that,

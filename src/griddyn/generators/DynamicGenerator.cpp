@@ -17,6 +17,7 @@
 #include "../governors/GovernorTypes.h"
 #include "../voltagecompensators/VoltageCompensatorIeeeVC.h"
 #include "IsocController.h"
+#include "Shaft5.h"
 #include "core/CoreExceptions.h"
 #include "core/ModelParameter.hpp"
 #include "core/ObjectFactoryTemplates.hpp"
@@ -56,6 +57,7 @@ static TypeFactory<VoltageCompensator>
     gVoltageCompensatorFactory("voltagecompensator", std::to_array<std::string_view>({"vcomp"}));
 static ChildTypeFactory<voltagecompensators::VoltageCompensatorIeeeVC, VoltageCompensator>
     gVoltageCompensatorIeeeVCFactory("voltagecompensator", "ieeevc");
+static TypeFactory<Shaft5> gShaft5Factory("shaft", std::to_array<std::string_view>({"shaft5"}));
 
 using units::convert;
 using units::MVAR;
@@ -145,11 +147,14 @@ CoreObject* DynamicGenerator::clone(CoreObject* obj) const
         nullptr;
     gen->oel = nullptr;
     gen->uel = nullptr;
+    gen->shaft = nullptr;
     for (auto* sub : gen->getSubObjects()) {
         if (sub->locIndex == OEL_LOC) {
             gen->oel = dynamic_cast<ExcitationLimiter*>(sub);
         } else if (sub->locIndex == UEL_LOC) {
             gen->uel = dynamic_cast<ExcitationLimiter*>(sub);
+        } else if (sub->locIndex == SHAFT_LOC) {
+            gen->shaft = dynamic_cast<Shaft5*>(sub);
         }
     }
     gen->resetSignalRoutesForDynamicInitialization();
@@ -288,7 +293,15 @@ void DynamicGenerator::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
     if (genModel == nullptr) {
         add(new GenModel());
     }
+    if (shaft != nullptr && shaft->isEnabled() &&
+        (!genModel->isEnabled() ||
+         !genModel->checkFlag(GenModel::GenModelFlags::INTERNAL_FREQUENCY_CALCULATION))) {
+        throw InvalidParameterValue("SHAFT5 requires a synchronous machine with rotor states");
+    }
     resolveMechanicalPowerSource();
+    if (shaft != nullptr && shaft == getMechanicalPowerSource()) {
+        throw InvalidParameterValue("SHAFT5 requires a separate turbine torque source");
+    }
     if (gov != nullptr) {
         if (!genModel->checkFlag(GenModel::GenModelFlags::INTERNAL_FREQUENCY_CALCULATION)) {
             opFlags.set(USES_BUS_FREQUENCY);
@@ -365,7 +378,15 @@ void DynamicGenerator::compileSignalRoutes()
     bind(GEN_MODEL_LOC, VOLTAGE_IN_LOCATION, terminalVoltage, "terminal voltage");
     bind(GEN_MODEL_LOC, ANGLE_IN_LOCATION, terminalAngle, "terminal angle");
     bind(GEN_MODEL_LOC, genModelEftInLocation, fieldVoltage, "field voltage");
-    bind(GEN_MODEL_LOC, genModelPmechInLocation, mechanicalPower, "mechanical power");
+    bind(GEN_MODEL_LOC,
+         genModelPmechInLocation,
+         shaft != nullptr ? rotorTorque : mechanicalPower,
+         shaft != nullptr ? "rotor torque" : "mechanical power");
+    if (shaft != nullptr) {
+        bind(SHAFT_LOC, Shaft5::ROTOR_ANGLE, shaftRotorAngle, "machine rotor angle");
+        bind(SHAFT_LOC, Shaft5::ROTOR_SPEED, shaftRotorSpeed, "machine rotor speed");
+        bind(SHAFT_LOC, Shaft5::TURBINE_TORQUE, mechanicalPower, "turbine torque");
+    }
 
     bind(GOVERNOR_LOC, govOmegaInLocation, controllerOmega, "controller frequency");
     bind(GOVERNOR_LOC, govpSetInLocation, activePowerCommand, "active power command");
@@ -464,11 +485,24 @@ void DynamicGenerator::writeModelInputs(SubModelLocations model,
     if (!signalRoutesReady) {
         throw InvalidParameterValue("dynamic generator signal routes require initialization");
     }
+    if (model == SHAFT_LOC) {
+        signalFrame.values[shaftRotorAngle] = genModel->getAngle(stateDataValue, sMode);
+        signalFrame.values[shaftRotorSpeed] = genModel->getFreq(stateDataValue, sMode);
+    }
     signalRoutes[model].writeValues({.hostInputs = signalFrame.values,
                                      .hostInputLocs = nullptr,
                                      .stateData = stateDataValue,
                                      .solverMode = sMode},
                                     subInputs.inputs[model]);
+}
+
+void DynamicGenerator::updateRotorTorque(const StateData& data, const SolverMode& mode)
+{
+    signalFrame.values[rotorTorque] = signalFrame.values[mechanicalPower];
+    if (shaft != nullptr && shaft->isEnabled()) {
+        writeModelInputs(SHAFT_LOC, data, mode);
+        signalFrame.values[rotorTorque] = shaft->getOutput(subInputs.inputs[SHAFT_LOC], data, mode);
+    }
 }
 
 // initial conditions of dynamic states
@@ -534,6 +568,12 @@ void DynamicGenerator::dynObjectInitializeB(const IOdata& inputs,
     signalFrame.values[terminalAngle] = theta;
     signalFrame.values[controllerOmega] = 1.0;
     signalFrame.values[mechanicalPower] = m_Pmech;
+    signalFrame.values[rotorTorque] = m_Pmech;
+    if (shaft != nullptr && shaft->isEnabled()) {
+        writeModelInputs(SHAFT_LOC, emptyStateData, cLocalSolverMode);
+        IOdata shaftFieldSet;
+        shaft->dynInitializeB(subInputs.inputs[SHAFT_LOC], {}, shaftFieldSet);
+    }
     signalFrame.values[fieldVoltage] = m_Eft;
     signalFrame.values[activePowerCommand] = kNullVal;
     signalFrame.values[voltageSetpoint] = 1.0;
@@ -645,7 +685,7 @@ void DynamicGenerator::dynObjectInitializeB(const IOdata& inputs,
         // controller input contracts.  Do not initialize them again through
         // the generic empty-input path.
         if ((sub->locIndex <= PSS_LOC) || (sub == voltageCompensator) || (sub == oel) ||
-            (sub == uel)) {
+            (sub == uel) || (sub == shaft)) {
             continue;
         }
         if (sub->isEnabled()) {
@@ -748,7 +788,9 @@ void DynamicGenerator::add(GridSubModel* obj)
     if (signalRoutesReady) {
         throw InvalidParameterValue("dynamic generator structure requires a full dynamic reset");
     }
-    if (dynamic_cast<VoltageCompensator*>(obj) != nullptr) {
+    if (dynamic_cast<Shaft5*>(obj) != nullptr) {
+        shaft = static_cast<Shaft5*>(replaceModel(obj, shaft, SHAFT_LOC));
+    } else if (dynamic_cast<VoltageCompensator*>(obj) != nullptr) {
         voltageCompensator = static_cast<VoltageCompensator*>(
             replaceModel(obj, voltageCompensator, VOLTAGE_COMPENSATOR_LOC));
     } else if (auto* limiter = dynamic_cast<ExcitationLimiter*>(obj)) {
@@ -822,6 +864,8 @@ void DynamicGenerator::remove(CoreObject* obj)
         gov = nullptr;
     } else if (obj == genModel) {
         genModel = nullptr;
+    } else if (obj == shaft) {
+        shaft = nullptr;
     } else if (obj == voltageCompensator) {
         voltageCompensator = nullptr;
     } else if (obj == oel) {
@@ -992,6 +1036,9 @@ void DynamicGenerator::timestep(CoreTime time, const IOdata& inputs, const Solve
         signalFrame.values[voltageSetpoint] = 1.0;
         signalFrame.values[exciterVoltage] = signalFrame.values[terminalVoltage];
         signalFrame.values[stabilizerOutput] = 0.0;
+        if (shaft != nullptr) {
+            updateRotorTorque(emptyStateData, cLocalSolverMode);
+        }
         writeModelInputs(GEN_MODEL_LOC, emptyStateData, sMode);
 
         if ((gov != nullptr) && gov->isEnabled()) {
@@ -1009,6 +1056,9 @@ void DynamicGenerator::timestep(CoreTime time, const IOdata& inputs, const Solve
             m_Pmech = pmechSource->getOutput(getMechanicalPowerOutput());
         }
         signalFrame.values[mechanicalPower] = m_Pmech;
+        if (shaft != nullptr) {
+            updateRotorTorque(emptyStateData, cLocalSolverMode);
+        }
         writeModelInputs(GEN_MODEL_LOC, emptyStateData, sMode);
 
         const auto machineSignals =
@@ -1058,6 +1108,11 @@ void DynamicGenerator::timestep(CoreTime time, const IOdata& inputs, const Solve
         signalFrame.values[fieldVoltage] = m_Eft;
         writeModelInputs(GEN_MODEL_LOC, emptyStateData, sMode);
         genModel->timestep(time, subInputs.inputs[GEN_MODEL_LOC], sMode);
+        if (shaft != nullptr && shaft->isEnabled()) {
+            shaft->timestep(time, subInputs.inputs[SHAFT_LOC], sMode);
+            updateRotorTorque(emptyStateData, cLocalSolverMode);
+            shaft->updateLocalCache(subInputs.inputs[SHAFT_LOC], emptyStateData, cLocalSolverMode);
+        }
         auto vals =
             genModel->getOutputs(subInputs.inputs[GEN_MODEL_LOC], emptyStateData, cLocalSolverMode);
         P = vals[POUT_LOCATION] * scale;
@@ -1220,6 +1275,9 @@ void DynamicGenerator::set(std::string_view param, double val, unit unitType)
         }
         if (gov != nullptr) {
             gov->set(param, systemBaseFrequency);
+        }
+        if (shaft != nullptr) {
+            shaft->set(param, systemBaseFrequency, rad / s);
         }
     } else if (param == "pmax") {
         Pmax = convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
@@ -1506,6 +1564,9 @@ CoreObject* DynamicGenerator::find(std::string_view object) const
     if (object == "genmodel") {
         return genModel;
     }
+    if ((object == "shaft") || (object == "shaft5")) {
+        return shaft;
+    }
     if (object == "exciter") {
         return ext;
     }
@@ -1573,6 +1634,7 @@ DynamicGenerator::SubModelInputs::SubModelInputs(): inputs(subModelSlotCount)
     inputs[VOLTAGE_COMPENSATOR_LOC].resize(voltageCompensatorInputCount);
     inputs[OEL_LOC].resize(excitationLimiterInputCount);
     inputs[UEL_LOC].resize(excitationLimiterInputCount);
+    inputs[SHAFT_LOC].resize(Shaft5::INPUT_COUNT);
 }
 
 DynamicGenerator::SubModelInputLocs::SubModelInputLocs():
@@ -1585,6 +1647,7 @@ DynamicGenerator::SubModelInputLocs::SubModelInputLocs():
     inputLocs[VOLTAGE_COMPENSATOR_LOC].resize(voltageCompensatorInputCount);
     inputLocs[OEL_LOC].resize(excitationLimiterInputCount);
     inputLocs[UEL_LOC].resize(excitationLimiterInputCount);
+    inputLocs[SHAFT_LOC].resize(Shaft5::INPUT_COUNT);
 
     genModelInputLocsExternal[genModelEftInLocation] = kNullLocation;
     genModelInputLocsExternal[genModelPmechInLocation] = kNullLocation;
@@ -1663,6 +1726,9 @@ void DynamicGenerator::generateSubModelInputs(const IOdata& inputs,
         pmech = 0.0;
     }
     signalFrame.values[mechanicalPower] = pmech;
+    if (shaft != nullptr) {
+        updateRotorTorque(stateDataValue, sMode);
+    }
     signalFrame.values[voltageSetpoint] = vSetControlUpdate(inputs, stateDataValue, sMode);
     if (ext != nullptr && ext->isEnabled()) {
         StateData outputData = stateDataValue;
@@ -1829,6 +1895,22 @@ void DynamicGenerator::generateSubModelInputLocs(const IOlocs& inputLocs,
         }
     }
 
+    if (shaft != nullptr) {
+        if (shaft->isEnabled()) {
+            if (hasDifferential(sMode)) {
+                genModel->getAngle(stateDataValue, sMode, &sourceLocations[shaftRotorAngle]);
+                genModel->getFreq(stateDataValue, sMode, &sourceLocations[shaftRotorSpeed]);
+                shaft->appendTorqueDerivatives(sMode,
+                                               sourceLocations[shaftRotorAngle],
+                                               sourceLocations[shaftRotorSpeed],
+                                               signalFrame.derivatives[rotorTorque]);
+            }
+        } else {
+            sourceLocations[rotorTorque] = sourceLocations[mechanicalPower];
+            signalFrame.derivatives[rotorTorque] = signalFrame.derivatives[mechanicalPower];
+        }
+    }
+
     if ((ext != nullptr) && ext->isEnabled()) {
         index_t location = ext->getOutputLoc(sMode, 0);
         if (isDifferentialOnly(sMode) && (sMode.pairedOffsetIndex != kNullLocation)) {
@@ -1971,7 +2053,8 @@ void DynamicGenerator::generateSubModelInputLocs(const IOlocs& inputLocs,
                        VOLTAGE_COMPENSATOR_LOC,
                        ISOC_CONTROL_LOC,
                        OEL_LOC,
-                       UEL_LOC}) {
+                       UEL_LOC,
+                       SHAFT_LOC}) {
         if ((model == EXCITER_LOC && (ext == nullptr || !ext->isEnabled())) ||
             (model == GOVERNOR_LOC && (gov == nullptr || !gov->isEnabled())) ||
             (model == PSS_LOC && (pss == nullptr || !pss->isEnabled())) ||
@@ -1979,7 +2062,8 @@ void DynamicGenerator::generateSubModelInputLocs(const IOlocs& inputLocs,
              (voltageCompensator == nullptr || !voltageCompensator->isEnabled())) ||
             (model == ISOC_CONTROL_LOC && isoc == nullptr) ||
             (model == OEL_LOC && (oel == nullptr || !oel->isEnabled())) ||
-            (model == UEL_LOC && (uel == nullptr || !uel->isEnabled()))) {
+            (model == UEL_LOC && (uel == nullptr || !uel->isEnabled())) ||
+            (model == SHAFT_LOC && (shaft == nullptr || !shaft->isEnabled()))) {
             continue;
         }
         signalRoutes[model].writeInputLocations(context, routeInputLocations[model]);

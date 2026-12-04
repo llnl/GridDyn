@@ -490,10 +490,14 @@ automatic AGC participation can be enabled.
 
 Focused tests cover factory creation, XML and ANDES JSON loading,
 player-driven setpoints, charging and SOC limits, latching and timed
-protection, combined and partitioned converter DAE Jacobians, and short IEEE 14-bus runs for all four
-converter types. A full ANDES-to-GridDyn disturbance trajectory for these
-distributed models remains to be added. Remote `igreg` currently selects the
-voltage used for droop and recovery while the generator remains electrically
-connected at its declared terminal bus, consistent with GridDyn's generator
-ownership. This can differ from an ANDES case that treats `igreg` as the
-injection bus, so such a case needs an explicit topology review.
+protection, combined and partitioned converter DAE Jacobians, and short
+IEEE 14-bus runs for all four converter types. A full ANDES-to-GridDyn
+disturbance trajectory for these models remains open, as does a two-federate
+sag, trip, and recovery case using `DGPRCTExt.external_voltage`. See the
+[HELICS worklist](andes-compatibility.md#helics-opportunities).
+
+Remote `igreg` currently selects the voltage used for droop and recovery
+while the generator remains electrically connected at its declared terminal
+bus, consistent with GridDyn's generator ownership. This can differ from an
+ANDES case that treats `igreg` as the injection bus, so such a case needs an
+explicit topology review.

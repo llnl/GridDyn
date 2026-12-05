@@ -74,11 +74,14 @@ namespace {
     {
         constexpr std::string_view localOnlyFlag = "no_gridcomponent_set";
         struct RestoreFlag {
-            CoreObject& object;
-            std::string_view flag;
-            bool wasSet;
-            ~RestoreFlag() { object.setFlag(flag, wasSet); }
-        } restore{object, localOnlyFlag, object.checkFlag(NO_GRIDCOMPONENT_SET)};
+            CoreObject& mObject;
+            std::string_view mFlag;
+            bool mWasSet = false;
+            ~RestoreFlag() { mObject.setFlag(mFlag, mWasSet); }
+        };
+        const RestoreFlag restore{.mObject = object,
+                                  .mFlag = localOnlyFlag,
+                                  .mWasSet = object.checkFlag(NO_GRIDCOMPONENT_SET)};
 
         object.setFlag(localOnlyFlag);
         try {

@@ -13,7 +13,9 @@
 #include "gmlc/utilities/stringOps.h"
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace griddyn {
 Shaft5::Shaft5(const std::string& name): GridSubModel(name)
@@ -97,10 +99,10 @@ double Shaft5::get(std::string_view param, units::unit unitType) const
 
 std::array<Shaft5::Section, 4> Shaft5::sections() const
 {
-    return {{{DHP, DIP, kHP, d12},
-             {DIP, DLP, kIP, d23},
-             {DLP, ROTOR, kLP, d34},
-             {ROTOR, DEX, kEX, d45}}};
+    return {{{.left = DHP, .right = DIP, .stiffness = kHP, .damping = d12},
+             {.left = DIP, .right = DLP, .stiffness = kIP, .damping = d23},
+             {.left = DLP, .right = ROTOR, .stiffness = kLP, .damping = d34},
+             {.left = ROTOR, .right = DEX, .stiffness = kEX, .damping = d45}}};
 }
 
 void Shaft5::dynObjectInitializeA(CoreTime /*time*/, std::uint32_t /*flags*/)
@@ -135,9 +137,9 @@ void Shaft5::dynObjectInitializeB(const IOdata& inputs,
     }
     const double angle = inputs[ROTOR_ANGLE];
     const double torque = inputs[TURBINE_TORQUE];
-    m_state[DLP] = angle + torque / kLP;
-    m_state[DIP] = m_state[DLP] + torque / kIP;
-    m_state[DHP] = m_state[DIP] + torque / kHP;
+    m_state[DLP] = angle + (torque / kLP);
+    m_state[DIP] = m_state[DLP] + (torque / kIP);
+    m_state[DHP] = m_state[DIP] + (torque / kHP);
     m_state[DEX] = angle;
     for (const auto speed : {WHP, WIP, WLP, WEX}) {
         m_state[speed] = inputs[ROTOR_SPEED];
@@ -166,7 +168,7 @@ std::array<double, Shaft5::STATE_COUNT> Shaft5::rates(const IOdata& inputs,
         const double leftSpeed = (left == ROTOR) ? inputs[ROTOR_SPEED] : state[left + 1];
         const double rightSpeed = (right == ROTOR) ? inputs[ROTOR_SPEED] : state[right + 1];
         const double torque =
-            stiffness * (leftAngle - rightAngle) + damping * (leftSpeed - rightSpeed);
+            (stiffness * (leftAngle - rightAngle)) + (damping * (leftSpeed - rightSpeed));
         if (left != ROTOR) {
             rate[left + 1] -= torque;
         }
@@ -228,26 +230,26 @@ void Shaft5::jacobianElements(const IOdata& /*inputs*/,
         const auto angle = offset + angles[index];
         assign(angle, angle, -data.cj);
         assign(angle, angle + 1, systemBaseFrequency);
-        assign(angle + 1, angle + 1, -selfDamping[index] / mass[index] - data.cj);
+        assign(angle + 1, angle + 1, (-selfDamping[index] / mass[index]) - data.cj);
     }
     assign(offset + WHP, inputLocs[TURBINE_TORQUE], 1.0 / mHP);
 
     const auto column = [offset, &inputLocs](index_t node, index_t shift) {
         return (node == ROTOR) ? inputLocs[shift] : offset + node + shift;
     };
-    for (const auto& [left, right, stiffness, damping] : sections()) {
-        const auto addSection = [&](index_t node, index_t other) {
-            if (node != ROTOR) {
-                const double invMass = 1.0 / mass[static_cast<std::size_t>(node / 2)];
-                const auto row = offset + node + 1;
-                assign(row, column(node, 0), -stiffness * invMass);
-                assign(row, column(other, 0), stiffness * invMass);
-                assign(row, column(node, 1), -damping * invMass);
-                assign(row, column(other, 1), damping * invMass);
-            }
-        };
-        addSection(left, right);
-        addSection(right, left);
+    const auto addSection = [&](index_t node, index_t other, const Section& section) {
+        if (node != ROTOR) {
+            const double invMass = 1.0 / mass[static_cast<std::size_t>(node / 2)];
+            const auto row = offset + node + 1;
+            assign(row, column(node, 0), -section.stiffness * invMass);
+            assign(row, column(other, 0), section.stiffness * invMass);
+            assign(row, column(node, 1), -section.damping * invMass);
+            assign(row, column(other, 1), section.damping * invMass);
+        }
+    };
+    for (const auto& section : sections()) {
+        addSection(section.left, section.right, section);
+        addSection(section.right, section.left, section);
     }
 }
 
@@ -264,8 +266,8 @@ double Shaft5::getOutput(const IOdata& inputs,
     }
     const auto loc = offsets.getLocations(data, mode, this);
     const auto* state = loc.diffStateLoc;
-    return kLP * (state[DLP] - inputs[ROTOR_ANGLE]) + kEX * (state[DEX] - inputs[ROTOR_ANGLE]) +
-        d34 * (state[WLP] - inputs[ROTOR_SPEED]) + d45 * (state[WEX] - inputs[ROTOR_SPEED]);
+    return (kLP * (state[DLP] - inputs[ROTOR_ANGLE])) + (kEX * (state[DEX] - inputs[ROTOR_ANGLE])) +
+        (d34 * (state[WLP] - inputs[ROTOR_SPEED])) + (d45 * (state[WEX] - inputs[ROTOR_SPEED]));
 }
 
 void Shaft5::appendTorqueDerivatives(const SolverMode& mode,
@@ -275,12 +277,13 @@ void Shaft5::appendTorqueDerivatives(const SolverMode& mode,
 {
     if (hasDifferential(mode) && !isLocal(mode)) {
         const auto offset = offsets.getDiffOffset(mode);
-        for (const auto& term : {ControlSignalDerivative{offset + DLP, kLP},
-                                 ControlSignalDerivative{offset + WLP, d34},
-                                 ControlSignalDerivative{offset + DEX, kEX},
-                                 ControlSignalDerivative{offset + WEX, d45},
-                                 ControlSignalDerivative{rotorAngleLoc, -(kLP + kEX)},
-                                 ControlSignalDerivative{rotorSpeedLoc, -(d34 + d45)}}) {
+        for (const auto& term :
+             {ControlSignalDerivative{.location = offset + DLP, .value = kLP},
+              ControlSignalDerivative{.location = offset + WLP, .value = d34},
+              ControlSignalDerivative{.location = offset + DEX, .value = kEX},
+              ControlSignalDerivative{.location = offset + WEX, .value = d45},
+              ControlSignalDerivative{.location = rotorAngleLoc, .value = -(kLP + kEX)},
+              ControlSignalDerivative{.location = rotorSpeedLoc, .value = -(d34 + d45)}}) {
             if (term.location != kNullLocation && term.value != 0.0) {
                 terms.push_back(term);
             }
@@ -295,10 +298,10 @@ void Shaft5::updateLocalCache(const IOdata& inputs, const StateData& data, const
 
 void Shaft5::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*mode*/)
 {
-    const double dt = time - prevTime;
+    const double timeStep = time - prevTime;
     const auto rate = rates(inputs, m_state.data());
     for (index_t index = 0; index < STATE_COUNT; ++index) {
-        m_state[index] += dt * rate[index];
+        m_state[index] += timeStep * rate[index];
     }
     prevTime = time;
     m_output = getOutput(inputs, emptyStateData, cLocalSolverMode);

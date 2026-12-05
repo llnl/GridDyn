@@ -8,6 +8,8 @@
 
 #include "../GridSubModel.h"
 #include <array>
+#include <string>
+#include <vector>
 
 namespace griddyn {
 struct ControlSignalDerivative;

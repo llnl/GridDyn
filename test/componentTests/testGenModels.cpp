@@ -21,6 +21,7 @@
 #include "griddyn/genmodels/GenModelGENSAL.h"
 #include "griddyn/genmodels/GenModelGENTPJ.h"
 #include "utilities/MatrixDataSparse.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>

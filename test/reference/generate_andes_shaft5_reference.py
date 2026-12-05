@@ -62,22 +62,36 @@ def main():
     )
     shaft_bus = 1
     [machine] = [
-        idx for idx, bus in zip(system.GENROU.idx.v, system.GENROU.bus.v, strict=True)
+        idx
+        for idx, bus in zip(system.GENROU.idx.v, system.GENROU.bus.v, strict=True)
         if bus == shaft_bus
     ]
     system.add("SHAFT5", dict(syn=machine, **DAMPING))
     system.add(
         "Fault",
-        dict(bus=event["bus"], tf=event["time"][0], tc=event["time"][1],
-             rf=event["resistance"], xf=event["reactance"]),
+        dict(
+            bus=event["bus"],
+            tf=event["time"][0],
+            tc=event["time"][1],
+            rf=event["resistance"],
+            xf=event["reactance"],
+        ),
     )
     system.setup()
     system.PFlow.config.tol = 1e-10
     if not system.PFlow.run():
         raise RuntimeError("ANDES power flow failed")
     final_time = SAMPLE_TIMES[-1]
-    tds_config = dict(tf=final_time, tstep=args.step, tol=1e-9, fixt=1, shrinkt=0,
-                      honest=1, max_iter=50, no_tqdm=1)
+    tds_config = dict(
+        tf=final_time,
+        tstep=args.step,
+        tol=1e-9,
+        fixt=1,
+        shrinkt=0,
+        honest=1,
+        max_iter=50,
+        no_tqdm=1,
+    )
     for name, value in tds_config.items():
         setattr(system.TDS.config, name, value)
     system.TDS.init()

@@ -34,12 +34,12 @@ deviation to the same internal units. Preserve the source of each value so a
 forecast or pseudo-measurement can be identified when those inputs are added.
 A missing or invalid sensor reading removes that row from the active frame.
 
-| Quantity | Measurement equation |
-| --- | --- |
-| Bus voltage magnitude | The estimated magnitude at the named bus. |
-| Bus voltage angle | The estimated angle in the measurement reference frame. Wrap the angle residual across the branch cut. Accept absolute PMU angles only with a defined common reference. |
+| Quantity                          | Measurement equation                                                                                                                                                                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bus voltage magnitude             | The estimated magnitude at the named bus.                                                                                                                                                                                                                            |
+| Bus voltage angle                 | The estimated angle in the measurement reference frame. Wrap the angle residual across the branch cut. Accept absolute PMU angles only with a defined common reference.                                                                                              |
 | Bus active and reactive injection | The corresponding component of `V_i conj((Y V)_i)`, positive into the modeled network. Define the meter boundary consistently with the fixed shunts included in `Y`. GridDyn's `busp` field summarizes generation, so injection measurements need their own mapping. |
-| Branch active and reactive flow | The corresponding terminal power, positive into the branch at the selected end. Evaluate the two terminals separately so taps, shunts, and losses appear in the measurement equations. |
+| Branch active and reactive flow   | The corresponding terminal power, positive into the branch at the selected end. Evaluate the two terminals separately so taps, shunts, and losses appear in the measurement equations.                                                                               |
 
 Use one fixed angle reference per island when all its measurements are
 relative. If the island has usable synchronized absolute angle measurements,
@@ -140,14 +140,14 @@ can reuse the sparse linear backend with updated measurement weights.
 
 ## Validation cases
 
-| Case | Expected evidence |
-| --- | --- |
-| Two-bus AC network | Hand-check both terminal flows and net injections with nonunity tap, phase shift, and shunts. Compare analytic Jacobian rows with central differences away from angle wrap points. |
-| IEEE 14-bus, noiseless and noisy | Recover the noiseless operating point and check the noisy estimate against independent ANDES or pandapower results. Freeze measurement values, units, angle conventions, and topology with the reference. Test flat and warm starts. |
-| IEEE 14-bus, insufficient or duplicate measurements | Report an unobservable system even when the number of rows exceeds the number of states. Exercise near-dependent measurements and a wide range of measurement weights to test the conditioning diagnostics. |
-| Line outage, tap change, and island split | Use the correct topology for every frame and verify the KLU workspace is rebuilt as needed. Solve an observable island even when another island lacks measurements. Compare incremental operation with a fresh workspace. |
-| Bad voltage reading | Reproduce a deterministic outlier on the same measurement frame used for WLS and any later robust estimator. Check estimate error and diagnostics for both clean and contaminated data. |
-| Larger synthetic AC case | Measure assembly time, KLU factorization and solve time, Jacobian and factor nonzeros, and memory. Include both repeated frames with fixed topology and a topology change. Use the results to select convergence and performance targets. |
+| Case                                                | Expected evidence                                                                                                                                                                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two-bus AC network                                  | Hand-check both terminal flows and net injections with nonunity tap, phase shift, and shunts. Compare analytic Jacobian rows with central differences away from angle wrap points.                                                        |
+| IEEE 14-bus, noiseless and noisy                    | Recover the noiseless operating point and check the noisy estimate against independent ANDES or pandapower results. Freeze measurement values, units, angle conventions, and topology with the reference. Test flat and warm starts.      |
+| IEEE 14-bus, insufficient or duplicate measurements | Report an unobservable system even when the number of rows exceeds the number of states. Exercise near-dependent measurements and a wide range of measurement weights to test the conditioning diagnostics.                               |
+| Line outage, tap change, and island split           | Use the correct topology for every frame and verify the KLU workspace is rebuilt as needed. Solve an observable island even when another island lacks measurements. Compare incremental operation with a fresh workspace.                 |
+| Bad voltage reading                                 | Reproduce a deterministic outlier on the same measurement frame used for WLS and any later robust estimator. Check estimate error and diagnostics for both clean and contaminated data.                                                   |
+| Larger synthetic AC case                            | Measure assembly time, KLU factorization and solve time, Jacobian and factor nonzeros, and memory. Include both repeated frames with fixed topology and a topology change. Use the results to select convergence and performance targets. |
 
 In an exploratory ANDES v2.0.0 IEEE 14-bus run, 85 scalar measurements
 included voltage magnitude at every bus, angle at buses 2, 6, and 9, P/Q
@@ -158,10 +158,10 @@ noise seeds 0–19, WLS and LAV converged from a flat start in all runs. The
 error below is the median across runs of the largest bus voltage magnitude
 error. The outlier adds 20 standard deviations to the first voltage reading.
 
-| Measurements | WLS error (pu) | LAV error (pu) | Median iterations, WLS / LAV |
-| --- | ---: | ---: | ---: |
-| Gaussian noise | 0.005304 | 0.007747 | 3 / 18.5 |
-| Same noise with one voltage outlier | 0.027822 | 0.007769 | 3 / 18.5 |
+| Measurements                        | WLS error (pu) | LAV error (pu) | Median iterations, WLS / LAV |
+| ----------------------------------- | -------------: | -------------: | ---------------------------: |
+| Gaussian noise                      |       0.005304 |       0.007747 |                     3 / 18.5 |
+| Same noise with one voltage outlier |       0.027822 |       0.007769 |                     3 / 18.5 |
 
 Two copies of the 14 voltage magnitude measurements and one angle measurement
 gave 29 rows for 28 states, with numerical rank 15. Both exploratory checks

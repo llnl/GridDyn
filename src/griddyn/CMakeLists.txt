@@ -64,6 +64,7 @@ set(generator_headers
     generators/VariableGenerator.h
     generators/IsocController.h
     generators/DynamicGenerator.h
+    generators/Shaft5.h
     VoltageCompensator.h
     voltagecompensators/VoltageCompensatorIeeeVC.h
     generators/RenewableGenerator.h
@@ -96,6 +97,7 @@ set(generator_sources
     generators/VariableGenerator.cpp
     generators/IsocController.cpp
     generators/DynamicGenerator.cpp
+    generators/Shaft5.cpp
     VoltageCompensator.cpp
     voltagecompensators/VoltageCompensatorIeeeVC.cpp
     limiters/ExcitationLimiter.cpp

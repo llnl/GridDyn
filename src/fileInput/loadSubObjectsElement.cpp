@@ -30,6 +30,7 @@
 #include "griddyn/controllers/AGControl.h"
 #include "griddyn/controllers/ReserveDispatcher.h"
 #include "griddyn/controllers/Scheduler.h"
+#include "griddyn/generators/Shaft5.h"
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/renewables/RenewableComponent.h"
 
@@ -61,6 +62,14 @@ namespace {
                              "renewable_model",
                              readerInf,
                              parentObject);
+    }
+
+    CoreObject* loadShaft(std::shared_ptr<ReaderElement>& currentElement,
+                          ReaderInfo& readerInf,
+                          CoreObject* parentObject)
+    {
+        return elementReader(
+            currentElement, static_cast<Shaft5*>(nullptr), "shaft", readerInf, parentObject);
     }
 
     CoreObject* loadExciter(std::shared_ptr<ReaderElement>& currentElement,
@@ -244,8 +253,9 @@ namespace {
         return parentObject;
     }
 
-    constexpr std::array<LoadFunctionEntry, 22> loadFunctionMap{
+    constexpr std::array<LoadFunctionEntry, 23> loadFunctionMap{
         {{.mName = "genmodel", .mLoader = &loadGenModel},
+         {.mName = "shaft", .mLoader = &loadShaft},
          {.mName = "renewable_model", .mLoader = &loadRenewableModel},
          {.mName = "exciter", .mLoader = &loadExciter},
          {.mName = "excitationlimiter", .mLoader = &loadExcitationLimiter},

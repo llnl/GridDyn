@@ -9,6 +9,7 @@
 #include "core/ObjectFactory.hpp"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "griddyn/Generator.h"
+#include "griddyn/generators/Shaft5.h"
 #include "griddyn/genmodels/GenModel5.h"
 #include "griddyn/genmodels/GenModel5type2.h"
 #include "griddyn/genmodels/GenModel8.h"
@@ -20,6 +21,7 @@
 #include "griddyn/genmodels/GenModelGENSAL.h"
 #include "griddyn/genmodels/GenModelGENTPJ.h"
 #include "utilities/MatrixDataSparse.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
@@ -33,6 +35,50 @@
 #define GENMODEL_TEST_DIRECTORY GRIDDYN_TEST_DIRECTORY "/genmodel_tests/"
 
 using namespace griddyn;
+
+TEST(Shaft5Tests, InitializesAStaticTwistAndBalancesTorque)
+{
+    Shaft5 shaft;
+    shaft.set("MHP", 0.2);
+    shaft.set("D34", 0.1);
+    shaft.dynInitializeA(0.0, 0);
+    const IOdata inputs{0.3, 1.0, 0.8};
+    IOdata fieldSet;
+    shaft.dynInitializeB(inputs, {}, fieldSet);
+    ASSERT_EQ(shaft.getStates().size(), 8U);
+    ASSERT_EQ(fieldSet.size(), 1U);
+    EXPECT_DOUBLE_EQ(fieldSet[0], inputs[Shaft5::TURBINE_TORQUE]);
+    const auto& state = shaft.getStates();
+    EXPECT_NEAR((state[0] - state[2]) * shaft.get("khp"), 0.8, 1e-14);
+    EXPECT_NEAR((state[2] - state[4]) * shaft.get("kip"), 0.8, 1e-14);
+    EXPECT_NEAR((state[4] - inputs[Shaft5::ROTOR_ANGLE]) * shaft.get("klp"), 0.8, 1e-14);
+    EXPECT_DOUBLE_EQ(state[6], inputs[Shaft5::ROTOR_ANGLE]);
+
+    std::array<double, 8> rates{};
+    shaft.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+    for (const auto rate : rates) {
+        EXPECT_NEAR(rate, 0.0, 1e-12);
+    }
+    auto disturbed = inputs;
+    disturbed[Shaft5::TURBINE_TORQUE] += 0.1;
+    shaft.derivative(disturbed, emptyStateData, rates.data(), cLocalSolverMode);
+    EXPECT_NEAR(rates[1], 0.1 / shaft.get("mhp"), 1e-12);
+    EXPECT_NEAR(shaft.getOutput(disturbed, emptyStateData, cLocalSolverMode), 0.8, 1e-14);
+
+    std::unique_ptr<CoreObject> copy(shaft.clone());
+    EXPECT_DOUBLE_EQ(copy->get("mhp"), 0.2);
+    EXPECT_DOUBLE_EQ(copy->get("d34"), 0.1);
+}
+
+TEST(Shaft5Tests, RejectsZeroInertiaOrStiffness)
+{
+    Shaft5 shaft;
+    shaft.set("mhp", 0.0);
+    EXPECT_THROW(shaft.dynInitializeA(0.0, 0), InvalidParameterValue);
+    shaft.set("mhp", 0.092);
+    shaft.set("kex", 0.0);
+    EXPECT_THROW(shaft.dynInitializeA(0.0, 0), InvalidParameterValue);
+}
 
 namespace {
 void checkModelJacobians(GenModel& model, const IOdata& inputs, const std::vector<double>& state)

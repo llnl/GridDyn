@@ -81,6 +81,19 @@ int faultResetRecovery::attempts() const
 {
     return attempt_number;
 }
+
+void faultResetRecovery::seedVoltageGuess(GridDynSimulation& simulation, SolverInterface& solver)
+{
+    auto* state = solver.stateData();
+    std::vector<double> voltageStates(solver.size(), 0.0);
+    simulation.getVoltageStates(voltageStates.data(), solver.getSolverMode());
+    for (index_t index = 0; index < solver.size(); ++index) {
+        if (voltageStates[index] > 0.1 && state[index] < 0.9) {
+            state[index] = 1.0;
+        }
+    }
+}
+
 // Try any non-reversable adjustments which might be out there
 int faultResetRecovery::faultResetFix1()
 {
@@ -94,18 +107,9 @@ int faultResetRecovery::faultResetFix1()
     }
     // auto err = jacobianCheck(sMode, -1, true);
     //      dynamicSolverConvergenceTest(sMode, "convFile.dat",0,3);
-    double* states = solver->stateData();
     const CoreTime timeCurr = sim->getSimulationTime();
-    sim->guessState(timeCurr, states, solver->derivData(), solver->getSolverMode());
-    std::vector<double> vstates(solver->size(), 0);
-    sim->getVoltageStates(vstates.data(), solver->getSolverMode());
-    for (index_t pp = 0; pp < solver->size(); ++pp) {
-        if (vstates[pp] > 0.1) {
-            if (states[pp] < 0.9) {
-                states[pp] = 1.0;
-            }
-        }
-    }
+    sim->guessState(timeCurr, solver->stateData(), solver->derivData(), solver->getSolverMode());
+    seedVoltageGuess(*sim, *solver);
 
     return solver->calcIC(timeCurr, sim->probeStepTime, SolverInterface::IcModes::FIXED_DIFF, true);
 }

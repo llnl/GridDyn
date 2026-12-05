@@ -257,6 +257,7 @@ static const IgnoreListType& keywords()
                                                        "relay",
                                                        "parent",
                                                        "genmodel",
+                                                       "shaft",
                                                        "line",
                                                        "solver",
                                                        "agc",

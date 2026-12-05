@@ -252,7 +252,12 @@ before initialization. The switch applies to the GridDyn query callback and
 action dispatch from `sendCommand`.
 
 HELICS time zero corresponds to the GridDyn model's start time. GridDyn
-publishes its initialized values, then exchanges data at HELICS time grants.
+initializes the model once, publishes its initial values, then exchanges data
+at HELICS time grants. A federation that needs a converged electrical solution
+across coupled simulators at initialization or within a time step needs
+iterative support in the GridDyn runner and the participating peers. See the
+[HELICS iteration guide](https://docs.helics.org/en/latest/user-guide/advanced_topics/iteration.html).
+
 Set a HELICS `period` for regular exchanges between model events. For existing
 models with XML-defined HELICS objects, move the interface declarations to the
 federate file and map them to ordinary GridDyn objects. Configure any ramping

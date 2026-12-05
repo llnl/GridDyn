@@ -21,4 +21,7 @@ ANDES's [published `psse-dyr.yaml`](https://github.com/CURRENT/andes/blob/master
 | `HYGOVDB`  | `R r GMAX GMIN VELM Tf Tr Tg Dt qNL Tw At dbL dbU`          |
 | `HYGOV4`   | `Rperm Rtemp UO UC PMAX PMIN Tp Tg Tr Tw At Dturb Hdam qNL` |
 
-The existing ANDES JSON reader imports static network data. ANDES's `psse-dyr.yaml` is a mapping used by ANDES's own DYR reader, not a dynamic model data file, so there is no YAML file to update in GridDyn for these extensions.
+GridDyn's ANDES JSON reader imports a subset of native network and dynamic
+records. Native JSON mappings for these six governors remain open. The
+GridDyn schemas above are implemented in its DYR reader. See the
+[ANDES compatibility roadmap](andes-compatibility.md#current-priorities).

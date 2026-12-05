@@ -1,0 +1,4 @@
+<import>
+    <shaft name="shaft5" type="shaft5" dhp="0.01" dip="0.02" dlp="0.03" dex="0.04"
+           d12="0.05" d23="0.06" d34="0.07" d45="0.08"/>
+</import>

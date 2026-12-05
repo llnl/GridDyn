@@ -23,6 +23,7 @@ class IsocController;
 class Source;
 class VoltageCompensator;
 class ExcitationLimiter;
+class Shaft5;
 /**
 @ brief class describing a generator intended for dynamic simulations
  a generator is a power production unit in GridDyn.  the base generator class implements methods set
@@ -58,10 +59,11 @@ class DynamicGenerator: public Generator {
         VOLTAGE_COMPENSATOR_LOC = 8,
         OEL_LOC = 9,
         UEL_LOC = 10,
+        SHAFT_LOC = 11,
     };
 
   protected:
-    static constexpr std::size_t subModelSlotCount = UEL_LOC + 1;
+    static constexpr std::size_t subModelSlotCount = SHAFT_LOC + 1;
     GenModel* genModel = nullptr;  //!< generator model
     Exciter* ext = nullptr;  //!< exciter model
     Governor* gov = nullptr;  //!< governor model
@@ -72,6 +74,7 @@ class DynamicGenerator: public Generator {
     VoltageCompensator* voltageCompensator = nullptr;  //!< optional IEEEVC-style compensator
     ExcitationLimiter* oel = nullptr;
     ExcitationLimiter* uel = nullptr;
+    Shaft5* shaft = nullptr;
     GridSubModel* mechanicalPowerSource = nullptr;  //!< optional non-owning Pmech source
     index_t mechanicalPowerOutput = 0;  //!< selected output on the Pmech source
     std::string mechanicalPowerSourceName;  //!< clone/configuration path for the Pmech source
@@ -102,6 +105,9 @@ class DynamicGenerator: public Generator {
         exciterStabilizingFeedback,
         exciterFieldCurrent,
         exciterUelFeedback,
+        shaftRotorAngle,
+        shaftRotorSpeed,
+        rotorTorque,
         machineSignalBase,
         signalSourceCount = machineSignalBase + machineControllerSignalCount,
     };
@@ -282,6 +288,7 @@ class DynamicGenerator: public Generator {
 
     void compileSignalRoutes();
     void updateExciterFeedbackValues(const StateData& data, const SolverMode& mode);
+    void updateRotorTorque(const StateData& data, const SolverMode& mode);
     void writeModelInputs(SubModelLocations model,
                           const StateData& stateDataValue,
                           const SolverMode& sMode);

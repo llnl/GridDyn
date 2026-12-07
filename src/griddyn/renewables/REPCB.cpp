@@ -13,7 +13,9 @@
 #include "utilities/MatrixDataCustomWriteOnly.hpp"
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace griddyn {
 namespace {

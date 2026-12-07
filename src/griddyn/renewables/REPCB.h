@@ -74,8 +74,15 @@ class REPCB final: public BusMeasurementSensor {
   private:
     enum Measurement : index_t { voltage, activePower, reactivePower, frequency, measurementCount };
     using Measurements = std::array<double, measurementCount>;
-    enum Filter : index_t { reactiveMeasurement, reactivePI, reactiveLag, activeMeasurement,
-                            activePI, activeLag, filterCount };
+    enum Filter : index_t {
+        reactiveMeasurement,
+        reactivePI,
+        reactiveLag,
+        activeMeasurement,
+        activePI,
+        activeLag,
+        filterCount
+    };
 
     Parameters parameters;
     std::vector<Device> deviceParameters;

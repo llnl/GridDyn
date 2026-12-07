@@ -117,7 +117,8 @@ void REGCA1::set(std::string_view param, double val, units::unit unitType)
 {
     if (opFlags[DYN_INITIALIZED] && zeroLag() != (val == 0.0) &&
         gmlc::utilities::convertToLowerCase(std::string{param}) == "tg") {
-        throw InvalidParameterValue("REGCA1 cannot switch Tg between zero and nonzero during a run");
+        throw InvalidParameterValue(
+            "REGCA1 cannot switch Tg between zero and nonzero during a run");
     }
     if (isSetHandled(REGCA1::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
@@ -252,9 +253,7 @@ double REGCA1::reactiveRateLimit() const
 double REGCA1::limitReactiveRate(double rate) const
 {
     const double limit = reactiveRateLimit();
-    return limit > 0.0 ? std::min(rate, limit) :
-        limit < 0.0    ? std::max(rate, limit) :
-                         rate;
+    return limit > 0.0 ? std::min(rate, limit) : limit < 0.0 ? std::max(rate, limit) : rate;
 }
 
 bool REGCA1::reactiveRateFree(double rate) const
@@ -264,7 +263,7 @@ bool REGCA1::reactiveRateFree(double rate) const
 }
 
 std::array<double, 2> REGCA1::zeroLagCurrents(CoreTime time,
-                                             const std::array<double, 2>& targets) const
+                                              const std::array<double, 2>& targets) const
 {
     const double elapsed = std::max(0.0, static_cast<double>(time - prevTime));
     const double reactiveLimit = reactiveRateLimit();
@@ -272,17 +271,17 @@ std::array<double, 2> REGCA1::zeroLagCurrents(CoreTime time,
     const double reactiveBound =
         m_state[firstLocalCurrent + reactiveCurrentState] + reactiveLimit * elapsed;
     const double reactive = reactiveLimit > 0.0 ? std::min(targets[1], reactiveBound) :
-        reactiveLimit < 0.0                      ? std::max(targets[1], reactiveBound) :
-                                                   targets[1];
+        reactiveLimit < 0.0                     ? std::max(targets[1], reactiveBound) :
+                                                  targets[1];
     return {std::min(targets[0], activeBound), reactive};
 }
 
 std::array<REGCA1::CurrentEquation, 2>
     REGCA1::zeroLagEquations(const std::array<double, 2>& targets,
-                            const double currents[],
-                            const StateData& stateData,
-                            index_t currentOffset,
-                            const SolverMode& sMode) const
+                             const double currents[],
+                             const StateData& stateData,
+                             index_t currentOffset,
+                             const SolverMode& sMode) const
 {
     const std::array<double, 2> limits{Rrpwr, reactiveRateLimit()};
     std::array<CurrentEquation, 2> equations{};
@@ -315,7 +314,8 @@ std::array<REGCA1::CurrentEquation, 2>
                 const double ratePartial = 1.0 - rateSlack / magnitude;
                 equations[index] = {direction * (currentSlack + rateSlack - magnitude),
                                     targetPartial,
-                                    -targetPartial - ratePartial * rateResidualSeconds * stateData.cj};
+                                    -targetPartial -
+                                        ratePartial * rateResidualSeconds * stateData.cj};
             }
         } else if (projected[index] != targets[index]) {
             equations[index] = {projected[index] - currents[index], 0.0, -1.0};
@@ -411,8 +411,8 @@ void REGCA1::algebraicUpdate(const IOdata& inputs,
     const auto loc = offsets.getLocations(stateData, update, sMode, this);
     std::array<double, 2> currents{};
     if (zeroLag()) {
-        currents = zeroLagCurrents(
-            stateData.time, currentTargets(inputs, loc.diffStateLoc[voltageFilterIndex()]));
+        currents = zeroLagCurrents(stateData.time,
+                                   currentTargets(inputs, loc.diffStateLoc[voltageFilterIndex()]));
         loc.destLoc[firstLocalCurrent + activeCurrentState] = currents[0];
         loc.destLoc[firstLocalCurrent + reactiveCurrentState] = currents[1];
     } else {
@@ -440,10 +440,9 @@ void REGCA1::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*s
         m_state[firstLocalCurrent + activeCurrentState] = currents[0];
         m_state[firstLocalCurrent + reactiveCurrentState] = currents[1];
     }
-    const auto power =
-        powerInjection(inputs,
-                       m_state[firstLocalCurrent + activeCurrentState],
-                       m_state[firstLocalCurrent + reactiveCurrentState]);
+    const auto power = powerInjection(inputs,
+                                      m_state[firstLocalCurrent + activeCurrentState],
+                                      m_state[firstLocalCurrent + reactiveCurrentState]);
     m_state[activePower] = power[0];
     m_state[reactivePower] = power[1];
     prevTime = time;
@@ -461,12 +460,10 @@ void REGCA1::jacobianElements(const IOdata& inputs,
     const index_t diff = loc.diffOffset;
     const auto filter = voltageFilterIndex();
     const bool hasCurrentRows = zeroLag() ? hasAlgebraic(sMode) : hasDifferential(sMode);
-    const index_t currentOffset = hasCurrentRows ?
-        (zeroLag() ? alg + firstLocalCurrent : diff) :
-        kNullLocation;
-    const auto* currents = zeroLag() && hasAlgebraic(sMode) ?
-        loc.algStateLoc + firstLocalCurrent :
-        state;
+    const index_t currentOffset =
+        hasCurrentRows ? (zeroLag() ? alg + firstLocalCurrent : diff) : kNullLocation;
+    const auto* currents =
+        zeroLag() && hasAlgebraic(sMode) ? loc.algStateLoc + firstLocalCurrent : state;
     const double voltage = inputs[0];
     if (hasAlgebraic(sMode)) {
         powerJacobian(inputs, currents, matrixData, inputLocs, sMode, alg, currentOffset);
@@ -484,7 +481,8 @@ void REGCA1::jacobianElements(const IOdata& inputs,
     const double iqTarget = std::max(Iolim, iqRaw);
     std::array<CurrentEquation, 2> equations{};
     if (zeroLag()) {
-        equations = zeroLagEquations({ipTarget, iqTarget}, currents, stateData, currentOffset, sMode);
+        equations =
+            zeroLagEquations({ipTarget, iqTarget}, currents, stateData, currentOffset, sMode);
     } else {
         const bool ipFree = (ipTarget - currents[activeCurrentState]) / Tg < Rrpwr;
         const bool iqFree = reactiveRateFree((iqTarget - currents[reactiveCurrentState]) / Tg);

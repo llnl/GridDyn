@@ -1458,15 +1458,13 @@ TEST(RenewableModels, Texas7kElectricalControlProfileLoadsFromDyrAndDyd)
 TEST(RenewableModels, Texas7kPlantControllerProfileLoadsFromDyrAndDyd)
 {
     // Matching PowerWorld exports store a symmetric 0.001 pu deadband differently.
-    constexpr auto dyr =
-        "101 'REPCA1' '1' 202 0 0 0 0 1 0 .066667 1 6.6667 0 0 .85 0 0 .05 5 -5 "
-        ".001 0 41 -66 .4 2.67 .25 0 .0005 .1 -.1 1.1 0 .1 20 0 /\n";
-    constexpr auto dyd =
-        "repc_a 101 \"bus101\" 13.8 \"1\" 202 \"remoteBus202\" 138 : #9 "
-        "0 .066667 1 6.6667 0 0 1 .85 0 0 .05 0 5 -5 .001 41 -66 "
-        ".4 2.67 .25 0 .0005 .1 -.1 1.1 0 .1 20 0 0 1 1\n"
-        "List of out of service models\n"
-        "repc_a 999 \"offline\" 13.8 \"1\" : #9 0\n";
+    constexpr auto dyr = "101 'REPCA1' '1' 202 0 0 0 0 1 0 .066667 1 6.6667 0 0 .85 0 0 .05 5 -5 "
+                         ".001 0 41 -66 .4 2.67 .25 0 .0005 .1 -.1 1.1 0 .1 20 0 /\n";
+    constexpr auto dyd = "repc_a 101 \"bus101\" 13.8 \"1\" 202 \"remoteBus202\" 138 : #9 "
+                         "0 .066667 1 6.6667 0 0 1 .85 0 0 .05 0 5 -5 .001 41 -66 "
+                         ".4 2.67 .25 0 .0005 .1 -.1 1.1 0 .1 20 0 0 1 1\n"
+                         "List of out of service models\n"
+                         "repc_a 999 \"offline\" 13.8 \"1\" : #9 0\n";
 
     for (const auto& [extension, record] : {std::pair{".dyr", dyr}, std::pair{".dyd", dyd}}) {
         SCOPED_TRACE(extension);
@@ -1701,8 +1699,9 @@ TEST(RenewableModels, Texas7kImportsZeroConverterLagAndWarnsOnProvisionalTorque)
         EXPECT_DOUBLE_EQ(converter->get("tg"), 0.0);
         EXPECT_EQ(converter->algSize(cDaeSolverMode), 4U);
         EXPECT_EQ(converter->diffSize(cDaeSolverMode), 1U);
-        auto* torque = dynamic_cast<WTTQA1*>(generator->getSubObject(
-            "renewable_component", static_cast<index_t>(RenewableRole::torqueControl)));
+        auto* torque = dynamic_cast<WTTQA1*>(
+            generator->getSubObject("renewable_component",
+                                    static_cast<index_t>(RenewableRole::torqueControl)));
         ASSERT_NE(torque, nullptr);
         EXPECT_TRUE(torque->usesAdjustedPowerCurve());
         EXPECT_DOUBLE_EQ(torque->get("tflag"), 2.0);
@@ -1725,8 +1724,9 @@ TEST(RenewableModels, Texas7kZeroInitialShaftSpeedUsesNominalSeed)
     std::filesystem::remove(file);
     auto* generator = dynamic_cast<RenewableGenerator*>(simulation->getBus(0)->getGen(0));
     ASSERT_NE(generator, nullptr);
-    auto* shaft = dynamic_cast<WTDTA1*>(generator->getSubObject(
-        "renewable_component", static_cast<index_t>(RenewableRole::driveTrain)));
+    auto* shaft = dynamic_cast<WTDTA1*>(
+        generator->getSubObject("renewable_component",
+                                static_cast<index_t>(RenewableRole::driveTrain)));
     ASSERT_NE(shaft, nullptr);
     EXPECT_DOUBLE_EQ(shaft->get("w0"), 1.0);
     EXPECT_NEAR(shaft->get("h"), 175.0 * 241.92 / 50.0, 1e-10);

@@ -5,12 +5,11 @@
  */
 #include "REPCA1.h"
 
-#include "griddyn/GridBus.h"
-
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "gmlc/utilities/stringOps.h"
+#include "griddyn/GridBus.h"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <array>
@@ -90,22 +89,26 @@ const ModelDescription& REPCA1::getModelDescription() const
          command({"vbus"}, units::defunit, "Set vbus"),
          state({"Pext"}, units::one, 0, "Solver variable Pext when active"),
          state({"Qext"}, units::one, 1, "Solver variable Qext when active"),
-         state<REPCA1>({"Vf"},
-                       units::one,
-                       [](const auto& model) { return model.stateIndex(voltageFilter); },
-                       "Solver variable Vf when active"),
-         state<REPCA1>({"Qf"},
-                       units::one,
-                       [](const auto& model) { return model.stateIndex(reactiveFilter); },
-                       "Solver variable Qf when active"),
-         state<REPCA1>({"Qi"},
-                       units::one,
-                       [](const auto& model) { return model.stateIndex(integral); },
-                       "Solver variable Qi when active"),
-         state<REPCA1>({"Qlag"},
-                       units::one,
-                       [](const auto& model) { return model.stateIndex(lag); },
-                       "Solver variable Qlag when active"),
+         state<REPCA1>(
+             {"Vf"},
+             units::one,
+             [](const auto& model) { return model.stateIndex(voltageFilter); },
+             "Solver variable Vf when active"),
+         state<REPCA1>(
+             {"Qf"},
+             units::one,
+             [](const auto& model) { return model.stateIndex(reactiveFilter); },
+             "Solver variable Qf when active"),
+         state<REPCA1>(
+             {"Qi"},
+             units::one,
+             [](const auto& model) { return model.stateIndex(integral); },
+             "Solver variable Qi when active"),
+         state<REPCA1>(
+             {"Qlag"},
+             units::one,
+             [](const auto& model) { return model.stateIndex(lag); },
+             "Solver variable Qlag when active"),
          state<REPCA1>(
              {"PbranchFilter"},
              units::one,
@@ -124,7 +127,9 @@ const ModelDescription& REPCA1::getModelDescription() const
          localState("initialActiveReference",
                     &REPCA1::initialActiveReference,
                     "Initial active reference"),
-         localState("initialVoltageOutput", &REPCA1::initialVoltageOutput, "Initial voltage output")});
+         localState("initialVoltageOutput",
+                    &REPCA1::initialVoltageOutput,
+                    "Initial voltage output")});
     return description;
 }
 
@@ -270,15 +275,15 @@ void REPCA1::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
                     inputs.end(),
                     [](double stateValue) { return !std::isfinite(stateValue); }) ||
         Tfltr < 0 || Tfv < 0 || Tft < 0 || (Tfv == 0 && Tft != 0) || Kp < 0 || Ki < 0 ||
-        Qmax < Qmin || emax < emin || dbd1 > 0 || dbd2 < 0 ||
-        (RefFlag != 0 && RefFlag != 1) || (VCFlag != 0 && VCFlag != 1) ||
-        (PLflag != 0 && PLflag != 1) || (Fflag != 0 && Fflag != 1) || invalidFrequencyParameters) {
+        Qmax < Qmin || emax < emin || dbd1 > 0 || dbd2 < 0 || (RefFlag != 0 && RefFlag != 1) ||
+        (VCFlag != 0 && VCFlag != 1) || (PLflag != 0 && PLflag != 1) ||
+        (Fflag != 0 && Fflag != 1) || invalidFrequencyParameters) {
         throw InvalidParameterValue("REPCA1 invalid controller parameters");
     }
     auto& local = offsets.local().local;
     local.algSize = 2;
     local.diffSize = static_cast<index_t>(2 * (Tfltr > 0) + 1 + (Tfv > 0) +
-                                           (Fflag == 1 ? (Tp > 0) + 1 + (Tg > 0) : 0));
+                                          (Fflag == 1 ? (Tp > 0) + 1 + (Tg > 0) : 0));
     local.jacSize = Fflag == 0 ? 48 : 128;
     prevTime = time0;
 }
@@ -325,7 +330,8 @@ void REPCA1::dynObjectInitializeB(const IOdata& inputs,
     vReference = voltageMeasurement(inputs);
     qReference = inputs[1];
     if (absoluteVoltageOutputLimits) {
-        const auto* terminal = getParent() == nullptr ? nullptr :
+        const auto* terminal = getParent() == nullptr ?
+            nullptr :
             dynamic_cast<const GridBus*>(getParent()->getParent());
         initialVoltageOutput = terminal == nullptr ? inputs[0] : terminal->getVoltage();
     }
@@ -361,7 +367,8 @@ double REPCA1::controllerError(const IOdata& inputs, const double state[]) const
         return 0.0;
     }
     const double raw = RefFlag == 1 ?
-        vReference - (Tfltr > 0 ? state[diffStateIndex(voltageFilter)] : voltageMeasurement(inputs)) :
+        vReference -
+            (Tfltr > 0 ? state[diffStateIndex(voltageFilter)] : voltageMeasurement(inputs)) :
         qReference - (Tfltr > 0 ? state[diffStateIndex(reactiveFilter)] : inputs[1]);
     double deadband = 0.0;
     if (raw > dbd2) {
@@ -375,16 +382,17 @@ double REPCA1::controllerError(const IOdata& inputs, const double state[]) const
 double REPCA1::piOutput(const IOdata& inputs, const double state[]) const
 {
     const auto [lower, upper] = reactiveIncrementLimits();
-    return std::clamp((Kp * controllerError(inputs, state)) + (Ki * state[diffStateIndex(integral)]),
+    return std::clamp((Kp * controllerError(inputs, state)) +
+                          (Ki * state[diffStateIndex(integral)]),
                       lower,
                       upper);
 }
 
 std::pair<double, double> REPCA1::reactiveIncrementLimits() const
 {
-    return absoluteVoltageOutputLimits ?
-        std::pair{std::min(Qmin - initialVoltageOutput, 0.0), std::max(Qmax - initialVoltageOutput, 0.0)} :
-        std::pair{Qmin, Qmax};
+    return absoluteVoltageOutputLimits ? std::pair{std::min(Qmin - initialVoltageOutput, 0.0),
+                                                   std::max(Qmax - initialVoltageOutput, 0.0)} :
+                                         std::pair{Qmin, Qmax};
 }
 
 double REPCA1::reactiveIncrement(const IOdata& inputs, const double state[]) const
@@ -435,7 +443,8 @@ double REPCA1::activeIncrement(const IOdata& inputs, const double state[]) const
     if (Fflag == 0) {
         return 0.0;
     }
-    const double command = Tg > 0 ? state[diffStateIndex(activeLag)] : activePiOutput(inputs, state);
+    const double command =
+        Tg > 0 ? state[diffStateIndex(activeLag)] : activePiOutput(inputs, state);
     return command - activePowerReference(inputs);
 }
 

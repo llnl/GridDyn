@@ -166,346 +166,386 @@ namespace {
 const ModelDescription& REECA1::getModelDescription() const
 {
     using Model = REECA1;
-    static const auto
-        description = ModelDescription::define<Model>(
-        "REECA1",
-                                                       &RenewableComponent::getModelDescription(),
-                                                       {parameter({"vdip"},
-                                                                  &Model::Vdip,
-                                                                  units::one,
-                                                                  "Vdip"),
-                                                        parameter({"vup"},
-                                                                  &Model::Vup,
-                                                                  units::one,
-                                                                  "Vup"),
-                                                        parameter({"trv"},
-                                                                  &Model::Trv,
-                                                                  units::second,
-                                                                  "Trv"),
-                                                        parameter({"dbd1"},
-                                                                  &Model::dbd1,
-                                                                  units::one,
-                                                                  "Dbd1"),
-                                                        parameter({"dbd2"},
-                                                                  &Model::dbd2,
-                                                                  units::one,
-                                                                  "Dbd2"),
-                                                        parameter({"kqv"},
-                                                                  &Model::Kqv,
-                                                                  units::one,
-                                                                  "Kqv"),
-                                                        parameter({"iqh1"},
-                                                                  &Model::Iqh1,
-                                                                  units::one,
-                                                                  "Iqh1"),
-                                                        parameter({"iql1"},
-                                                                  &Model::Iql1,
-                                                                  units::one,
-                                                                  "Iql1"),
-                                                        parameter({"vref0"},
-                                                                  &Model::Vref0,
-                                                                  units::one,
-                                                                  "Vref0"),
-                                                        parameter(
-                                                            {"pfaref"},
-                                                            &Model::pfaref,
-                                                            units::one,
-                                                            "Pfaref"),
-                                                        parameter({"iqfrz"},
-                                                                  &Model::Iqfrz,
-                                                                  units::one,
-                                                                  "Iqfrz"),
-                                                        parameter({"thld"},
-                                                                  &Model::Thld,
-                                                                  units::second,
-                                                                  "Thld"),
-                                                        parameter({"tp"},
-                                                                  &Model::Tp,
-                                                                  units::second,
-                                                                  "Tp"),
-                                                        parameter(
-                                                            {"qmax"}, &Model::QMax, units::one, "Qmax"),
-                                                        parameter(
-                                                            {"qmin"}, &Model::QMin, units::one, "Qmin"),
-                                                        parameter(
-                                                            {"vmax"}, &Model::VMAX, units::one, "Vmax"),
-                                                        parameter(
-                                                            {"vmin"}, &Model::VMIN, units::one, "Vmin"),
-                                                        parameter({"kqp"},
-                                                                  &Model::Kqp,
-                                                                  units::one,
-                                                                  "Kqp"),
-                                                        parameter({"kqi"},
-                                                                  &Model::Kqi,
-                                                                  units::one,
-                                                                  "Kqi"),
-                                                        parameter({"kvp"},
-                                                                  &Model::Kvp,
-                                                                  units::one,
-                                                                  "Kvp"),
-                                                        parameter({"kvi"},
-                                                                  &Model::Kvi,
-                                                                  units::one,
-                                                                  "Kvi"),
-                                                        parameter({"vref1"},
-                                                                  &Model::Vref1,
-                                                                  units::one,
-                                                                  "Vref1"),
-                                                        parameter(
-                                                            {"tiq"},
-                                                            &Model::Tiq,
-                                                            units::second,
-                                                            "Tiq"),
-                                                        parameter({"dpmax"},
-                                                                  &Model::dPmax,
-                                                                  units::one,
-                                                                  "D pmax"),
-                                                        parameter({"dpmin"},
-                                                                  &Model::dPmin,
-                                                                  units::one,
-                                                                  "D pmin"),
-                                                        parameter(
-                                                            {"pmax"}, &Model::PMAX, units::one, "Pmax"),
-                                                        parameter(
-                                                            {"pmin"}, &Model::PMIN, units::one, "Pmin"),
-                                                        parameter(
-                                                            {"imax"}, &Model::Imax, units::one, "Imax"),
-                                                        parameter({"tpord"},
-                                                                  &Model::Tpord,
-                                                                  units::second,
-                                                                  "Tpord"),
-                                                        parameter({"tpfilt"},
-                                                                  &Model::Tpfilt,
-                                                                  units::second,
-                                                                  "Tpfilt"),
-                                                        parameter(
-                                                            {"vq1"},
-                                                            &Model::Vq,
-                                                            0,
-                                                            units::one,
-                                                            "Vq"),
-                                                        parameter(
-                                                            {"vq2"},
-                                                            &Model::Vq,
-                                                            1,
-                                                            units::one,
-                                                            "Vq"),
-                                                        parameter({"vq3"},
-                                                                  &Model::Vq,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Vq"),
-                                                        parameter({"vq4"},
-                                                                  &Model::Vq,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Vq"),
-                                                        parameter({"iq1"},
-                                                                  &Model::Iq,
-                                                                  0,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"iq2"},
-                                                                  &Model::Iq,
-                                                                  1,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"iq3"},
-                                                                  &Model::Iq,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"iq4"},
-                                                                  &Model::Iq,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"vp1"},
-                                                                  &Model::Vp,
-                                                                  0,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"vp2"},
-                                                                  &Model::Vp,
-                                                                  1,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"vp3"},
-                                                                  &Model::Vp,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"vp4"},
-                                                                  &Model::Vp,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"ip1"},
-                                                                  &Model::Ip,
-                                                                  0,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter({"ip2"},
-                                                                  &Model::Ip,
-                                                                  1,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter({"ip3"},
-                                                                  &Model::Ip,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter({"ip4"},
-                                                                  &Model::Ip,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter(
-                                                            {"pfflag"},
-                                                            &Model::PFFLAG,
-                                                            units::one,
-                                                            "Pfflag",
-                                                            parameterValidators::binary),
-                                                        parameter({"vflag"},
-                                                                  &Model::VFLAG,
-                                                                  units::one,
-                                                                  "Vflag",
-                                                                  parameterValidators::binary),
-                                                        parameter({"qflag"},
-                                                                  &Model::QFLAG,
-                                                                  units::one,
-                                                                  "Qflag",
-                                                                  parameterValidators::binary),
-                                                        parameter({"pflag"},
-                                                                  &Model::PFLAG,
-                                                                  units::one,
-                                                                  "Pflag",
-                                                                  parameterValidators::binary),
-                                                        parameter(
-                                                            {"pqflag"},
-                                                            &Model::PQFLAG,
-                                                            units::one,
-                                                            "Pqflag",
-                                                            parameterValidators::binary),
-                                                        localState(
-                                                            "initialP", &Model::initialP, "Initial p"),
-                                                        localState(
-                                                            "initialQ", &Model::initialQ, "Initial q"),
-                                                        localState("initialPLimitsAdjusted",
-                                                                   &Model::initialPLimitsAdjusted,
-                                                                   "Initial P limits adjusted"),
-                                                        localState("initialQLimitsAdjusted",
-                                                                   &Model::initialQLimitsAdjusted,
-                                                                   "Initial Q limits adjusted"),
-                                                        localState("initialVref",
-                                                                   &Model::initialVref,
-                                                                   "Initial vref"),
-                                                        localState("initialPowerFactorAngle",
-                                                                   &Model::initialPowerFactorAngle,
-                                                                   "Initial power factor angle"),
-                                                        localState("voltageDipActive",
-                                                                   &Model::voltageDipActive,
-                                                                   "Voltage dip active"),
-                                                        localState("activeLimitHeld",
-                                                                   &Model::activeLimitHeld,
-                                                                   "Active limit held"),
-                                                        localState("activeLimitRelease",
-                                                                   &Model::activeLimitRelease,
-                                                                   "Active limit release"),
-                                                        localState("heldActiveLimit",
-                                                                   &Model::heldActiveLimit,
-                                                                   "Held active limit"),
-                                                        localState("heldReactiveOrder",
-                                                                   &Model::heldReactiveOrder,
-                                                                   "Held reactive order"),
-                                                        localState("reactiveInjectionHeld",
-                                                                   &Model::reactiveInjectionHeld,
-                                                                   "Reactive injection held"),
-                                                        localState("reactiveInjectionRelease",
-                                                                   &Model::reactiveInjectionRelease,
-                                                                   "Reactive injection release"),
-                                                        command({"thld2"},
-                                                                units::defunit,
-                                                                "Set thld2"),
-                                                        state({"Ipcmd"},
-                                                              units::one,
-                                                              0,
-                                                              "Solver variable Ipcmd when active"),
-                                                        state({"Iqcmd"},
-                                                              units::one,
-                                                              1,
-                                                              "Solver variable Iqcmd when active"),
-                                                        state<Model>(
-                                                            {"Vf"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.bypassVoltageFilter() ?
-                                                                    voltageBypass :
-                                                                    model.algebraicStateCount();
-                                                            },
-                                                            "Measured voltage"),
-                                                        state<Model>(
-                                                            {"Pf"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.algebraicStateCount() +
-                                                                    model.powerFilterIndex();
-                                                            },
-                                                            "Filtered power reference"),
-                                                        state<Model>(
-                                                            {"Pord"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.algebraicStateCount() +
-                                                                    model.powerOrderIndex();
-                                                            },
-                                                            "Power order state"),
-                                                        state<Model>(
-                                                            {"Vpi"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.QFLAG != 0 ?
-                                                                    model.algebraicStateCount() +
-                                                                        model.reactiveFilterIndex() :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable Vpi when active"),
-                                                        state<Model>(
-                                                            {"Qpi"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.cascadedVoltageControl() ?
-                                                                    model.algebraicStateCount() +
-                                                                        model.reactivePowerIntegratorIndex() :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable Qpi when active"),
-                                                        state<Model>(
-                                                            {"Qf"}, units::one,
-                                                            [](const auto& model) {
-                                                                if (model.QFLAG != 0) {
-                                                                    return kInvalidLocation;
-                                                                }
-                                                                return model.bypassReactiveFilter() ?
-                                                                    model.reactiveBypassIndex() :
-                                                                    model.algebraicStateCount() +
-                                                                        model.reactiveFilterIndex();
-                                                            },
-                                                            "Reactive current order"),
-                                                        state<Model>(
-                                                            {"SOC"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.hasStorageSoc() ?
-                                                                    model.algebraicStateCount() +
-                                                                        model.storageSocStateIndex() :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable SOC when active"),
-                                                        state<Model>(
-                                                            {"PgenFilter"}, units::one,
-                                                            [](const auto& model) {
-                                                                return model.PFFLAG == 1 &&
-                                                                        model.supportsPowerFactorControl() ?
-                                                                    model.algebraicStateCount() +
-                                                                        model.powerFactorFilterStateIndex() :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable PgenFilter when active")});
+    static const auto description = ModelDescription::define<Model>("REECA1",
+                                                                    &RenewableComponent::
+                                                                        getModelDescription(),
+                                                                    {parameter({"vdip"},
+                                                                               &Model::Vdip,
+                                                                               units::one,
+                                                                               "Vdip"),
+                                                                     parameter({"vup"},
+                                                                               &Model::Vup,
+                                                                               units::one,
+                                                                               "Vup"),
+                                                                     parameter({"trv"},
+                                                                               &Model::Trv,
+                                                                               units::second,
+                                                                               "Trv"),
+                                                                     parameter({"dbd1"},
+                                                                               &Model::dbd1,
+                                                                               units::one,
+                                                                               "Dbd1"),
+                                                                     parameter({"dbd2"},
+                                                                               &Model::dbd2,
+                                                                               units::one,
+                                                                               "Dbd2"),
+                                                                     parameter({"kqv"},
+                                                                               &Model::Kqv,
+                                                                               units::one,
+                                                                               "Kqv"),
+                                                                     parameter({"iqh1"},
+                                                                               &Model::Iqh1,
+                                                                               units::one,
+                                                                               "Iqh1"),
+                                                                     parameter({"iql1"},
+                                                                               &Model::Iql1,
+                                                                               units::one,
+                                                                               "Iql1"),
+                                                                     parameter({"vref0"},
+                                                                               &Model::Vref0,
+                                                                               units::one,
+                                                                               "Vref0"),
+                                                                     parameter({"pfaref"},
+                                                                               &Model::pfaref,
+                                                                               units::one,
+                                                                               "Pfaref"),
+                                                                     parameter({"iqfrz"},
+                                                                               &Model::Iqfrz,
+                                                                               units::one,
+                                                                               "Iqfrz"),
+                                                                     parameter({"thld"},
+                                                                               &Model::Thld,
+                                                                               units::second,
+                                                                               "Thld"),
+                                                                     parameter({"tp"},
+                                                                               &Model::Tp,
+                                                                               units::second,
+                                                                               "Tp"),
+                                                                     parameter({"qmax"},
+                                                                               &Model::QMax,
+                                                                               units::one,
+                                                                               "Qmax"),
+                                                                     parameter({"qmin"},
+                                                                               &Model::QMin,
+                                                                               units::one,
+                                                                               "Qmin"),
+                                                                     parameter({"vmax"},
+                                                                               &Model::VMAX,
+                                                                               units::one,
+                                                                               "Vmax"),
+                                                                     parameter({"vmin"},
+                                                                               &Model::VMIN,
+                                                                               units::one,
+                                                                               "Vmin"),
+                                                                     parameter(
+                                                                         {"kqp"},
+                                                                         &Model::Kqp,
+                                                                         units::one,
+                                                                         "Kqp"),
+                                                                     parameter(
+                                                                         {"kqi"},
+                                                                         &Model::Kqi,
+                                                                         units::one,
+                                                                         "Kqi"),
+                                                                     parameter(
+                                                                         {"kvp"},
+                                                                         &Model::Kvp,
+                                                                         units::one,
+                                                                         "Kvp"),
+                                                                     parameter(
+                                                                         {"kvi"},
+                                                                         &Model::Kvi,
+                                                                         units::one,
+                                                                         "Kvi"),
+                                                                     parameter({"vref1"},
+                                                                               &Model::Vref1,
+                                                                               units::one,
+                                                                               "Vref1"),
+                                                                     parameter({"tiq"},
+                                                                               &Model::Tiq,
+                                                                               units::second,
+                                                                               "Tiq"),
+                                                                     parameter({"dpmax"},
+                                                                               &Model::dPmax,
+                                                                               units::one,
+                                                                               "D pmax"),
+                                                                     parameter({"dpmin"},
+                                                                               &Model::dPmin,
+                                                                               units::one,
+                                                                               "D pmin"),
+                                                                     parameter({"pmax"},
+                                                                               &Model::PMAX,
+                                                                               units::one,
+                                                                               "Pmax"),
+                                                                     parameter({"pmin"},
+                                                                               &Model::PMIN,
+                                                                               units::one,
+                                                                               "Pmin"),
+                                                                     parameter({"imax"},
+                                                                               &Model::Imax,
+                                                                               units::one,
+                                                                               "Imax"),
+                                                                     parameter({"tpord"},
+                                                                               &Model::Tpord,
+                                                                               units::second,
+                                                                               "Tpord"),
+                                                                     parameter({"tpfilt"},
+                                                                               &Model::Tpfilt,
+                                                                               units::second,
+                                                                               "Tpfilt"),
+                                                                     parameter({"vq1"},
+                                                                               &Model::Vq,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"vq2"},
+                                                                               &Model::Vq,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"vq3"},
+                                                                               &Model::Vq,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"vq4"},
+                                                                               &Model::Vq,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"iq1"},
+                                                                               &Model::Iq,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"iq2"},
+                                                                               &Model::Iq,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"iq3"},
+                                                                               &Model::Iq,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"iq4"},
+                                                                               &Model::Iq,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"vp1"},
+                                                                               &Model::Vp,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"vp2"},
+                                                                               &Model::Vp,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"vp3"},
+                                                                               &Model::Vp,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"vp4"},
+                                                                               &Model::Vp,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"ip1"},
+                                                                               &Model::Ip,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"ip2"},
+                                                                               &Model::Ip,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"ip3"},
+                                                                               &Model::Ip,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"ip4"},
+                                                                               &Model::Ip,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"pfflag"},
+                                                                               &Model::PFFLAG,
+                                                                               units::one,
+                                                                               "Pfflag",
+                                                                               parameterValidators::
+                                                                                   binary),
+                                                                     parameter(
+                                                                         {"vflag"}, &Model::VFLAG, units::one, "Vflag", parameterValidators::binary),
+                                                                     parameter(
+                                                                         {"qflag"}, &Model::QFLAG, units::one, "Qflag", parameterValidators::binary),
+                                                                     parameter(
+                                                                         {"pflag"}, &Model::PFLAG, units::one, "Pflag", parameterValidators::binary),
+                                                                     parameter({"pqflag"},
+                                                                               &Model::PQFLAG,
+                                                                               units::one,
+                                                                               "Pqflag",
+                                                                               parameterValidators::
+                                                                                   binary),
+                                                                     localState("initialP",
+                                                                                &Model::initialP,
+                                                                                "Initial p"),
+                                                                     localState("initialQ",
+                                                                                &Model::initialQ,
+                                                                                "Initial q"),
+                                                                     localState(
+                                                                         "initialPLimitsAdjusted",
+                                                                         &Model::
+                                                                             initialPLimitsAdjusted,
+                                                                         "Initial P limits adjusted"),
+                                                                     localState(
+                                                                         "initialQLimitsAdjusted",
+                                                                         &Model::
+                                                                             initialQLimitsAdjusted,
+                                                                         "Initial Q limits adjusted"),
+                                                                     localState("initialVref",
+                                                                                &Model::initialVref,
+                                                                                "Initial vref"),
+                                                                     localState(
+                                                                         "initialPowerFactorAngle", &Model::initialPowerFactorAngle, "Initial power factor angle"),
+                                                                     localState("voltageDipActive",
+                                                                                &Model::
+                                                                                    voltageDipActive,
+                                                                                "Voltage dip active"),
+                                                                     localState(
+                                                                         "activeLimitHeld",
+                                                                         &Model::activeLimitHeld,
+                                                                         "Active limit held"),
+                                                                     localState(
+                                                                         "activeLimitRelease",
+                                                                         &Model::activeLimitRelease,
+                                                                         "Active limit release"),
+                                                                     localState(
+                                                                         "heldActiveLimit",
+                                                                         &Model::heldActiveLimit,
+                                                                         "Held active limit"),
+                                                                     localState(
+                                                                         "heldReactiveOrder", &Model::heldReactiveOrder, "Held reactive order"),
+                                                                     localState(
+                                                                         "reactiveInjectionHeld", &Model::reactiveInjectionHeld, "Reactive injection held"),
+                                                                     localState("reactiveInjectionRelease",
+                                                                                &Model::
+                                                                                    reactiveInjectionRelease,
+                                                                                "Reactive injection release"),
+                                                                     command({"thld2"},
+                                                                             units::defunit,
+                                                                             "Set thld2"),
+                                                                     state(
+                                                                         {"Ipcmd"},
+                                                                         units::one,
+                                                                         0,
+                                                                         "Solver variable Ipcmd when active"),
+                                                                     state(
+                                                                         {"Iqcmd"},
+                                                                         units::one,
+                                                                         1,
+                                                                         "Solver variable Iqcmd when active"),
+                                                                     state<Model>(
+                                                                         {"Vf"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .bypassVoltageFilter() ?
+                                                                                 voltageBypass :
+                                                                                 model
+                                                                                     .algebraicStateCount();
+                                                                         },
+                                                                         "Measured voltage"),
+                                                                     state<Model>(
+                                                                         {"Pf"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .algebraicStateCount() +
+                                                                                 model
+                                                                                     .powerFilterIndex();
+                                                                         },
+                                                                         "Filtered power reference"),
+                                                                     state<Model>(
+                                                                         {"Pord"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .algebraicStateCount() +
+                                                                                 model
+                                                                                     .powerOrderIndex();
+                                                                         },
+                                                                         "Power order state"),
+                                                                     state<Model>(
+                                                                         {"Vpi"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model.QFLAG !=
+                                                                                     0 ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .reactiveFilterIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable Vpi when active"),
+                                                                     state<Model>(
+                                                                         {"Qpi"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .cascadedVoltageControl() ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .reactivePowerIntegratorIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable Qpi when active"),
+                                                                     state<Model>(
+                                                                         {"Qf"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             if (model.QFLAG != 0) {
+                                                                                 return kInvalidLocation;
+                                                                             }
+                                                                             return model
+                                                                                        .bypassReactiveFilter() ?
+                                                                                 model
+                                                                                     .reactiveBypassIndex() :
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .reactiveFilterIndex();
+                                                                         },
+                                                                         "Reactive current order"),
+                                                                     state<Model>(
+                                                                         {"SOC"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .hasStorageSoc() ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .storageSocStateIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable SOC when active"),
+                                                                     state<Model>(
+                                                                         {"PgenFilter"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model.PFFLAG ==
+                                                                                         1 &&
+                                                                                     model
+                                                                                         .supportsPowerFactorControl() ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .powerFactorFilterStateIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable PgenFilter when active")});
     return description;
 }
 
@@ -526,7 +566,8 @@ void REECA1::updateInputSize()
 void REECA1::usePlantVoltageReference()
 {
     if (checkFlag(DYN_INITIALIZED) || QFLAG == 0) {
-        throw InvalidParameterValue("REECA1 plant voltage reference requires an uninitialized voltage loop");
+        throw InvalidParameterValue(
+            "REECA1 plant voltage reference requires an uninitialized voltage loop");
     }
     const bool hadCascadedLoop = cascadedVoltageControl();
     plantVoltageReference = true;
@@ -944,32 +985,29 @@ void REECA1::dynObjectInitializeB(const IOdata& inputs,
         }
     }
     auto* host = getParent() != nullptr ? getParent() : this;
-    const auto applyInitialLimit = [this, host](double value,
-                                               double lower,
-                                               double upper,
-                                               const char* quantity) {
-        if (value >= lower && value <= upper) {
-            return false;
-        }
-        if (strictInitialLimitChecking) {
-            throw InvalidParameterValue("REECA1 initial " + std::string{quantity} +
-                                        " outside reference limits for " + host->getName() +
-                                        ": " + std::to_string(value) + " pu (" +
-                                        std::to_string(lower) + " to " + std::to_string(upper) +
-                                        ")");
-        }
-        logging::warning(host,
-                         "REECA1 initial {} {} pu is outside reference range [{}, {}]. "
-                         "Extending the range to the operating point for this run.",
-                         quantity,
-                         value,
-                         lower,
-                         upper);
-        return true;
-    };
+    const auto applyInitialLimit =
+        [this, host](double value, double lower, double upper, const char* quantity) {
+            if (value >= lower && value <= upper) {
+                return false;
+            }
+            if (strictInitialLimitChecking) {
+                throw InvalidParameterValue(
+                    "REECA1 initial " + std::string{quantity} + " outside reference limits for " +
+                    host->getName() + ": " + std::to_string(value) + " pu (" +
+                    std::to_string(lower) + " to " + std::to_string(upper) + ")");
+            }
+            logging::warning(host,
+                             "REECA1 initial {} {} pu is outside reference range [{}, {}]. "
+                             "Extending the range to the operating point for this run.",
+                             quantity,
+                             value,
+                             lower,
+                             upper);
+            return true;
+        };
     initialPLimitsAdjusted = applyInitialLimit(initialP, PMIN, PMAX, "P");
-    initialQLimitsAdjusted = (QFLAG == 0 || cascadedVoltageControl()) &&
-        applyInitialLimit(initialQ, QMin, QMax, "Q");
+    initialQLimitsAdjusted =
+        (QFLAG == 0 || cascadedVoltageControl()) && applyInitialLimit(initialQ, QMin, QMax, "Q");
     const bool startsInDip = voltageDip(inputs[0]);
     voltageDipActive = trackDip() && startsInDip;
     auto* state = m_state.data() + algebraicStateCount();

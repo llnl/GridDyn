@@ -91,7 +91,10 @@ class REECA1: public RenewableComponent {
     {
     }
     void updateInputSize();
-    bool cascadedVoltageControl() const { return QFLAG != 0 && VFLAG != 0 && !plantVoltageReference; }
+    bool cascadedVoltageControl() const
+    {
+        return QFLAG != 0 && VFLAG != 0 && !plantVoltageReference;
+    }
     index_t baseDifferentialStateCount() const
     {
         return reactiveFilterIndex() + (bypassReactiveFilter() ? 0 : 1) +

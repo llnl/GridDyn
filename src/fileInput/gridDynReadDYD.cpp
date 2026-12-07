@@ -1353,7 +1353,8 @@ namespace {
             const auto value = field(token);
             char* end = nullptr;
             const double parsed = std::strtod(value.c_str(), &end);
-            if (end == value.c_str() || end != value.c_str() + value.size() || !std::isfinite(parsed)) {
+            if (end == value.c_str() || end != value.c_str() + value.size() ||
+                !std::isfinite(parsed)) {
                 throw InvalidParameterValue("invalid numeric field '" + value + "'");
             }
             return parsed;
@@ -1368,7 +1369,8 @@ namespace {
         try {
             const auto& header = record.mHeader;
             if (header.size() != 17 || header[8] != "!" || header[9] != "!") {
-                throw InvalidParameterValue("expected regulated bus and two-terminal measurement branch");
+                throw InvalidParameterValue(
+                    "expected regulated bus and two-terminal measurement branch");
             }
             auto* network = dynamic_cast<GridArea*>(context.mParentObject->getRoot());
             if (network == nullptr) {
@@ -1379,7 +1381,8 @@ namespace {
             const auto toID = integer(header[13]);
             const auto circuit = integer(header[16]);
             if (regulatedID != fromID || fromID == toID) {
-                throw InvalidParameterValue("expected the regulated bus at the metered end of the branch");
+                throw InvalidParameterValue(
+                    "expected the regulated bus at the metered end of the branch");
             }
             auto* regulated = dynamic_cast<GridBus*>(network->findByUserID("bus", regulatedID));
             if (regulated == nullptr) {
@@ -1387,7 +1390,9 @@ namespace {
             }
 
             const auto rawPayload = gmlc::utilities::stringOps::splitlineQuotes(
-                record.mPayloadText, " \t\n,/", gmlc::utilities::stringOps::default_quote_chars,
+                record.mPayloadText,
+                " \t\n,/",
+                gmlc::utilities::stringOps::default_quote_chars,
                 gmlc::utilities::stringOps::delimiter_compression::on);
             stringVec payload;
             REPCB::Parameters p;
@@ -1401,7 +1406,8 @@ namespace {
             constexpr std::size_t plantFields = 29, deviceFields = 5;
             if (payload.size() < plantFields + deviceFields ||
                 (payload.size() - plantFields) % deviceFields != 0) {
-                throw InvalidParameterValue("expected 29 plant fields followed by one or more device groups");
+                throw InvalidParameterValue(
+                    "expected 29 plant fields followed by one or more device groups");
             }
             const auto flag = [&integer, &payload](std::size_t index) {
                 const auto value = integer(payload[index]);
@@ -1445,10 +1451,11 @@ namespace {
             for (std::size_t index = plantFields; index < payload.size(); index += deviceFields) {
                 const auto busID = field(payload[index]);
                 const auto machine = field(payload[index + 1]);
-                auto* gen = dynamic_cast<RenewableGenerator*>(detail::findDynamicGenerator(network, busID, machine));
+                auto* gen = dynamic_cast<RenewableGenerator*>(
+                    detail::findDynamicGenerator(network, busID, machine));
                 if (gen == nullptr || std::ranges::find(generators, gen) != generators.end()) {
-                    throw InvalidParameterValue("missing or repeated renewable device at bus " + busID +
-                                                " machine " + machine);
+                    throw InvalidParameterValue("missing or repeated renewable device at bus " +
+                                                busID + " machine " + machine);
                 }
                 generators.push_back(gen);
                 devices.push_back({.kw = number(payload[index + 2]),
@@ -1468,8 +1475,9 @@ namespace {
             static_cast<void>(plant.release());
         }
         catch (const InvalidParameterValue& error) {
-            throw InvalidParameterValue(context.mFileName + ":" + std::to_string(record.mLineNumber) +
-                                            " REPC_B bus " + field(record.mHeader[1]),
+            throw InvalidParameterValue(context.mFileName + ":" +
+                                            std::to_string(record.mLineNumber) + " REPC_B bus " +
+                                            field(record.mHeader[1]),
                                         error);
         }
     }
@@ -1600,7 +1608,8 @@ namespace {
         // zero. Recognize the absolute voltage limit form when both the flag
         // and the positive lower limit distinguish it from those records.
         if (sourceModelName == "repc_a" && payload.mIsSupported &&
-            payload.mPositional.size() > 30U && isDydParameterValue(payload.mPositional[30U], 1.0) &&
+            payload.mPositional.size() > 30U &&
+            isDydParameterValue(payload.mPositional[30U], 1.0) &&
             std::strtod(payload.mPositional[16U].c_str(), nullptr) > 0.0) {
             context.mPlantVoltageOutputs.emplace_back(record.mLineNumber, lineTokens);
         }
@@ -1719,11 +1728,14 @@ void loadDyd(CoreObject* parentObject,
     for (const auto& [line, tokens] : context.mPlantVoltageOutputs) {
         auto* device = dynamic_cast<RenewableGenerator*>(
             detail::findDynamicGenerator(parentObject, tokens[0], tokens[2]));
-        auto* plant = device == nullptr ? nullptr : dynamic_cast<REPCA1*>(device->find("plant_control"));
-        auto* control = device == nullptr ? nullptr : dynamic_cast<REECA1*>(device->find("electrical_control"));
+        auto* plant =
+            device == nullptr ? nullptr : dynamic_cast<REPCA1*>(device->find("plant_control"));
+        auto* control =
+            device == nullptr ? nullptr : dynamic_cast<REECA1*>(device->find("electrical_control"));
         if (plant == nullptr || control == nullptr || control->get("qflag") == 0.0) {
-            throw InvalidParameterValue(fileName + ":" + std::to_string(line) +
-                                        " REPC_A voltage output requires a renewable electrical voltage loop");
+            throw InvalidParameterValue(
+                fileName + ":" + std::to_string(line) +
+                " REPC_A voltage output requires a renewable electrical voltage loop");
         }
         plant->useAbsoluteVoltageOutputLimits();
         control->usePlantVoltageReference();

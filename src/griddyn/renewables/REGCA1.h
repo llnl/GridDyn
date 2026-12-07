@@ -98,7 +98,8 @@ class REGCA1: public TerminalElectricalModel {
     double reactiveCommand(const IOdata& inputs) const;
     double reactiveCurrentRequest(const IOdata& inputs) const;
     std::array<double, 2> currentTargets(const IOdata& inputs, double measuredVoltage) const;
-    std::array<double, 2> zeroLagCurrents(CoreTime time, const std::array<double, 2>& targets) const;
+    std::array<double, 2> zeroLagCurrents(CoreTime time,
+                                          const std::array<double, 2>& targets) const;
     std::array<CurrentEquation, 2> zeroLagEquations(const std::array<double, 2>& targets,
                                                     const double currents[],
                                                     const StateData& stateData,

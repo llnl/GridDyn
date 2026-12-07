@@ -36,15 +36,30 @@ REPCB::REPCB(const std::string& name): BusMeasurementSensor(name) {}
 
 const ModelDescription& REPCB::getModelDescription() const
 {
-    static const auto description = ModelDescription::define<REPCB>(
-        "REPCB",
-        &BusMeasurementSensor::getModelDescription(),
-        {parameter({"deltavref"}, &REPCB::voltageReferenceChange, units::one, "Voltage reference increment"),
-         parameter({"deltaqref"}, &REPCB::reactiveReferenceChange, units::one, "Reactive reference increment"),
-         parameter({"deltapref"}, &REPCB::activeReferenceChange, units::one, "Active reference increment"),
-         localState("initialMeasuredVoltage", &REPCB::initialMeasuredVoltage, "Initial reactive-loop measurement"),
-         localState("initialMeasuredPower", &REPCB::initialMeasuredPower, "Initial branch active power"),
-         localState("initialFrequency", &REPCB::initialFrequency, "Initial regulated-bus frequency")});
+    static const auto description =
+        ModelDescription::define<REPCB>("REPCB",
+                                        &BusMeasurementSensor::getModelDescription(),
+                                        {parameter({"deltavref"},
+                                                   &REPCB::voltageReferenceChange,
+                                                   units::one,
+                                                   "Voltage reference increment"),
+                                         parameter({"deltaqref"},
+                                                   &REPCB::reactiveReferenceChange,
+                                                   units::one,
+                                                   "Reactive reference increment"),
+                                         parameter({"deltapref"},
+                                                   &REPCB::activeReferenceChange,
+                                                   units::one,
+                                                   "Active reference increment"),
+                                         localState("initialMeasuredVoltage",
+                                                    &REPCB::initialMeasuredVoltage,
+                                                    "Initial reactive-loop measurement"),
+                                         localState("initialMeasuredPower",
+                                                    &REPCB::initialMeasuredPower,
+                                                    "Initial branch active power"),
+                                         localState("initialFrequency",
+                                                    &REPCB::initialFrequency,
+                                                    "Initial regulated-bus frequency")});
     return description;
 }
 
@@ -83,10 +98,10 @@ double REPCB::get(std::string_view field, units::unit unitType) const
 }
 
 void REPCB::configure(GridBus& regulatedBus,
-                       index_t otherBranchBus,
-                       index_t circuit,
-                       const Parameters& values,
-                       std::vector<Device> devices)
+                      index_t otherBranchBus,
+                      index_t circuit,
+                      const Parameters& values,
+                      std::vector<Device> devices)
 {
     if (checkFlag(DYN_INITIALIZED)) {
         throw InvalidParameterValue("REPC_B configuration requires a dynamic reset");
@@ -105,14 +120,17 @@ void REPCB::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
     BusMeasurementSensor::dynObjectInitializeA(time0, flags);
     const auto& p = parameters;
-    const std::array values{p.tfltr, p.kp, p.ki, p.tft, p.tfv, p.vfrz, p.rc, p.xc, p.kc, p.emax,
-                            p.emin, p.dbd, p.qmax, p.qmin, p.kpg, p.kig, p.tp, p.fdbd1, p.fdbd2,
-                            p.femax, p.femin, p.pmax, p.pmin, p.tlag, p.ddn, p.dup, p.mvaBase};
-    if (!std::all_of(values.begin(), values.end(), [](double value) { return std::isfinite(value); }) ||
+    const std::array values{p.tfltr, p.kp,   p.ki,   p.tft,   p.tfv,   p.vfrz,   p.rc,
+                            p.xc,    p.kc,   p.emax, p.emin,  p.dbd,   p.qmax,   p.qmin,
+                            p.kpg,   p.kig,  p.tp,   p.fdbd1, p.fdbd2, p.femax,  p.femin,
+                            p.pmax,  p.pmin, p.tlag, p.ddn,   p.dup,   p.mvaBase};
+    if (!std::all_of(values.begin(),
+                     values.end(),
+                     [](double value) { return std::isfinite(value); }) ||
         p.tfltr < 0 || p.tft < 0 || p.tfv < 0 || (p.tfv == 0 && p.tft != 0) || p.tp < 0 ||
-        p.tlag < 0 || p.dbd < 0 || p.fdbd1 > 0 || p.fdbd2 < 0 || p.mvaBase < 0 ||
-        p.emin > 0 || p.emax < 0 || p.femin > 0 || p.femax < 0 || p.qmin > p.qmax ||
-        p.pmin > p.pmax || deviceParameters.empty()) {
+        p.tlag < 0 || p.dbd < 0 || p.fdbd1 > 0 || p.fdbd2 < 0 || p.mvaBase < 0 || p.emin > 0 ||
+        p.emax < 0 || p.femin > 0 || p.femax < 0 || p.qmin > p.qmax || p.pmin > p.pmax ||
+        deviceParameters.empty()) {
         throw InvalidParameterValue("REPC_B parameters for " + getName());
     }
     monitoredLink = nullptr;
@@ -136,8 +154,11 @@ void REPCB::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
     const auto stateIndex = [this](bool allocate) {
         return allocate ? differentialCount++ : kNullLocation;
     };
-    filterLocations = {stateIndex(p.tfltr > 0.0), stateIndex(true), stateIndex(p.tfv > 0.0),
-                       stateIndex(p.frequencyControl && p.tp > 0.0), stateIndex(p.frequencyControl),
+    filterLocations = {stateIndex(p.tfltr > 0.0),
+                       stateIndex(true),
+                       stateIndex(p.tfv > 0.0),
+                       stateIndex(p.frequencyControl && p.tp > 0.0),
+                       stateIndex(p.frequencyControl),
                        stateIndex(p.frequencyControl && p.tlag > 0.0)};
     deviceFilterLocations.clear();
     for (const auto& device : deviceParameters) {
@@ -150,8 +171,7 @@ void REPCB::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
     }
     m_outputSize = 2 * deviceCount();
     defineStates(m_outputSize, differentialCount);
-    offsets.local().local.jacSize =
-        (m_outputSize + differentialCount) * (differentialCount + 7);
+    offsets.local().local.jacSize = (m_outputSize + differentialCount) * (differentialCount + 7);
 }
 
 REPCB::Measurements REPCB::measurements(const StateData& stateData, const SolverMode& mode) const
@@ -175,12 +195,16 @@ double REPCB::reactiveInput(const Measurements& values) const
     }
     // In the regulated terminal frame I = conj(P + jQ) / |V|.
     const double denominator = std::max(values[voltage], 0.01);
-    const double realDrop = (p.rc * values[activePower] + p.xc * values[reactivePower]) / denominator;
-    const double imagDrop = (p.xc * values[activePower] - p.rc * values[reactivePower]) / denominator;
+    const double realDrop =
+        (p.rc * values[activePower] + p.xc * values[reactivePower]) / denominator;
+    const double imagDrop =
+        (p.xc * values[activePower] - p.rc * values[reactivePower]) / denominator;
     return std::hypot(values[voltage] - realDrop, imagDrop);
 }
 
-void REPCB::dynObjectInitializeB(const IOdata& inputs, const IOdata& desiredOutput, IOdata& fieldSet)
+void REPCB::dynObjectInitializeB(const IOdata& inputs,
+                                 const IOdata& desiredOutput,
+                                 IOdata& fieldSet)
 {
     const auto nominal = measurements(emptyStateData, cLocalSolverMode);
     initialMeasuredVoltage = reactiveInput(nominal);
@@ -216,29 +240,35 @@ void REPCB::evaluate(const Measurements& values,
     };
     const double reactiveMeasurementValue =
         lag(reactiveInput(values), p.tfltr, filterLocations[reactiveMeasurement]);
-    const double referenceChange = p.voltageControl ? voltageReferenceChange : reactiveReferenceChange;
-    const double reactiveError = std::clamp(
-        applyDeadband(initialMeasuredVoltage + referenceChange - reactiveMeasurementValue, -p.dbd, p.dbd),
-        p.emin,
-        p.emax);
+    const double referenceChange =
+        p.voltageControl ? voltageReferenceChange : reactiveReferenceChange;
+    const double reactiveError = std::clamp(applyDeadband(initialMeasuredVoltage + referenceChange -
+                                                              reactiveMeasurementValue,
+                                                          -p.dbd,
+                                                          p.dbd),
+                                            p.emin,
+                                            p.emax);
     const auto qIntegral = filterLocations[reactivePI];
     const double qLower = std::min(p.qmin, 0.0);
     const double qUpper = std::max(p.qmax, 0.0);
     const double qRaw = p.kp * reactiveError + state[qIntegral];
     const double qLimited = std::clamp(qRaw, qLower, qUpper);
-    rates[qIntegral] = values[voltage] < p.vfrz ? 0.0 :
-        piRate(reactiveError, p.ki, qRaw, qLower, qUpper);
+    rates[qIntegral] =
+        values[voltage] < p.vfrz ? 0.0 : piRate(reactiveError, p.ki, qRaw, qLower, qUpper);
     const double qLagged = lag(qLimited, p.tfv, filterLocations[reactiveLag]);
     const double qCommand = p.tfv > 0 ? qLagged + (p.tft / p.tfv) * (qLimited - qLagged) : qLagged;
 
     double pCommand = 0.0;
     if (p.frequencyControl) {
-        const double frequencyError = applyDeadband(initialFrequency - values[frequency], p.fdbd1, p.fdbd2);
+        const double frequencyError =
+            applyDeadband(initialFrequency - values[frequency], p.fdbd1, p.fdbd2);
         const double droop = (frequencyError >= 0.0 ? p.dup : p.ddn) * frequencyError;
-        const double measuredPower = lag(values[activePower], p.tp, filterLocations[activeMeasurement]);
-        const double activeError = std::clamp(initialMeasuredPower + activeReferenceChange - measuredPower + droop,
-                                              p.femin,
-                                              p.femax);
+        const double measuredPower =
+            lag(values[activePower], p.tp, filterLocations[activeMeasurement]);
+        const double activeError =
+            std::clamp(initialMeasuredPower + activeReferenceChange - measuredPower + droop,
+                       p.femin,
+                       p.femax);
         const auto pIntegral = filterLocations[activePI];
         const double pLower = std::min(p.pmin, 0.0);
         const double pUpper = std::max(p.pmax, 0.0);
@@ -249,12 +279,17 @@ void REPCB::evaluate(const Measurements& values,
 
     for (index_t index = 0; index < deviceCount(); ++index) {
         const auto& device = deviceParameters[index];
-        commands[2 * index] = lag(device.kz * pCommand, device.tw, deviceFilterLocations[2 * index]);
-        commands[2 * index + 1] = lag(device.kw * qCommand, device.tw, deviceFilterLocations[2 * index + 1]);
+        commands[2 * index] =
+            lag(device.kz * pCommand, device.tw, deviceFilterLocations[2 * index]);
+        commands[2 * index + 1] =
+            lag(device.kw * qCommand, device.tw, deviceFilterLocations[2 * index + 1]);
     }
 }
 
-void REPCB::residual(const IOdata&, const StateData& stateData, double resid[], const SolverMode& mode)
+void REPCB::residual(const IOdata&,
+                     const StateData& stateData,
+                     double resid[],
+                     const SolverMode& mode)
 {
     const auto loc = offsets.getLocations(stateData, resid, mode, this);
     IOdata commands(m_outputSize);
@@ -272,35 +307,42 @@ void REPCB::residual(const IOdata&, const StateData& stateData, double resid[], 
     }
 }
 
-void REPCB::derivative(const IOdata&, const StateData& stateData, double deriv[], const SolverMode& mode)
+void REPCB::derivative(const IOdata&,
+                       const StateData& stateData,
+                       double deriv[],
+                       const SolverMode& mode)
 {
     if (hasDifferential(mode)) {
         const auto loc = offsets.getLocations(stateData, deriv, mode, this);
         IOdata commands(m_outputSize);
-        evaluate(measurements(stateData, mode), loc.diffStateLoc, commands,
+        evaluate(measurements(stateData, mode),
+                 loc.diffStateLoc,
+                 commands,
                  {loc.destDiffLoc, static_cast<std::size_t>(differentialCount)});
     }
 }
 
 void REPCB::algebraicUpdate(const IOdata&,
-                             const StateData& stateData,
-                             double update[],
-                             const SolverMode& mode,
-                             double)
+                            const StateData& stateData,
+                            double update[],
+                            const SolverMode& mode,
+                            double)
 {
     if (hasAlgebraic(mode)) {
         const auto loc = offsets.getLocations(stateData, update, mode, this);
         IOdata rates(differentialCount);
-        evaluate(measurements(stateData, mode), loc.diffStateLoc,
-                 {loc.destLoc, static_cast<std::size_t>(m_outputSize)}, rates);
+        evaluate(measurements(stateData, mode),
+                 loc.diffStateLoc,
+                 {loc.destLoc, static_cast<std::size_t>(m_outputSize)},
+                 rates);
     }
 }
 
 void REPCB::jacobianElements(const IOdata&,
-                              const StateData& stateData,
-                              MatrixData<double>& matrix,
-                              const IOlocs&,
-                              const SolverMode& mode)
+                             const StateData& stateData,
+                             MatrixData<double>& matrix,
+                             const IOlocs&,
+                             const SolverMode& mode)
 {
     const auto loc = offsets.getLocations(stateData, mode, this);
     const auto values = measurements(stateData, mode);
@@ -316,14 +358,18 @@ void REPCB::jacobianElements(const IOdata&,
         if (hasAlgebraic(mode)) {
             for (index_t row = 0; row < m_outputSize; ++row) {
                 if (commands[row] != baseCommands[row]) {
-                    matrix.assign(loc.algOffset + row, column, scale * (commands[row] - baseCommands[row]) / step);
+                    matrix.assign(loc.algOffset + row,
+                                  column,
+                                  scale * (commands[row] - baseCommands[row]) / step);
                 }
             }
         }
         if (hasDifferential(mode)) {
             for (index_t row = 0; row < differentialCount; ++row) {
                 if (rates[row] != baseRates[row]) {
-                    matrix.assign(loc.diffOffset + row, column, scale * (rates[row] - baseRates[row]) / step);
+                    matrix.assign(loc.diffOffset + row,
+                                  column,
+                                  scale * (rates[row] - baseRates[row]) / step);
                 }
             }
         }
@@ -349,7 +395,10 @@ void REPCB::jacobianElements(const IOdata&,
         auto perturbed = values;
         perturbed[field] += step;
         evaluate(perturbed, state.data(), commands, rates);
-        addColumn(bus()->getOutputLoc(mode, field == voltage ? VOLTAGE_IN_LOCATION : FREQUENCY_IN_LOCATION), 1.0);
+        addColumn(bus()->getOutputLoc(mode,
+                                      field == voltage ? VOLTAGE_IN_LOCATION :
+                                                         FREQUENCY_IN_LOCATION),
+                  1.0);
     }
     if (monitoredLink->isConnected()) {
         const IOlocs inputLocations{bus()->getOutputLoc(mode, VOLTAGE_IN_LOCATION),
@@ -364,7 +413,8 @@ void REPCB::jacobianElements(const IOdata&,
                     addColumn(column, measurementScale * value);
                 }
             });
-            monitoredLink->ioPartialDerivatives(monitoredTerminal, stateData, map, inputLocations, mode);
+            monitoredLink->ioPartialDerivatives(
+                monitoredTerminal, stateData, map, inputLocations, mode);
             monitoredLink->outputPartialDerivatives(monitoredTerminal, stateData, map, mode);
         }
     }

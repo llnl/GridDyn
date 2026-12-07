@@ -37,9 +37,11 @@ const ModelDescription& WTTQA1::getModelDescription() const
     static const auto description = ModelDescription::define<WTTQA1>(
         "WTTQA1",
         &RenewableComponent::getModelDescription(),
-        {parameter({"tflag"}, &WTTQA1::Tflag, units::one, "Tflag", [](int value) {
-             return value >= 0 && value <= 2;
-         }),
+        {parameter({"tflag"},
+                   &WTTQA1::Tflag,
+                   units::one,
+                   "Tflag",
+                   [](int value) { return value >= 0 && value <= 2; }),
          parameter({"kpp"}, &WTTQA1::Kpp, units::one, "Kpp"),
          parameter({"kip"}, &WTTQA1::Kip, units::one, "Kip"),
          parameter({"tp"}, &WTTQA1::Tp, units::second, "Tp"),
@@ -61,14 +63,16 @@ const ModelDescription& WTTQA1::getModelDescription() const
              units::one,
              [](const auto& model) { return model.Tp > 0 ? 1 : kInvalidLocation; },
              "Solver variable PeFiltered when active"),
-         state<WTTQA1>({"speedReference"},
-                       units::one,
-                       [](const auto& model) { return 1 + model.speedReferenceIndex(); },
-                       "Solver variable speedReference when active"),
-         state<WTTQA1>({"torqueIntegral"},
-                       units::one,
-                       [](const auto& model) { return 1 + model.integralIndex(); },
-                       "Solver variable torqueIntegral when active"),
+         state<WTTQA1>(
+             {"speedReference"},
+             units::one,
+             [](const auto& model) { return 1 + model.speedReferenceIndex(); },
+             "Solver variable speedReference when active"),
+         state<WTTQA1>(
+             {"torqueIntegral"},
+             units::one,
+             [](const auto& model) { return 1 + model.integralIndex(); },
+             "Solver variable torqueIntegral when active"),
          localState("initialPower", &WTTQA1::initialPower, "Initial power")});
     return description;
 }
@@ -203,10 +207,9 @@ double WTTQA1::upperTorqueLimit(double generatorSpeed) const
 
 double WTTQA1::reference(const IOdata& inputs, const double state[]) const
 {
-    const double torque =
-        std::clamp((Kpp * error(inputs, state)) + state[integralIndex()],
-                   Temin,
-                   upperTorqueLimit(inputs[1]));
+    const double torque = std::clamp((Kpp * error(inputs, state)) + state[integralIndex()],
+                                     Temin,
+                                     upperTorqueLimit(inputs[1]));
     return torque * inputs[1];
 }
 
@@ -214,8 +217,8 @@ std::array<double, 3> WTTQA1::rates(const IOdata& inputs, const double state[]) 
 {
     const double err = error(inputs, state);
     const double raw = (Kpp * err) + state[integralIndex()];
-    const bool windup = (raw >= upperTorqueLimit(inputs[1]) && err > 0) ||
-        (raw <= Temin && err < 0);
+    const bool windup =
+        (raw >= upperTorqueLimit(inputs[1]) && err > 0) || (raw <= Temin && err < 0);
     std::array<double, 3> result{};
     const double measuredPower = Tp > 0 ? state[pef] : inputs[0];
     if (Tp > 0) {

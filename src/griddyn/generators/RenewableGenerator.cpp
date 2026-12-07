@@ -72,10 +72,12 @@ CoreObject* RenewableGenerator::clone(CoreObject* obj) const
 void RenewableGenerator::setSharedPlantController(const std::string& plantName, index_t deviceIndex)
 {
     if (signalBindingsReady || !sharedPlantName.empty()) {
-        throw InvalidParameterValue("renewable generator already has a shared plant controller or is initialized");
+        throw InvalidParameterValue(
+            "renewable generator already has a shared plant controller or is initialized");
     }
     if (components[roleIndex(RenewableRole::electricalControl)] == nullptr) {
-        throw InvalidParameterValue("REPC_B device requires an electrical controller on " + getName());
+        throw InvalidParameterValue("REPC_B device requires an electrical controller on " +
+                                    getName());
     }
     sharedPlantName = plantName;
     sharedPlantDevice = deviceIndex;
@@ -92,7 +94,8 @@ std::pair<const REPCB*, index_t>
     }
     const auto* plant = dynamic_cast<const REPCB*>(getRoot()->find(sharedPlantName));
     if (plant == nullptr || sharedPlantDevice >= plant->deviceCount()) {
-        throw InvalidParameterValue("REPC_B device has no matching shared controller for " + getName());
+        throw InvalidParameterValue("REPC_B device has no matching shared controller for " +
+                                    getName());
     }
     if (port.signal == RenewableSignal::reactiveReferenceIncrement) {
         if (model->role() == RenewableRole::electricalControl) {
@@ -101,7 +104,8 @@ std::pair<const REPCB*, index_t>
     } else if (plant->hasFrequencyControl()) {
         const auto* torque = components[roleIndex(RenewableRole::torqueControl)];
         const auto activeRole = torque != nullptr && torque->isEnabled() ?
-            RenewableRole::torqueControl : RenewableRole::electricalControl;
+            RenewableRole::torqueControl :
+            RenewableRole::electricalControl;
         if (model->role() == activeRole) {
             return {plant, 2 * sharedPlantDevice};
         }
@@ -332,8 +336,9 @@ void RenewableGenerator::validateAssembly() const
                 }
             }
             if (!consumed) {
-                throw InvalidParameterValue("renewable component has no connected output: generator " +
-                                            getName() + ", component " + component->getName());
+                throw InvalidParameterValue(
+                    "renewable component has no connected output: generator " + getName() +
+                    ", component " + component->getName());
             }
         }
     }
@@ -673,7 +678,8 @@ ControlSignalRoute RenewableGenerator::resolveSignalRoute(const RenewableCompone
             route.sourceName = plant->getName();
             route.value = [plant, outputIndex](const ControlSignalContext& context) {
                 return plant->isEnabled() ?
-                    plant->getOutput({}, context.stateData, context.solverMode, outputIndex) : 0.0;
+                    plant->getOutput({}, context.stateData, context.solverMode, outputIndex) :
+                    0.0;
             };
             route.derivatives = [plant, outputIndex](const ControlSignalContext& context,
                                                      std::vector<ControlSignalDerivative>& terms) {

@@ -14,9 +14,8 @@ class CoreObject;
 class Generator;
 
 namespace detail {
-    Generator* findDynamicGenerator(CoreObject* network,
-                                    std::string_view bus,
-                                    std::string_view machine);
+    Generator*
+        findDynamicGenerator(CoreObject* network, std::string_view bus, std::string_view machine);
 
     /** Load one normalized DYR-style model record using the existing model loaders.
      *

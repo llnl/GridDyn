@@ -7,6 +7,7 @@
 #include "RenewableComponent.h"
 #include <array>
 #include <string>
+#include <utility>
 
 namespace griddyn {
 
@@ -20,6 +21,7 @@ class REPCA1 final: public RenewableComponent {
     RenewableRole role() const override { return RenewableRole::plantControl; }
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
+    void useAbsoluteVoltageOutputLimits();
     index_t sourceBusID(RenewableSignal signal) const override;
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
@@ -66,11 +68,17 @@ class REPCA1 final: public RenewableComponent {
     double Tg = 0.02, Ddn = 10.0, Dup = 10.0;
     double FreqRef = 1.0;
     double vReference = 1.0, qReference = 0.0, initialActiveReference = 0.0;
+    bool absoluteVoltageOutputLimits = false;
+    double initialVoltageOutput = 0.0;
     index_t Vbus = kNullLocation;
     void updateInputSize();
-    double controllerError(double v, const double state[]) const;
-    double piOutput(double v, const double state[]) const;
-    double reactiveIncrement(double v, const double state[]) const;
+    index_t diffStateIndex(index_t slot) const;
+    index_t stateIndex(index_t slot) const;
+    double voltageMeasurement(const IOdata& inputs) const;
+    double controllerError(const IOdata& inputs, const double state[]) const;
+    std::pair<double, double> reactiveIncrementLimits() const;
+    double piOutput(const IOdata& inputs, const double state[]) const;
+    double reactiveIncrement(const IOdata& inputs, const double state[]) const;
     double activePowerReference(const IOdata& inputs) const;
     double activePowerError(const IOdata& inputs, const double state[]) const;
     double activePiOutput(const IOdata& inputs, const double state[]) const;

@@ -32,6 +32,7 @@
 #include "griddyn/renewables/REGCA1.h"
 #include "griddyn/renewables/REGCP1.h"
 #include "griddyn/renewables/REPCA1.h"
+#include "griddyn/renewables/REPCB.h"
 #include "griddyn/renewables/WT3E1.h"
 #include "griddyn/renewables/WT3G1.h"
 #include "griddyn/renewables/WT4E1.h"
@@ -41,6 +42,7 @@
 #include "griddyn/renewables/WTDTA1.h"
 #include "griddyn/renewables/WTPTA1.h"
 #include "griddyn/renewables/WTTQA1.h"
+#include "griddyn/solvers/SolverInterface.h"
 #include "utilities/MatrixDataSparse.hpp"
 #include <algorithm>
 #include <array>
@@ -1052,8 +1054,78 @@ TEST(RenewableModels, REGCA1AcceptsCaseAccelerationAndValidatesRange)
     converter.set("Accel", 1.1);
     EXPECT_THROW(converter.dynInitializeA(0.0, 0), InvalidParameterValue);
     converter.set("Accel", 0.8);
-    converter.set("Tg", 0.0);
+    converter.set("Tg", -0.01);
     EXPECT_THROW(converter.dynInitializeA(0.0, 0), InvalidParameterValue);
+}
+
+TEST(RenewableModels, REGCA1ZeroLagTracksAndSlewsInTheSelectedDirections)
+{
+    for (const double sign : {-1.0, 1.0}) {
+        SCOPED_TRACE(sign);
+        REGCA1 converter;
+        converter.set("tg", 0.0);
+        converter.set("iqrmax", 2.0);
+        converter.set("iqrmin", -2.0);
+        converter.dynInitializeA(0.0, 0);
+        EXPECT_EQ(converter.algSize(cDaeSolverMode), 4U);
+        EXPECT_EQ(converter.diffSize(cDaeSolverMode), 1U);
+        IOdata fields;
+        converter.dynInitializeB({1.0}, {0.6, sign * 0.1}, fields);
+
+        converter.timestep(0.010, {1.0, 0.8, -sign * 0.3}, cLocalSolverMode);
+        EXPECT_NEAR(converter.getOutput(0), 0.7, 1e-12);
+        EXPECT_NEAR(converter.getOutput(1), sign * 0.12, 1e-12);
+        converter.timestep(0.040, {1.0, 0.8, -sign * 0.3}, cLocalSolverMode);
+        EXPECT_NEAR(converter.getOutput(0), 0.8, 1e-12);
+        EXPECT_NEAR(converter.getOutput(1), sign * 0.18, 1e-12);
+        converter.timestep(0.040, {1.0, 0.4, -sign * 0.05}, cLocalSolverMode);
+        EXPECT_NEAR(converter.getOutput(0), 0.4, 1e-12);
+        EXPECT_NEAR(converter.getOutput(1), sign * 0.05, 1e-12);
+    }
+}
+
+TEST(RenewableModels, REGCA1ZeroLagDaeResidualAndJacobianSwitchBetweenTrackingAndSlew)
+{
+    REGCA1 converter;
+    converter.set("tg", 0.0);
+    converter.set("iqrmax", 2.0);
+    converter.dynInitializeA(0.0, 0);
+    IOdata fields;
+    converter.dynInitializeB({1.0}, {0.6, 0.1}, fields);
+    converter.setOffset(0, cDaeSolverMode);
+    const IOdata inputs{1.0, 0.8, -0.3};
+    const IOlocs locations{5, 6, 7};
+    for (const bool slewing : {false, true}) {
+        SCOPED_TRACE(slewing);
+        const double activeCurrent = slewing ? 0.7 : 0.8;
+        const double reactiveCurrent = slewing ? 0.12 : 0.3;
+        std::array<double, 5> values{
+            activeCurrent, reactiveCurrent, activeCurrent, reactiveCurrent, 1.0};
+        std::array<double, 5> rates{0.0, 0.0, slewing ? 10.0 : 0.0, slewing ? 2.0 : 0.0, 0.0};
+        StateData state(0.01, values.data(), rates.data());
+        state.stateSize = static_cast<count_t>(values.size());
+        state.cj = 13.0;
+        std::array<double, 5> residual{};
+        converter.residual(inputs, state, residual.data(), cDaeSolverMode);
+        for (const auto value : residual) {
+            EXPECT_NEAR(value, 0.0, 1e-12);
+        }
+
+        MatrixDataSparse<double> jacobian;
+        converter.jacobianElements(inputs, state, jacobian, locations, cDaeSolverMode);
+        EXPECT_DOUBLE_EQ(jacobian.at(0, 2), 1.0);
+        EXPECT_DOUBLE_EQ(jacobian.at(1, 3), 1.0);
+        EXPECT_DOUBLE_EQ(jacobian.at(2, 2), slewing ? -converter.get("tfltr") * state.cj : -1.0);
+        EXPECT_DOUBLE_EQ(jacobian.at(3, 3), slewing ? -converter.get("tfltr") * state.cj : -1.0);
+        EXPECT_DOUBLE_EQ(jacobian.at(2, 6), slewing ? 0.0 : 1.0);
+        EXPECT_DOUBLE_EQ(jacobian.at(3, 7), slewing ? 0.0 : -1.0);
+    }
+
+    std::array<double, 5> update{};
+    converter.algebraicUpdate(
+        {1.0, 0.4, -0.05}, emptyStateData, update.data(), cLocalSolverMode, 1.0);
+    EXPECT_DOUBLE_EQ(update[0], 0.4);
+    EXPECT_DOUBLE_EQ(update[1], 0.05);
 }
 
 TEST(RenewableModels, REGCA1ZeroReactiveRecoveryLimitsAreDirectional)
@@ -1091,9 +1163,7 @@ TEST(RenewableModels, REECA1ZeroCurvesAndZeroOrderingLag)
     EXPECT_NEAR(fields[1], -0.1, 1e-12);
     EXPECT_NEAR(controller.getOutputs({1.0}, emptyStateData, cLocalSolverMode)[2], 0.8, 1e-12);
     EXPECT_DOUBLE_EQ(controller.get("vq4"), 0.0);
-    double update[6]{};
-    EXPECT_THROW(controller.algebraicUpdate({0.7}, emptyStateData, update, cLocalSolverMode, 1.0),
-                 InvalidParameterValue);
+    EXPECT_EQ(controller.rootSize(cDaeSolverMode), 0U);
     controller.set("thld2", 0.5);
     EXPECT_DOUBLE_EQ(controller.get("thld2"), 0.5);
     EXPECT_NO_THROW(controller.dynInitializeA(0.0, 0));
@@ -1101,6 +1171,192 @@ TEST(RenewableModels, REECA1ZeroCurvesAndZeroOrderingLag)
     voltageRootController.set("thld2", 0.5);
     voltageRootController.dynInitializeA(0.0, 0);
     EXPECT_EQ(voltageRootController.rootSize(cDaeSolverMode), 2U);
+}
+
+TEST(RenewableModels, REECA1ExtendsReferenceLimitsToTheInitialOperatingPoint)
+{
+    for (int qflag : {0, 1}) {
+        REECA1 controller;
+        controller.set("qflag", qflag);
+        controller.set("vflag", 1.0);
+        controller.set("pmax", 0.7);
+        controller.set("qmin", -0.1);
+        controller.set("tiq", 0.0);
+        const IOdata inputs{1.0, 0.0, 0.0, kNullVal, -0.2};
+        IOdata fields;
+
+        controller.dynInitializeA(0.0, 0);
+        controller.dynInitializeB(inputs, {0.8, -0.2}, fields);
+        ASSERT_GE(fields.size(), 2U);
+        EXPECT_NEAR(fields[0], 0.8, 1e-12);
+        EXPECT_NEAR(fields[1], 0.2, 1e-12);
+        controller.timestep(0.01, inputs, cLocalSolverMode);
+        const auto outputs = controller.getOutputs(inputs, emptyStateData, cLocalSolverMode);
+        EXPECT_NEAR(outputs[0], 0.8, 1e-12);
+        EXPECT_NEAR(outputs[1], 0.2, 1e-12);
+        EXPECT_DOUBLE_EQ(controller.get("pmax"), 0.7);
+        EXPECT_DOUBLE_EQ(controller.get("qmin"), -0.1);
+
+        controller.dynInitializeA(0.0, 1U << STRICT_EXCITER_LIMITS);
+        EXPECT_THROW(controller.dynInitializeB(inputs, {0.8, -0.2}, fields), InvalidParameterValue);
+        EXPECT_THROW(controller.dynInitializeB(inputs, {0.6, -0.2}, fields), InvalidParameterValue);
+        EXPECT_NO_THROW(controller.dynInitializeB({1.0}, {0.6, 0.0}, fields));
+    }
+}
+
+TEST(RenewableModels, REECA1StartsInVoltageDipWithThePowerFlowCurrent)
+{
+    for (double tiq : {0.0, 0.02}) {
+        REECA1 controller;
+        controller.set("tiq", tiq);
+        controller.set("thld2", 0.05);
+        controller.set("vref0", 0.85);
+        controller.set("imax", 1.5);
+        const IOdata inputs{0.7};
+        IOdata fields;
+
+        controller.dynInitializeA(0.0, 0);
+        controller.dynInitializeB(inputs, {0.42, 0.21}, fields);
+        ASSERT_GE(fields.size(), 2U);
+        EXPECT_NEAR(fields[0], 0.6, 1e-12);
+        EXPECT_NEAR(fields[1], -0.3, 1e-12);
+        controller.timestep(0.01, inputs, cLocalSolverMode);
+        const auto outputs = controller.getOutputs(inputs, emptyStateData, cLocalSolverMode);
+        EXPECT_NEAR(outputs[0], 0.6, 1e-12);
+        EXPECT_NEAR(outputs[1], -0.3, 1e-12);
+        EXPECT_NO_THROW(controller.timestep(0.02, {1.0}, cLocalSolverMode));
+        EXPECT_NO_THROW(controller.timestep(0.08, {1.0}, cLocalSolverMode));
+    }
+}
+
+TEST(RenewableModels, REECA1InterpolatesPaddedAndFallingCurrentLimits)
+{
+    REECA1 controller;
+    controller.set("trv", 0.0);
+    controller.set("imax", 2.0);
+    controller.set("kqv", 0.0);
+    controller.set("vp1", 0.0);
+    controller.set("ip1", 0.0);
+    controller.set("vp2", 0.20);
+    controller.set("ip2", 0.60);
+    controller.set("vp3", 0.35);
+    controller.set("ip3", 0.52);
+    controller.set("vp4", 0.0);
+    controller.set("ip4", 0.0);
+    controller.dynInitializeA(0.0, 0);
+    IOdata fields;
+    controller.dynInitializeB({1.0}, {0.5, 0.0}, fields);
+
+    for (const auto& [voltage, expected] :
+         {std::pair{0.10, 0.30}, std::pair{0.275, 0.56}, std::pair{0.60, 0.52}}) {
+        std::array<double, 6> update{};
+        controller.algebraicUpdate({voltage}, emptyStateData, update.data(), cLocalSolverMode, 1.0);
+        EXPECT_NEAR(update[0], expected, 1e-12) << voltage;
+    }
+
+    controller.set("ip3", -0.52);
+    EXPECT_THROW(controller.dynInitializeA(0.0, 0), InvalidParameterValue);
+    controller.set("ip3", 0.52);
+    controller.set("vp3", 0.20);
+    EXPECT_THROW(controller.dynInitializeA(0.0, 0), InvalidParameterValue);
+}
+
+TEST(RenewableModels, REECA1ZeroPowerOrderLagBypassesDipFreeze)
+{
+    REECA1 controller;
+    controller.set("trv", 0.0);
+    controller.set("tiq", 0.0);
+    controller.set("tpord", 0.0);
+    controller.set("imax", 3.0);
+    controller.set("kqv", 0.0);
+    controller.dynInitializeA(0.0, 0);
+    EXPECT_EQ(controller.algSize(cDaeSolverMode), 4U);
+    EXPECT_EQ(controller.diffSize(cDaeSolverMode), 2U);
+    EXPECT_EQ(controller.rootSize(cDaeSolverMode), 1U);
+    IOdata fields;
+    controller.dynInitializeB({1.0}, {0.6, 0.1}, fields);
+    controller.setRootOffset(0, cLocalSolverMode);
+    controller.timestep(0.005, {1.0, 0.0, 0.15, 0.6}, cLocalSolverMode);
+    EXPECT_NEAR(controller.getOutput(1), -0.25, 1e-12);
+
+    // The reactive order holds while the bypassed active order continues to track.
+    controller.rootTrigger(0.005, {0.7, 0.0, 0.30, 0.6}, {-1}, cLocalSolverMode);
+    controller.timestep(0.015, {0.7, 0.0, 0.30, 0.9}, cLocalSolverMode);
+    EXPECT_NEAR(controller.getOutput(0), 0.75 / 0.7, 1e-12);
+    EXPECT_NEAR(controller.getOutput(1), -0.25, 1e-12);
+    EXPECT_NEAR(controller.getOutput(2), 0.75, 1e-12);
+
+    EXPECT_EQ(controller.rootCheck(
+                  {1.0, 0.0, 0.30, 0.9}, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK),
+              ChangeCode::JACOBIAN_CHANGE);
+    EXPECT_NEAR(controller.getOutput(0), 0.75, 1e-12);
+    EXPECT_NEAR(controller.getOutput(1), -0.4, 1e-12);
+    EXPECT_NEAR(controller.getOutput(2), 0.75, 1e-12);
+}
+
+TEST(RenewableModels, REECA1ZeroFiltersContributeAlgebraicInputPartials)
+{
+    REECA1 controller;
+    controller.set("trv", 0.0);
+    controller.set("tiq", 0.0);
+    controller.set("imax", 3.0);
+    controller.dynInitializeA(0.0, 0);
+    IOdata fields;
+    controller.dynInitializeB({1.0}, {0.6, 0.1}, fields);
+    controller.setOffset(0, cDaeSolverMode);
+    std::vector<double> state(controller.stateSize(cDaeSolverMode));
+    std::vector<double> rate(state.size());
+    controller.guessState(0.0, state.data(), rate.data(), cDaeSolverMode);
+    StateData data(0.0, state.data(), rate.data());
+    data.stateSize = static_cast<count_t>(state.size());
+    MatrixDataSparse<double> jacobian;
+    controller.jacobianElements(
+        {1.0, kNullVal, 0.2}, data, jacobian, {10, kNullLocation, 11}, cDaeSolverMode);
+    EXPECT_DOUBLE_EQ(jacobian.at(2, 2), -1.0);
+    EXPECT_DOUBLE_EQ(jacobian.at(3, 3), -1.0);
+    EXPECT_NEAR(jacobian.at(2, 10), 1.0, 1e-8);
+    EXPECT_NEAR(jacobian.at(3, 10), -0.3, 1e-8);
+    EXPECT_NEAR(jacobian.at(3, 11), 1.0, 1e-8);
+    EXPECT_NEAR(jacobian.at(1, 11), -1.0, 1e-8);
+}
+
+TEST(RenewableModels, REECA1ReactiveRecoveryHoldUsesTheSignedMode)
+{
+    for (const double hold : {-0.05, 0.0, 0.05}) {
+        SCOPED_TRACE(hold);
+        REECA1 controller;
+        controller.set("trv", 0.0);
+        controller.set("thld", hold);
+        controller.set("iqfrz", -0.15);
+        controller.set("dbd1", 0.0);
+        controller.set("dbd2", 0.0);
+        controller.set("kqv", 2.0);
+        controller.dynInitializeA(0.0, 0);
+        IOdata fields;
+        controller.dynInitializeB({1.0}, {0.4, 0.1}, fields);
+        controller.setRootOffset(0, cLocalSolverMode);
+        if (hold == 0.0) {
+            EXPECT_EQ(controller.rootSize(cDaeSolverMode), 0U);
+            controller.timestep(0.0, {0.7}, cLocalSolverMode);
+            EXPECT_NEAR(controller.getOutput(1), -0.7, 1e-12);
+            controller.timestep(0.0, {0.9}, cLocalSolverMode);
+            EXPECT_NEAR(controller.getOutput(1), -0.1, 1e-12);
+            continue;
+        }
+        EXPECT_EQ(controller.rootSize(cDaeSolverMode), 2U);
+        controller.rootTrigger(0.1, {0.7}, {-1, 0}, cLocalSolverMode);
+        EXPECT_NEAR(controller.getOutput(1), -0.7, 1e-12);
+        controller.rootTrigger(0.2, {0.9}, {1, 0}, cLocalSolverMode);
+        EXPECT_NEAR(controller.getOutput(1), hold > 0.0 ? 0.05 : -0.3, 1e-12);
+        std::array<double, 2> roots{};
+        controller.rootTest({1.05}, StateData(0.23), roots.data(), cLocalSolverMode);
+        EXPECT_NEAR(roots[1], 0.02, 1e-12);
+        std::array<double, 6> update{};
+        controller.algebraicUpdate({1.05}, emptyStateData, update.data(), cLocalSolverMode, 1.0);
+        EXPECT_NEAR(update[1], hold > 0.0 ? 0.05 : 0.0, 1e-12);
+        controller.rootTrigger(0.25, {1.05}, {0, -1}, cLocalSolverMode);
+        EXPECT_NEAR(controller.getOutput(1), -0.1, 1e-12);
+    }
 }
 
 TEST(RenewableModels, REECA1HoldDelayUpdatesCachedRootCount)
@@ -1165,6 +1421,318 @@ TEST(RenewableModels, ACTIVSg25kDyrProfileLoadsRecoveryHold)
     EXPECT_EQ(electrical->rootSize(cDaeSolverMode), 2U);
 }
 
+TEST(RenewableModels, Texas7kElectricalControlProfileLoadsFromDyrAndDyd)
+{
+    // Texas7k bus 120490, with the bus ID and name from renewableDyrSimulation.
+    constexpr auto dyr = "101 'REECA1' '1' 0 0 0 0 0 0 0.85 1.15 0 0 0 5 1.1 -1.1 0 0 0 0.5 "
+                         "0 0.436 -0.436 1.1 0.9 0.1 1 18 5 0 0 99 -99 1 0 1.3 0 "
+                         "0.1 1.25 0.9 1.25 0 0 0 0 0 0 0 0 0 0 0 0 /\n";
+    constexpr auto dyd =
+        "reec_a 101 \"bus101\" 24.0 \"1\" : #9 0 0.85 1.15 0 0 0 5 1.1 -1.1 0 0 0 0.5 "
+        "0 0.436 -0.436 1.1 0.9 0.1 1 18 5 0 0 99 -99 1 0 1.3 0 0 0 0 0 0 "
+        "0.1 1.25 0.9 1.25 0 0 0 0 0 0 0 0 0 0 0 0\n";
+
+    for (const auto& [extension, record] : {std::pair{".dyr", dyr}, std::pair{".dyd", dyd}}) {
+        SCOPED_TRACE(extension);
+        auto simulation = renewableDyrSimulation();
+        loadRenewableRecords(*simulation, {"REGCA1"});
+        const auto file = std::filesystem::temp_directory_path() /
+            ("griddyn_texas7k_profile_" + std::to_string(simulation->getID()) + extension);
+        {
+            std::ofstream output(file);
+            output << record;
+        }
+        EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
+        std::filesystem::remove(file);
+        auto* generator = dynamic_cast<RenewableGenerator*>(simulation->getBus(0)->getGen(0));
+        ASSERT_NE(generator, nullptr);
+        auto* control = dynamic_cast<REECA1*>(generator->find("electrical_control"));
+        ASSERT_NE(control, nullptr);
+        EXPECT_DOUBLE_EQ(control->get("vq2"), 0.9);
+        EXPECT_DOUBLE_EQ(control->get("vq3"), 0.0);
+        EXPECT_DOUBLE_EQ(control->get("thld2"), 0.5);
+        EXPECT_EQ(control->algSize(cDaeSolverMode), 4U);
+        EXPECT_EQ(control->diffSize(cDaeSolverMode), 2U);
+    }
+}
+
+TEST(RenewableModels, Texas7kPlantControllerProfileLoadsFromDyrAndDyd)
+{
+    // Matching PowerWorld exports store a symmetric 0.001 pu deadband differently.
+    constexpr auto dyr = "101 'REPCA1' '1' 202 0 0 0 0 1 0 .066667 1 6.6667 0 0 .85 0 0 .05 5 -5 "
+                         ".001 0 41 -66 .4 2.67 .25 0 .0005 .1 -.1 1.1 0 .1 20 0 /\n";
+    constexpr auto dyd = "repc_a 101 \"bus101\" 13.8 \"1\" 202 \"remoteBus202\" 138 : #9 "
+                         "0 .066667 1 6.6667 0 0 1 .85 0 0 .05 0 5 -5 .001 41 -66 "
+                         ".4 2.67 .25 0 .0005 .1 -.1 1.1 0 .1 20 0 0 1 1\n"
+                         "List of out of service models\n"
+                         "repc_a 999 \"offline\" 13.8 \"1\" : #9 0\n";
+
+    for (const auto& [extension, record] : {std::pair{".dyr", dyr}, std::pair{".dyd", dyd}}) {
+        SCOPED_TRACE(extension);
+        auto simulation = renewableDyrSimulation();
+        auto* remoteBus = new AcBus("remoteBus202");
+        remoteBus->setUserID(202);
+        simulation->add(remoteBus);
+        const auto file = std::filesystem::temp_directory_path() /
+            ("griddyn_texas7k_plant_" + std::to_string(simulation->getID()) + extension);
+        {
+            std::ofstream output(file);
+            output << record;
+        }
+        EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
+        std::filesystem::remove(file);
+        auto* generator = dynamic_cast<RenewableGenerator*>(simulation->getBus(0)->getGen(0));
+        ASSERT_NE(generator, nullptr);
+        auto* plant = dynamic_cast<REPCA1*>(generator->find("plant_control"));
+        ASSERT_NE(plant, nullptr);
+        EXPECT_DOUBLE_EQ(plant->get("vbus"), 202.0);
+        EXPECT_DOUBLE_EQ(plant->get("kc"), 0.05);
+        EXPECT_DOUBLE_EQ(plant->get("dbd1"), -0.001);
+        EXPECT_DOUBLE_EQ(plant->get("dbd2"), 0.001);
+        EXPECT_DOUBLE_EQ(plant->get("qmax"), 41.0);
+        EXPECT_DOUBLE_EQ(plant->get("tg"), 0.1);
+    }
+}
+
+TEST(RenewableModels, Texas7kDydTorqueControllerMapsFields)
+{
+    for (const auto modelBase : {"", "0 "}) {
+        SCOPED_TRACE(modelBase);
+        auto simulation = renewableDyrSimulation();
+        const auto file = std::filesystem::temp_directory_path() /
+            ("griddyn_texas7k_torque_" + std::to_string(simulation->getID()) + ".dyd");
+        {
+            std::ofstream output(file);
+            output << R"(wtgq_a 101 "bus101" 13.8 "1" : #9 )" << modelBase
+                   << ".5 2.5 .066667 60 1.1 0 .2 .58 .4 .72 .72 .866 .86 1 1\n";
+        }
+        EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
+        std::filesystem::remove(file);
+        auto* generator = dynamic_cast<RenewableGenerator*>(simulation->getBus(0)->getGen(0));
+        ASSERT_NE(generator, nullptr);
+        const auto components = generator->getSubObjects();
+        ASSERT_EQ(components.size(), 1U);
+        auto* torque = dynamic_cast<WTTQA1*>(components.front());
+        ASSERT_NE(torque, nullptr);
+        EXPECT_DOUBLE_EQ(torque->get("kip"), 0.5);
+        EXPECT_DOUBLE_EQ(torque->get("kpp"), 2.5);
+        EXPECT_DOUBLE_EQ(torque->get("tp"), 0.066667);
+        EXPECT_DOUBLE_EQ(torque->get("twref"), 60.0);
+        EXPECT_DOUBLE_EQ(torque->get("p4"), 0.86);
+        EXPECT_DOUBLE_EQ(torque->get("spd4"), 1.0);
+        EXPECT_DOUBLE_EQ(torque->get("tflag"), 1.0);
+    }
+}
+
+TEST(RenewableModels, WTTQA1ZeroPowerMeasurementLagFeedsSpeedReference)
+{
+    WTTQA1 torque;
+    torque.set("tp", 0.0);
+    torque.set("twref", 10.0);
+    torque.set("tflag", 1.0);
+    torque.dynInitializeA(0.0, 0);
+    EXPECT_EQ(torque.diffSize(cDaeSolverMode), 2U);
+    IOdata fields;
+    torque.dynInitializeB({0.4, 1.0}, {0.4}, fields);
+    EXPECT_NEAR(fields[1], 0.72, 1e-12);
+    torque.timestep(0.1, {0.6, 1.0}, cLocalSolverMode);
+    EXPECT_NEAR(torque.getOutput({0.6, 1.0}, emptyStateData, cLocalSolverMode, 1),
+                0.72 + (0.1 * (0.86 - 0.72) / 10.0),
+                1e-12);
+}
+
+TEST(RenewableModels, REPCBDydSharesOnePlantControllerBetweenTwoGenerators)
+{
+    auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, "dae");
+    auto* terminal = dynamic_cast<AcBus*>(simulation->find("solar_bus"));
+    auto* source = dynamic_cast<GridBus*>(simulation->find("source"));
+    ASSERT_NE(terminal, nullptr);
+    ASSERT_NE(source, nullptr);
+    terminal->setUserID(101);
+    source->setUserID(102);
+    auto* first = dynamic_cast<RenewableGenerator*>(terminal->getGen(0));
+    ASSERT_NE(first, nullptr);
+    first->remove(first->find("plant_control"));
+    auto* other = new RenewableGenerator("solar_bus_Gen_2");
+    other->set("p", 0.2);
+    other->set("mbase", 100.0, units::MVAR);
+    other->add(new REGCA1);
+    other->add(new REECA1);
+    terminal->add(other);
+    const auto file = std::filesystem::temp_directory_path() /
+        ("griddyn_repcb_" + std::to_string(simulation->getID()) + ".dyd");
+    {
+        std::ofstream out(file);
+        out << "repc_b 101 \"solar_bus\" 13.8 \"1\" 101 \"solar_bus\" 13.8 ! ! "
+               "101 \"solar_bus\" 13.8 102 \"source\" 138 \"1\" : #9 "
+               ".02 .5 1 0 .02 1 .7 0 0 0 0 .1 -.1 0 1 -1 .5 1 .02 0 0 1 -1 1 -1 .02 0 0 1 "
+               "101 1 1 1 .02 101 2 .25 .5 .02\n";
+    }
+    EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
+    std::filesystem::remove(file);
+    auto* plant = dynamic_cast<REPCB*>(simulation->find("REPCB_101_1"));
+    ASSERT_NE(plant, nullptr);
+    ASSERT_EQ(plant->deviceCount(), 2U);
+    ASSERT_EQ(simulation->powerflow(), 0);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    for (index_t index = 0; index < 4; ++index) {
+        EXPECT_DOUBLE_EQ(plant->getOutput(index), 0.0);
+    }
+    ASSERT_EQ(simulation->run(0.02), 0);
+    EXPECT_NEAR(plant->getOutput(0), 0.0, 1e-7);
+    plant->set("deltapref", 0.05);
+    plant->set("deltavref", 0.005);
+    ASSERT_EQ(simulation->run(0.08), 0);
+    EXPECT_GT(plant->getOutput(0), 1e-4);
+    EXPECT_GT(plant->getOutput(1), 1e-4);
+    EXPECT_NEAR(plant->getOutput(2), 0.5 * plant->getOutput(0), 1e-7);
+    EXPECT_NEAR(plant->getOutput(3), 0.25 * plant->getOutput(1), 1e-7);
+}
+
+TEST(RenewableModels, REPCAVoltageLimitsAreReferencedToTheOperatingPoint)
+{
+    REPCA1 plant;
+    plant.useAbsoluteVoltageOutputLimits();
+    plant.set("vfrz", 0.0);
+    plant.set("qmin", 0.9);
+    plant.set("qmax", 1.1);
+    plant.set("tfltr", 0.0);
+    plant.set("tft", 0.0);
+    plant.set("tfv", 0.0);
+    plant.set("dbd1", 0.0);
+    plant.set("dbd2", 0.0);
+    plant.set("ki", 0.0);
+    plant.dynInitializeA(0.0, 0);
+    IOdata fields;
+    plant.dynInitializeB({1.03, 0.1}, {0.6, 0.1}, fields);
+    EXPECT_NEAR(fields[1], 0.0, 1e-12);
+    plant.timestep(0.01, {1.03, 0.1}, cLocalSolverMode);
+    EXPECT_NEAR(plant.getOutput(1), 0.0, 1e-12);
+    plant.timestep(0.02, {1.01, 0.1}, cLocalSolverMode);
+    EXPECT_NEAR(plant.getOutput(1), 0.02, 1e-12);
+    plant.timestep(0.03, {0.92, 0.1}, cLocalSolverMode);
+    EXPECT_NEAR(plant.getOutput(1), 0.07, 1e-12);
+
+    REECA1 electrical;
+    electrical.set("vflag", 1.0);
+    electrical.set("qflag", 1.0);
+    electrical.dynInitializeA(0.0, 0);
+    const auto cascadedStates = electrical.stateSize(cDaeSolverMode);
+    electrical.usePlantVoltageReference();
+    electrical.dynInitializeA(0.0, 0);
+    EXPECT_EQ(electrical.stateSize(cDaeSolverMode), cascadedStates - 1U);
+    EXPECT_EQ(electrical.inputPorts().size(), 4U);
+    electrical.dynInitializeB({1.03}, {0.6, 0.1}, fields);
+    EXPECT_NEAR(fields[1], -0.1 / 1.03, 1e-12);
+}
+
+TEST(RenewableModels, WTTQA1RespondsToSharedPlantActiveReference)
+{
+    WTTQA1 torque;
+    torque.set("tflag", 1.0);
+    torque.set("kpp", 0.5);
+    torque.dynInitializeA(0.0, 0);
+    IOdata fields;
+    torque.dynInitializeB({0.6, 1.0, 0.0}, {0.6}, fields);
+    EXPECT_NEAR(torque.getOutput(0), 0.6, 1e-12);
+    torque.timestep(0.0, {0.6, 1.0, 0.04}, cLocalSolverMode);
+    EXPECT_NEAR(torque.getOutput(0), 0.62, 1e-12);
+}
+
+TEST(RenewableModels, WTTQA1ProvisionalModeLimitsPowerAndPreventsWindup)
+{
+    WTTQA1 torque;
+    EXPECT_THROW(torque.set("tflag", 3.0), InvalidParameterValue);
+    torque.set("tflag", 2.0);
+    torque.set("kpp", 2.0);
+    torque.set("kip", 1.0);
+    torque.set("temax", 1.2);
+    torque.dynInitializeA(0.0, 0);
+    IOdata fields;
+    torque.dynInitializeB({0.6, 0.86}, {0.6}, fields);
+    ASSERT_GE(fields.size(), 2U);
+    EXPECT_NEAR(fields[0], 0.6, 1e-12);
+    EXPECT_NEAR(fields[1], 0.86, 1e-12);
+
+    // A positive speed error drives into the moving ceiling.
+    torque.timestep(0.1, {0.6, 0.75}, cLocalSolverMode);
+    EXPECT_NEAR(torque.getOutput(0), 0.6, 1e-12);
+    // A larger drop reaches the configured maximum torque first.
+    torque.timestep(0.1, {0.6, 0.45}, cLocalSolverMode);
+    EXPECT_NEAR(torque.getOutput(0), 1.2 * 0.45, 1e-12);
+    // The PI integral remains at its initial value after upper saturation.
+    torque.timestep(0.1, {0.6, 0.95}, cLocalSolverMode);
+    EXPECT_NEAR(torque.getOutput(0), ((0.6 / 0.86) + (2.0 * (0.86 - 0.95))) * 0.95, 1e-12);
+}
+
+TEST(RenewableModels, Texas7kImportsZeroConverterLagAndWarnsOnProvisionalTorque)
+{
+    constexpr auto dyr =
+        "101 'REGCA1' '1' 1 0 10 .15 .06 1.2 1.2 .1 -999 -1 .03 1 106 -106 .8 /\n"
+        "101 'WTTQA1' '1' 2 .4 2 .066667 60 1.12 0 .504 .58 .4 .74 .76 .869 .905 1 0 /\n";
+    constexpr auto dyd =
+        "regc_a 101 \"bus101\" 13.8 \"1\" : #9 1 10 .15 .06 1.2 1.2 .1 -999 -1 1 0 .03 106 -106 0\n"
+        "wtgq_a 101 \"bus101\" 13.8 \"1\" : #9 0 .4 2 .066667 60 1.12 0 .4 .58 .4 .73 .82 .87 .97 1 2\n";
+    for (const auto& [extension, record] : {std::pair{".dyr", dyr}, std::pair{".dyd", dyd}}) {
+        SCOPED_TRACE(extension);
+        std::vector<std::string> messages;
+        auto simulation = renewableDyrSimulation();
+        simulation->setLogger(
+            [&messages](int, const std::string& message) { messages.push_back(message); });
+        const auto file = std::filesystem::temp_directory_path() /
+            ("griddyn_texas7k_warnings_" + std::to_string(simulation->getID()) + extension);
+        {
+            std::ofstream output(file);
+            output << record;
+        }
+        EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
+        std::filesystem::remove(file);
+        EXPECT_TRUE(std::ranges::any_of(messages, [](const auto& message) {
+            return message.contains("repeated or decreasing power curve points");
+        }));
+        EXPECT_TRUE(std::ranges::any_of(messages, [](const auto& message) {
+            return message.contains("provisional Tflag=2");
+        }));
+        auto* generator = dynamic_cast<RenewableGenerator*>(simulation->getBus(0)->getGen(0));
+        ASSERT_NE(generator, nullptr);
+        auto* converter = dynamic_cast<REGCA1*>(generator->find("electrical"));
+        ASSERT_NE(converter, nullptr);
+        EXPECT_DOUBLE_EQ(converter->get("tg"), 0.0);
+        EXPECT_EQ(converter->algSize(cDaeSolverMode), 4U);
+        EXPECT_EQ(converter->diffSize(cDaeSolverMode), 1U);
+        auto* torque = dynamic_cast<WTTQA1*>(
+            generator->getSubObject("renewable_component",
+                                    static_cast<index_t>(RenewableRole::torqueControl)));
+        ASSERT_NE(torque, nullptr);
+        EXPECT_TRUE(torque->usesAdjustedPowerCurve());
+        EXPECT_DOUBLE_EQ(torque->get("tflag"), 2.0);
+        IOdata fields;
+        torque->dynInitializeB({0.4, 1.0}, {0.4}, fields);
+        EXPECT_NEAR(fields[1], std::string_view{extension} == ".dyr" ? 0.74 : 0.73, 1e-12);
+    }
+}
+
+TEST(RenewableModels, Texas7kZeroInitialShaftSpeedUsesNominalSeed)
+{
+    auto simulation = renewableDyrSimulation();
+    const auto file = std::filesystem::temp_directory_path() /
+        ("griddyn_texas7k_shaft_" + std::to_string(simulation->getID()) + ".dyd");
+    {
+        std::ofstream output(file);
+        output << "wtgt_a 101 \"bus101\" 18 \"1\" : #9 241.92 25 150 30 3 0\n";
+    }
+    EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
+    std::filesystem::remove(file);
+    auto* generator = dynamic_cast<RenewableGenerator*>(simulation->getBus(0)->getGen(0));
+    ASSERT_NE(generator, nullptr);
+    auto* shaft = dynamic_cast<WTDTA1*>(
+        generator->getSubObject("renewable_component",
+                                static_cast<index_t>(RenewableRole::driveTrain)));
+    ASSERT_NE(shaft, nullptr);
+    EXPECT_DOUBLE_EQ(shaft->get("w0"), 1.0);
+    EXPECT_NEAR(shaft->get("h"), 175.0 * 241.92 / 50.0, 1e-10);
+}
+
 TEST(RenewableModels, REECA1HoldsDipLimitAfterRecovery)
 {
     REECA1 controller;
@@ -1211,6 +1779,37 @@ TEST(RenewableModels, REECA1HoldsDipLimitAfterRecovery)
     controller.rootTrigger(0.7, {1.0}, {0, -1}, cLocalSolverMode);
     EXPECT_GT(controller.getOutputs({1.0}, emptyStateData, cLocalSolverMode)[0],
               heldCurrent + 0.02);
+}
+
+TEST(RenewableModels, REECA1ActiveAndReactiveRecoveryTimersReleaseIndependently)
+{
+    REECA1 controller;
+    controller.set("trv", 0.0);
+    controller.set("thld2", 0.2);
+    controller.set("thld", 0.05);
+    controller.set("iqfrz", 0.3);
+    controller.set("imax", 1.0);
+    controller.set("pqflag", 0.0);
+    controller.set("kqv", 3.0);
+    controller.set("dbd1", 0.0);
+    controller.set("dbd2", 0.0);
+    controller.dynInitializeA(0.0, 0);
+    EXPECT_EQ(controller.rootSize(cDaeSolverMode), 3U);
+    IOdata fields;
+    controller.dynInitializeB({1.0}, {0.8, 0.0}, fields);
+    controller.setRootOffset(0, cLocalSolverMode);
+
+    controller.rootTrigger(0.1, {0.7}, {-1, 0, 0}, cLocalSolverMode);
+    const double dipLimit = std::sqrt(1.0 - (0.9 * 0.9));
+    EXPECT_NEAR(controller.getOutput(0), dipLimit, 1e-12);
+    controller.rootTrigger(0.2, {1.0}, {1, 0, 0}, cLocalSolverMode);
+    EXPECT_NEAR(controller.getOutput(0), dipLimit, 1e-12);
+    EXPECT_NEAR(controller.getOutput(1), -0.3, 1e-12);
+    controller.rootTrigger(0.25, {1.0}, {0, 0, -1}, cLocalSolverMode);
+    EXPECT_NEAR(controller.getOutput(0), dipLimit, 1e-12);
+    EXPECT_NEAR(controller.getOutput(1), 0.0, 1e-12);
+    controller.rootTrigger(0.4, {1.0}, {0, -1, 0}, cLocalSolverMode);
+    EXPECT_NEAR(controller.getOutput(0), 0.8, 1e-12);
 }
 
 TEST(RenewableModels, REECA1RestartsHoldOnSecondDipAndHandlesHighVoltage)
@@ -1448,8 +2047,56 @@ TEST(RenewableModels, REECA1UnsupportedModesFail)
     REPCA1 plant;
     EXPECT_THROW(plant.set("RefFlag", 0.5), InvalidParameterValue);
     plant.set("Fflag", 1.0);
+    plant.set("VCFlag", 1.0);
     plant.set("Rc", 0.01);
     EXPECT_THROW(plant.dynInitializeA(0.0, 0), InvalidParameterValue);
+}
+
+TEST(RenewableModels, REPCA1BypassesZeroFiltersAndAppliesSelectedCompensation)
+{
+    REPCA1 plant;
+    plant.set("fflag", 1.0);
+    plant.set("tfltr", 0.0);
+    plant.set("tft", 0.0);
+    plant.set("tfv", 0.0);
+    plant.set("tp", 0.0);
+    plant.set("tg", 0.0);
+    plant.set("dbd1", 0.0);
+    plant.set("dbd2", 0.0);
+    plant.set("kp", 2.0);
+    plant.set("kpg", 2.0);
+    plant.set("kc", 0.05);
+    plant.set("rc", 0.1);  // Unused in droop mode.
+    plant.dynInitializeA(0.0, 0);
+    EXPECT_EQ(plant.diffSize(cDaeSolverMode), 2U);
+    IOdata fields;
+    plant.dynInitializeB({1.0, 0.2, 1.0, 0.8, 0.8}, {0.8, 0.2}, fields);
+    EXPECT_NEAR(plant.get("vref"), 1.01, 1e-12);
+    EXPECT_NEAR(fields[0], 0.0, 1e-12);
+    EXPECT_NEAR(fields[1], 0.0, 1e-12);
+
+    plant.setOffset(0, cDaeSolverMode);
+    std::array<double, 4> state{};
+    std::array<double, 4> rate{};
+    std::array<double, 4> residual{};
+    plant.guessState(0.0, state.data(), rate.data(), cDaeSolverMode);
+    StateData data(0.0, state.data(), rate.data());
+    data.stateSize = static_cast<count_t>(state.size());
+    data.cj = 1.0;
+    const IOdata step{1.0, 0.4, 1.0, 0.81, 0.8};
+    plant.residual(step, data, residual.data(), cDaeSolverMode);
+    EXPECT_NEAR(residual[0], -0.02, 1e-12);
+    EXPECT_NEAR(residual[1], -0.02, 1e-12);
+
+    MatrixDataSparse<double> jacobian;
+    plant.jacobianElements(step, data, jacobian, {4, 5, 6, 7, 8}, cDaeSolverMode);
+    EXPECT_NEAR(jacobian.at(0, 7), -2.0, 1e-6);
+    EXPECT_NEAR(jacobian.at(1, 4), -2.0, 1e-6);
+    EXPECT_NEAR(jacobian.at(1, 5), -0.1, 1e-6);
+    plant.timestep(0.0, step, cLocalSolverMode);
+    const auto output = plant.getOutputs(step, emptyStateData, cLocalSolverMode);
+    EXPECT_NEAR(output[0], -0.02, 1e-12);
+    EXPECT_NEAR(output[1], -0.02, 1e-12);
 }
 
 TEST(RenewableModels, REPCA1FrequencyModeDaeJacobianIncludesFrequencyInput)
@@ -2866,11 +3513,12 @@ TEST(RenewableModels, WindDyrAssemblesConnectedChainInEitherOrder)
 
 TEST(RenewableModels, WindAssemblyRejectsMissingLinksAndInvalidParameters)
 {
-    RenewableGenerator missingTorque;
-    missingTorque.add(new REGCA1);
-    missingTorque.add(new REECA1);
-    missingTorque.add(new WTDTA1);
-    EXPECT_THROW(missingTorque.dynInitializeA(0.0, 0), InvalidParameterValue);
+    RenewableGenerator missingDriveTrain;
+    missingDriveTrain.add(new REGCA1);
+    auto* electrical = new REECA1;
+    electrical->set("pflag", 1.0);
+    missingDriveTrain.add(electrical);
+    EXPECT_THROW(missingDriveTrain.dynInitializeA(0.0, 0), InvalidParameterValue);
     WTDTA1 drivetrain;
     drivetrain.set("htfrac", 0.0);
     EXPECT_THROW(drivetrain.dynInitializeA(0.0, 0), InvalidParameterValue);
@@ -2879,8 +3527,23 @@ TEST(RenewableModels, WindAssemblyRejectsMissingLinksAndInvalidParameters)
     EXPECT_THROW(pitch.dynInitializeA(0.0, 0), InvalidParameterValue);
     WTTQA1 torque;
     EXPECT_THROW(torque.set("Tflag", 0.5), InvalidParameterValue);
-    torque.set("p2", 0.2);
+    torque.set("spd2", 0.5);
     EXPECT_THROW(torque.dynInitializeA(0.0, 0), InvalidParameterValue);
+}
+
+TEST(RenewableModels, Type4DriveTrainCanSupplySpeedForMonitoringOnly)
+{
+    RenewableGenerator host;
+    host.add(new REGCA1);
+    host.add(new REECA1);
+    auto* shaft = new WTDTA1;
+    shaft->set("w0", 1.03);
+    host.add(shaft);
+    ASSERT_NO_THROW(host.dynInitializeA(0.0, 0));
+    IOdata fields;
+    ASSERT_NO_THROW(host.dynInitializeB({1.0, 0.0}, {0.6, 0.1}, fields));
+    EXPECT_DOUBLE_EQ(shaft->getOutput(0), 1.03);
+    EXPECT_DOUBLE_EQ(shaft->getOutput(1), 1.03);
 }
 
 TEST(RenewableModels, WindChainDaeJacobianIncludesMechanicalFeedback)
@@ -3430,6 +4093,73 @@ TEST(RenewableModels, SmallNetworkDaeAndPartitionedSweep)
                     return std::isfinite(value);
                 }));
             }
+        }
+    }
+}
+
+TEST(RenewableModels, REGCA1ZeroLagRunsThroughTheNetworkFault)
+{
+    for (const auto method : {std::string_view{"dae"}, std::string_view{"partitioned"}}) {
+        SCOPED_TRACE(method);
+        auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, method);
+        auto* bus = dynamic_cast<GridBus*>(simulation->find("solar_bus"));
+        ASSERT_NE(bus, nullptr);
+        auto* host = dynamic_cast<RenewableGenerator*>(bus->getGen(0));
+        ASSERT_NE(host, nullptr);
+        auto* converter = dynamic_cast<REGCA1*>(host->find("electrical"));
+        ASSERT_NE(converter, nullptr);
+        converter->set("tg", 0.0);
+        converter->set("rrpwr", 2.0);
+        converter->set("iqrmax", 2.0);
+        converter->set("iqrmin", -2.0);
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        const double initialIp = converter->getStates()[2];
+        ASSERT_EQ(simulation->run(0.05), 0);
+        EXPECT_NEAR(converter->getStates()[2], initialIp, 1e-6);
+        ASSERT_EQ(simulation->run(0.15), 0);
+        EXPECT_LT(bus->getVoltage(), 0.8);
+        EXPECT_GT(converter->getStates()[2], initialIp + 0.06);
+        EXPECT_LE(converter->getStates()[2], initialIp + 0.10 + 1e-5);
+        if (method == "dae") {
+            const auto solver = simulation->getSolverInterface(cDaeSolverMode);
+            ASSERT_NE(solver, nullptr);
+            EXPECT_LT(solver->get("resevals"), 5000.0);
+        }
+        ASSERT_EQ(simulation->run(0.3), 0);
+        EXPECT_GT(bus->getVoltage(), 0.9);
+        for (const double value : converter->getStates()) {
+            EXPECT_TRUE(std::isfinite(value));
+        }
+    }
+}
+
+TEST(RenewableModels, REECA1ZeroFiltersRunThroughFaultInBothSolvers)
+{
+    for (const auto method : {std::string_view{"dae"}, std::string_view{"partitioned"}}) {
+        SCOPED_TRACE(method);
+        auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, method);
+        auto* bus = dynamic_cast<GridBus*>(simulation->find("solar_bus"));
+        ASSERT_NE(bus, nullptr);
+        auto* host = dynamic_cast<RenewableGenerator*>(bus->getGen(0));
+        ASSERT_NE(host, nullptr);
+        auto* controller = dynamic_cast<REECA1*>(host->find("electrical_control"));
+        ASSERT_NE(controller, nullptr);
+        controller->set("trv", 0.0);
+        controller->set("tiq", 0.0);
+        controller->set("thld2", 0.0);
+        controller->set("thld", 0.05);
+        controller->set("iqfrz", 0.15);
+
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        ASSERT_EQ(simulation->run(0.05), 0);
+        const auto powerOrder = controller->getOutput(2);
+        ASSERT_EQ(simulation->run(0.15), 0);
+        EXPECT_LT(bus->getVoltage(), 0.8);
+        EXPECT_NEAR(controller->getOutput(2), powerOrder, 1e-6);
+        ASSERT_EQ(simulation->run(0.3), 0);
+        EXPECT_GT(bus->getVoltage(), 0.9);
+        for (const double value : controller->getStates()) {
+            EXPECT_TRUE(std::isfinite(value));
         }
     }
 }

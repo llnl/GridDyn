@@ -22,6 +22,7 @@ class REECA1: public RenewableComponent {
     RenewableRole role() const override { return RenewableRole::electricalControl; }
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
+    void usePlantVoltageReference();
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
@@ -90,8 +91,15 @@ class REECA1: public RenewableComponent {
     {
     }
     void updateInputSize();
-    bool cascadedVoltageControl() const { return QFLAG != 0 && VFLAG != 0; }
-    index_t baseDifferentialStateCount() const { return cascadedVoltageControl() ? 5 : 4; }
+    bool cascadedVoltageControl() const
+    {
+        return QFLAG != 0 && VFLAG != 0 && !plantVoltageReference;
+    }
+    index_t baseDifferentialStateCount() const
+    {
+        return reactiveFilterIndex() + (bypassReactiveFilter() ? 0 : 1) +
+            (cascadedVoltageControl() ? 1 : 0);
+    }
     index_t storageSocStateIndex() const { return baseDifferentialStateCount(); }
     index_t powerFactorFilterStateIndex() const { return storageSocStateIndex() + 1; }
     index_t electricalPowerInputIndex() const
@@ -120,24 +128,45 @@ class REECA1: public RenewableComponent {
     double initialP = 0.0, initialQ = 0.0;
     double initialVref = 1.0;
     double initialPowerFactorAngle = 0.0;
+    bool strictInitialLimitChecking = false;
+    bool plantVoltageReference = false;
+    bool initialPLimitsAdjusted = false;
+    bool initialQLimitsAdjusted = false;
     bool voltageDipActive = false;
     bool activeLimitHeld = false;
+    bool reactiveInjectionHeld = false;
     CoreTime activeLimitRelease = 0.0;
+    CoreTime reactiveInjectionRelease = 0.0;
     double heldActiveLimit = 0.0;
-    double heldPowerOrder = 0.0;
+    double heldReactiveOrder = 0.0;
+    bool bypassVoltageFilter() const { return Trv == 0.0; }
+    bool bypassReactiveFilter() const { return QFLAG == 0 && Tiq == 0.0; }
+    index_t algebraicStateCount() const { return reactiveBypassIndex() + bypassReactiveFilter(); }
+    index_t reactiveBypassIndex() const { return 2 + bypassVoltageFilter(); }
+    index_t powerFilterIndex() const { return bypassVoltageFilter() ? 0 : 1; }
+    index_t powerOrderIndex() const { return powerFilterIndex() + 1; }
+    index_t reactiveFilterIndex() const { return powerOrderIndex() + 1; }
+    index_t reactivePowerIntegratorIndex() const { return reactiveFilterIndex() + 1; }
+    bool trackDip() const { return rootCount() > 0; }
+    count_t rootCount() const;
     bool voltageDip(double v) const { return v < Vdip || v > Vup; }
-    bool dipMode(double v) const { return Thld2 > 0.0 ? voltageDipActive : voltageDip(v); }
+    bool dipMode(double v) const { return trackDip() ? voltageDipActive : voltageDip(v); }
     index_t speedInputIndex() const { return cascadedVoltageControl() ? 5 : 4; }
-    static double curve(double voltage,
-                        const std::array<double, 4>& points,
-                        const std::array<double, 4>& currents);
+    double measuredVoltage(const IOdata& inputs, const double state[]) const;
     double voltageReference(const IOdata& inputs, const double state[]) const;
     double reactivePowerReference(const IOdata& inputs, const double state[]) const;
     double reactivePowerFeedback(const IOdata& inputs) const;
-    double reactiveControl(const IOdata& inputs, const double state[]) const;
-    double activeLimit(const IOdata& inputs, const double state[]) const;
+    double reactiveOrder(const IOdata& inputs, const double state[], double measured) const;
+    double reactiveCurrent(const IOdata& inputs, const double state[], double measured) const;
+    double dipInjection(double voltage, double measured) const;
+    double activeLimit(double measured, double reactive) const;
+    std::pair<double, double> activeReferenceLimits() const;
+    std::pair<double, double> reactiveReferenceLimits() const;
+    double selectedPowerOrder(const double state[]) const;
     void transition(CoreTime time, const IOdata& inputs, bool entering);
-    std::array<double, 2> commands(const IOdata& inputs, const double state[]) const;
+    bool releaseHolds(CoreTime time);
+    void updateCommands(const IOdata& inputs);
+    std::array<double, 4> commands(const IOdata& inputs, const double state[]) const;
     double generatorSpeed(const IOdata& inputs) const;
     std::array<double, 7> rates(const IOdata& inputs, const double state[]) const;
 };

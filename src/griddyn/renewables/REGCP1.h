@@ -38,7 +38,7 @@ class REGCP1 final: public REGCA1 {
                        const IOlocs& inputLocs,
                        const SolverMode& sMode,
                        index_t alg,
-                       index_t diff) const override;
+                       index_t currentOffset) const override;
 
   private:
     std::string pllName;

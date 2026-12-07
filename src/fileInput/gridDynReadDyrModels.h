@@ -7,11 +7,16 @@
 #pragma once
 
 #include "core/coreDefinitions.hpp"
+#include <string_view>
 
 namespace griddyn {
 class CoreObject;
+class Generator;
 
 namespace detail {
+    Generator*
+        findDynamicGenerator(CoreObject* network, std::string_view bus, std::string_view machine);
+
     /** Load one normalized DYR-style model record using the existing model loaders.
      *
      * @return true when the model type is recognized; model-specific validation

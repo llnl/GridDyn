@@ -16,7 +16,11 @@
 #include "griddyn/GridArea.h"
 #include "griddyn/GridBus.h"
 #include "griddyn/GridDynSimulation.h"
+#include "griddyn/generators/RenewableGenerator.h"
 #include "griddyn/loads/LoadTemplateAdapters.h"
+#include "griddyn/renewables/REECA1.h"
+#include "griddyn/renewables/REPCA1.h"
+#include "griddyn/renewables/REPCB.h"
 #include "loadModelReaderHelper.h"
 #include "readerHelper.h"
 #include <algorithm>
@@ -31,6 +35,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -54,19 +59,31 @@ namespace {
         std::string mFirstValue;
     };
 
-    bool isZeroDydParameter(std::string_view value)
+    bool isDydParameterValue(std::string_view value, double expected)
     {
         const std::string valueString{value};
         char* parseEnd = nullptr;
         const double parsedValue = std::strtod(valueString.c_str(), &parseEnd);
         return (parseEnd != valueString.c_str()) &&
             (parseEnd == valueString.c_str() + valueString.size()) && std::isfinite(parsedValue) &&
-            (parsedValue == 0.0);
+            (parsedValue == expected);
+    }
+
+    bool isZeroDydParameter(std::string_view value)
+    {
+        return isDydParameterValue(value, 0.0);
     }
 
     std::string formatDydNumber(double value)
     {
         return std::format("{:.17g}", value);
+    }
+
+    double wtgtInitialSpeed(const std::vector<double>& params)
+    {
+        // A zero W0 uses the default seed. When a torque controller is
+        // present the renewable host initializes both shaft speeds from it.
+        return params.size() > 5U && params[5] != 0.0 ? params[5] : 1.0;
     }
 
     void addIgnoredDydParameter(IgnoredDydParameterSummary& summary,
@@ -448,9 +465,19 @@ namespace {
         }
 
         if (source == "repc_a") {
-            // PSLF REPC_A starts with MVAB.  Its single reactive deadband is
-            // represented by the lower and upper deadbands of REPCA1.
-            if (sourcePayload.size() != 30U || !isZeroDydParameter(sourcePayload.front())) {
+            // The optional tail is outflag followed by puflag. The receiving
+            // REEC controls interpret the reactive reference via their own flags.
+            if (sourcePayload.size() < 30U || sourcePayload.size() > 32U ||
+                !isZeroDydParameter(sourcePayload.front()) ||
+                (sourcePayload.size() >= 31U && !isZeroDydParameter(sourcePayload[30U]) &&
+                 !isDydParameterValue(sourcePayload[30U], 1.0)) ||
+                (sourcePayload.size() == 32U && !isDydParameterValue(sourcePayload[31U], 1.0))) {
+                return false;
+            }
+            const auto& deadbandField = sourcePayload[14U];
+            char* end = nullptr;
+            const double deadband = std::abs(std::strtod(deadbandField.c_str(), &end));
+            if (end == deadbandField.c_str() || *end != '\0' || !std::isfinite(deadband)) {
                 return false;
             }
             payload.reserve(34U);
@@ -465,8 +492,11 @@ namespace {
                            sourcePayload.begin() + 6U);  // Tfltr through Tfv
             payload.insert(payload.end(),
                            sourcePayload.begin() + 7U,
-                           sourcePayload.begin() + 14U);  // Vfrz through Dbd
-            payload.push_back(sourcePayload[14U]);  // Dbd upper limit
+                           sourcePayload.begin() + 11U);  // Vfrz, Rc, Xc, Kc
+            payload.push_back(sourcePayload[12U]);  // Emax
+            payload.push_back(sourcePayload[13U]);  // Emin
+            payload.push_back(formatDydNumber(-deadband));
+            payload.push_back(formatDydNumber(deadband));
             payload.insert(payload.end(),
                            sourcePayload.begin() + 15U,
                            sourcePayload.begin() + 29U);  // remaining controller values
@@ -493,7 +523,7 @@ namespace {
             const double turbineInertia = params[1];
             const double generatorInertia = params[2];
             const double totalInertia = turbineInertia + generatorInertia;
-            const double initialSpeed = (params.size() > 5U) ? params[5] : 1.0;
+            const double initialSpeed = wtgtInitialSpeed(params);
             if (!std::isfinite(sourceBase) || !std::isfinite(turbineInertia) ||
                 !std::isfinite(generatorInertia) || !std::isfinite(params[3]) ||
                 !std::isfinite(params[4]) || !std::isfinite(initialSpeed) ||
@@ -554,14 +584,12 @@ namespace {
                 (hasModelBase && !isZeroDydParameter(sourcePayload.front()))) {
                 return false;
             }
-            const auto offset = hasModelBase ? 1U : 0U;
+            const auto gains = sourcePayload.begin() + (hasModelBase ? 1 : 0);
             payload.reserve(15U);
-            payload.push_back(sourcePayload[offset + 14U]);  // Tflag
-            payload.push_back(sourcePayload[offset + 2U]);  // Kpp
-            payload.push_back(sourcePayload[offset + 1U]);  // Kip
-            payload.insert(payload.end(),
-                           sourcePayload.begin() + static_cast<std::ptrdiff_t>(offset) + 3,
-                           sourcePayload.begin() + static_cast<std::ptrdiff_t>(offset) + 15);
+            payload.push_back(sourcePayload.back());  // Tflag
+            payload.push_back(*(gains + 1));  // Kpp
+            payload.push_back(*gains);  // Kip
+            payload.insert(payload.end(), gains + 2, sourcePayload.end() - 1);
             return true;
         }
 
@@ -837,6 +865,8 @@ namespace {
         count_t mZeroGainStabilizers = 0;
         std::map<std::string, UnsupportedDydModelSummary> mUnsupportedModels;
         std::map<std::string, UnsupportedDydModelSummary> mIgnoredNonessentialModels;
+        std::vector<DydInputRecord> mSharedPlantRecords;
+        std::vector<std::pair<std::size_t, stringVec>> mPlantVoltageOutputs;
         UnsupportedDydModelSummary mSingleMassWtgtFallbacks;
         IgnoredDydParameterSummary mIgnoredIeeestTdelay;
         IgnoredDydParameterSummary mIgnoredIeeet1Spdmlt;
@@ -897,7 +927,7 @@ namespace {
                 stringVec nextHeader;
                 const auto& nextLine = inputLines[lineIndex].second;
                 if (parseDydHeader(nextLine, nextColon, nextHeader) ||
-                    isDydSectionHeader(nextLine)) {
+                    isDydSectionHeader(nextLine) || isDydOutOfServiceModelsHeader(nextLine)) {
                     break;
                 }
                 payloadText.push_back(' ');
@@ -959,6 +989,10 @@ namespace {
                 continue;
             }
             if (lowerToken.starts_with("mva=")) {
+                if (sourceModelName == "repc_a" && !isZeroDydParameter(token.substr(4U))) {
+                    payload.mHasUnsupportedField = true;
+                    break;
+                }
                 continue;
             }
             if (token.contains('=')) {
@@ -1040,9 +1074,15 @@ namespace {
                               canonicalModelName,
                               payload.mPositional,
                               payload.mNormalized);
-        if (((sourceModelName == "wt3e") || (sourceModelName == "repc_a")) &&
-            (header.size() > 5U)) {
+        if (sourceModelName == "wt3e" && header.size() > 5U) {
             payload.mIsSupported = false;
+        }
+        if (sourceModelName == "repc_a" && payload.mIsSupported) {
+            if (header.size() == 8U) {
+                payload.mNormalized.front() = header[5U];
+            } else if (header.size() != 5U) {
+                payload.mIsSupported = false;
+            }
         }
         return payload;
     }
@@ -1142,7 +1182,7 @@ namespace {
             const double turbineInertia = params[1];
             const double generatorInertia = params[2];
             const double totalInertia = turbineInertia + generatorInertia;
-            const double initialSpeed = params.size() > 5U ? params[5] : 1.0;
+            const double initialSpeed = wtgtInitialSpeed(params);
             if (turbineInertia <= 0.0 || generatorInertia < 0.0 || !std::isfinite(totalInertia) ||
                 totalInertia <= 0.0 || params[3] < 0.0 || initialSpeed <= 0.0) {
                 throw InvalidParameterValue("WTGT_A has invalid inertia, damping, or speed");
@@ -1304,10 +1344,156 @@ namespace {
         }
     }
 
+    void loadSharedPlant(DydLoadContext& context, const DydInputRecord& record)
+    {
+        const auto field = [](const std::string& token) {
+            return gmlc::utilities::stringOps::removeQuotes(token);
+        };
+        const auto number = [&field](const std::string& token) {
+            const auto value = field(token);
+            char* end = nullptr;
+            const double parsed = std::strtod(value.c_str(), &end);
+            if (end == value.c_str() || end != value.c_str() + value.size() ||
+                !std::isfinite(parsed)) {
+                throw InvalidParameterValue("invalid numeric field '" + value + "'");
+            }
+            return parsed;
+        };
+        const auto integer = [&number](const std::string& token) {
+            const auto value = number(token);
+            if (value < 0 || value >= kNullLocation || std::floor(value) != value) {
+                throw InvalidParameterValue("invalid integer field '" + token + "'");
+            }
+            return static_cast<index_t>(value);
+        };
+        try {
+            const auto& header = record.mHeader;
+            if (header.size() != 17 || header[8] != "!" || header[9] != "!") {
+                throw InvalidParameterValue(
+                    "expected regulated bus and two-terminal measurement branch");
+            }
+            auto* network = dynamic_cast<GridArea*>(context.mParentObject->getRoot());
+            if (network == nullptr) {
+                throw InvalidParameterValue("missing static network");
+            }
+            const auto regulatedID = integer(header[5]);
+            const auto fromID = integer(header[10]);
+            const auto toID = integer(header[13]);
+            const auto circuit = integer(header[16]);
+            if (regulatedID != fromID || fromID == toID) {
+                throw InvalidParameterValue(
+                    "expected the regulated bus at the metered end of the branch");
+            }
+            auto* regulated = dynamic_cast<GridBus*>(network->findByUserID("bus", regulatedID));
+            if (regulated == nullptr) {
+                throw InvalidParameterValue("regulated bus was not found");
+            }
+
+            const auto rawPayload = gmlc::utilities::stringOps::splitlineQuotes(
+                record.mPayloadText,
+                " \t\n,/",
+                gmlc::utilities::stringOps::default_quote_chars,
+                gmlc::utilities::stringOps::delimiter_compression::on);
+            stringVec payload;
+            REPCB::Parameters parameters;
+            for (const auto& token : rawPayload) {
+                if (gmlc::utilities::convertToLowerCase(token).starts_with("mva=")) {
+                    parameters.mvaBase = number(token.substr(4));
+                } else if (!token.empty() && !token.starts_with('#')) {
+                    payload.push_back(token);
+                }
+            }
+            constexpr std::size_t plantFields = 29;
+            constexpr std::size_t deviceFields = 5;
+            if (payload.size() < plantFields + deviceFields ||
+                (payload.size() - plantFields) % deviceFields != 0) {
+                throw InvalidParameterValue(
+                    "expected 29 plant fields followed by one or more device groups");
+            }
+            const auto flag = [&integer, &payload](std::size_t index) {
+                const auto value = integer(payload[index]);
+                if (value > 1) {
+                    throw InvalidParameterValue("unsupported flag value '" + payload[index] + "'");
+                }
+                return value != 0;
+            };
+            parameters.tfltr = number(payload[0]);
+            parameters.kp = number(payload[1]);
+            parameters.ki = number(payload[2]);
+            parameters.tft = number(payload[3]);
+            parameters.tfv = number(payload[4]);
+            parameters.voltageControl = flag(5);
+            parameters.vfrz = number(payload[6]);
+            parameters.rc = number(payload[7]);
+            parameters.xc = number(payload[8]);
+            parameters.kc = number(payload[9]);
+            parameters.lineDropCompensation = flag(10);
+            parameters.emax = number(payload[11]);
+            parameters.emin = number(payload[12]);
+            parameters.dbd = number(payload[13]);
+            parameters.qmax = number(payload[14]);
+            parameters.qmin = number(payload[15]);
+            parameters.kpg = number(payload[16]);
+            parameters.kig = number(payload[17]);
+            parameters.tp = number(payload[18]);
+            parameters.fdbd1 = number(payload[19]);
+            parameters.fdbd2 = number(payload[20]);
+            parameters.femax = number(payload[21]);
+            parameters.femin = number(payload[22]);
+            parameters.pmax = number(payload[23]);
+            parameters.pmin = number(payload[24]);
+            parameters.tlag = number(payload[25]);
+            parameters.ddn = number(payload[26]);
+            parameters.dup = number(payload[27]);
+            parameters.frequencyControl = flag(28);
+
+            std::vector<REPCB::Device> devices;
+            std::vector<RenewableGenerator*> generators;
+            for (std::size_t index = plantFields; index < payload.size(); index += deviceFields) {
+                const auto busID = field(payload[index]);
+                const auto machine = field(payload[index + 1]);
+                auto* gen = dynamic_cast<RenewableGenerator*>(
+                    detail::findDynamicGenerator(network, busID, machine));
+                if (gen == nullptr || std::ranges::find(generators, gen) != generators.end()) {
+                    std::string message{"missing or repeated renewable device at bus "};
+                    message.append(busID).append(" machine ").append(machine);
+                    throw InvalidParameterValue(message);
+                }
+                generators.push_back(gen);
+                devices.push_back({.kw = number(payload[index + 2]),
+                                   .kz = number(payload[index + 3]),
+                                   .tw = number(payload[index + 4])});
+            }
+            const std::string name = "REPCB_" + field(header[1]) + "_" + field(header[4]);
+            if (network->find(name) != nullptr) {
+                throw InvalidParameterValue("duplicate plant controller " + name);
+            }
+            auto plant = std::make_unique<REPCB>(name);
+            plant->configure(*regulated, toID, circuit, parameters, std::move(devices));
+            index_t deviceIndex = 0;
+            for (auto* generator : generators) {
+                generator->setSharedPlantController(name, deviceIndex);
+                ++deviceIndex;
+            }
+            network->add(plant.get());
+            [[maybe_unused]] auto* areaOwnedPlant = plant.release();
+        }
+        catch (const InvalidParameterValue& error) {
+            throw InvalidParameterValue(context.mFileName + ":" +
+                                            std::to_string(record.mLineNumber) + " REPC_B bus " +
+                                            field(record.mHeader[1]),
+                                        error);
+        }
+    }
+
     void processDydRecord(DydLoadContext& context, const DydInputRecord& record)
     {
         const auto sourceModelName = gmlc::utilities::convertToLowerCase(
             gmlc::utilities::stringOps::removeQuotes(record.mHeader[0]));
+        if (sourceModelName == "repc_b") {
+            context.mSharedPlantRecords.push_back(record);
+            return;
+        }
         const auto canonicalModelName = canonicalDydModelName(sourceModelName);
         const auto displayModelName = gmlc::utilities::convertToUpperCase(sourceModelName);
         const bool directModel = isDydDirectModel(canonicalModelName);
@@ -1422,6 +1608,15 @@ namespace {
                             lineTokens,
                             record.mLineNumber,
                             payload);
+        // PowerWorld also emits outflag=1 on records with Q limits spanning
+        // zero. Recognize the absolute voltage limit form when both the flag
+        // and the positive lower limit distinguish it from those records.
+        if (sourceModelName == "repc_a" && payload.mIsSupported &&
+            payload.mPositional.size() > 30U &&
+            isDydParameterValue(payload.mPositional[30U], 1.0) &&
+            std::strtod(payload.mPositional[16U].c_str(), nullptr) > 0.0) {
+            context.mPlantVoltageOutputs.emplace_back(record.mLineNumber, lineTokens);
+        }
     }
 
     void logDydLoadSummary(DydLoadContext& context)
@@ -1534,5 +1729,23 @@ void loadDyd(CoreObject* parentObject,
         processDydRecord(context, *record);
     }
     logDydLoadSummary(context);
+    for (const auto& [line, tokens] : context.mPlantVoltageOutputs) {
+        auto* device = dynamic_cast<RenewableGenerator*>(
+            detail::findDynamicGenerator(parentObject, tokens[0], tokens[2]));
+        auto* plant =
+            device == nullptr ? nullptr : dynamic_cast<REPCA1*>(device->find("plant_control"));
+        auto* control =
+            device == nullptr ? nullptr : dynamic_cast<REECA1*>(device->find("electrical_control"));
+        if (plant == nullptr || control == nullptr || control->get("qflag") == 0.0) {
+            throw InvalidParameterValue(
+                fileName + ":" + std::to_string(line) +
+                " REPC_A voltage output requires a renewable electrical voltage loop");
+        }
+        plant->useAbsoluteVoltageOutputLimits();
+        control->usePlantVoltageReference();
+    }
+    for (const auto& record : context.mSharedPlantRecords) {
+        loadSharedPlant(context, record);
+    }
 }
 }  // namespace griddyn

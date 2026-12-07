@@ -9,6 +9,7 @@
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "gmlc/utilities/stringOps.h"
+#include "griddyn/GridComponentHelperClasses.h"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <array>
@@ -104,348 +105,448 @@ namespace {
         {.signal = RenewableSignal::stateOfCharge, .ioIndex = 3},
     }};
     constexpr index_t ipCommand = 0, iqCommand = 1;
-    constexpr index_t voltageFilter = 0, powerFilter = 1, powerOrder = 2, reactiveFilter = 3;
-    constexpr index_t reactivePowerIntegrator = 4;
+    constexpr index_t voltageFilter = 0;
+    constexpr index_t voltageBypass = 2;
     double optionalIncrement(const IOdata& inputs, std::size_t index)
     {
         return inputs.size() > index && inputs[index] != kNullVal ? inputs[index] : 0.0;
     }
-    bool disabledCurve(const std::array<double, 4>& voltage, const std::array<double, 4>& current)
+    std::size_t curvePointCount(const std::array<double, 4>& voltage,
+                                const std::array<double, 4>& current)
     {
-        return std::all_of(voltage.begin(),
-                           voltage.end(),
-                           [](double voltageValue) { return voltageValue == 0.0; }) &&
-            std::all_of(current.begin(), current.end(), [](double index) { return index == 0.0; });
+        auto count = voltage.size();
+        // Unused slots form a suffix. A leading (0, 0) can be a real breakpoint.
+        while (count > 0 && voltage[count - 1] == 0.0 && current[count - 1] == 0.0) {
+            --count;
+        }
+        return count;
+    }
+
+    void validateCurve(const std::array<double, 4>& voltage,
+                       const std::array<double, 4>& current,
+                       std::string_view name)
+    {
+        const auto count = curvePointCount(voltage, current);
+        if (count == 1) {
+            throw InvalidParameterValue(std::string{name} + " needs at least two breakpoints");
+        }
+        // WECC voltage-dependent limits can fall, for example at a high-voltage threshold.
+        for (std::size_t index = 0; index < count; ++index) {
+            if (!std::isfinite(voltage[index]) || !std::isfinite(current[index]) ||
+                current[index] < 0.0 || (index > 0 && voltage[index] <= voltage[index - 1])) {
+                throw InvalidParameterValue(
+                    std::string{name} +
+                    " needs increasing finite voltages and finite nonnegative current limits");
+            }
+        }
+    }
+
+    double curveLimit(double voltage,
+                      const std::array<double, 4>& points,
+                      const std::array<double, 4>& currents,
+                      double maximum)
+    {
+        const auto count = curvePointCount(points, currents);
+        if (count == 0) {
+            return maximum;
+        }
+        if (voltage <= points.front()) {
+            return std::min(maximum, currents.front());
+        }
+        for (std::size_t index = 1; index < count; ++index) {
+            if (voltage <= points[index]) {
+                const double fraction =
+                    (voltage - points[index - 1]) / (points[index] - points[index - 1]);
+                return std::min(maximum, std::lerp(currents[index - 1], currents[index], fraction));
+            }
+        }
+        return std::min(maximum, currents[count - 1]);
     }
 }  // namespace
 
 const ModelDescription& REECA1::getModelDescription() const
 {
     using Model = REECA1;
-    static const auto
-        description = ModelDescription::define<Model>(
-        "REECA1",
-                                                       &RenewableComponent::getModelDescription(),
-                                                       {parameter({"vdip"},
-                                                                  &Model::Vdip,
-                                                                  units::one,
-                                                                  "Vdip"),
-                                                        parameter({"vup"},
-                                                                  &Model::Vup,
-                                                                  units::one,
-                                                                  "Vup"),
-                                                        parameter({"trv"},
-                                                                  &Model::Trv,
-                                                                  units::second,
-                                                                  "Trv"),
-                                                        parameter({"dbd1"},
-                                                                  &Model::dbd1,
-                                                                  units::one,
-                                                                  "Dbd1"),
-                                                        parameter({"dbd2"},
-                                                                  &Model::dbd2,
-                                                                  units::one,
-                                                                  "Dbd2"),
-                                                        parameter({"kqv"},
-                                                                  &Model::Kqv,
-                                                                  units::one,
-                                                                  "Kqv"),
-                                                        parameter({"iqh1"},
-                                                                  &Model::Iqh1,
-                                                                  units::one,
-                                                                  "Iqh1"),
-                                                        parameter({"iql1"},
-                                                                  &Model::Iql1,
-                                                                  units::one,
-                                                                  "Iql1"),
-                                                        parameter({"vref0"},
-                                                                  &Model::Vref0,
-                                                                  units::one,
-                                                                  "Vref0"),
-                                                        parameter(
-                                                            {"pfaref"},
-                                                            &Model::pfaref,
-                                                            units::one,
-                                                            "Pfaref"),
-                                                        parameter({"iqfrz"},
-                                                                  &Model::Iqfrz,
-                                                                  units::one,
-                                                                  "Iqfrz"),
-                                                        parameter({"thld"},
-                                                                  &Model::Thld,
-                                                                  units::second,
-                                                                  "Thld"),
-                                                        parameter({"tp"},
-                                                                  &Model::Tp,
-                                                                  units::second,
-                                                                  "Tp"),
-                                                        parameter(
-                                                            {"qmax"}, &Model::QMax, units::one, "Qmax"),
-                                                        parameter(
-                                                            {"qmin"}, &Model::QMin, units::one, "Qmin"),
-                                                        parameter(
-                                                            {"vmax"}, &Model::VMAX, units::one, "Vmax"),
-                                                        parameter(
-                                                            {"vmin"}, &Model::VMIN, units::one, "Vmin"),
-                                                        parameter({"kqp"},
-                                                                  &Model::Kqp,
-                                                                  units::one,
-                                                                  "Kqp"),
-                                                        parameter({"kqi"},
-                                                                  &Model::Kqi,
-                                                                  units::one,
-                                                                  "Kqi"),
-                                                        parameter({"kvp"},
-                                                                  &Model::Kvp,
-                                                                  units::one,
-                                                                  "Kvp"),
-                                                        parameter({"kvi"},
-                                                                  &Model::Kvi,
-                                                                  units::one,
-                                                                  "Kvi"),
-                                                        parameter({"vref1"},
-                                                                  &Model::Vref1,
-                                                                  units::one,
-                                                                  "Vref1"),
-                                                        parameter(
-                                                            {"tiq"},
-                                                            &Model::Tiq,
-                                                            units::second,
-                                                            "Tiq"),
-                                                        parameter({"dpmax"},
-                                                                  &Model::dPmax,
-                                                                  units::one,
-                                                                  "D pmax"),
-                                                        parameter({"dpmin"},
-                                                                  &Model::dPmin,
-                                                                  units::one,
-                                                                  "D pmin"),
-                                                        parameter(
-                                                            {"pmax"}, &Model::PMAX, units::one, "Pmax"),
-                                                        parameter(
-                                                            {"pmin"}, &Model::PMIN, units::one, "Pmin"),
-                                                        parameter(
-                                                            {"imax"}, &Model::Imax, units::one, "Imax"),
-                                                        parameter({"tpord"},
-                                                                  &Model::Tpord,
-                                                                  units::second,
-                                                                  "Tpord"),
-                                                        parameter({"tpfilt"},
-                                                                  &Model::Tpfilt,
-                                                                  units::second,
-                                                                  "Tpfilt"),
-                                                        parameter(
-                                                            {"vq1"},
-                                                            &Model::Vq,
-                                                            0,
-                                                            units::one,
-                                                            "Vq"),
-                                                        parameter(
-                                                            {"vq2"},
-                                                            &Model::Vq,
-                                                            1,
-                                                            units::one,
-                                                            "Vq"),
-                                                        parameter({"vq3"},
-                                                                  &Model::Vq,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Vq"),
-                                                        parameter({"vq4"},
-                                                                  &Model::Vq,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Vq"),
-                                                        parameter({"iq1"},
-                                                                  &Model::Iq,
-                                                                  0,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"iq2"},
-                                                                  &Model::Iq,
-                                                                  1,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"iq3"},
-                                                                  &Model::Iq,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"iq4"},
-                                                                  &Model::Iq,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Iq"),
-                                                        parameter({"vp1"},
-                                                                  &Model::Vp,
-                                                                  0,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"vp2"},
-                                                                  &Model::Vp,
-                                                                  1,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"vp3"},
-                                                                  &Model::Vp,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"vp4"},
-                                                                  &Model::Vp,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Vp"),
-                                                        parameter({"ip1"},
-                                                                  &Model::Ip,
-                                                                  0,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter({"ip2"},
-                                                                  &Model::Ip,
-                                                                  1,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter({"ip3"},
-                                                                  &Model::Ip,
-                                                                  2,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter({"ip4"},
-                                                                  &Model::Ip,
-                                                                  3,
-                                                                  units::one,
-                                                                  "Ip"),
-                                                        parameter(
-                                                            {"pfflag"},
-                                                            &Model::PFFLAG,
-                                                            units::one,
-                                                            "Pfflag",
-                                                            parameterValidators::binary),
-                                                        parameter({"vflag"},
-                                                                  &Model::VFLAG,
-                                                                  units::one,
-                                                                  "Vflag",
-                                                                  parameterValidators::binary),
-                                                        parameter({"qflag"},
-                                                                  &Model::QFLAG,
-                                                                  units::one,
-                                                                  "Qflag",
-                                                                  parameterValidators::binary),
-                                                        parameter({"pflag"},
-                                                                  &Model::PFLAG,
-                                                                  units::one,
-                                                                  "Pflag",
-                                                                  parameterValidators::binary),
-                                                        parameter(
-                                                            {"pqflag"},
-                                                            &Model::PQFLAG,
-                                                            units::one,
-                                                            "Pqflag",
-                                                            parameterValidators::binary),
-                                                        localState(
-                                                            "initialP", &Model::initialP, "Initial p"),
-                                                        localState(
-                                                            "initialQ", &Model::initialQ, "Initial q"),
-                                                        localState("initialVref",
-                                                                   &Model::initialVref,
-                                                                   "Initial vref"),
-                                                        localState("initialPowerFactorAngle",
-                                                                   &Model::initialPowerFactorAngle,
-                                                                   "Initial power factor angle"),
-                                                        localState("voltageDipActive",
-                                                                   &Model::voltageDipActive,
-                                                                   "Voltage dip active"),
-                                                        localState("activeLimitHeld",
-                                                                   &Model::activeLimitHeld,
-                                                                   "Active limit held"),
-                                                        localState("activeLimitRelease",
-                                                                   &Model::activeLimitRelease,
-                                                                   "Active limit release"),
-                                                        localState("heldActiveLimit",
-                                                                   &Model::heldActiveLimit,
-                                                                   "Held active limit"),
-                                                        localState("heldPowerOrder",
-                                                                   &Model::heldPowerOrder,
-                                                                   "Held power order"),
-                                                        command({"thld2"},
-                                                                units::defunit,
-                                                                "Set thld2"),
-                                                        state({"Ipcmd"},
-                                                              units::one,
-                                                              0,
-                                                              "Solver variable Ipcmd when active"),
-                                                        state({"Iqcmd"},
-                                                              units::one,
-                                                              1,
-                                                              "Solver variable Iqcmd when active"),
-                                                        state({"Vf"},
-                                                              units::one,
-                                                              2,
-                                                              "Solver variable Vf when active"),
-                                                        state({"Pf"},
-                                                              units::one,
-                                                              3,
-                                                              "Solver variable Pf when active"),
-                                                        state({"Pord"},
-                                                              units::one,
-                                                              4,
-                                                              "Solver variable Pord when active"),
-                                                        state<Model>(
-                                                            {"Vpi"},
-                                                            units::one,
-                                                            [](const auto& model) {
-                                                                return model.cascadedVoltageControl() ||
-                                                                        model.QFLAG != 0 ?
-                                                                    5 :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable Vpi when active"),
-                                                        state<Model>(
-                                                            {"Qpi"},
-                                                            units::one,
-                                                            [](const auto& model) {
-                                                                return model
-                                                                           .cascadedVoltageControl() ?
-                                                                    6 :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable Qpi when active"),
-                                                        state<Model>(
-                                                            {"Qf"},
-                                                            units::one,
-                                                            [](const auto& model) {
-                                                                return !model
-                                                                            .cascadedVoltageControl() &&
-                                                                        model.QFLAG == 0 ?
-                                                                    5 :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable Qf when active"),
-                                                        state<Model>(
-                                                            {"SOC"},
-                                                            units::one,
-                                                            [](const auto& model) {
-                                                                return model.hasStorageSoc() ?
-                                                                    2 +
-                                                                        model
-                                                                            .storageSocStateIndex() :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable SOC when active"),
-                                                        state<Model>(
-                                                            {"PgenFilter"},
-                                                            units::one,
-                                                            [](const auto& model) {
-                                                                return model.PFFLAG == 1 &&
-                                                                        model
-                                                                            .supportsPowerFactorControl() ?
-                                                                    2 +
-                                                                        model
-                                                                            .powerFactorFilterStateIndex() :
-                                                                    kInvalidLocation;
-                                                            },
-                                                            "Solver variable PgenFilter when active")});
+    static const auto description = ModelDescription::define<Model>("REECA1",
+                                                                    &RenewableComponent::
+                                                                        getModelDescription(),
+                                                                    {parameter({"vdip"},
+                                                                               &Model::Vdip,
+                                                                               units::one,
+                                                                               "Vdip"),
+                                                                     parameter({"vup"},
+                                                                               &Model::Vup,
+                                                                               units::one,
+                                                                               "Vup"),
+                                                                     parameter({"trv"},
+                                                                               &Model::Trv,
+                                                                               units::second,
+                                                                               "Trv"),
+                                                                     parameter({"dbd1"},
+                                                                               &Model::dbd1,
+                                                                               units::one,
+                                                                               "Dbd1"),
+                                                                     parameter({"dbd2"},
+                                                                               &Model::dbd2,
+                                                                               units::one,
+                                                                               "Dbd2"),
+                                                                     parameter({"kqv"},
+                                                                               &Model::Kqv,
+                                                                               units::one,
+                                                                               "Kqv"),
+                                                                     parameter({"iqh1"},
+                                                                               &Model::Iqh1,
+                                                                               units::one,
+                                                                               "Iqh1"),
+                                                                     parameter({"iql1"},
+                                                                               &Model::Iql1,
+                                                                               units::one,
+                                                                               "Iql1"),
+                                                                     parameter({"vref0"},
+                                                                               &Model::Vref0,
+                                                                               units::one,
+                                                                               "Vref0"),
+                                                                     parameter({"pfaref"},
+                                                                               &Model::pfaref,
+                                                                               units::one,
+                                                                               "Pfaref"),
+                                                                     parameter({"iqfrz"},
+                                                                               &Model::Iqfrz,
+                                                                               units::one,
+                                                                               "Iqfrz"),
+                                                                     parameter({"thld"},
+                                                                               &Model::Thld,
+                                                                               units::second,
+                                                                               "Thld"),
+                                                                     parameter({"tp"},
+                                                                               &Model::Tp,
+                                                                               units::second,
+                                                                               "Tp"),
+                                                                     parameter({"qmax"},
+                                                                               &Model::QMax,
+                                                                               units::one,
+                                                                               "Qmax"),
+                                                                     parameter({"qmin"},
+                                                                               &Model::QMin,
+                                                                               units::one,
+                                                                               "Qmin"),
+                                                                     parameter({"vmax"},
+                                                                               &Model::VMAX,
+                                                                               units::one,
+                                                                               "Vmax"),
+                                                                     parameter({"vmin"},
+                                                                               &Model::VMIN,
+                                                                               units::one,
+                                                                               "Vmin"),
+                                                                     parameter(
+                                                                         {"kqp"},
+                                                                         &Model::Kqp,
+                                                                         units::one,
+                                                                         "Kqp"),
+                                                                     parameter(
+                                                                         {"kqi"},
+                                                                         &Model::Kqi,
+                                                                         units::one,
+                                                                         "Kqi"),
+                                                                     parameter(
+                                                                         {"kvp"},
+                                                                         &Model::Kvp,
+                                                                         units::one,
+                                                                         "Kvp"),
+                                                                     parameter(
+                                                                         {"kvi"},
+                                                                         &Model::Kvi,
+                                                                         units::one,
+                                                                         "Kvi"),
+                                                                     parameter({"vref1"},
+                                                                               &Model::Vref1,
+                                                                               units::one,
+                                                                               "Vref1"),
+                                                                     parameter({"tiq"},
+                                                                               &Model::Tiq,
+                                                                               units::second,
+                                                                               "Tiq"),
+                                                                     parameter({"dpmax"},
+                                                                               &Model::dPmax,
+                                                                               units::one,
+                                                                               "D pmax"),
+                                                                     parameter({"dpmin"},
+                                                                               &Model::dPmin,
+                                                                               units::one,
+                                                                               "D pmin"),
+                                                                     parameter({"pmax"},
+                                                                               &Model::PMAX,
+                                                                               units::one,
+                                                                               "Pmax"),
+                                                                     parameter({"pmin"},
+                                                                               &Model::PMIN,
+                                                                               units::one,
+                                                                               "Pmin"),
+                                                                     parameter({"imax"},
+                                                                               &Model::Imax,
+                                                                               units::one,
+                                                                               "Imax"),
+                                                                     parameter({"tpord"},
+                                                                               &Model::Tpord,
+                                                                               units::second,
+                                                                               "Tpord"),
+                                                                     parameter({"tpfilt"},
+                                                                               &Model::Tpfilt,
+                                                                               units::second,
+                                                                               "Tpfilt"),
+                                                                     parameter({"vq1"},
+                                                                               &Model::Vq,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"vq2"},
+                                                                               &Model::Vq,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"vq3"},
+                                                                               &Model::Vq,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"vq4"},
+                                                                               &Model::Vq,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Vq"),
+                                                                     parameter({"iq1"},
+                                                                               &Model::Iq,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"iq2"},
+                                                                               &Model::Iq,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"iq3"},
+                                                                               &Model::Iq,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"iq4"},
+                                                                               &Model::Iq,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Iq"),
+                                                                     parameter({"vp1"},
+                                                                               &Model::Vp,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"vp2"},
+                                                                               &Model::Vp,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"vp3"},
+                                                                               &Model::Vp,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"vp4"},
+                                                                               &Model::Vp,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Vp"),
+                                                                     parameter({"ip1"},
+                                                                               &Model::Ip,
+                                                                               0,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"ip2"},
+                                                                               &Model::Ip,
+                                                                               1,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"ip3"},
+                                                                               &Model::Ip,
+                                                                               2,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"ip4"},
+                                                                               &Model::Ip,
+                                                                               3,
+                                                                               units::one,
+                                                                               "Ip"),
+                                                                     parameter({"pfflag"},
+                                                                               &Model::PFFLAG,
+                                                                               units::one,
+                                                                               "Pfflag",
+                                                                               parameterValidators::
+                                                                                   binary),
+                                                                     parameter(
+                                                                         {"vflag"}, &Model::VFLAG, units::one, "Vflag", parameterValidators::binary),
+                                                                     parameter(
+                                                                         {"qflag"}, &Model::QFLAG, units::one, "Qflag", parameterValidators::binary),
+                                                                     parameter(
+                                                                         {"pflag"}, &Model::PFLAG, units::one, "Pflag", parameterValidators::binary),
+                                                                     parameter({"pqflag"},
+                                                                               &Model::PQFLAG,
+                                                                               units::one,
+                                                                               "Pqflag",
+                                                                               parameterValidators::
+                                                                                   binary),
+                                                                     localState("initialP",
+                                                                                &Model::initialP,
+                                                                                "Initial p"),
+                                                                     localState("initialQ",
+                                                                                &Model::initialQ,
+                                                                                "Initial q"),
+                                                                     localState(
+                                                                         "initialPLimitsAdjusted",
+                                                                         &Model::
+                                                                             initialPLimitsAdjusted,
+                                                                         "Initial P limits adjusted"),
+                                                                     localState(
+                                                                         "initialQLimitsAdjusted",
+                                                                         &Model::
+                                                                             initialQLimitsAdjusted,
+                                                                         "Initial Q limits adjusted"),
+                                                                     localState("initialVref",
+                                                                                &Model::initialVref,
+                                                                                "Initial vref"),
+                                                                     localState(
+                                                                         "initialPowerFactorAngle", &Model::initialPowerFactorAngle, "Initial power factor angle"),
+                                                                     localState("voltageDipActive",
+                                                                                &Model::
+                                                                                    voltageDipActive,
+                                                                                "Voltage dip active"),
+                                                                     localState(
+                                                                         "activeLimitHeld",
+                                                                         &Model::activeLimitHeld,
+                                                                         "Active limit held"),
+                                                                     localState(
+                                                                         "activeLimitRelease",
+                                                                         &Model::activeLimitRelease,
+                                                                         "Active limit release"),
+                                                                     localState(
+                                                                         "heldActiveLimit",
+                                                                         &Model::heldActiveLimit,
+                                                                         "Held active limit"),
+                                                                     localState(
+                                                                         "heldReactiveOrder", &Model::heldReactiveOrder, "Held reactive order"),
+                                                                     localState(
+                                                                         "reactiveInjectionHeld", &Model::reactiveInjectionHeld, "Reactive injection held"),
+                                                                     localState("reactiveInjectionRelease",
+                                                                                &Model::
+                                                                                    reactiveInjectionRelease,
+                                                                                "Reactive injection release"),
+                                                                     command({"thld2"},
+                                                                             units::defunit,
+                                                                             "Set thld2"),
+                                                                     state(
+                                                                         {"Ipcmd"},
+                                                                         units::one,
+                                                                         0,
+                                                                         "Solver variable Ipcmd when active"),
+                                                                     state(
+                                                                         {"Iqcmd"},
+                                                                         units::one,
+                                                                         1,
+                                                                         "Solver variable Iqcmd when active"),
+                                                                     state<Model>(
+                                                                         {"Vf"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .bypassVoltageFilter() ?
+                                                                                 voltageBypass :
+                                                                                 model
+                                                                                     .algebraicStateCount();
+                                                                         },
+                                                                         "Measured voltage"),
+                                                                     state<Model>(
+                                                                         {"Pf"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .algebraicStateCount() +
+                                                                                 model
+                                                                                     .powerFilterIndex();
+                                                                         },
+                                                                         "Filtered power reference"),
+                                                                     state<Model>(
+                                                                         {"Pord"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .algebraicStateCount() +
+                                                                                 model
+                                                                                     .powerOrderIndex();
+                                                                         },
+                                                                         "Power order state"),
+                                                                     state<Model>(
+                                                                         {"Vpi"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model.QFLAG !=
+                                                                                     0 ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .reactiveFilterIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable Vpi when active"),
+                                                                     state<Model>(
+                                                                         {"Qpi"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .cascadedVoltageControl() ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .reactivePowerIntegratorIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable Qpi when active"),
+                                                                     state<Model>(
+                                                                         {"Qf"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             if (model.QFLAG != 0) {
+                                                                                 return kInvalidLocation;
+                                                                             }
+                                                                             return model
+                                                                                        .bypassReactiveFilter() ?
+                                                                                 model
+                                                                                     .reactiveBypassIndex() :
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .reactiveFilterIndex();
+                                                                         },
+                                                                         "Reactive current order"),
+                                                                     state<Model>(
+                                                                         {"SOC"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model
+                                                                                        .hasStorageSoc() ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .storageSocStateIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable SOC when active"),
+                                                                     state<Model>(
+                                                                         {"PgenFilter"},
+                                                                         units::one,
+                                                                         [](const auto& model) {
+                                                                             return model.PFFLAG ==
+                                                                                         1 &&
+                                                                                     model
+                                                                                         .supportsPowerFactorControl() ?
+                                                                                 model.algebraicStateCount() +
+                                                                                     model
+                                                                                         .powerFactorFilterStateIndex() :
+                                                                                 kInvalidLocation;
+                                                                         },
+                                                                         "Solver variable PgenFilter when active")});
     return description;
 }
 
@@ -461,6 +562,21 @@ void REECA1::updateInputSize()
 {
     m_inputSize =
         4 + (PFLAG == 1 ? 1 : 0) + (cascadedVoltageControl() ? 1 : 0) + (hasStorageSoc() ? 1 : 0);
+}
+
+void REECA1::usePlantVoltageReference()
+{
+    if (checkFlag(DYN_INITIALIZED) || QFLAG == 0) {
+        throw InvalidParameterValue(
+            "REECA1 plant voltage reference requires an uninitialized voltage loop");
+    }
+    const bool hadCascadedLoop = cascadedVoltageControl();
+    plantVoltageReference = true;
+    updateInputSize();
+    if (hadCascadedLoop) {
+        offsets.unload(true);
+        alert(this, STATE_COUNT_DECREASE);
+    }
 }
 
 CoreObject* REECA1::clone(CoreObject* obj) const
@@ -513,11 +629,18 @@ CoreObject* REECA1::clone(CoreObject* obj) const
     out->initialQ = initialQ;
     out->initialVref = initialVref;
     out->initialPowerFactorAngle = initialPowerFactorAngle;
+    out->strictInitialLimitChecking = strictInitialLimitChecking;
+    out->plantVoltageReference = plantVoltageReference;
+    out->updateInputSize();
+    out->initialPLimitsAdjusted = initialPLimitsAdjusted;
+    out->initialQLimitsAdjusted = initialQLimitsAdjusted;
     out->voltageDipActive = voltageDipActive;
     out->activeLimitHeld = activeLimitHeld;
+    out->reactiveInjectionHeld = reactiveInjectionHeld;
     out->activeLimitRelease = activeLimitRelease;
+    out->reactiveInjectionRelease = reactiveInjectionRelease;
     out->heldActiveLimit = heldActiveLimit;
-    out->heldPowerOrder = heldPowerOrder;
+    out->heldReactiveOrder = heldReactiveOrder;
     return out;
 }
 
@@ -549,30 +672,29 @@ std::span<const RenewablePort> REECA1::outputPorts() const
 
 void REECA1::set(std::string_view param, double val, units::unit unitType)
 {
-    if (isSetHandled(REECA1::getModelDescription().trySet(*this, param, val, unitType))) {
-        if (param == "vflag" || param == "qflag" || param == "pflag") {
-            updateInputSize();
-        }
-        return;
-    }
+    const auto previousRoots = rootCount();
     const auto key = gmlc::utilities::convertToLowerCase(std::string{param});
-    if (key != param &&
-        isSetHandled(REECA1::getModelDescription().trySetLocal(*this, key, val, unitType))) {
+    const auto& description = REECA1::getModelDescription();
+    if (isSetHandled(description.trySet(*this, param, val, unitType)) ||
+        (key != param && isSetHandled(description.trySetLocal(*this, key, val, unitType)))) {
         if (key == "vflag" || key == "qflag" || key == "pflag") {
             updateInputSize();
         }
-        return;
-    }
-    if (key == "thld2") {
-        const bool hadRoots = Thld2 > 0.0;
+    } else if (key == "thld2") {
         Thld2 = val;
-        const bool hasRoots = Thld2 > 0.0;
-        if (hadRoots != hasRoots) {
-            offsets.local().local.algRoots = hasRoots ? 2 : 0;
-            alert(this, hasRoots ? ROOT_COUNT_INCREASE : ROOT_COUNT_DECREASE);
+        if (Thld2 <= 0.0) {
+            activeLimitHeld = false;
         }
     } else {
         RenewableComponent::set(param, val, unitType);
+    }
+    if (key == "thld" && Thld == 0.0) {
+        reactiveInjectionHeld = false;
+    }
+    const auto nextRoots = rootCount();
+    if (previousRoots != nextRoots) {
+        offsets.local().local.algRoots = nextRoots;
+        alert(this, nextRoots > previousRoots ? ROOT_COUNT_INCREASE : ROOT_COUNT_DECREASE);
     }
 }
 
@@ -590,7 +712,7 @@ double REECA1::get(std::string_view param, units::unit unitType) const
     return RenewableComponent::get(param, unitType);
 }
 
-void REECA1::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
+void REECA1::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
     const std::array<double, 27> inputs{Vdip, Vup,  Trv,   dbd1,   dbd2,  Kqv,   Iqh1, Iql1, Vref0,
                                         Tp,   Tiq,  Tpord, Tpfilt, dPmax, dPmin, PMAX, PMIN, Imax,
@@ -598,11 +720,10 @@ void REECA1::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
     if (std::any_of(inputs.begin(),
                     inputs.end(),
                     [](double stateValue) { return !std::isfinite(stateValue); }) ||
-        !std::isfinite(Vq[0]) || !std::isfinite(Iq[0]) || !std::isfinite(Vp[0]) ||
-        !std::isfinite(Ip[0]) || Trv <= 0 || Tiq <= 0 || Tpord < 0 || Tpfilt <= 0 || Vdip >= Vup ||
-        dbd1 > 0 || dbd2 < 0 || Iqh1 < Iql1 || dPmax < 0 || dPmin > 0 || PMAX < PMIN ||
-        QMax < QMin || Imax < 0 || !std::isfinite(Iqfrz) || !std::isfinite(Thld) ||
-        !std::isfinite(Thld2) || (PQFLAG != 0 && PQFLAG != 1) || (VFLAG != 0 && VFLAG != 1) ||
+        Trv < 0 || Tiq < 0 || Tpord < 0 || Tpfilt <= 0 || Vdip >= Vup || dbd1 > 0 || dbd2 < 0 ||
+        Iqh1 < Iql1 || dPmax < 0 || dPmin > 0 || PMAX < PMIN || QMax < QMin || Imax < 0 ||
+        !std::isfinite(Iqfrz) || !std::isfinite(Thld) || !std::isfinite(Thld2) ||
+        (PQFLAG != 0 && PQFLAG != 1) || (VFLAG != 0 && VFLAG != 1) ||
         (PFFLAG != 0 && !supportsPowerFactorControl()) || (QFLAG != 0 && QFLAG != 1) ||
         (PFFLAG == 1 && pfaref != kNullVal &&
          (!std::isfinite(pfaref) || std::abs(pfaref) >= 1.5707963267948966))) {
@@ -611,51 +732,46 @@ void REECA1::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
     if (PFLAG == 1 && Tpord == 0.0) {
         throw InvalidParameterValue("REECA1 PFLAG=1 with Tpord=0 is not implemented");
     }
-    if (Iqfrz != 0.0 || Thld != 0.0 || Thld2 < 0.0) {
-        throw InvalidParameterValue(
-            "REECA1 reactive-current hold is not implemented or Thld2 is negative");
+    if (Thld2 < 0.0) {
+        throw InvalidParameterValue("REECA1 Thld2 must be nonnegative");
     }
-    const bool noQCurve = disabledCurve(Vq, Iq);
-    const bool noPCurve = disabledCurve(Vp, Ip);
-    for (std::size_t index = 1; index < 4; ++index) {
-        if (!std::isfinite(Vq[index]) || !std::isfinite(Iq[index]) || !std::isfinite(Vp[index]) ||
-            !std::isfinite(Ip[index]) ||
-            (!noQCurve && (Vq[index] <= Vq[index - 1] || Iq[index] < Iq[index - 1])) ||
-            (!noPCurve && (Vp[index] <= Vp[index - 1] || Ip[index] < Ip[index - 1]))) {
-            throw InvalidParameterValue("REECA1 V-I limit curves must increase");
-        }
-    }
+    validateCurve(Vq, Iq, "REECA1 VDL1");
+    validateCurve(Vp, Ip, "REECA1 VDL2");
+    strictInitialLimitChecking =
+        CHECK_CONTROLFLAG(flags, static_cast<std::uint32_t>(STRICT_EXCITER_LIMITS));
+    initialPLimitsAdjusted = false;
+    initialQLimitsAdjusted = false;
     auto& local = offsets.local().local;
-    local.algSize = 2;
+    local.algSize = algebraicStateCount();
     local.diffSize = baseDifferentialStateCount() + (hasStorageSoc() ? 1 : 0) +
         ((PFFLAG == 1 && supportsPowerFactorControl()) ? 1 : 0);
     local.jacSize = (cascadedVoltageControl() ? 54 : 42) + (hasStorageSoc() ? 4 : 0) +
+        ((local.algSize - 2) * (local.diffSize + m_inputSize + 1)) +
         ((PFFLAG == 1 && supportsPowerFactorControl()) ? 6 : 0);
-    local.algRoots = Thld2 > 0.0 ? 2 : 0;
+    local.algRoots = rootCount();
     local.diffRoots = 0;
     voltageDipActive = false;
     activeLimitHeld = false;
+    reactiveInjectionHeld = false;
     activeLimitRelease = time0;
+    reactiveInjectionRelease = time0;
     heldActiveLimit = 0.0;
-    heldPowerOrder = 0.0;
+    heldReactiveOrder = 0.0;
     prevTime = time0;
 }
 
-double REECA1::curve(double voltage,
-                     const std::array<double, 4>& points,
-                     const std::array<double, 4>& currents)
+count_t REECA1::rootCount() const
 {
-    if (voltage <= points[0]) {
-        return currents[0];
-    }
-    for (std::size_t index = 1; index < 4; ++index) {
-        if (voltage <= points[index]) {
-            return currents[index - 1] +
-                ((currents[index] - currents[index - 1]) * (voltage - points[index - 1]) /
-                 (points[index] - points[index - 1]));
-        }
-    }
-    return currents[3];
+    const bool activeHold = Thld2 > 0.0;
+    const bool reactiveHold = Thld != 0.0;
+    const bool dipEvent = activeHold || reactiveHold || bypassReactiveFilter();
+    return static_cast<count_t>(dipEvent) + static_cast<count_t>(activeHold) +
+        static_cast<count_t>(reactiveHold);
+}
+
+double REECA1::measuredVoltage(const IOdata& inputs, const double state[]) const
+{
+    return bypassVoltageFilter() ? inputs[0] : state[voltageFilter];
 }
 
 double REECA1::voltageReference(const IOdata& inputs, const double state[]) const
@@ -667,8 +783,9 @@ double REECA1::voltageReference(const IOdata& inputs, const double state[]) cons
         return initialVref + optionalIncrement(inputs, 2);
     }
     const double qReference = reactivePowerReference(inputs, state);
-    const double qError = std::clamp(qReference, QMin, QMax) - reactivePowerFeedback(inputs);
-    return std::clamp((Kqp * qError) + state[reactivePowerIntegrator], VMIN, VMAX);
+    const auto [qmin, qmax] = reactiveReferenceLimits();
+    const double qError = std::clamp(qReference, qmin, qmax) - reactivePowerFeedback(inputs);
+    return std::clamp((Kqp * qError) + state[reactivePowerIntegratorIndex()], VMIN, VMAX);
 }
 
 double REECA1::reactivePowerReference(const IOdata& inputs, const double state[]) const
@@ -687,84 +804,98 @@ double REECA1::reactivePowerFeedback(const IOdata& inputs) const
     return inputs[4];
 }
 
-double REECA1::reactiveControl(const IOdata& inputs, const double state[]) const
+double REECA1::reactiveOrder(const IOdata& inputs, const double state[], double measured) const
 {
-    if (QFLAG == 0) {
-        return state[reactiveFilter];
-    }
-    return state[reactiveFilter] + (Kvp * (voltageReference(inputs, state) - state[voltageFilter]));
+    const auto [qmin, qmax] = reactiveReferenceLimits();
+    const double qref = std::clamp(reactivePowerReference(inputs, state), qmin, qmax);
+    return qref / std::max(measured, 0.01);
 }
 
-double REECA1::activeLimit(const IOdata& inputs, const double state[]) const
+double REECA1::reactiveCurrent(const IOdata& inputs, const double state[], double measured) const
 {
-    const double voltage = inputs[0];
-    const double err = initialVref - state[voltageFilter];
-    double deadband = 0.0;
-    if (err > dbd2) {
-        deadband = err - dbd2;
-    } else if (err < dbd1) {
-        deadband = err - dbd1;
+    if (bypassReactiveFilter()) {
+        return voltageDipActive ? heldReactiveOrder : reactiveOrder(inputs, state, measured);
     }
-    const double injection =
-        useVoltageInjection(voltage) ? std::clamp(Kqv * deadband, Iql1, Iqh1) : 0.0;
-    const double ipCap =
-        disabledCurve(Vp, Ip) ? Imax : std::min(Imax, curve(state[voltageFilter], Vp, Ip));
+    const double filtered = state[reactiveFilterIndex()];
+    return QFLAG == 0 ? filtered : filtered + (Kvp * (voltageReference(inputs, state) - measured));
+}
+
+double REECA1::dipInjection(double voltage, double measured) const
+{
+    if (!useVoltageInjection(voltage)) {
+        if (!reactiveInjectionHeld) {
+            return 0.0;
+        }
+        if (Thld > 0.0) {
+            return Iqfrz;
+        }
+    }
+    const double err = initialVref - measured;
+    const double deadband = err - std::clamp(err, dbd1, dbd2);
+    return std::clamp(Kqv * deadband, Iql1, Iqh1);
+}
+
+double REECA1::activeLimit(double measured, double reactive) const
+{
+    const double ipCap = curveLimit(measured, Vp, Ip, Imax);
     if (PQFLAG != 0) {
         return ipCap;
     }
-    const double iqCap =
-        disabledCurve(Vq, Iq) ? Imax : std::min(Imax, curve(state[voltageFilter], Vq, Iq));
-    const double reactiveCurrent =
-        std::clamp(reactiveControl(inputs, state) + injection, -iqCap, iqCap);
+    const double iqCap = curveLimit(measured, Vq, Iq, Imax);
+    const double limitedReactive = std::clamp(reactive, -iqCap, iqCap);
     return std::min(ipCap,
-                    std::sqrt(std::max(0.0, (Imax * Imax) - (reactiveCurrent * reactiveCurrent))));
+                    std::sqrt(std::max(0.0, (Imax * Imax) - (limitedReactive * limitedReactive))));
 }
 
-std::array<double, 2> REECA1::commands(const IOdata& inputs, const double state[]) const
+double REECA1::selectedPowerOrder(const double state[]) const
+{
+    if (Tpord != 0.0) {
+        return state[powerOrderIndex()];
+    }
+    // With no power-order lag, WECC bypasses its dip freeze and retains the limits.
+    const auto [pmin, pmax] = activeReferenceLimits();
+    return std::clamp(state[powerFilterIndex()], pmin, pmax);
+}
+
+std::pair<double, double> REECA1::activeReferenceLimits() const
+{
+    if (initialPLimitsAdjusted) {
+        return {std::min(PMIN, initialP), std::max(PMAX, initialP)};
+    }
+    return {PMIN, PMAX};
+}
+
+std::pair<double, double> REECA1::reactiveReferenceLimits() const
+{
+    if (initialQLimitsAdjusted) {
+        return {std::min(QMin, initialQ), std::max(QMax, initialQ)};
+    }
+    return {QMin, QMax};
+}
+
+std::array<double, 4> REECA1::commands(const IOdata& inputs, const double state[]) const
 {
     const double voltage = inputs[0];
-    if (Tpord == 0.0 && Thld2 == 0.0 && voltageDip(voltage)) {
-        throw InvalidParameterValue(
-            "REECA1 zero-Tpord power-order hold during a voltage dip is not implemented");
-    }
-    const double voltagePoint = std::max(voltage, 0.01);
-    const double err = initialVref - state[voltageFilter];
-    double deadband = 0.0;
-    if (err > dbd2) {
-        deadband = err - dbd2;
-    } else if (err < dbd1) {
-        deadband = err - dbd1;
-    }
-    const double injection =
-        useVoltageInjection(voltage) ? std::clamp(Kqv * deadband, Iql1, Iqh1) : 0.0;
-    const double iqCap =
-        disabledCurve(Vq, Iq) ? Imax : std::min(Imax, curve(state[voltageFilter], Vq, Iq));
-    double activePowerOrder = state[powerOrder];
-    if (Tpord == 0.0) {
-        activePowerOrder = std::clamp(state[powerFilter], PMIN, PMAX);
-        if (voltageDipActive) {
-            activePowerOrder = heldPowerOrder;
-        }
-    }
-    const double rawIp = activePowerOrder / voltagePoint;
-    const double rawIq = reactiveControl(inputs, state) + injection;
-    const double ipCap = activeLimitHeld ? heldActiveLimit : activeLimit(inputs, state);
+    const double measured = measuredVoltage(inputs, state);
+    const double rawIp = selectedPowerOrder(state) / std::max(voltage, 0.01);
+    const double baseIq = reactiveCurrent(inputs, state, measured);
+    const double rawIq = baseIq + dipInjection(voltage, measured);
+    const double iqCap = curveLimit(measured, Vq, Iq, Imax);
+    const double ipCap = activeLimitHeld ? heldActiveLimit : activeLimit(measured, rawIq);
     const auto [ipMin, ipMax] = activeCurrentBounds(inputs, state, ipCap);
-    double activeCurrent = 0.0;
-    double reactiveCurrent = 0.0;
-    if (PQFLAG == 0) {
-        reactiveCurrent = std::clamp(rawIq, -iqCap, iqCap);
-        activeCurrent = std::clamp(rawIp, ipMin, ipMax);
-    } else {
-        activeCurrent = std::clamp(rawIp, ipMin, ipMax);
-        reactiveCurrent = std::clamp(
-            rawIq,
-            -std::min(iqCap,
-                      std::sqrt(std::max(0.0, (Imax * Imax) - (activeCurrent * activeCurrent)))),
-            std::min(iqCap,
-                     std::sqrt(std::max(0.0, (Imax * Imax) - (activeCurrent * activeCurrent)))));
+    const double active = std::clamp(rawIp, ipMin, ipMax);
+    const double reactiveCap = (PQFLAG == 0) ?
+        iqCap :
+        std::min(iqCap, std::sqrt(std::max(0.0, (Imax * Imax) - (active * active))));
+    const double reactive = std::clamp(rawIq, -reactiveCap, reactiveCap);
+    std::array<double, 4> result{active, -reactive};
+    if (bypassVoltageFilter()) {
+        result[voltageBypass] = measured;
     }
-    return {activeCurrent, -reactiveCurrent};
+    if (bypassReactiveFilter()) {
+        result[reactiveBypassIndex()] = baseIq;
+    }
+    return result;
 }
 
 double REECA1::generatorSpeed(const IOdata& inputs) const
@@ -789,10 +920,11 @@ std::array<double, 7> REECA1::rates(const IOdata& inputs, const double state[]) 
     const double pref =
         (((external == kNullVal ? initialP : external) + optionalIncrement(inputs, 1)) / speed) +
         activeReferenceAdjustment(inputs);
-    const double qref = std::clamp(reactivePowerReference(inputs, state), QMin, QMax);
-    const double pRate = std::clamp((pref - state[powerFilter]) / Tpfilt, dPmin, dPmax);
-    result[0] = (voltage - state[voltageFilter]) / Trv;
-    result[1] = pRate;
+    const double pRate = std::clamp((pref - state[powerFilterIndex()]) / Tpfilt, dPmin, dPmax);
+    if (!bypassVoltageFilter()) {
+        result[voltageFilter] = (voltage - state[voltageFilter]) / Trv;
+    }
+    result[powerFilterIndex()] = pRate;
     if (dipMode(voltage)) {
         if (hasStorageSoc()) {
             result[storageSocStateIndex()] = storageSocRate(inputs);
@@ -804,17 +936,23 @@ std::array<double, 7> REECA1::rates(const IOdata& inputs, const double state[]) 
         }
         return result;
     }
-    result[2] = Tpord == 0.0 ?
+    const auto [pmin, pmax] = activeReferenceLimits();
+    result[powerOrderIndex()] = Tpord == 0.0 ?
         0.0 :
-        (std::clamp(speed * state[powerFilter], PMIN, PMAX) - state[powerOrder]) / Tpord;
+        (std::clamp(speed * state[powerFilterIndex()], pmin, pmax) - state[powerOrderIndex()]) /
+            Tpord;
     if (QFLAG != 0) {
-        const double qError = qref - reactivePowerFeedback(inputs);
-        const double qPiRate = cascadedVoltageControl() ? Kqi * qError : 0.0;
-        const double vPiRate = Kvi * (voltageReference(inputs, state) - state[voltageFilter]);
-        result[3] = vPiRate;
-        result[4] = qPiRate;
-    } else {
-        result[3] = ((qref / std::max(voltage, 0.01)) - state[reactiveFilter]) / Tiq;
+        const double vPiRate =
+            Kvi * (voltageReference(inputs, state) - measuredVoltage(inputs, state));
+        result[reactiveFilterIndex()] = vPiRate;
+        if (cascadedVoltageControl()) {
+            const auto [qmin, qmax] = reactiveReferenceLimits();
+            const double qref = std::clamp(reactivePowerReference(inputs, state), qmin, qmax);
+            result[reactivePowerIntegratorIndex()] = Kqi * (qref - reactivePowerFeedback(inputs));
+        }
+    } else if (!bypassReactiveFilter()) {
+        result[reactiveFilterIndex()] =
+            (reactiveOrder(inputs, state, voltage) - state[reactiveFilterIndex()]) / Tiq;
     }
     if (hasStorageSoc()) {
         result[storageSocStateIndex()] = storageSocRate(inputs);
@@ -849,65 +987,78 @@ void REECA1::dynObjectInitializeB(const IOdata& inputs,
                 "REECC1 initial power-factor angle must be within +/- pi/2");
         }
     }
-    if (Thld2 > 0.0 && voltageDip(inputs[0])) {
-        throw InvalidParameterValue("REECA1 must initialize outside voltage-dip range");
+    auto* host = getParent() != nullptr ? getParent() : this;
+    const auto applyInitialLimit =
+        [this, host](double value, double lower, double upper, const char* quantity) {
+            if (value >= lower && value <= upper) {
+                return false;
+            }
+            if (strictInitialLimitChecking) {
+                throw InvalidParameterValue(
+                    "REECA1 initial " + std::string{quantity} + " outside reference limits for " +
+                    host->getName() + ": " + std::to_string(value) + " pu (" +
+                    std::to_string(lower) + " to " + std::to_string(upper) + ")");
+            }
+            logging::warning(host,
+                             "REECA1 initial {} {} pu is outside reference range [{}, {}]. "
+                             "Extending the range to the operating point for this run.",
+                             quantity,
+                             value,
+                             lower,
+                             upper);
+            return true;
+        };
+    initialPLimitsAdjusted = applyInitialLimit(initialP, PMIN, PMAX, "P");
+    initialQLimitsAdjusted =
+        (QFLAG == 0 || cascadedVoltageControl()) && applyInitialLimit(initialQ, QMin, QMax, "Q");
+    const bool startsInDip = voltageDip(inputs[0]);
+    voltageDipActive = trackDip() && startsInDip;
+    auto* state = m_state.data() + algebraicStateCount();
+    if (!bypassVoltageFilter()) {
+        state[voltageFilter] = inputs[0];
     }
-    if (initialP < PMIN || initialP > PMAX || initialQ < QMin || initialQ > QMax) {
-        const auto hostName =
-            (getParent() != nullptr) ? getParent()->getName() : std::string{"unknown"};
-        throw InvalidParameterValue("REECA1 initial power outside reference limits for " +
-                                    hostName + ": P=" + std::to_string(initialP) + " pu (" +
-                                    std::to_string(PMIN) + " to " + std::to_string(PMAX) +
-                                    "), Q=" + std::to_string(initialQ) + " pu (" +
-                                    std::to_string(QMin) + " to " + std::to_string(QMax) + ")");
-    }
-    m_state[2 + voltageFilter] = inputs[0];
-    m_state[2 + powerFilter] = initialP / generatorSpeed(inputs);
-    m_state[2 + powerOrder] = initialP;
+    state[powerFilterIndex()] = initialP / generatorSpeed(inputs);
+    state[powerOrderIndex()] = initialP;
     if (hasStorageSoc()) {
-        m_state[2 + storageSocStateIndex()] = initialStorageSoc();
+        state[storageSocStateIndex()] = initialStorageSoc();
     }
     if (PFFLAG == 1 && supportsPowerFactorControl()) {
-        m_state[2 + powerFactorFilterStateIndex()] = initialP;
+        state[powerFactorFilterStateIndex()] = initialP;
     }
-    const double injection = [&]() {
-        const double err = initialVref - inputs[0];
-        double deadband = 0.0;
-        if (err > dbd2) {
-            deadband = err - dbd2;
-        } else if (err < dbd1) {
-            deadband = err - dbd1;
-        }
-        return useVoltageInjection(inputs[0]) ? std::clamp(Kqv * deadband, Iql1, Iqh1) : 0.0;
-    }();
+    const double injection = dipInjection(inputs[0], inputs[0]);
     if (cascadedVoltageControl()) {
         // At the operating point the measured reactive power equals the
         // requested power in the usual case.  Preserve the general Q-PI
         // error as well, since an attached plant controller can provide a
         // nonzero reactive-power reference increment at initialization.
-        const double qError =
-            std::clamp(reactivePowerReference(inputs, m_state.data() + 2), QMin, QMax) -
+        const auto [qmin, qmax] = reactiveReferenceLimits();
+        const double qError = std::clamp(reactivePowerReference(inputs, state), qmin, qmax) -
             reactivePowerFeedback(inputs);
         const double voltageControlReference = std::clamp(inputs[0], VMIN, VMAX);
-        m_state[2 + reactivePowerIntegrator] = voltageControlReference - (Kqp * qError);
-        m_state[2 + reactiveFilter] =
+        state[reactivePowerIntegratorIndex()] = voltageControlReference - (Kqp * qError);
+        state[reactiveFilterIndex()] =
             (initialQ / inputs[0]) - injection - (Kvp * (voltageControlReference - inputs[0]));
     } else if (QFLAG != 0) {
-        m_state[2 + reactiveFilter] =
+        state[reactiveFilterIndex()] =
             (initialQ / inputs[0]) - injection - (Kvp * (initialVref - inputs[0]));
+    } else if (bypassReactiveFilter()) {
+        heldReactiveOrder = startsInDip ? (initialQ / inputs[0]) - injection :
+                                          reactiveOrder(inputs, state, inputs[0]);
     } else {
-        m_state[2 + reactiveFilter] = initialQ / inputs[0];
+        state[reactiveFilterIndex()] = (initialQ / inputs[0]) - (startsInDip ? injection : 0.0);
     }
-    heldPowerOrder = initialP;
-    heldActiveLimit = activeLimit(inputs, m_state.data() + 2);
-    const auto current = commands(inputs, m_state.data() + 2);
-    if (std::abs(current[0] - (initialP / inputs[0])) > 1e-8 ||
-        std::abs(current[1] + (initialQ / inputs[0])) > 1e-8) {
-        throw InvalidParameterValue("REECA1 initial P/Q exceeds current limits");
+    heldActiveLimit = activeLimit(inputs[0], reactiveCurrent(inputs, state, inputs[0]) + injection);
+    updateCommands(inputs);
+    if (std::abs(m_state[ipCommand] - (initialP / inputs[0])) > 1e-8 ||
+        std::abs(m_state[iqCommand] + (initialQ / inputs[0])) > 1e-8) {
+        throw InvalidParameterValue("REECA1 initial P/Q exceeds current limits for " +
+                                    host->getName() + " at V=" + std::to_string(inputs[0]) +
+                                    " pu, required Ip=" + std::to_string(initialP / inputs[0]) +
+                                    ", Iq=" + std::to_string(-initialQ / inputs[0]) +
+                                    ", limited Ip=" + std::to_string(m_state[ipCommand]) +
+                                    ", Iq=" + std::to_string(m_state[iqCommand]));
     }
-    m_state[ipCommand] = current[0];
-    m_state[iqCommand] = current[1];
-    fieldSet = {current[0], current[1]};
+    fieldSet = {m_state[ipCommand], m_state[iqCommand]};
 }
 
 void REECA1::derivative(const IOdata& inputs,
@@ -933,8 +1084,9 @@ void REECA1::residual(const IOdata& inputs,
     const auto loc = offsets.getLocations(stateData, resid, sMode, this);
     if (hasAlgebraic(sMode)) {
         const auto current = commands(inputs, loc.diffStateLoc);
-        loc.destLoc[ipCommand] = current[0] - loc.algStateLoc[ipCommand];
-        loc.destLoc[iqCommand] = current[1] - loc.algStateLoc[iqCommand];
+        for (index_t row = 0; row < loc.algSize; ++row) {
+            loc.destLoc[row] = current[row] - loc.algStateLoc[row];
+        }
     }
     if (hasDifferential(sMode)) {
         derivative(inputs, stateData, resid, sMode);
@@ -955,8 +1107,7 @@ void REECA1::algebraicUpdate(const IOdata& inputs,
     }
     const auto loc = offsets.getLocations(stateData, update, sMode, this);
     const auto current = commands(inputs, loc.diffStateLoc);
-    loc.destLoc[ipCommand] = current[0];
-    loc.destLoc[iqCommand] = current[1];
+    std::copy_n(current.begin(), loc.algSize, loc.destLoc);
 }
 
 void REECA1::jacobianElements(const IOdata& inputs,
@@ -970,8 +1121,9 @@ void REECA1::jacobianElements(const IOdata& inputs,
     const index_t diff = loc.diffOffset;
     const double* state = loc.diffStateLoc;
     if (hasAlgebraic(sMode)) {
-        matrixData.assign(alg + ipCommand, alg + ipCommand, -1.0);
-        matrixData.assign(alg + iqCommand, alg + iqCommand, -1.0);
+        for (index_t row = 0; row < loc.algSize; ++row) {
+            matrixData.assign(alg + row, alg + row, -1.0);
+        }
         constexpr double step = 1e-6;
         if (!isAlgebraicOnly(sMode)) {
             for (index_t column = 0; column < loc.diffSize; ++column) {
@@ -982,7 +1134,7 @@ void REECA1::jacobianElements(const IOdata& inputs,
                 minus[column] -= step;
                 const auto upper = commands(inputs, plus.data());
                 const auto lower = commands(inputs, minus.data());
-                for (index_t index = 0; index < 2; ++index) {
+                for (index_t index = 0; index < loc.algSize; ++index) {
                     matrixData.assign(alg + index,
                                       diff + column,
                                       (upper[index] - lower[index]) / (2 * step));
@@ -1000,7 +1152,7 @@ void REECA1::jacobianElements(const IOdata& inputs,
             lowerInputs[input] -= step;
             const auto upper = commands(upperInputs, state);
             const auto lower = commands(lowerInputs, state);
-            for (index_t output = 0; output < 2; ++output) {
+            for (index_t output = 0; output < loc.algSize; ++output) {
                 matrixData.assign(alg + output,
                                   inputLocs[input],
                                   (upper[output] - lower[output]) / (2 * step));
@@ -1010,117 +1162,141 @@ void REECA1::jacobianElements(const IOdata& inputs,
     if (!hasDifferential(sMode)) {
         return;
     }
-    matrixData.assign(diff + voltageFilter, diff + voltageFilter, (-1.0 / Trv) - stateData.cj);
-    matrixData.assignCheckCol(diff + voltageFilter, inputLocs[0], 1.0 / Trv);
+    if (!bypassVoltageFilter()) {
+        matrixData.assign(diff + voltageFilter, diff + voltageFilter, (-1.0 / Trv) - stateData.cj);
+        matrixData.assignCheckCol(diff + voltageFilter, inputLocs[0], 1.0 / Trv);
+    }
     const double external = inputs.size() > 3 ? inputs[3] : kNullVal;
     const double speed = generatorSpeed(inputs);
     const double rawPref =
         (external == kNullVal ? initialP : external) + optionalIncrement(inputs, 1);
     const double pref = (rawPref / speed) + activeReferenceAdjustment(inputs);
-    const double pRaw = (pref - state[powerFilter]) / Tpfilt;
+    const double pRaw = (pref - state[powerFilterIndex()]) / Tpfilt;
     const bool pFree = pRaw > dPmin && pRaw < dPmax;
-    matrixData.assign(diff + powerFilter,
-                      diff + powerFilter,
+    matrixData.assign(diff + powerFilterIndex(),
+                      diff + powerFilterIndex(),
                       (pFree ? -1.0 / Tpfilt : 0.0) - stateData.cj);
     if (pFree && inputLocs.size() > 1 && inputs.size() > 1 && inputs[1] != kNullVal) {
-        matrixData.assignCheckCol(diff + powerFilter, inputLocs[1], 1.0 / (speed * Tpfilt));
+        matrixData.assignCheckCol(diff + powerFilterIndex(), inputLocs[1], 1.0 / (speed * Tpfilt));
     }
     if (pFree && inputLocs.size() > 3 && external != kNullVal) {
-        matrixData.assignCheckCol(diff + powerFilter, inputLocs[3], 1.0 / (speed * Tpfilt));
+        matrixData.assignCheckCol(diff + powerFilterIndex(), inputLocs[3], 1.0 / (speed * Tpfilt));
     }
     if (PFLAG == 1 && pFree && std::cmp_greater(inputLocs.size(), speedInputIndex())) {
-        matrixData.assignCheckCol(diff + powerFilter,
+        matrixData.assignCheckCol(diff + powerFilterIndex(),
                                   inputLocs[speedInputIndex()],
                                   -rawPref / (speed * speed * Tpfilt));
     }
     if (pFree) {
-        activeReferenceJacobian(inputLocs, matrixData, diff + powerFilter, 1.0 / Tpfilt);
+        activeReferenceJacobian(inputLocs, matrixData, diff + powerFilterIndex(), 1.0 / Tpfilt);
     }
     if (dipMode(inputs[0])) {
-        matrixData.assign(diff + powerOrder, diff + powerOrder, -stateData.cj);
-        matrixData.assign(diff + reactiveFilter, diff + reactiveFilter, -stateData.cj);
+        matrixData.assign(diff + powerOrderIndex(), diff + powerOrderIndex(), -stateData.cj);
+        if (!bypassReactiveFilter()) {
+            matrixData.assign(diff + reactiveFilterIndex(),
+                              diff + reactiveFilterIndex(),
+                              -stateData.cj);
+        }
         if (cascadedVoltageControl()) {
-            matrixData.assign(diff + reactivePowerIntegrator,
-                              diff + reactivePowerIntegrator,
+            matrixData.assign(diff + reactivePowerIntegratorIndex(),
+                              diff + reactivePowerIntegratorIndex(),
                               -stateData.cj);
         }
     } else {
-        matrixData.assign(diff + powerOrder,
-                          diff + powerOrder,
+        matrixData.assign(diff + powerOrderIndex(),
+                          diff + powerOrderIndex(),
                           (Tpord == 0.0 ? 0.0 : -1.0 / Tpord) - stateData.cj);
-        const double selectedPower = speed * state[powerFilter];
-        if (Tpord != 0.0 && selectedPower > PMIN && selectedPower < PMAX) {
-            matrixData.assign(diff + powerOrder, diff + powerFilter, speed / Tpord);
+        const double selectedPower = speed * state[powerFilterIndex()];
+        const auto [pmin, pmax] = activeReferenceLimits();
+        if (Tpord != 0.0 && selectedPower > pmin && selectedPower < pmax) {
+            matrixData.assign(diff + powerOrderIndex(), diff + powerFilterIndex(), speed / Tpord);
             if (PFLAG == 1 && std::cmp_greater(inputLocs.size(), speedInputIndex())) {
-                matrixData.assignCheckCol(diff + powerOrder,
+                matrixData.assignCheckCol(diff + powerOrderIndex(),
                                           inputLocs[speedInputIndex()],
-                                          state[powerFilter] / Tpord);
+                                          state[powerFilterIndex()] / Tpord);
             }
         }
-        if (QFLAG == 0) {
-            matrixData.assign(diff + reactiveFilter,
-                              diff + reactiveFilter,
+        const auto [qmin, qmax] = reactiveReferenceLimits();
+        if (QFLAG == 0 && !bypassReactiveFilter()) {
+            matrixData.assign(diff + reactiveFilterIndex(),
+                              diff + reactiveFilterIndex(),
                               (-1.0 / Tiq) - stateData.cj);
             const double qRaw = reactivePowerReference(inputs, state);
-            const double qref = std::clamp(qRaw, QMin, QMax);
+            const double qref = std::clamp(qRaw, qmin, qmax);
             const double voltage = std::max(inputs[0], 0.01);
             if (inputs[0] > 0.01) {
-                matrixData.assignCheckCol(diff + reactiveFilter,
+                matrixData.assignCheckCol(diff + reactiveFilterIndex(),
                                           inputLocs[0],
                                           -qref / (voltage * voltage * Tiq));
             }
-            if (qRaw > QMin && qRaw < QMax && inputLocs.size() > 2 && inputs.size() > 2 &&
+            if (qRaw > qmin && qRaw < qmax && inputLocs.size() > 2 && inputs.size() > 2 &&
                 inputs[2] != kNullVal) {
-                matrixData.assignCheckCol(diff + reactiveFilter,
+                matrixData.assignCheckCol(diff + reactiveFilterIndex(),
                                           inputLocs[2],
                                           1.0 / (voltage * Tiq));
             }
-            if (PFFLAG == 1 && supportsPowerFactorControl() && qRaw > QMin && qRaw < QMax) {
-                matrixData.assign(diff + reactiveFilter,
+            if (PFFLAG == 1 && supportsPowerFactorControl() && qRaw > qmin && qRaw < qmax) {
+                matrixData.assign(diff + reactiveFilterIndex(),
                                   diff + powerFactorFilterStateIndex(),
                                   std::tan(initialPowerFactorAngle) / (voltage * Tiq));
             }
-        } else {
+        } else if (QFLAG != 0) {
             const double qRaw = reactivePowerReference(inputs, state);
-            const bool qFree = qRaw > QMin && qRaw < QMax;
-            matrixData.assign(diff + reactiveFilter, diff + reactiveFilter, -stateData.cj);
-            matrixData.assign(diff + reactiveFilter, diff + voltageFilter, -Kvi);
+            const bool qFree = qRaw > qmin && qRaw < qmax;
+            matrixData.assign(diff + reactiveFilterIndex(),
+                              diff + reactiveFilterIndex(),
+                              -stateData.cj);
+            if (bypassVoltageFilter()) {
+                matrixData.assignCheckCol(diff + reactiveFilterIndex(), inputLocs[0], -Kvi);
+            } else {
+                matrixData.assign(diff + reactiveFilterIndex(), diff + voltageFilter, -Kvi);
+            }
             if (cascadedVoltageControl()) {
-                const double qError = std::clamp(qRaw, QMin, QMax) - reactivePowerFeedback(inputs);
-                const double qPiRaw = (Kqp * qError) + state[reactivePowerIntegrator];
+                const double qError = std::clamp(qRaw, qmin, qmax) - reactivePowerFeedback(inputs);
+                const double qPiRaw = (Kqp * qError) + state[reactivePowerIntegratorIndex()];
                 const bool qPiFree = qPiRaw > VMIN && qPiRaw < VMAX;
-                matrixData.assign(diff + reactivePowerIntegrator,
-                                  diff + reactivePowerIntegrator,
+                matrixData.assign(diff + reactivePowerIntegratorIndex(),
+                                  diff + reactivePowerIntegratorIndex(),
                                   -stateData.cj);
                 if (qFree && inputLocs.size() > 2 && inputs.size() > 2 && inputs[2] != kNullVal) {
-                    matrixData.assignCheckCol(diff + reactivePowerIntegrator, inputLocs[2], Kqi);
+                    matrixData.assignCheckCol(diff + reactivePowerIntegratorIndex(),
+                                              inputLocs[2],
+                                              Kqi);
                 }
                 if (qFree && inputLocs.size() > 4 && inputs.size() > 4 && inputs[4] != kNullVal) {
-                    matrixData.assignCheckCol(diff + reactivePowerIntegrator, inputLocs[4], -Kqi);
+                    matrixData.assignCheckCol(diff + reactivePowerIntegratorIndex(),
+                                              inputLocs[4],
+                                              -Kqi);
                 }
                 if (PFFLAG == 1 && supportsPowerFactorControl() && qFree) {
-                    matrixData.assign(diff + reactivePowerIntegrator,
+                    matrixData.assign(diff + reactivePowerIntegratorIndex(),
                                       diff + powerFactorFilterStateIndex(),
                                       Kqi * std::tan(initialPowerFactorAngle));
                 }
                 if (qPiFree) {
-                    matrixData.assign(diff + reactiveFilter, diff + reactivePowerIntegrator, Kvi);
+                    matrixData.assign(diff + reactiveFilterIndex(),
+                                      diff + reactivePowerIntegratorIndex(),
+                                      Kvi);
                     if (qFree && inputLocs.size() > 2 && inputs.size() > 2 &&
                         inputs[2] != kNullVal) {
-                        matrixData.assignCheckCol(diff + reactiveFilter, inputLocs[2], Kvi * Kqp);
+                        matrixData.assignCheckCol(diff + reactiveFilterIndex(),
+                                                  inputLocs[2],
+                                                  Kvi * Kqp);
                     }
                     if (qFree && inputLocs.size() > 4 && inputs.size() > 4 &&
                         inputs[4] != kNullVal) {
-                        matrixData.assignCheckCol(diff + reactiveFilter, inputLocs[4], -Kvi * Kqp);
+                        matrixData.assignCheckCol(diff + reactiveFilterIndex(),
+                                                  inputLocs[4],
+                                                  -Kvi * Kqp);
                     }
                     if (PFFLAG == 1 && supportsPowerFactorControl() && qFree) {
-                        matrixData.assign(diff + reactiveFilter,
+                        matrixData.assign(diff + reactiveFilterIndex(),
                                           diff + powerFactorFilterStateIndex(),
                                           Kvi * Kqp * std::tan(initialPowerFactorAngle));
                     }
                 }
             } else if (inputLocs.size() > 2 && inputs.size() > 2 && inputs[2] != kNullVal) {
-                matrixData.assignCheckCol(diff + reactiveFilter, inputLocs[2], Kvi);
+                matrixData.assignCheckCol(diff + reactiveFilterIndex(), inputLocs[2], Kvi);
             }
         }
     }
@@ -1150,23 +1326,18 @@ void REECA1::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*s
     if (deltaTime < 0) {
         throw InvalidParameterValue("REECA1 timestep precedes current time");
     }
-    if (Thld2 > 0.0) {
-        const bool dip = voltageDip(inputs[0]);
-        if (dip != voltageDipActive) {
-            transition(time, inputs, dip);
-        }
-        if (!dip && activeLimitHeld && time >= activeLimitRelease) {
-            activeLimitHeld = false;
-        }
+    if (trackDip() && voltageDip(inputs[0]) != voltageDipActive) {
+        transition(time, inputs, !voltageDipActive);
     }
-    const auto rate = rates(inputs, m_state.data() + 2);
-    const auto diffSize = offsets.local().local.diffSize;
-    for (index_t index = 0; index < diffSize; ++index) {
-        m_state[2 + index] += deltaTime * rate[index];
+    if (releaseHolds(time)) {
+        alert(this, JAC_COUNT_CHANGE);
     }
-    const auto current = commands(inputs, m_state.data() + 2);
-    m_state[ipCommand] = current[0];
-    m_state[iqCommand] = current[1];
+    auto* state = m_state.data() + algebraicStateCount();
+    const auto rate = rates(inputs, state);
+    for (index_t index = 0; index < offsets.local().local.diffSize; ++index) {
+        state[index] += deltaTime * rate[index];
+    }
+    updateCommands(inputs);
     prevTime = time;
 }
 
@@ -1177,13 +1348,7 @@ IOdata REECA1::getOutputs(const IOdata& /*inputs*/,
     const auto loc = offsets.getLocations(stateData, sMode, this);
     IOdata outputs{loc.algStateLoc[ipCommand],
                    loc.algStateLoc[iqCommand],
-                   loc.diffStateLoc[powerOrder]};
-    if (Tpord == 0.0) {
-        outputs[2] = std::clamp(loc.diffStateLoc[powerFilter], PMIN, PMAX);
-        if (voltageDipActive) {
-            outputs[2] = heldPowerOrder;
-        }
-    }
+                   selectedPowerOrder(loc.diffStateLoc)};
     if (hasStorageSoc()) {
         outputs.push_back(loc.diffStateLoc[storageSocStateIndex()]);
     }
@@ -1197,10 +1362,7 @@ double REECA1::getOutput(const IOdata& inputs,
 {
     if (outputNum == 2) {
         const auto* state = offsets.getLocations(stateData, sMode, this).diffStateLoc;
-        if (Tpord == 0.0) {
-            return voltageDipActive ? heldPowerOrder : std::clamp(state[powerFilter], PMIN, PMAX);
-        }
-        return state[powerOrder];
+        return selectedPowerOrder(state);
     }
     if (outputNum == 3 && hasStorageSoc()) {
         return offsets.getLocations(stateData, sMode, this).diffStateLoc[storageSocStateIndex()];
@@ -1211,10 +1373,8 @@ double REECA1::getOutput(const IOdata& inputs,
 index_t REECA1::getOutputLoc(const SolverMode& sMode, index_t outputNum) const
 {
     if (outputNum == 2) {
-        if (Tpord == 0.0 && voltageDipActive) {
-            return kNullLocation;
-        }
-        return offsets.getDiffOffset(sMode) + (Tpord == 0.0 ? powerFilter : powerOrder);
+        return offsets.getDiffOffset(sMode) +
+            (Tpord == 0.0 ? powerFilterIndex() : powerOrderIndex());
     }
     if (outputNum == 3 && hasStorageSoc()) {
         return offsets.getDiffOffset(sMode) + storageSocStateIndex();
@@ -1230,31 +1390,63 @@ void REECA1::outputPartialDerivatives(const IOdata& /*inputs*/,
     const auto alg = offsets.getAlgOffset(sMode);
     matrixData.assign(ipCommand, alg + ipCommand, 1.0);
     matrixData.assign(iqCommand, alg + iqCommand, 1.0);
-    if (Tpord != 0.0 || !voltageDipActive) {
-        matrixData.assign(2,
-                          offsets.getDiffOffset(sMode) + (Tpord == 0.0 ? powerFilter : powerOrder),
-                          1.0);
-    }
+    matrixData.assign(2,
+                      offsets.getDiffOffset(sMode) +
+                          (Tpord == 0.0 ? powerFilterIndex() : powerOrderIndex()),
+                      1.0);
     if (hasStorageSoc()) {
         matrixData.assign(3, offsets.getDiffOffset(sMode) + storageSocStateIndex(), 1.0);
     }
 }
 
+void REECA1::updateCommands(const IOdata& inputs)
+{
+    const auto current = commands(inputs, m_state.data() + algebraicStateCount());
+    std::copy_n(current.begin(), algebraicStateCount(), m_state.begin());
+}
+
 void REECA1::transition(CoreTime time, const IOdata& inputs, bool entering)
 {
+    const auto* state = m_state.data() + algebraicStateCount();
     if (entering) {
-        heldPowerOrder = std::clamp(m_state[2 + powerFilter], PMIN, PMAX);
-        voltageDipActive = true;
+        if (bypassReactiveFilter()) {
+            // Preserve the last solved order when the network voltage jumps at a fault.
+            heldReactiveOrder = m_state[reactiveBypassIndex()];
+        }
         activeLimitHeld = false;
+        reactiveInjectionHeld = false;
     } else {
-        // The limit follows the reactive current during the dip. Capture its
-        // final dip value before clearing the dip branch for post-dip hold.
-        heldActiveLimit = activeLimit(inputs, m_state.data() + 2);
-        voltageDipActive = false;
-        activeLimitHeld = true;
-        activeLimitRelease = time + Thld2;
+        if (Thld2 > 0.0) {
+            // Capture the final dip limit before switching off dip injection. The
+            // solved voltage is also available when a fault clears discontinuously.
+            const double measured =
+                bypassVoltageFilter() ? m_state[voltageBypass] : state[voltageFilter];
+            const double reactive =
+                reactiveCurrent(inputs, state, measured) + dipInjection(inputs[0], measured);
+            heldActiveLimit = activeLimit(measured, reactive);
+            activeLimitHeld = true;
+            activeLimitRelease = time + Thld2;
+        }
+        if (Thld != 0.0) {
+            reactiveInjectionHeld = true;
+            reactiveInjectionRelease = time + std::abs(Thld);
+        }
     }
+    voltageDipActive = entering;
     alert(this, JAC_COUNT_CHANGE);
+}
+
+bool REECA1::releaseHolds(CoreTime time)
+{
+    const bool releaseActive = activeLimitHeld && time >= activeLimitRelease - 1e-9;
+    const bool releaseReactive = reactiveInjectionHeld && time >= reactiveInjectionRelease - 1e-9;
+    if (releaseActive) {
+        activeLimitHeld = false;
+    }
+    if (releaseReactive) {
+        reactiveInjectionHeld = false;
+    }
+    return releaseActive || releaseReactive;
 }
 
 void REECA1::rootTest(const IOdata& inputs,
@@ -1262,19 +1454,25 @@ void REECA1::rootTest(const IOdata& inputs,
                       double roots[],
                       const SolverMode& sMode)
 {
-    if (Thld2 <= 0.0) {
+    if (!trackDip()) {
         return;
     }
     // Keep the voltage-dip root away from zero for small initialization noise
     // in terminal voltage, then use the same margin for recovery hysteresis.
     constexpr double hysteresis = 2e-6;
-    const auto root = offsets.getRootOffset(sMode);
+    auto root = offsets.getRootOffset(sMode);
     const double voltage = inputs[0];
     const double distance = std::min(voltage - Vdip, Vup - voltage);
-    roots[root] = distance + (voltageDipActive ? -hysteresis : hysteresis);
-    roots[root + 1] = activeLimitHeld && !voltageDipActive ?
-        static_cast<double>(activeLimitRelease - stateData.time) :
-        1.0;
+    roots[root++] = distance + (voltageDipActive ? -hysteresis : hysteresis);
+    if (Thld2 > 0.0) {
+        roots[root++] =
+            activeLimitHeld ? static_cast<double>(activeLimitRelease - stateData.time) : 1.0;
+    }
+    if (Thld != 0.0) {
+        roots[root] = reactiveInjectionHeld ?
+            static_cast<double>(reactiveInjectionRelease - stateData.time) :
+            1.0;
+    }
 }
 
 void REECA1::rootTrigger(CoreTime time,
@@ -1282,38 +1480,44 @@ void REECA1::rootTrigger(CoreTime time,
                          const std::vector<int>& rootMask,
                          const SolverMode& sMode)
 {
-    if (Thld2 <= 0.0) {
+    if (!trackDip()) {
         return;
     }
     const auto root = offsets.getRootOffset(sMode);
-    if (rootMask[root] != 0) {
-        transition(time, inputs, rootMask[root] < 0);
+    const bool entering = rootMask[root] < 0;
+    if (rootMask[root] != 0 && entering != voltageDipActive) {
+        transition(time, inputs, entering);
     }
-    if (rootMask[root + 1] != 0 && !voltageDipActive && activeLimitHeld &&
-        time >= activeLimitRelease - 1e-9) {
-        activeLimitHeld = false;
+    if (releaseHolds(time)) {
         alert(this, JAC_COUNT_CHANGE);
     }
-    const auto current = commands(inputs, m_state.data() + 2);
-    m_state[ipCommand] = current[0];
-    m_state[iqCommand] = current[1];
+    updateCommands(inputs);
 }
 
 ChangeCode REECA1::rootCheck(const IOdata& inputs,
-                             const StateData& /*stateDataValue*/,
+                             const StateData& stateDataValue,
                              const SolverMode& /*sMode*/,
                              CheckLevel /*level*/)
 {
-    if (Thld2 <= 0.0 || voltageDip(inputs[0]) == voltageDipActive) {
+    if (!trackDip()) {
         return ChangeCode::NO_CHANGE;
     }
-    // Network events can jump across both voltage thresholds without a
-    // continuous root crossing.  setState() has already synchronized m_state.
-    transition(prevTime, inputs, voltageDip(inputs[0]));
-    const auto current = commands(inputs, m_state.data() + 2);
-    m_state[ipCommand] = current[0];
-    m_state[iqCommand] = current[1];
-    return ChangeCode::JACOBIAN_CHANGE;
+    const auto time = stateDataValue.empty() ? prevTime : stateDataValue.time;
+    const bool dip = voltageDip(inputs[0]);
+    const bool dipChanged = dip != voltageDipActive;
+    if (dipChanged) {
+        // Network events can cross a threshold without a continuous root crossing.
+        transition(time, inputs, dip);
+    }
+    const bool released = releaseHolds(time);
+    if (released) {
+        alert(this, JAC_COUNT_CHANGE);
+    }
+    if (dipChanged || released) {
+        updateCommands(inputs);
+        return ChangeCode::JACOBIAN_CHANGE;
+    }
+    return ChangeCode::NO_CHANGE;
 }
 
 }  // namespace griddyn

@@ -78,7 +78,7 @@ void REGCP1::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 
 void REGCP1::set(std::string_view param, double val, units::unit unitType)
 {
-    if (isSetHandled(REGCP1::getModelDescription().trySet(*this, param, val, unitType))) {
+    if (isSetHandled(REGCP1::getModelDescription().trySetLocal(*this, param, val, unitType))) {
         return;
     }
     if (gmlc::utilities::convertToLowerCase(std::string{param}) == "pll") {
@@ -138,9 +138,9 @@ void REGCP1::powerJacobian(const IOdata& inputs,
                            const double state[],
                            MatrixData<double>& matrixData,
                            const IOlocs& inputLocs,
-                           const SolverMode& sMode,
+                           const SolverMode& /*sMode*/,
                            index_t alg,
-                           index_t diff) const
+                           index_t currentOffset) const
 {
     const double voltage = inputs[0];
     const double delta = angleDifference(inputs);
@@ -151,11 +151,11 @@ void REGCP1::powerJacobian(const IOdata& inputs,
     const double reactiveCurrent = state[1];
     matrixData.assign(alg, alg, -1.0);
     matrixData.assign(alg + 1, alg + 1, -1.0);
-    if (!isAlgebraicOnly(sMode)) {
-        matrixData.assign(alg, diff, voltage * cosine * gain);
-        matrixData.assign(alg, diff + 1, -voltage * sine);
-        matrixData.assign(alg + 1, diff, voltage * sine * gain);
-        matrixData.assign(alg + 1, diff + 1, voltage * cosine);
+    if (currentOffset != kNullLocation) {
+        matrixData.assign(alg, currentOffset, voltage * cosine * gain);
+        matrixData.assign(alg, currentOffset + 1, -voltage * sine);
+        matrixData.assign(alg + 1, currentOffset, voltage * sine * gain);
+        matrixData.assign(alg + 1, currentOffset + 1, voltage * cosine);
     }
     const double voltageGain = gain + (voltage * lowVoltageGainSlope(voltage));
     matrixData.assignCheckCol(alg,

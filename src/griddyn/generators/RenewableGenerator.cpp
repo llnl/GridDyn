@@ -11,6 +11,7 @@
 #include "../controllers/Scheduler.h"
 #include "../genmodels/GenModelClassical.h"
 #include "../relays/BusMeasurementSensor.h"
+#include "../renewables/REPCB.h"
 #include "DynamicGenerator.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
@@ -59,11 +60,57 @@ CoreObject* RenewableGenerator::clone(CoreObject* obj) const
     if (cloned != nullptr) {
         cloned->signalBindingsReady = false;
         cloned->boundSensors.clear();
+        cloned->sharedPlantName = sharedPlantName;
+        cloned->sharedPlantDevice = sharedPlantDevice;
         for (auto& bindings : cloned->signalBindings) {
             bindings.clear();
         }
     }
     return cloned;
+}
+
+void RenewableGenerator::setSharedPlantController(const std::string& plantName, index_t deviceIndex)
+{
+    if (signalBindingsReady || !sharedPlantName.empty()) {
+        throw InvalidParameterValue(
+            "renewable generator already has a shared plant controller or is initialized");
+    }
+    if (components[roleIndex(RenewableRole::electricalControl)] == nullptr) {
+        throw InvalidParameterValue("REPC_B device requires an electrical controller on " +
+                                    getName());
+    }
+    sharedPlantName = plantName;
+    sharedPlantDevice = deviceIndex;
+}
+
+std::pair<const REPCB*, index_t>
+    RenewableGenerator::sharedPlantSource(const RenewableComponent* model,
+                                          const RenewablePort& port) const
+{
+    if (sharedPlantName.empty() || port.base != RenewableBase::machine ||
+        (port.signal != RenewableSignal::activeReferenceIncrement &&
+         port.signal != RenewableSignal::reactiveReferenceIncrement)) {
+        return {nullptr, kNullLocation};
+    }
+    const auto* plant = dynamic_cast<const REPCB*>(getRoot()->find(sharedPlantName));
+    if (plant == nullptr || sharedPlantDevice >= plant->deviceCount()) {
+        throw InvalidParameterValue("REPC_B device has no matching shared controller for " +
+                                    getName());
+    }
+    if (port.signal == RenewableSignal::reactiveReferenceIncrement) {
+        if (model->role() == RenewableRole::electricalControl) {
+            return {plant, (2 * sharedPlantDevice) + 1};
+        }
+    } else if (plant->hasFrequencyControl()) {
+        const auto* torque = components[roleIndex(RenewableRole::torqueControl)];
+        const auto activeRole = torque != nullptr && torque->isEnabled() ?
+            RenewableRole::torqueControl :
+            RenewableRole::electricalControl;
+        if (model->role() == activeRole) {
+            return {plant, 2 * sharedPlantDevice};
+        }
+    }
+    return {nullptr, kNullLocation};
 }
 
 void RenewableGenerator::resetSignalRoutesForDynamicInitialization()
@@ -240,6 +287,9 @@ void RenewableGenerator::validateAssembly() const
             if (measurementSource(component, input.signal).first != nullptr) {
                 ++providers;
             }
+            if (sharedPlantSource(component, input).first != nullptr) {
+                ++providers;
+            }
             if (machineSource(component, input.signal) != nullptr) {
                 ++providers;
             }
@@ -270,7 +320,9 @@ void RenewableGenerator::validateAssembly() const
                     std::to_string(providers));
             }
         }
-        if (component != electricalModel) {
+        // A Type 4 drive train can track the mechanical response for
+        // monitoring even when the electrical controller does not use speed.
+        if (component != electricalModel && component->role() != RenewableRole::driveTrain) {
             bool consumed = false;
             for (const auto& output : component->outputPorts()) {
                 for (const auto* consumer : components) {
@@ -284,7 +336,9 @@ void RenewableGenerator::validateAssembly() const
                 }
             }
             if (!consumed) {
-                throw InvalidParameterValue("renewable component has no connected output");
+                throw InvalidParameterValue(
+                    "renewable component has no connected output: generator " + getName() +
+                    ", component " + component->getName());
             }
         }
     }
@@ -618,6 +672,27 @@ ControlSignalRoute RenewableGenerator::resolveSignalRoute(const RenewableCompone
         const auto [sensor, output] = measurementSource(model, port.signal);
         if (sensor != nullptr) {
             bindSensor(sensor, output);
+        }
+        const auto plantSource = sharedPlantSource(model, port);
+        if (const auto* plant = plantSource.first; plant != nullptr) {
+            const auto outputIndex = plantSource.second;
+            requireUnbound();
+            route.sourceName = plant->getName();
+            route.value = [plant, outputIndex](const ControlSignalContext& context) {
+                return plant->isEnabled() ?
+                    plant->getOutput({}, context.stateData, context.solverMode, outputIndex) :
+                    0.0;
+            };
+            route.derivatives = [plant, outputIndex](const ControlSignalContext& context,
+                                                     std::vector<ControlSignalDerivative>& terms) {
+                if (!plant->isEnabled()) {
+                    return;
+                }
+                const auto location = plant->getOutputLoc(context.solverMode, outputIndex);
+                if (location != kNullLocation) {
+                    terms.push_back({.location = location, .value = 1.0});
+                }
+            };
         }
         for (const auto* candidate : components) {
             if (candidate == nullptr || candidate == model || !candidate->isEnabled() ||

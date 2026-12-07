@@ -45,7 +45,7 @@ class ExciterCompound: public detail::ExciterBlockDynamics<5> {
     Coupling mCoupling;
     double mTr = 0.02;
     double mTe = 1.0;
-    double mKe = 1.0;
+    double make = 1.0;
     double mKf = 0.1;
     double mTf = 1.0;
     double mKp = 0.0;

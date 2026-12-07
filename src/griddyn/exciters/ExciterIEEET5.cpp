@@ -37,7 +37,7 @@ const ModelDescription& ExciterIEEET5::getModelDescription() const
          parameter({"kv"}, &ExciterIEEET5::mKv, units::one, "Fast-contact voltage threshold"),
          parameter({"te"}, &ExciterIEEET5::mTe, units::second, "Field time constant"),
          parameter(
-             {"ke"}, &ExciterIEEET5::mKe, units::one, "Field resistance; zero initializes it"),
+             {"ke"}, &ExciterIEEET5::make, units::one, "Field resistance; zero initializes it"),
          parameter({"e1"}, &ExciterIEEET5::mE1, units::one, "First saturation voltage"),
          parameter({"se1"}, &ExciterIEEET5::mSe1, units::one, "First saturation factor"),
          parameter({"e2"}, &ExciterIEEET5::mE2, units::one, "Second saturation voltage"),
@@ -73,7 +73,7 @@ void ExciterIEEET5::copyParametersTo(ExciterIEEET5& target) const
     target.mTrh = mTrh;
     target.mKv = mKv;
     target.mTe = mTe;
-    target.mKe = mKe;
+    target.make = make;
     target.mE1 = mE1;
     target.mSe1 = mSe1;
     target.mE2 = mE2;
@@ -103,7 +103,7 @@ void ExciterIEEET5::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
     initializeBlockDynamics(time, flags);
     mFastRegion = 0;
     for (const double value :
-         {Vref, Ka, Vrmax, Vrmin, mTrh, mKv, mTe, mKe, mE1, mSe1, mE2, mSe2, mEfdmax, mEfdmin}) {
+         {Vref, Ka, Vrmax, Vrmin, mTrh, mKv, mTe, make, mE1, mSe1, mE2, mSe2, mEfdmax, mEfdmin}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("Type 5 exciter nonfinite parameter");
         }
@@ -122,7 +122,7 @@ void ExciterIEEET5::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         mSaturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
         mSaturation.setParam(mE1, mE1 * mSe1, mE2, mE2 * mSe2);
     }
-    mEffectiveKe = mKe;
+    mEffectiveKe = make;
     resetEffectiveLimits();
 }
 double ExciterIEEET5::get(std::string_view parameter, units::unit unit) const
@@ -147,7 +147,7 @@ void ExciterIEEET5::resetEffectiveLimits()
         if (mE2 <= 0.0) {
             throw InvalidParameterValue("Type 5 automatic ceiling requires positive E2");
         }
-        mEffectiveMaximum = mSaturation(mE2) + (std::max(0.0, mKe) * mE2);
+        mEffectiveMaximum = mSaturation(mE2) + (std::max(0.0, make) * mE2);
         mEffectiveMinimum = -mEffectiveMaximum;
     }
     if (!std::isfinite(mEffectiveMaximum) || mEffectiveMaximum <= mEffectiveMinimum) {
@@ -232,8 +232,8 @@ void ExciterIEEET5::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("IEET5A initial field violates limits");
     }
     resetEffectiveLimits();
-    mEffectiveKe = mKe;
-    if (mKe == 0.0) {
+    mEffectiveKe = make;
+    if (make == 0.0) {
         if (field <= 0.0) {
             throw InvalidParameterValue("Type 5 automatic KE requires positive initial field");
         }

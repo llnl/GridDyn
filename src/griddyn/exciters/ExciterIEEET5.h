@@ -59,7 +59,7 @@ class ExciterIEEET5: public detail::ExciterBlockDynamics<2> {
     double mTrh = 20.0;
     double mKv = 0.05;
     double mTe = 1.0;
-    double mKe = 1.0;
+    double make = 1.0;
     double mE1 = 2.0;
     double mSe1 = 0.0;
     double mE2 = 3.0;

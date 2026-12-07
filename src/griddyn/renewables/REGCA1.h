@@ -64,11 +64,17 @@ class REGCA1: public TerminalElectricalModel {
                                const IOlocs& inputLocs,
                                const SolverMode& sMode,
                                index_t alg,
-                               index_t diff) const;
+                               index_t currentOffset) const;
     double lowVoltageGain(double voltage) const;
     double lowVoltageGainSlope(double voltage) const;
 
   private:
+    struct CurrentEquation {
+        double residual;
+        double targetPartial;
+        double currentPartial;
+    };
+
     double Tg = 0.1;
     double Rrpwr = 10.0;
     double Brkpt = 1.0;
@@ -90,6 +96,17 @@ class REGCA1: public TerminalElectricalModel {
     double lowVoltagePowerLimit(double filteredVoltage) const;
     double activeCommand(const IOdata& inputs) const;
     double reactiveCommand(const IOdata& inputs) const;
+    double reactiveCurrentRequest(const IOdata& inputs) const;
+    std::array<double, 2> currentTargets(const IOdata& inputs, double measuredVoltage) const;
+    std::array<double, 2> zeroLagCurrents(CoreTime time, const std::array<double, 2>& targets) const;
+    std::array<CurrentEquation, 2> zeroLagEquations(const std::array<double, 2>& targets,
+                                                    const double currents[],
+                                                    const StateData& stateData,
+                                                    index_t currentOffset,
+                                                    const SolverMode& sMode) const;
+    bool zeroLag() const { return Tg == 0.0; }
+    index_t voltageFilterIndex() const { return zeroLag() ? 0 : 2; }
+    double reactiveRateLimit() const;
     double limitReactiveRate(double rate) const;
     bool reactiveRateFree(double rate) const;
 };

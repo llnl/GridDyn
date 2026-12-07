@@ -195,12 +195,20 @@ namespace {
                              const stringVec& lineTokens,
                              std::size_t recordLineNumber)
     {
-        auto& summary = unsupportedModels[std::string{modelName}];
+        const bool busModel = modelName == "USRBUS" && lineTokens.size() > 2U;
+        const bool machineModel = modelName == "USRMDL" && lineTokens.size() > 3U;
+        auto name = std::string{modelName};
+        if (busModel || machineModel) {
+            name += " " + gmlc::utilities::stringOps::removeQuotes(lineTokens[busModel ? 2U : 3U]);
+        }
+        auto& summary = unsupportedModels[name];
         ++summary.mCount;
         if (summary.mFirstLine == 0U) {
             summary.mFirstLine = recordLineNumber;
             summary.mFirstBus = lineTokens.empty() ? "<missing>" : lineTokens[0];
-            summary.mFirstMachine = (lineTokens.size() > 2U) ? lineTokens[2] : "<missing>";
+            if (!busModel) {
+                summary.mFirstMachine = (lineTokens.size() > 2U) ? lineTokens[2] : "<missing>";
+            }
         }
     }
 
@@ -727,7 +735,10 @@ void loadDyr(CoreObject* parentObject,
         for (const auto& [modelName, summary] : unsupportedModels) {
             message += "\n  " + modelName + ": " + std::to_string(summary.mCount) +
                 " record(s); first at line " + std::to_string(summary.mFirstLine) + ", bus " +
-                summary.mFirstBus + " machine " + summary.mFirstMachine;
+                summary.mFirstBus;
+            if (!summary.mFirstMachine.empty()) {
+                message += " machine " + summary.mFirstMachine;
+            }
         }
         throw InvalidParameterValue(message);
     }
@@ -1868,6 +1879,13 @@ namespace {
             }
             model->set("vbus", params[3]);
             setFields(repcaFields, 7);
+            // Older PowerWorld REPC_A exports put the deadband magnitude in
+            // Dbd1 and the (zero) model MVA base in Dbd2.
+            const double dbd1 = model->get("dbd1");
+            if (dbd1 > 0.0 && model->get("dbd2") == 0.0) {
+                model->set("dbd1", -dbd1);
+                model->set("dbd2", dbd1);
+            }
         } else if (modelName == "WTDTA1") {
             setFields(wtdtaFields, 3);
             if (tokens.size() >= 9U) {
@@ -1974,7 +1992,21 @@ namespace {
         }
         renewable->add(model.get());
         auto* releasedModel = model.release();
-        (void)releasedModel;
+        const auto* torque = dynamic_cast<const WTTQA1*>(releasedModel);
+        if (torque != nullptr && torque->get("tflag") == 2.0) {
+            parentObject->log(parentObject,
+                              PrintLevel::WARNING,
+                              "WTTQA1 bus " + tokens[0] + " machine " + tokens[2] +
+                                  " uses provisional Tflag=2 with speed control and a torque "
+                                  "ceiling based on initial power divided by shaft speed");
+        }
+        if (torque != nullptr && torque->usesAdjustedPowerCurve()) {
+            parentObject->log(parentObject,
+                              PrintLevel::WARNING,
+                              "WTTQA1 bus " + tokens[0] + " machine " + tokens[2] +
+                                  " has repeated or decreasing power curve points; using later "
+                                  "points where power does not increase");
+        }
     }
 
     void loadGENCLS(CoreObject* parentObject, stringVec& tokens)
@@ -3617,5 +3649,12 @@ namespace {
         generator->add(stabilizer);
     }
 }  // namespace
+
+Generator* detail::findDynamicGenerator(CoreObject* network,
+                                        std::string_view bus,
+                                        std::string_view machine)
+{
+    return findDyrGenerator(network, std::string{bus}, std::string{machine});
+}
 
 }  // namespace griddyn

@@ -6,6 +6,7 @@
 #pragma once
 #include "RenewableComponent.h"
 #include <array>
+#include <cstddef>
 #include <string>
 
 namespace griddyn {
@@ -20,6 +21,7 @@ class WTTQA1 final: public RenewableComponent {
     RenewableRole role() const override { return RenewableRole::torqueControl; }
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
+    bool usesAdjustedPowerCurve() const { return curvePointCount < power.size(); }
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
@@ -57,9 +59,14 @@ class WTTQA1 final: public RenewableComponent {
     double Kpp = 0.0, Kip = 0.1, Tp = 0.05, Twref = 30.0, Temax = 1.2, Temin = 0.0, TRATE = 999.0;
     std::array<double, 4> power{0.2, 0.4, 0.6, 0.8};
     std::array<double, 4> speed{0.58, 0.72, 0.86, 1.0};
+    std::array<std::size_t, 4> curvePoints{0, 1, 2, 3};
+    std::size_t curvePointCount = curvePoints.size();
     double initialPower = 0.0;
+    index_t speedReferenceIndex() const { return Tp > 0 ? 1 : 0; }
+    index_t integralIndex() const { return speedReferenceIndex() + 1; }
     double curve(double electricalPower) const;
     double error(const IOdata& inputs, const double state[]) const;
+    double upperTorqueLimit(double generatorSpeed) const;
     double reference(const IOdata& inputs, const double state[]) const;
     std::array<double, 3> rates(const IOdata& inputs, const double state[]) const;
 };

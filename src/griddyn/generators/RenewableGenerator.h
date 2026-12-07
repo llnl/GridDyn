@@ -15,6 +15,7 @@
 #include <vector>
 
 namespace griddyn {
+class REPCB;
 class BusMeasurementSensor;
 class DynamicGenerator;
 class GridBus;
@@ -22,6 +23,7 @@ class GridBus;
 /** Generator host for independently replaceable renewable dynamic components. */
 class RenewableGenerator: public Generator {
   public:
+    void setSharedPlantController(const std::string& plantName, index_t deviceIndex);
     const ModelDescription& getModelDescription() const override;
     explicit RenewableGenerator(const std::string& name = "renGen_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -103,6 +105,8 @@ class RenewableGenerator: public Generator {
   private:
     static constexpr std::size_t roleCount = static_cast<std::size_t>(RenewableRole::count);
     std::array<RenewableComponent*, roleCount> components{};
+    std::string sharedPlantName;
+    index_t sharedPlantDevice = kNullLocation;
     TerminalElectricalModel* electricalModel = nullptr;
     std::array<ControlSignalRouting, roleCount> signalBindings;
     std::vector<BusMeasurementSensor*> boundSensors;
@@ -121,6 +125,8 @@ class RenewableGenerator: public Generator {
     void compileSignalBindings();
     ControlSignalRoute resolveSignalRoute(const RenewableComponent* model,
                                           const RenewablePort& port);
+    std::pair<const REPCB*, index_t> sharedPlantSource(const RenewableComponent* model,
+                                                       const RenewablePort& port) const;
     std::pair<BusMeasurementSensor*, index_t> measurementSource(const RenewableComponent* model,
                                                                 RenewableSignal signal) const;
     DynamicGenerator* machineSource(const RenewableComponent* model, RenewableSignal signal) const;

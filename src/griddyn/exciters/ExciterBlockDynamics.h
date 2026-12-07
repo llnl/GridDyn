@@ -258,7 +258,7 @@ class ExciterBlockDynamics: public Exciter {
         if (interval < 0.0) {
             throw InvalidParameterValue("exciter timestep must advance time");
         }
-        const double maximumStep = explicitStepLimit();
+        const double maximumStep = inputStepLimit(inputs);
         const auto steps = std::max(1, static_cast<int>(std::ceil(interval / maximumStep)));
         const double step = interval / steps;
         for (int substep = 0; substep < steps; ++substep) {
@@ -287,6 +287,8 @@ class ExciterBlockDynamics: public Exciter {
 
     virtual Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const = 0;
     virtual double explicitStepLimit() const = 0;
+    /** Allow source-dependent closed-loop gains to constrain explicit integration. */
+    virtual double inputStepLimit(const IOdata& /*inputs*/) const { return explicitStepLimit(); }
 
     void initializeBlockDynamics(CoreTime time, std::uint32_t flags)
     {

@@ -115,7 +115,7 @@ void verifyStabilityCase(ExciterTests& fixture,
     const auto exciterList = factory->getTypeNames("exciter");
 
     for (const auto& exciterName : exciterList) {
-        // The five legacy additions have dedicated component tests and GENROU
+        // The legacy additions have dedicated component tests and GENROU
         // reader fixtures in testLegacyExciters.cpp and testLegacyExciterReaders.cpp.
         if (exciterName.starts_with("fmi") || (exciterName == "esst1a") ||
             (exciterName == "esst3a") || (exciterName == "esst4b") || (exciterName == "exst1") ||
@@ -126,7 +126,8 @@ void verifyStabilityCase(ExciterTests& fixture,
             (exciterName == "ieeex2") || (exciterName == "ieex2a") || (exciterName == "exac3") ||
             (exciterName == "esac3a") || (exciterName == "exst3") || (exciterName == "ieeet4") ||
             (exciterName == "ieeex4") || (exciterName == "exdc4") || (exciterName == "st5b") ||
-            (exciterName == "esst5b")) {
+            (exciterName == "esst5b") || (exciterName == "ieeet5") || (exciterName == "ieet5a") ||
+            (exciterName == "ieeex3") || (exciterName == "exst2") || (exciterName == "exst2a")) {
             continue;
         }
         if (std::find(skippedExcters.begin(), skippedExcters.end(), exciterName) !=
@@ -4142,7 +4143,8 @@ TEST_F(ExciterTests, ExciterTest2AlgDiffTests)
             (excname == "ieeex2") || (excname == "ieex2a") || (excname == "exac3") ||
             (excname == "esac3a") || (excname == "exst3") || (excname == "ieeet4") ||
             (excname == "ieeex4") || (excname == "exdc4") || (excname == "st5b") ||
-            (excname == "esst5b")) {
+            (excname == "esst5b") || (excname == "ieeet5") || (excname == "ieet5a") ||
+            (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a")) {
             continue;
         }
         gds = readSimXMLFile(fileName);
@@ -4197,7 +4199,8 @@ TEST_F(ExciterTests, ExciterAlgDiffJacobianTests)
             (excname == "ieeex2") || (excname == "ieex2a") || (excname == "exac3") ||
             (excname == "esac3a") || (excname == "exst3") || (excname == "ieeet4") ||
             (excname == "ieeex4") || (excname == "exdc4") || (excname == "st5b") ||
-            (excname == "esst5b")) {
+            (excname == "esst5b") || (excname == "ieeet5") || (excname == "ieet5a") ||
+            (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a")) {
             continue;
         }
         gds = readSimXMLFile(fileName);

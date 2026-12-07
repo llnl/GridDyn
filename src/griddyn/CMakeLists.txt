@@ -204,6 +204,12 @@ set(exciter_headers
     exciters/ExciterIEEEX4.h
     exciters/ExciterEXDC4.h
     exciters/ExciterST5B.h
+    exciters/ExciterIEEET5.h
+    exciters/ExciterIEET5A.h
+    exciters/ExciterCompound.h
+    exciters/ExciterIEEEX3.h
+    exciters/ExciterEXST2.h
+    exciters/ExciterEXST2A.h
     exciters/ExciterSEXS.h
     exciters/ExciterSCRX.h
 )
@@ -238,6 +244,8 @@ set(exciter_sources
     exciters/ExciterEXST3.cpp
     exciters/ExciterRheostat.cpp
     exciters/ExciterST5B.cpp
+    exciters/ExciterIEEET5.cpp
+    exciters/ExciterCompound.cpp
     exciters/ExciterSEXS.cpp
     exciters/ExciterSCRX.cpp
     stabilizers/Stabilizer.cpp

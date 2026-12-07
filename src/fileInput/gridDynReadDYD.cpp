@@ -112,7 +112,8 @@ namespace {
             "regcv2", "regf1",  "regf2",  "regf3",   "wtdta1",  "wtara1", "wtpta1", "wttqa1",
             "wtds",   "wt3g1",  "wt3e1",  "wt4g1",   "wt4e1",   "epcgen", "gpwscc", "stab2a",
             "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
-            "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b"};
+            "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b", "ieeet5",
+            "ieet5a", "ieeex3", "exst2",  "exst2a"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -268,6 +269,23 @@ namespace {
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
 
+        if (source == "ieeet5" || source == "ieet5a" || source == "ieeex3" || source == "exst2" ||
+            source == "exst2a") {
+            // Explicit GridDyn compact layout, rather than unspecified PSLF defaults/trailers.
+            std::size_t expected = 13U;
+            if (source == "ieeet5") {
+                expected = 10U;
+            } else if (source == "ieeex3") {
+                expected = 12U;
+            }
+            const bool leadLagExtension =
+                (source == "exst2" || source == "exst2a") && sourcePayload.size() == 15U;
+            if (sourcePayload.size() != expected && !leadLagExtension) {
+                return false;
+            }
+            payload = sourcePayload;
+            return true;
+        }
         if (source == "st5b" || source == "esst5b") {
             if (sourcePayload.size() != 18U) {
                 return false;
@@ -967,7 +985,9 @@ namespace {
                  canonicalModelName == "esac3a" || canonicalModelName == "exst3" ||
                  canonicalModelName == "ieeet4" || canonicalModelName == "ieeex4" ||
                  canonicalModelName == "exdc4" || canonicalModelName == "st5b" ||
-                 canonicalModelName == "esst5b") &&
+                 canonicalModelName == "esst5b" || canonicalModelName == "ieeet5" ||
+                 canonicalModelName == "ieet5a" || canonicalModelName == "ieeex3" ||
+                 canonicalModelName == "exst2" || canonicalModelName == "exst2a") &&
                 token.contains('=')) {
                 // These documented compact payloads are strictly positional.
                 payload.mHasUnsupportedField = true;

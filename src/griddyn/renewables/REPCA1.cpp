@@ -282,8 +282,10 @@ void REPCA1::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
     }
     auto& local = offsets.local().local;
     local.algSize = 2;
-    local.diffSize = static_cast<index_t>(2 * (Tfltr > 0) + 1 + (Tfv > 0) +
-                                          (Fflag == 1 ? (Tp > 0) + 1 + (Tg > 0) : 0));
+    local.diffSize = 1 + (2 * static_cast<index_t>(Tfltr > 0)) + static_cast<index_t>(Tfv > 0);
+    if (Fflag == 1) {
+        local.diffSize += 1 + static_cast<index_t>(Tp > 0) + static_cast<index_t>(Tg > 0);
+    }
     local.jacSize = Fflag == 0 ? 48 : 128;
     prevTime = time0;
 }
@@ -458,10 +460,10 @@ std::array<double, 7> REPCA1::rates(const IOdata& inputs, const double state[]) 
     const bool lower = raw <= qLower && err < 0;
     std::array<double, 7> result{};
     if (Tfltr > 0) {
-        const auto vf = diffStateIndex(voltageFilter);
-        const auto qf = diffStateIndex(reactiveFilter);
-        result[vf] = (voltageMeasurement(inputs) - state[vf]) / Tfltr;
-        result[qf] = (inputs[1] - state[qf]) / Tfltr;
+        const auto voltageIndex = diffStateIndex(voltageFilter);
+        const auto reactiveIndex = diffStateIndex(reactiveFilter);
+        result[voltageIndex] = (voltageMeasurement(inputs) - state[voltageIndex]) / Tfltr;
+        result[reactiveIndex] = (inputs[1] - state[reactiveIndex]) / Tfltr;
     }
     result[integralIndex] = upper || lower ? 0.0 : err;
     if (Tfv > 0) {
@@ -475,8 +477,8 @@ std::array<double, 7> REPCA1::rates(const IOdata& inputs, const double state[]) 
         const bool activeUpper = activeRaw >= Pmax && activeError > 0;
         const bool activeLower = activeRaw <= Pmin && activeError < 0;
         if (Tp > 0) {
-            const auto pf = diffStateIndex(activePowerFilter);
-            result[pf] = (inputs[electricalPowerInput] - state[pf]) / Tp;
+            const auto activeIndex = diffStateIndex(activePowerFilter);
+            result[activeIndex] = (inputs[electricalPowerInput] - state[activeIndex]) / Tp;
         }
         result[integralP] = activeUpper || activeLower ? 0.0 : Kig * activeError;
         if (Tg > 0) {

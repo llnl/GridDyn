@@ -1097,9 +1097,10 @@ TEST(RenewableModels, REGCA1ZeroLagDaeResidualAndJacobianSwitchBetweenTrackingAn
     const IOlocs locations{5, 6, 7};
     for (const bool slewing : {false, true}) {
         SCOPED_TRACE(slewing);
-        const double ip = slewing ? 0.7 : 0.8;
-        const double iq = slewing ? 0.12 : 0.3;
-        std::array<double, 5> values{ip, iq, ip, iq, 1.0};
+        const double activeCurrent = slewing ? 0.7 : 0.8;
+        const double reactiveCurrent = slewing ? 0.12 : 0.3;
+        std::array<double, 5> values{
+            activeCurrent, reactiveCurrent, activeCurrent, reactiveCurrent, 1.0};
         std::array<double, 5> rates{0.0, 0.0, slewing ? 10.0 : 0.0, slewing ? 2.0 : 0.0, 0.0};
         StateData state(0.01, values.data(), rates.data());
         state.stateSize = static_cast<count_t>(values.size());
@@ -1502,7 +1503,7 @@ TEST(RenewableModels, Texas7kDydTorqueControllerMapsFields)
             ("griddyn_texas7k_torque_" + std::to_string(simulation->getID()) + ".dyd");
         {
             std::ofstream output(file);
-            output << "wtgq_a 101 \"bus101\" 13.8 \"1\" : #9 " << modelBase
+            output << R"(wtgq_a 101 "bus101" 13.8 "1" : #9 )" << modelBase
                    << ".5 2.5 .066667 60 1.1 0 .2 .58 .4 .72 .72 .866 .86 1 1\n";
         }
         EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
@@ -1536,7 +1537,7 @@ TEST(RenewableModels, WTTQA1ZeroPowerMeasurementLagFeedsSpeedReference)
     EXPECT_NEAR(fields[1], 0.72, 1e-12);
     torque.timestep(0.1, {0.6, 1.0}, cLocalSolverMode);
     EXPECT_NEAR(torque.getOutput({0.6, 1.0}, emptyStateData, cLocalSolverMode, 1),
-                0.72 + 0.1 * (0.86 - 0.72) / 10.0,
+                0.72 + (0.1 * (0.86 - 0.72) / 10.0),
                 1e-12);
 }
 
@@ -1661,7 +1662,7 @@ TEST(RenewableModels, WTTQA1ProvisionalModeLimitsPowerAndPreventsWindup)
     EXPECT_NEAR(torque.getOutput(0), 1.2 * 0.45, 1e-12);
     // The PI integral remains at its initial value after upper saturation.
     torque.timestep(0.1, {0.6, 0.95}, cLocalSolverMode);
-    EXPECT_NEAR(torque.getOutput(0), (0.6 / 0.86 + 2.0 * (0.86 - 0.95)) * 0.95, 1e-12);
+    EXPECT_NEAR(torque.getOutput(0), ((0.6 / 0.86) + (2.0 * (0.86 - 0.95))) * 0.95, 1e-12);
 }
 
 TEST(RenewableModels, Texas7kImportsZeroConverterLagAndWarnsOnProvisionalTorque)
@@ -1799,7 +1800,7 @@ TEST(RenewableModels, REECA1ActiveAndReactiveRecoveryTimersReleaseIndependently)
     controller.setRootOffset(0, cLocalSolverMode);
 
     controller.rootTrigger(0.1, {0.7}, {-1, 0, 0}, cLocalSolverMode);
-    const double dipLimit = std::sqrt(1.0 - 0.9 * 0.9);
+    const double dipLimit = std::sqrt(1.0 - (0.9 * 0.9));
     EXPECT_NEAR(controller.getOutput(0), dipLimit, 1e-12);
     controller.rootTrigger(0.2, {1.0}, {1, 0, 0}, cLocalSolverMode);
     EXPECT_NEAR(controller.getOutput(0), dipLimit, 1e-12);
@@ -2075,7 +2076,9 @@ TEST(RenewableModels, REPCA1BypassesZeroFiltersAndAppliesSelectedCompensation)
     EXPECT_NEAR(fields[1], 0.0, 1e-12);
 
     plant.setOffset(0, cDaeSolverMode);
-    std::array<double, 4> state{}, rate{}, residual{};
+    std::array<double, 4> state{};
+    std::array<double, 4> rate{};
+    std::array<double, 4> residual{};
     plant.guessState(0.0, state.data(), rate.data(), cDaeSolverMode);
     StateData data(0.0, state.data(), rate.data());
     data.stateSize = static_cast<count_t>(state.size());

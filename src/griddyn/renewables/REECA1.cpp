@@ -131,9 +131,9 @@ namespace {
             throw InvalidParameterValue(std::string{name} + " needs at least two breakpoints");
         }
         // WECC voltage-dependent limits can fall, for example at a high-voltage threshold.
-        for (std::size_t i = 0; i < count; ++i) {
-            if (!std::isfinite(voltage[i]) || !std::isfinite(current[i]) || current[i] < 0.0 ||
-                (i > 0 && voltage[i] <= voltage[i - 1])) {
+        for (std::size_t index = 0; index < count; ++index) {
+            if (!std::isfinite(voltage[index]) || !std::isfinite(current[index]) ||
+                current[index] < 0.0 || (index > 0 && voltage[index] <= voltage[index - 1])) {
                 throw InvalidParameterValue(
                     std::string{name} +
                     " needs increasing finite voltages and finite nonnegative current limits");
@@ -153,10 +153,11 @@ namespace {
         if (voltage <= points.front()) {
             return std::min(maximum, currents.front());
         }
-        for (std::size_t i = 1; i < count; ++i) {
-            if (voltage <= points[i]) {
-                const double fraction = (voltage - points[i - 1]) / (points[i] - points[i - 1]);
-                return std::min(maximum, std::lerp(currents[i - 1], currents[i], fraction));
+        for (std::size_t index = 1; index < count; ++index) {
+            if (voltage <= points[index]) {
+                const double fraction =
+                    (voltage - points[index - 1]) / (points[index] - points[index - 1]);
+                return std::min(maximum, std::lerp(currents[index - 1], currents[index], fraction));
             }
         }
         return std::min(maximum, currents[count - 1]);
@@ -764,7 +765,8 @@ count_t REECA1::rootCount() const
     const bool activeHold = Thld2 > 0.0;
     const bool reactiveHold = Thld != 0.0;
     const bool dipEvent = activeHold || reactiveHold || bypassReactiveFilter();
-    return static_cast<count_t>(dipEvent) + activeHold + reactiveHold;
+    return static_cast<count_t>(dipEvent) + static_cast<count_t>(activeHold) +
+        static_cast<count_t>(reactiveHold);
 }
 
 double REECA1::measuredVoltage(const IOdata& inputs, const double state[]) const
@@ -815,7 +817,7 @@ double REECA1::reactiveCurrent(const IOdata& inputs, const double state[], doubl
         return voltageDipActive ? heldReactiveOrder : reactiveOrder(inputs, state, measured);
     }
     const double filtered = state[reactiveFilterIndex()];
-    return QFLAG == 0 ? filtered : filtered + Kvp * (voltageReference(inputs, state) - measured);
+    return QFLAG == 0 ? filtered : filtered + (Kvp * (voltageReference(inputs, state) - measured));
 }
 
 double REECA1::dipInjection(double voltage, double measured) const
@@ -840,8 +842,9 @@ double REECA1::activeLimit(double measured, double reactive) const
         return ipCap;
     }
     const double iqCap = curveLimit(measured, Vq, Iq, Imax);
-    const double iq = std::clamp(reactive, -iqCap, iqCap);
-    return std::min(ipCap, std::sqrt(std::max(0.0, (Imax * Imax) - (iq * iq))));
+    const double limitedReactive = std::clamp(reactive, -iqCap, iqCap);
+    return std::min(ipCap,
+                    std::sqrt(std::max(0.0, (Imax * Imax) - (limitedReactive * limitedReactive))));
 }
 
 double REECA1::selectedPowerOrder(const double state[]) const

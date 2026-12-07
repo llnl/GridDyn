@@ -1395,15 +1395,16 @@ namespace {
                 gmlc::utilities::stringOps::default_quote_chars,
                 gmlc::utilities::stringOps::delimiter_compression::on);
             stringVec payload;
-            REPCB::Parameters p;
+            REPCB::Parameters parameters;
             for (const auto& token : rawPayload) {
                 if (gmlc::utilities::convertToLowerCase(token).starts_with("mva=")) {
-                    p.mvaBase = number(token.substr(4));
+                    parameters.mvaBase = number(token.substr(4));
                 } else if (!token.empty() && !token.starts_with('#')) {
                     payload.push_back(token);
                 }
             }
-            constexpr std::size_t plantFields = 29, deviceFields = 5;
+            constexpr std::size_t plantFields = 29;
+            constexpr std::size_t deviceFields = 5;
             if (payload.size() < plantFields + deviceFields ||
                 (payload.size() - plantFields) % deviceFields != 0) {
                 throw InvalidParameterValue(
@@ -1411,40 +1412,40 @@ namespace {
             }
             const auto flag = [&integer, &payload](std::size_t index) {
                 const auto value = integer(payload[index]);
-                if (value > 1U) {
+                if (value > 1) {
                     throw InvalidParameterValue("unsupported flag value '" + payload[index] + "'");
                 }
                 return value != 0;
             };
-            p.tfltr = number(payload[0]);
-            p.kp = number(payload[1]);
-            p.ki = number(payload[2]);
-            p.tft = number(payload[3]);
-            p.tfv = number(payload[4]);
-            p.voltageControl = flag(5);
-            p.vfrz = number(payload[6]);
-            p.rc = number(payload[7]);
-            p.xc = number(payload[8]);
-            p.kc = number(payload[9]);
-            p.lineDropCompensation = flag(10);
-            p.emax = number(payload[11]);
-            p.emin = number(payload[12]);
-            p.dbd = number(payload[13]);
-            p.qmax = number(payload[14]);
-            p.qmin = number(payload[15]);
-            p.kpg = number(payload[16]);
-            p.kig = number(payload[17]);
-            p.tp = number(payload[18]);
-            p.fdbd1 = number(payload[19]);
-            p.fdbd2 = number(payload[20]);
-            p.femax = number(payload[21]);
-            p.femin = number(payload[22]);
-            p.pmax = number(payload[23]);
-            p.pmin = number(payload[24]);
-            p.tlag = number(payload[25]);
-            p.ddn = number(payload[26]);
-            p.dup = number(payload[27]);
-            p.frequencyControl = flag(28);
+            parameters.tfltr = number(payload[0]);
+            parameters.kp = number(payload[1]);
+            parameters.ki = number(payload[2]);
+            parameters.tft = number(payload[3]);
+            parameters.tfv = number(payload[4]);
+            parameters.voltageControl = flag(5);
+            parameters.vfrz = number(payload[6]);
+            parameters.rc = number(payload[7]);
+            parameters.xc = number(payload[8]);
+            parameters.kc = number(payload[9]);
+            parameters.lineDropCompensation = flag(10);
+            parameters.emax = number(payload[11]);
+            parameters.emin = number(payload[12]);
+            parameters.dbd = number(payload[13]);
+            parameters.qmax = number(payload[14]);
+            parameters.qmin = number(payload[15]);
+            parameters.kpg = number(payload[16]);
+            parameters.kig = number(payload[17]);
+            parameters.tp = number(payload[18]);
+            parameters.fdbd1 = number(payload[19]);
+            parameters.fdbd2 = number(payload[20]);
+            parameters.femax = number(payload[21]);
+            parameters.femin = number(payload[22]);
+            parameters.pmax = number(payload[23]);
+            parameters.pmin = number(payload[24]);
+            parameters.tlag = number(payload[25]);
+            parameters.ddn = number(payload[26]);
+            parameters.dup = number(payload[27]);
+            parameters.frequencyControl = flag(28);
 
             std::vector<REPCB::Device> devices;
             std::vector<RenewableGenerator*> generators;
@@ -1454,8 +1455,9 @@ namespace {
                 auto* gen = dynamic_cast<RenewableGenerator*>(
                     detail::findDynamicGenerator(network, busID, machine));
                 if (gen == nullptr || std::ranges::find(generators, gen) != generators.end()) {
-                    throw InvalidParameterValue("missing or repeated renewable device at bus " +
-                                                busID + " machine " + machine);
+                    std::string message{"missing or repeated renewable device at bus "};
+                    message.append(busID).append(" machine ").append(machine);
+                    throw InvalidParameterValue(message);
                 }
                 generators.push_back(gen);
                 devices.push_back({.kw = number(payload[index + 2]),
@@ -1467,12 +1469,14 @@ namespace {
                 throw InvalidParameterValue("duplicate plant controller " + name);
             }
             auto plant = std::make_unique<REPCB>(name);
-            plant->configure(*regulated, toID, circuit, p, std::move(devices));
-            for (index_t index = 0; index < generators.size(); ++index) {
-                generators[index]->setSharedPlantController(name, index);
+            plant->configure(*regulated, toID, circuit, parameters, std::move(devices));
+            index_t deviceIndex = 0;
+            for (auto* generator : generators) {
+                generator->setSharedPlantController(name, deviceIndex);
+                ++deviceIndex;
             }
             network->add(plant.get());
-            static_cast<void>(plant.release());
+            [[maybe_unused]] auto* areaOwnedPlant = plant.release();
         }
         catch (const InvalidParameterValue& error) {
             throw InvalidParameterValue(context.mFileName + ":" +

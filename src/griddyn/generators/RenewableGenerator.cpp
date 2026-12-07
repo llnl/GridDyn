@@ -99,7 +99,7 @@ std::pair<const REPCB*, index_t>
     }
     if (port.signal == RenewableSignal::reactiveReferenceIncrement) {
         if (model->role() == RenewableRole::electricalControl) {
-            return {plant, 2 * sharedPlantDevice + 1};
+            return {plant, (2 * sharedPlantDevice) + 1};
         }
     } else if (plant->hasFrequencyControl()) {
         const auto* torque = components[roleIndex(RenewableRole::torqueControl)];
@@ -673,7 +673,9 @@ ControlSignalRoute RenewableGenerator::resolveSignalRoute(const RenewableCompone
         if (sensor != nullptr) {
             bindSensor(sensor, output);
         }
-        if (const auto [plant, outputIndex] = sharedPlantSource(model, port); plant != nullptr) {
+        const auto plantSource = sharedPlantSource(model, port);
+        if (const auto* plant = plantSource.first; plant != nullptr) {
+            const auto outputIndex = plantSource.second;
             requireUnbound();
             route.sourceName = plant->getName();
             route.value = [plant, outputIndex](const ControlSignalContext& context) {

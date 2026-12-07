@@ -253,7 +253,10 @@ double REGCA1::reactiveRateLimit() const
 double REGCA1::limitReactiveRate(double rate) const
 {
     const double limit = reactiveRateLimit();
-    return limit > 0.0 ? std::min(rate, limit) : limit < 0.0 ? std::max(rate, limit) : rate;
+    if (limit > 0.0) {
+        return std::min(rate, limit);
+    }
+    return limit < 0.0 ? std::max(rate, limit) : rate;
 }
 
 bool REGCA1::reactiveRateFree(double rate) const
@@ -267,12 +270,15 @@ std::array<double, 2> REGCA1::zeroLagCurrents(CoreTime time,
 {
     const double elapsed = std::max(0.0, static_cast<double>(time - prevTime));
     const double reactiveLimit = reactiveRateLimit();
-    const double activeBound = m_state[firstLocalCurrent + activeCurrentState] + Rrpwr * elapsed;
+    const double activeBound = m_state[firstLocalCurrent + activeCurrentState] + (Rrpwr * elapsed);
     const double reactiveBound =
-        m_state[firstLocalCurrent + reactiveCurrentState] + reactiveLimit * elapsed;
-    const double reactive = reactiveLimit > 0.0 ? std::min(targets[1], reactiveBound) :
-        reactiveLimit < 0.0                     ? std::max(targets[1], reactiveBound) :
-                                                  targets[1];
+        m_state[firstLocalCurrent + reactiveCurrentState] + (reactiveLimit * elapsed);
+    double reactive = targets[1];
+    if (reactiveLimit > 0.0) {
+        reactive = std::min(reactive, reactiveBound);
+    } else if (reactiveLimit < 0.0) {
+        reactive = std::max(reactive, reactiveBound);
+    }
     return {std::min(targets[0], activeBound), reactive};
 }
 
@@ -293,7 +299,7 @@ std::array<REGCA1::CurrentEquation, 2>
     for (std::size_t index = 0; index < limits.size(); ++index) {
         const double limit = limits[index];
         const double targetGap = targets[index] - currents[index];
-        equations[index] = {targetGap, 1.0, -1.0};
+        equations[index] = {.residual = targetGap, .targetPartial = 1.0, .currentPartial = -1.0};
         if (limit == 0.0) {
             continue;
         }
@@ -310,15 +316,17 @@ std::array<REGCA1::CurrentEquation, 2>
             if (magnitude > 0.0) {
                 // Fischer-Burmeister complementarity gives Newton a continuous
                 // Jacobian away from the intersection of the two constraints.
-                const double targetPartial = 1.0 - currentSlack / magnitude;
-                const double ratePartial = 1.0 - rateSlack / magnitude;
-                equations[index] = {direction * (currentSlack + rateSlack - magnitude),
-                                    targetPartial,
-                                    -targetPartial -
-                                        ratePartial * rateResidualSeconds * stateData.cj};
+                const double targetPartial = 1.0 - (currentSlack / magnitude);
+                const double ratePartial = 1.0 - (rateSlack / magnitude);
+                equations[index] = {.residual = direction * (currentSlack + rateSlack - magnitude),
+                                    .targetPartial = targetPartial,
+                                    .currentPartial = -targetPartial -
+                                        (ratePartial * rateResidualSeconds * stateData.cj)};
             }
         } else if (projected[index] != targets[index]) {
-            equations[index] = {projected[index] - currents[index], 0.0, -1.0};
+            equations[index] = {.residual = projected[index] - currents[index],
+                                .targetPartial = 0.0,
+                                .currentPartial = -1.0};
         }
     }
     return equations;
@@ -460,8 +468,10 @@ void REGCA1::jacobianElements(const IOdata& inputs,
     const index_t diff = loc.diffOffset;
     const auto filter = voltageFilterIndex();
     const bool hasCurrentRows = zeroLag() ? hasAlgebraic(sMode) : hasDifferential(sMode);
-    const index_t currentOffset =
-        hasCurrentRows ? (zeroLag() ? alg + firstLocalCurrent : diff) : kNullLocation;
+    index_t currentOffset = kNullLocation;
+    if (hasCurrentRows) {
+        currentOffset = zeroLag() ? alg + firstLocalCurrent : diff;
+    }
     const auto* currents =
         zeroLag() && hasAlgebraic(sMode) ? loc.algStateLoc + firstLocalCurrent : state;
     const double voltage = inputs[0];
@@ -488,8 +498,12 @@ void REGCA1::jacobianElements(const IOdata& inputs,
         const bool iqFree = reactiveRateFree((iqTarget - currents[reactiveCurrentState]) / Tg);
         const double ipPartial = ipFree ? 1.0 / Tg : 0.0;
         const double iqPartial = iqFree ? 1.0 / Tg : 0.0;
-        equations[0] = {0.0, ipPartial, -ipPartial - stateData.cj};
-        equations[1] = {0.0, iqPartial, -iqPartial - stateData.cj};
+        equations[0] = {.residual = 0.0,
+                        .targetPartial = ipPartial,
+                        .currentPartial = -ipPartial - stateData.cj};
+        equations[1] = {.residual = 0.0,
+                        .targetPartial = iqPartial,
+                        .currentPartial = -iqPartial - stateData.cj};
     }
     const index_t ipRow = currentOffset + activeCurrentState;
     const index_t iqRow = currentOffset + reactiveCurrentState;

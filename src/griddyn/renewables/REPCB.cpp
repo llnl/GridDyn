@@ -121,22 +121,31 @@ void REPCB::configure(GridBus& regulatedBus,
 void REPCB::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
     BusMeasurementSensor::dynObjectInitializeA(time0, flags);
-    const auto& p = parameters;
-    const std::array values{p.tfltr, p.kp,   p.ki,   p.tft,   p.tfv,   p.vfrz,   p.rc,
-                            p.xc,    p.kc,   p.emax, p.emin,  p.dbd,   p.qmax,   p.qmin,
-                            p.kpg,   p.kig,  p.tp,   p.fdbd1, p.fdbd2, p.femax,  p.femin,
-                            p.pmax,  p.pmin, p.tlag, p.ddn,   p.dup,   p.mvaBase};
+    const auto& settings = parameters;
+    const std::array values{settings.tfltr, settings.kp,    settings.ki,     settings.tft,
+                            settings.tfv,   settings.vfrz,  settings.rc,     settings.xc,
+                            settings.kc,    settings.emax,  settings.emin,   settings.dbd,
+                            settings.qmax,  settings.qmin,  settings.kpg,    settings.kig,
+                            settings.tp,    settings.fdbd1, settings.fdbd2,  settings.femax,
+                            settings.femin, settings.pmax,  settings.pmin,   settings.tlag,
+                            settings.ddn,   settings.dup,   settings.mvaBase};
     if (!std::all_of(values.begin(),
                      values.end(),
                      [](double value) { return std::isfinite(value); }) ||
-        p.tfltr < 0 || p.tft < 0 || p.tfv < 0 || (p.tfv == 0 && p.tft != 0) || p.tp < 0 ||
-        p.tlag < 0 || p.dbd < 0 || p.fdbd1 > 0 || p.fdbd2 < 0 || p.mvaBase < 0 || p.emin > 0 ||
-        p.emax < 0 || p.femin > 0 || p.femax < 0 || p.qmin > p.qmax || p.pmin > p.pmax ||
+        settings.tfltr < 0 || settings.tft < 0 || settings.tfv < 0 ||
+        (settings.tfv == 0 && settings.tft != 0) || settings.tp < 0 || settings.tlag < 0 ||
+        settings.dbd < 0 || settings.fdbd1 > 0 || settings.fdbd2 < 0 || settings.mvaBase < 0 ||
+        settings.emin > 0 || settings.emax < 0 || settings.femin > 0 || settings.femax < 0 ||
+        settings.qmin > settings.qmax || settings.pmin > settings.pmax ||
         deviceParameters.empty()) {
         throw InvalidParameterValue("REPC_B parameters for " + getName());
     }
     monitoredLink = nullptr;
-    for (index_t index = 0; auto* link = bus()->getLink(index); ++index) {
+    for (index_t index = 0;; ++index) {
+        auto* link = bus()->getLink(index);
+        if (link == nullptr) {
+            break;
+        }
         const auto terminal = link->getTerminalBus(1) == bus() ? 1U : 2U;
         const auto* otherBus = link->getTerminalBus(3U - terminal);
         if (otherBus != nullptr && otherBus->getUserID() == branchBus &&
@@ -151,24 +160,24 @@ void REPCB::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
     if (monitoredLink == nullptr) {
         throw InvalidParameterValue("REPC_B monitored branch was not found for " + getName());
     }
-    measurementScale = p.mvaBase > 0.0 ? systemBasePower / p.mvaBase : 1.0;
+    measurementScale = settings.mvaBase > 0.0 ? systemBasePower / settings.mvaBase : 1.0;
     differentialCount = 0;
     const auto stateIndex = [this](bool allocate) {
         return allocate ? differentialCount++ : kNullLocation;
     };
-    filterLocations = {stateIndex(p.tfltr > 0.0),
+    filterLocations = {stateIndex(settings.tfltr > 0.0),
                        stateIndex(true),
-                       stateIndex(p.tfv > 0.0),
-                       stateIndex(p.frequencyControl && p.tp > 0.0),
-                       stateIndex(p.frequencyControl),
-                       stateIndex(p.frequencyControl && p.tlag > 0.0)};
+                       stateIndex(settings.tfv > 0.0),
+                       stateIndex(settings.frequencyControl && settings.tp > 0.0),
+                       stateIndex(settings.frequencyControl),
+                       stateIndex(settings.frequencyControl && settings.tlag > 0.0)};
     deviceFilterLocations.clear();
     for (const auto& device : deviceParameters) {
         if (!std::isfinite(device.tw) || device.tw < 0 || !std::isfinite(device.kw) ||
             !std::isfinite(device.kz)) {
             throw InvalidParameterValue("REPC_B device weights or lag for " + getName());
         }
-        deviceFilterLocations.push_back(stateIndex(p.frequencyControl && device.tw > 0.0));
+        deviceFilterLocations.push_back(stateIndex(settings.frequencyControl && device.tw > 0.0));
         deviceFilterLocations.push_back(stateIndex(device.tw > 0.0));
     }
     m_outputSize = 2 * deviceCount();
@@ -188,19 +197,19 @@ REPCB::Measurements REPCB::measurements(const StateData& stateData, const Solver
 
 double REPCB::reactiveInput(const Measurements& values) const
 {
-    const auto& p = parameters;
-    if (!p.voltageControl) {
+    const auto& settings = parameters;
+    if (!settings.voltageControl) {
         return values[reactivePower];
     }
-    if (!p.lineDropCompensation) {
-        return values[voltage] + p.kc * values[reactivePower];
+    if (!settings.lineDropCompensation) {
+        return values[voltage] + (settings.kc * values[reactivePower]);
     }
     // In the regulated terminal frame I = conj(P + jQ) / |V|.
     const double denominator = std::max(values[voltage], 0.01);
     const double realDrop =
-        (p.rc * values[activePower] + p.xc * values[reactivePower]) / denominator;
+        ((settings.rc * values[activePower]) + (settings.xc * values[reactivePower])) / denominator;
     const double imagDrop =
-        (p.xc * values[activePower] - p.rc * values[reactivePower]) / denominator;
+        ((settings.xc * values[activePower]) - (settings.rc * values[reactivePower])) / denominator;
     return std::hypot(values[voltage] - realDrop, imagDrop);
 }
 
@@ -232,7 +241,7 @@ void REPCB::evaluate(const Measurements& values,
                      std::span<double> commands,
                      std::span<double> rates) const
 {
-    const auto& p = parameters;
+    const auto& settings = parameters;
     const auto lag = [state, rates](double input, double timeConstant, index_t location) {
         if (location == kNullLocation) {
             return input;
@@ -241,54 +250,59 @@ void REPCB::evaluate(const Measurements& values,
         return state[location];
     };
     const double reactiveMeasurementValue =
-        lag(reactiveInput(values), p.tfltr, filterLocations[reactiveMeasurement]);
+        lag(reactiveInput(values), settings.tfltr, filterLocations[reactiveMeasurement]);
     const double referenceChange =
-        p.voltageControl ? voltageReferenceChange : reactiveReferenceChange;
+        settings.voltageControl ? voltageReferenceChange : reactiveReferenceChange;
     const double reactiveError = std::clamp(applyDeadband(initialMeasuredVoltage + referenceChange -
                                                               reactiveMeasurementValue,
-                                                          -p.dbd,
-                                                          p.dbd),
-                                            p.emin,
-                                            p.emax);
+                                                          -settings.dbd,
+                                                          settings.dbd),
+                                            settings.emin,
+                                            settings.emax);
     const auto qIntegral = filterLocations[reactivePI];
-    const double qLower = std::min(p.qmin, 0.0);
-    const double qUpper = std::max(p.qmax, 0.0);
-    const double qRaw = p.kp * reactiveError + state[qIntegral];
+    const double qLower = std::min(settings.qmin, 0.0);
+    const double qUpper = std::max(settings.qmax, 0.0);
+    const double qRaw = (settings.kp * reactiveError) + state[qIntegral];
     const double qLimited = std::clamp(qRaw, qLower, qUpper);
-    rates[qIntegral] =
-        values[voltage] < p.vfrz ? 0.0 : piRate(reactiveError, p.ki, qRaw, qLower, qUpper);
-    const double qLagged = lag(qLimited, p.tfv, filterLocations[reactiveLag]);
-    const double qCommand = p.tfv > 0 ? qLagged + (p.tft / p.tfv) * (qLimited - qLagged) : qLagged;
+    rates[qIntegral] = values[voltage] < settings.vfrz ?
+        0.0 :
+        piRate(reactiveError, settings.ki, qRaw, qLower, qUpper);
+    const double qLagged = lag(qLimited, settings.tfv, filterLocations[reactiveLag]);
+    const double qCommand = settings.tfv > 0 ?
+        qLagged + ((settings.tft / settings.tfv) * (qLimited - qLagged)) :
+        qLagged;
 
     double pCommand = 0.0;
-    if (p.frequencyControl) {
+    if (settings.frequencyControl) {
         const double frequencyError =
-            applyDeadband(initialFrequency - values[frequency], p.fdbd1, p.fdbd2);
-        const double droop = (frequencyError >= 0.0 ? p.dup : p.ddn) * frequencyError;
+            applyDeadband(initialFrequency - values[frequency], settings.fdbd1, settings.fdbd2);
+        const double droop = (frequencyError >= 0.0 ? settings.dup : settings.ddn) * frequencyError;
         const double measuredPower =
-            lag(values[activePower], p.tp, filterLocations[activeMeasurement]);
+            lag(values[activePower], settings.tp, filterLocations[activeMeasurement]);
         const double activeError =
             std::clamp(initialMeasuredPower + activeReferenceChange - measuredPower + droop,
-                       p.femin,
-                       p.femax);
+                       settings.femin,
+                       settings.femax);
         const auto pIntegral = filterLocations[activePI];
-        const double pLower = std::min(p.pmin, 0.0);
-        const double pUpper = std::max(p.pmax, 0.0);
-        const double pRaw = p.kpg * activeError + state[pIntegral];
-        rates[pIntegral] = piRate(activeError, p.kig, pRaw, pLower, pUpper);
-        pCommand = lag(std::clamp(pRaw, pLower, pUpper), p.tlag, filterLocations[activeLag]);
+        const double pLower = std::min(settings.pmin, 0.0);
+        const double pUpper = std::max(settings.pmax, 0.0);
+        const double pRaw = (settings.kpg * activeError) + state[pIntegral];
+        rates[pIntegral] = piRate(activeError, settings.kig, pRaw, pLower, pUpper);
+        pCommand = lag(std::clamp(pRaw, pLower, pUpper), settings.tlag, filterLocations[activeLag]);
     }
 
-    for (index_t index = 0; index < deviceCount(); ++index) {
+    for (std::size_t index = 0; index < deviceParameters.size(); ++index) {
         const auto& device = deviceParameters[index];
-        commands[2 * index] =
-            lag(device.kz * pCommand, device.tw, deviceFilterLocations[2 * index]);
-        commands[2 * index + 1] =
-            lag(device.kw * qCommand, device.tw, deviceFilterLocations[2 * index + 1]);
+        const auto activeOutput = 2 * index;
+        const auto reactiveOutput = activeOutput + 1;
+        commands[activeOutput] =
+            lag(device.kz * pCommand, device.tw, deviceFilterLocations[activeOutput]);
+        commands[reactiveOutput] =
+            lag(device.kw * qCommand, device.tw, deviceFilterLocations[reactiveOutput]);
     }
 }
 
-void REPCB::residual(const IOdata&,
+void REPCB::residual(const IOdata& /*inputs*/,
                      const StateData& stateData,
                      double resid[],
                      const SolverMode& mode)
@@ -309,7 +323,7 @@ void REPCB::residual(const IOdata&,
     }
 }
 
-void REPCB::derivative(const IOdata&,
+void REPCB::derivative(const IOdata& /*inputs*/,
                        const StateData& stateData,
                        double deriv[],
                        const SolverMode& mode)
@@ -324,11 +338,11 @@ void REPCB::derivative(const IOdata&,
     }
 }
 
-void REPCB::algebraicUpdate(const IOdata&,
+void REPCB::algebraicUpdate(const IOdata& /*inputs*/,
                             const StateData& stateData,
                             double update[],
                             const SolverMode& mode,
-                            double)
+                            double /*alpha*/)
 {
     if (hasAlgebraic(mode)) {
         const auto loc = offsets.getLocations(stateData, update, mode, this);
@@ -340,17 +354,19 @@ void REPCB::algebraicUpdate(const IOdata&,
     }
 }
 
-void REPCB::jacobianElements(const IOdata&,
+void REPCB::jacobianElements(const IOdata& /*inputs*/,
                              const StateData& stateData,
                              MatrixData<double>& matrix,
-                             const IOlocs&,
+                             const IOlocs& /*inputLocs*/,
                              const SolverMode& mode)
 {
     const auto loc = offsets.getLocations(stateData, mode, this);
     const auto values = measurements(stateData, mode);
     IOdata state(loc.diffStateLoc, loc.diffStateLoc + differentialCount);
-    IOdata baseCommands(m_outputSize), commands(m_outputSize);
-    IOdata baseRates(differentialCount), rates(differentialCount);
+    IOdata baseCommands(m_outputSize);
+    IOdata commands(m_outputSize);
+    IOdata baseRates(differentialCount);
+    IOdata rates(differentialCount);
     evaluate(values, state.data(), baseCommands, baseRates);
     constexpr double step = 1e-7;
     const auto addColumn = [&](index_t column, double scale) {
@@ -422,7 +438,7 @@ void REPCB::jacobianElements(const IOdata&,
     }
 }
 
-void REPCB::timestep(CoreTime time, const IOdata&, const SolverMode& mode)
+void REPCB::timestep(CoreTime time, const IOdata& /*inputs*/, const SolverMode& mode)
 {
     auto* state = m_state.data() + m_outputSize;
     IOdata rates(differentialCount);

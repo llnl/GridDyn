@@ -759,6 +759,15 @@ Status update (2026-11-25): the native UEL1, UEL2C, OEL3C, and OEL4C paths
 were expanded with feedback, filters, gain selection, signed pickup/recovery,
 and PI/lead-lag limits. Explicit positional DYR/DYD layouts now instantiate
 these models. See [UEL/OEL model notes](uel-oel-models.md) for parameter order,
-exciter compatibility, the remaining ST7C/VFB host gap, and pending vendor
+exciter compatibility, the ST7C/VFB host export, and pending vendor
 layout/trajectory validation. These model names are absent from the current
 test-case DYR inventory; they extend library coverage beyond that corpus.
+
+Status update (2026-12-08): native ST6B/ESST6B, ST7B/ESST7B, and ST7C
+support now includes distinct positional DYR/compact DYD layouts. The
+parameter-free ESST6B and ESST7B records in `pslf/test21exc-V161.dyd` import
+with documented sample profiles and an explicit warning that PSLF 16.1
+defaults are unverified. ST7C's limited-reference VFB exporter enables
+coupled UEL2C with nonzero KFB. See [ST6/ST7 notes](st6-st7-exciters.md)
+for the ST6B fault and ST7B/ST7C reference-pulse comparisons and the
+remaining PSLF layout and trajectory gaps.

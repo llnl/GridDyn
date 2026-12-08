@@ -114,6 +114,14 @@ void VoltageCompensatorIeeeVC::algebraicUpdate(const IOdata& inputs,
     locations.destLoc[0] = compensatedVoltage(inputs);
 }
 
+void VoltageCompensatorIeeeVC::timestep(CoreTime time,
+                                        const IOdata& inputs,
+                                        const SolverMode& /*sMode*/)
+{
+    m_state[0] = compensatedVoltage(inputs);
+    prevTime = time;
+}
+
 void VoltageCompensatorIeeeVC::jacobianElements(const IOdata& inputs,
                                                 const StateData& stateData,
                                                 MatrixData<double>& matrixData,

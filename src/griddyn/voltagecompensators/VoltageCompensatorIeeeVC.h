@@ -36,6 +36,7 @@ class VoltageCompensatorIeeeVC: public VoltageCompensator {
                          double update[],
                          const SolverMode& sMode,
                          double alpha) override;
+    void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
     void jacobianElements(const IOdata& inputs,
                           const StateData& stateData,
                           MatrixData<double>& matrixData,

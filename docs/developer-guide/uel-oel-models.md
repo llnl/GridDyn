@@ -52,9 +52,13 @@ limiter summing input from EXAC1's new route.
 The host rejects a required signal that its exciter does not supply. In
 particular, nonzero UEL2C `KFB` needs the ST7C-specific `VFB` signal described
 in the reference. The native limiter implements this input and its filter;
-GridDyn does not yet have an ST7C exciter or a host exporter for that signal.
-It is not replaced by Efd, VFE, or VF. Standalone UEL2C can receive VFB through
-its input vector. Adding ST7C is separate excitation-model work.
+GridDyn now has a native ST7C exciter that exports its limited-reference VFB
+with analytic derivatives. The host evaluates it after collecting current
+limiter outputs, so filtered and unfiltered KFB paths use consistent values
+and Jacobians. It is not replaced by Efd, VFE, or VF. Standalone UEL2C can
+also receive VFB through its input vector. See
+[ST6/ST7 model notes](st6-st7-exciters.md) for equation-source differences
+and the remaining vendor-validation limits.
 
 Initialization establishes the exciter's internal signals before initializing
 a dependent limiter, then initializes the final exciter reference with the

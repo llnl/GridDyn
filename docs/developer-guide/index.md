@@ -33,6 +33,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Legacy Type 2, AC3 and ST3 exciters](legacy-exciter-models.md)
 - [Type 4 rheostat and ST5B exciters](rheostat-st5b-models.md)
 - [Type 5 and compound-source exciters](type5-compound-exciters.md)
+- [ST6/ST7 static exciters and ST7C VFB export](st6-st7-exciters.md)
 - [Component model descriptions](component-model-descriptions.md)
 - [COMP compensation model](comp-model.md)
 - [Governor variants](governor-variants.md)

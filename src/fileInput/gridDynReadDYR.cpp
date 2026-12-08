@@ -415,7 +415,9 @@ namespace detail {
                    type == "'ESAC3A'" || type == "'EXST3'" || type == "'IEEET4'" ||
                    type == "'IEEEX4'" || type == "'EXDC4'" || type == "'ST5B'" ||
                    type == "'ESST5B'" || type == "'IEEET5'" || type == "'IEET5A'" ||
-                   type == "'IEEEX3'" || type == "'EXST2'" || type == "'EXST2A'") {
+                   type == "'IEEEX3'" || type == "'EXST2'" || type == "'EXST2A'" ||
+                   type == "'ST6B'" || type == "'ESST6B'" || type == "'ST7B'" ||
+                   type == "'ESST7B'" || type == "'ST7C'") {
             loadLegacyExciterRecord(parentObject, lineTokens, type.substr(1, type.size() - 2));
         } else if (type == "'AC7B'") {
             loadAC7B(parentObject, lineTokens);
@@ -2386,7 +2388,101 @@ namespace {
     {
         static constexpr std::array<std::string_view, 0> noExtensions{};
         static constexpr std::array<std::string_view, 1> speedExtension{"spdmlt"};
-        if (name == "IEEET5") {
+        if (name == "ST6B") {
+            static constexpr std::array<std::string_view, 17> fields{"oel",
+                                                                     "tr",
+                                                                     "kpa",
+                                                                     "kia",
+                                                                     "kda",
+                                                                     "tda",
+                                                                     "vamax",
+                                                                     "vamin",
+                                                                     "kff",
+                                                                     "km",
+                                                                     "kcl",
+                                                                     "klr",
+                                                                     "ilr",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "kg",
+                                                                     "tg"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "ESST6B") {
+            static constexpr std::array<std::string_view, 17> fields{"tr",
+                                                                     "kpa",
+                                                                     "kia",
+                                                                     "vamax",
+                                                                     "vamin",
+                                                                     "kff",
+                                                                     "km",
+                                                                     "kg",
+                                                                     "tg",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "kcl",
+                                                                     "klr",
+                                                                     "ilr",
+                                                                     "oel",
+                                                                     "vrmult",
+                                                                     "ts"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "ST7B") {
+            static constexpr std::array<std::string_view, 16> fields{"oel",
+                                                                     "uel",
+                                                                     "tr",
+                                                                     "tg",
+                                                                     "tf",
+                                                                     "vmax",
+                                                                     "vmin",
+                                                                     "kpa",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "kh",
+                                                                     "kl",
+                                                                     "tc",
+                                                                     "tb",
+                                                                     "kia",
+                                                                     "tia"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "ST7C") {
+            static constexpr std::array<std::string_view, 17> fields{"oel",
+                                                                     "uel",
+                                                                     "tr",
+                                                                     "tg",
+                                                                     "tf",
+                                                                     "vmax",
+                                                                     "vmin",
+                                                                     "kpa",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "kh",
+                                                                     "kl",
+                                                                     "tc",
+                                                                     "tb",
+                                                                     "kia",
+                                                                     "tia",
+                                                                     "ta"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "ESST7B") {
+            static constexpr std::array<std::string_view, 17> fields{"tr",
+                                                                     "kpa",
+                                                                     "kia",
+                                                                     "tia",
+                                                                     "tb",
+                                                                     "tc",
+                                                                     "tf",
+                                                                     "tg",
+                                                                     "kl",
+                                                                     "kh",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "vmax",
+                                                                     "vmin",
+                                                                     "oel",
+                                                                     "uel",
+                                                                     "ta"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "IEEET5") {
             static constexpr std::array<std::string_view, 10> fields{
                 "trh", "kv", "vrmax", "vrmin", "te", "ke", "e1", "se1", "e2", "se2"};
             loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);

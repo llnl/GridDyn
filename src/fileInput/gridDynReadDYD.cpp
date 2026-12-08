@@ -113,7 +113,8 @@ namespace {
             "wtds",   "wt3g1",  "wt3e1",  "wt4g1",   "wt4e1",   "epcgen", "gpwscc", "stab2a",
             "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
             "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b", "ieeet5",
-            "ieet5a", "ieeex3", "exst2",  "exst2a"};
+            "ieet5a", "ieeex3", "exst2",  "exst2a",  "st6b",    "esst6b", "st7b",   "esst7b",
+            "st7c"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -269,6 +270,14 @@ namespace {
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
 
+        if (source == "st6b" || source == "esst6b" || source == "st7b" || source == "esst7b" ||
+            source == "st7c") {
+            if (sourcePayload.size() != (source == "st7b" ? 16U : 17U)) {
+                return false;
+            }
+            payload = sourcePayload;
+            return true;
+        }
         if (source == "ieeet5" || source == "ieet5a" || source == "ieeex3" || source == "exst2" ||
             source == "exst2a") {
             // Explicit GridDyn compact layout, rather than unspecified PSLF defaults/trailers.
@@ -987,7 +996,10 @@ namespace {
                  canonicalModelName == "exdc4" || canonicalModelName == "st5b" ||
                  canonicalModelName == "esst5b" || canonicalModelName == "ieeet5" ||
                  canonicalModelName == "ieet5a" || canonicalModelName == "ieeex3" ||
-                 canonicalModelName == "exst2" || canonicalModelName == "exst2a") &&
+                 canonicalModelName == "exst2" || canonicalModelName == "exst2a" ||
+                 canonicalModelName == "st6b" || canonicalModelName == "esst6b" ||
+                 canonicalModelName == "st7b" || canonicalModelName == "esst7b" ||
+                 canonicalModelName == "st7c") &&
                 token.contains('=')) {
                 // These documented compact payloads are strictly positional.
                 payload.mHasUnsupportedField = true;
@@ -1085,6 +1097,54 @@ namespace {
             logging::warning(
                 context.mParentObject,
                 "{}:{} {} default record uses OpenIPSL ST5B defaults; PSLF-version trajectory parity is unverified",
+                context.mFileName,
+                recordLineNumber,
+                sourceModelName);
+        }
+        if ((sourceModelName == "esst6b" || sourceModelName == "esst7b") &&
+            payload.mPositional.size() == 1U &&
+            gmlc::utilities::convertToLowerCase(payload.mPositional.front()) == "def") {
+            // The corpus does not publish PSLF 16.1 defaults. Use an explicit sample profile.
+            if (sourceModelName == "esst6b") {
+                payload.mPositional = {"0.00001",
+                                       "18.038",
+                                       "45.094",
+                                       "4.81",
+                                       "-3.85",
+                                       "1",
+                                       "1",
+                                       "1",
+                                       "0.02",
+                                       "4.81",
+                                       "-3.85",
+                                       "1.0577",
+                                       "17.33",
+                                       "4.164",
+                                       "0",
+                                       "1",
+                                       "0"};
+            } else {
+                payload.mPositional = {"0.00001",
+                                       "40",
+                                       "0.1",
+                                       "3",
+                                       "1",
+                                       "1",
+                                       "1",
+                                       "1",
+                                       "1",
+                                       "1",
+                                       "5",
+                                       "-4.5",
+                                       "1.1",
+                                       "0.9",
+                                       "0",
+                                       "0",
+                                       "0.02"};
+            }
+            logging::warning(
+                context.mParentObject,
+                "{}:{} {} default record uses documented Dynawo IEEE sample parameters with GridDyn's firing-lag choice; PSLF 16.1 defaults and trajectories are unverified",
                 context.mFileName,
                 recordLineNumber,
                 sourceModelName);

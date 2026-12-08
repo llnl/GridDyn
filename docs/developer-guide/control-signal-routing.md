@@ -220,7 +220,10 @@ on positive reactive-power error without another pickup delay.
 
 The limiter port retains its first five machine inputs and adds Efd, VF,
 VFE, and VFB. Required signals are checked against the actual exciter;
-nonzero KFB requires the still-unimplemented ST7C-specific VFB host export.
+nonzero KFB requires the ST7C-specific limited-reference VFB export. The
+native ST7C exporter supplies its value and analytic derivatives; the host
+collects current UEL/OEL outputs before computing that feedback. See
+[ST6/ST7 model notes](st6-st7-exciters.md).
 See [UEL/OEL equations, signal compatibility, positional schemas, and
 validation limits](uel-oel-models.md). Native paths and GridDyn's explicit
 reader layouts do not establish universal vendor-format or trajectory parity.

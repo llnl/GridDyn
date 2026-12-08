@@ -35,6 +35,10 @@ TEST(VoltageCompensatorTests, IeeeVCMatchesComplexVoltageEquation)
     std::vector<double> residual(1, 0.0);
     model->residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
     EXPECT_NEAR(residual[0], 0.0, 1e-14);
+    IOdata changed = inputs;
+    changed[voltageCompensatorVdInLocation] += 0.1;
+    model->timestep(0.01, changed, cLocalSolverMode);
+    EXPECT_NEAR(model->getOutput(), std::hypot(1.014, 0.418), 1e-14);
 }
 
 TEST(VoltageCompensatorTests, IeeeVCAnalyticJacobianMatchesFiniteDifference)

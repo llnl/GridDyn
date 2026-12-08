@@ -592,6 +592,14 @@ void DynamicGenerator::dynObjectInitializeB(const IOdata& inputs,
     signalFrame.values[exciterStabilizingFeedback] = 0.0;
     signalFrame.values[exciterFieldCurrent] = 0.0;
     signalFrame.values[exciterUelFeedback] = 0.0;
+    if (voltageCompensator != nullptr && voltageCompensator->isEnabled()) {
+        writeModelInputs(VOLTAGE_COMPENSATOR_LOC, emptyStateData, cLocalSolverMode);
+        IOdata compensatorFieldSet;
+        voltageCompensator->dynInitializeB(subInputs.inputs[VOLTAGE_COMPENSATOR_LOC],
+                                           {},
+                                           compensatorFieldSet);
+        signalFrame.values[exciterVoltage] = voltageCompensator->getOutput();
+    }
     bool initializeExciterFeedback = false;
     for (auto* limiter : {oel, uel}) {
         if (limiter != nullptr && limiter->isEnabled()) {
@@ -623,16 +631,6 @@ void DynamicGenerator::dynObjectInitializeB(const IOdata& inputs,
             signalFrame.values[(model == OEL_LOC) ? overExcitationAction : underExcitationAction] =
                 limiter->getOutput();
         }
-    }
-    if ((voltageCompensator != nullptr) && (voltageCompensator->isEnabled())) {
-        auto compensatorInputs =
-            signalRoutes[VOLTAGE_COMPENSATOR_LOC].values({.hostInputs = signalFrame.values,
-                                                          .hostInputLocs = nullptr,
-                                                          .stateData = emptyStateData,
-                                                          .solverMode = cLocalSolverMode});
-        IOdata compensatorFieldSet;
-        voltageCompensator->dynInitializeB(compensatorInputs, {}, compensatorFieldSet);
-        signalFrame.values[exciterVoltage] = voltageCompensator->getOutput();
     }
     if ((ext != nullptr) && (ext->isEnabled())) {
         auto exciterInputs = signalRoutes[EXCITER_LOC].values({.hostInputs = signalFrame.values,
@@ -1074,8 +1072,20 @@ void DynamicGenerator::timestep(CoreTime time, const IOdata& inputs, const Solve
         signalFrame.values[governorElectricalPower] =
             machineSignals[static_cast<index_t>(MachineControllerSignal::ELECTRICAL_POWER)];
 
-        signalFrame.values[overExcitationAction] = 0.0;
-        signalFrame.values[underExcitationAction] = 0.0;
+        signalFrame.values[overExcitationAction] =
+            oel != nullptr && oel->isEnabled() ? oel->getOutput() : 0.0;
+        signalFrame.values[underExcitationAction] =
+            uel != nullptr && uel->isEnabled() ? uel->getOutput() : 0.0;
+        if (ext != nullptr && ext->isEnabled()) {
+            if (voltageCompensator != nullptr && voltageCompensator->isEnabled()) {
+                writeModelInputs(VOLTAGE_COMPENSATOR_LOC, emptyStateData, sMode);
+                voltageCompensator->timestep(time,
+                                             subInputs.inputs[VOLTAGE_COMPENSATOR_LOC],
+                                             sMode);
+                signalFrame.values[exciterVoltage] = voltageCompensator->getOutput();
+            }
+            updateExciterFeedbackValues(emptyStateData, cLocalSolverMode);
+        }
         for (auto model : {OEL_LOC, UEL_LOC}) {
             auto* limiter = (model == OEL_LOC) ? oel : uel;
             if (limiter != nullptr && limiter->isEnabled()) {
@@ -1096,14 +1106,6 @@ void DynamicGenerator::timestep(CoreTime time, const IOdata& inputs, const Solve
         }
 
         if ((ext != nullptr) && ext->isEnabled()) {
-            if ((voltageCompensator != nullptr) && voltageCompensator->isEnabled()) {
-                writeModelInputs(VOLTAGE_COMPENSATOR_LOC, emptyStateData, sMode);
-                signalFrame.values[exciterVoltage] =
-                    voltageCompensator->getOutput(subInputs.inputs[VOLTAGE_COMPENSATOR_LOC],
-                                                  emptyStateData,
-                                                  cLocalSolverMode,
-                                                  0);
-            }
             writeModelInputs(EXCITER_LOC, emptyStateData, sMode);
             ext->timestep(time, subInputs.inputs[EXCITER_LOC], sMode);
             m_Eft = ext->getOutput();
@@ -1700,29 +1702,26 @@ void DynamicGenerator::generateSubModelInputs(const IOdata& inputs,
         subInputs.inputs[GOVERNOR_LOC][govElectricalPowerInLocation];
     writeModelInputs(GOVERNOR_LOC, stateDataValue, sMode);
 
+    // Partitioned differential callbacks carry current algebraic controller outputs
+    // in the paired state vector. The differential mode alone can return a filter state.
+    auto controllerOutput =
+        [&](GridComponent& controller, const IOdata& controllerInputs, index_t output = 0) {
+            if (isDifferentialOnly(sMode) && sMode.pairedOffsetIndex != kNullLocation &&
+                stateDataValue.algState != nullptr && !controller.checkFlag(DIFFERENTIAL_OUTPUT)) {
+                const auto& pairedMode = offsets.getSolverMode(sMode.pairedOffsetIndex);
+                if (pairedMode.algebraic && controller.algSize(pairedMode) > output) {
+                    auto pairedData = stateDataValue;
+                    pairedData.state = stateDataValue.algState;
+                    return controller.getOutput(controllerInputs, pairedData, pairedMode, output);
+                }
+            }
+            return controller.getOutput(controllerInputs, stateDataValue, sMode, output);
+        };
     double pmech = pcontrol * scale;
     auto* pmechSource = boundMechanicalPowerSource;
     if ((pmechSource != nullptr) && (pmechSource->isEnabled())) {
         const auto& sourceInputs = (pmechSource == gov) ? subInputs.inputs[GOVERNOR_LOC] : noInputs;
-        const SolverMode* outputMode = &sMode;
-        StateData outputStateData = stateDataValue;
-        if (isDifferentialOnly(sMode) && (sMode.pairedOffsetIndex != kNullLocation) &&
-            (stateDataValue.algState != nullptr)) {
-            const auto& pairedMode = offsets.getSolverMode(sMode.pairedOffsetIndex);
-            if (pairedMode.algebraic &&
-                (pmechSource->algSize(pairedMode) > getMechanicalPowerOutput())) {
-                // Partitioned differential evaluations carry the algebraic
-                // solution in StateData::algState.  Use the paired mode for
-                // an algebraic controller output; otherwise GridComponent's
-                // output fallback returns the first differential state.
-                outputMode = &pairedMode;
-                outputStateData.state = stateDataValue.algState;
-            }
-        }
-        pmech = pmechSource->getOutput(sourceInputs,
-                                       outputStateData,
-                                       *outputMode,
-                                       getMechanicalPowerOutput());
+        pmech = controllerOutput(*pmechSource, sourceInputs, getMechanicalPowerOutput());
     }
     mechanicalPowerWasInvalid = std::abs(pmech) > 1e25;
     if (mechanicalPowerWasInvalid) {
@@ -1734,18 +1733,7 @@ void DynamicGenerator::generateSubModelInputs(const IOdata& inputs,
     }
     signalFrame.values[voltageSetpoint] = vSetControlUpdate(inputs, stateDataValue, sMode);
     if (ext != nullptr && ext->isEnabled()) {
-        StateData outputData = stateDataValue;
-        const SolverMode* outputMode = &sMode;
-        if (isDifferentialOnly(sMode) && sMode.pairedOffsetIndex != kNullLocation &&
-            stateDataValue.algState != nullptr) {
-            const auto& pairedMode = offsets.getSolverMode(sMode.pairedOffsetIndex);
-            if (pairedMode.algebraic && ext->algSize(pairedMode) > 0) {
-                outputMode = &pairedMode;
-                outputData.state = stateDataValue.algState;
-            }
-        }
-        signalFrame.values[fieldVoltage] =
-            ext->getOutput(subInputs.inputs[EXCITER_LOC], outputData, *outputMode);
+        signalFrame.values[fieldVoltage] = controllerOutput(*ext, subInputs.inputs[EXCITER_LOC]);
     } else {
         signalFrame.values[fieldVoltage] = m_Eft;
     }
@@ -1767,71 +1755,36 @@ void DynamicGenerator::generateSubModelInputs(const IOdata& inputs,
     if ((voltageCompensator != nullptr) && voltageCompensator->isEnabled()) {
         writeModelInputs(VOLTAGE_COMPENSATOR_LOC, stateDataValue, sMode);
         signalFrame.values[exciterVoltage] =
-            voltageCompensator->getOutput(subInputs.inputs[VOLTAGE_COMPENSATOR_LOC],
-                                          stateDataValue,
-                                          sMode,
-                                          0);
+            controllerOutput(*voltageCompensator, subInputs.inputs[VOLTAGE_COMPENSATOR_LOC]);
     }
     if ((boundStabilizer != nullptr) && boundStabilizer->isEnabled()) {
         writeModelInputs(PSS_LOC, stateDataValue, sMode);
-        const SolverMode* outputMode = &sMode;
-        StateData outputStateData = stateDataValue;
-        if (isDifferentialOnly(sMode) && sMode.pairedOffsetIndex != kNullLocation &&
-            stateDataValue.algState != nullptr &&
-            !boundStabilizer->checkFlag(DIFFERENTIAL_OUTPUT)) {
-            const auto& pairedMode = offsets.getSolverMode(sMode.pairedOffsetIndex);
-            if (pairedMode.algebraic && boundStabilizer->algSize(pairedMode) > 0) {
-                // The stabilizing voltage is in the paired algebraic state,
-                // not the first internal filter state of this differential mode.
-                outputMode = &pairedMode;
-                outputStateData.state = stateDataValue.algState;
-            }
-        }
         signalFrame.values[stabilizerOutput] =
-            boundStabilizer->getOutput(subInputs.inputs[PSS_LOC], outputStateData, *outputMode);
+            controllerOutput(*boundStabilizer, subInputs.inputs[PSS_LOC]);
     } else {
         signalFrame.values[stabilizerOutput] = 0.0;
     }
-    updateExciterFeedbackValues(stateDataValue, sMode);
     for (auto model : {OEL_LOC, UEL_LOC}) {
         auto* limiter = (model == OEL_LOC) ? oel : uel;
         if (limiter != nullptr && limiter->isEnabled()) {
             writeModelInputs(model, stateDataValue, sMode);
-            const SolverMode* outputMode = &sMode;
-            StateData outputStateData = stateDataValue;
-            if (isDifferentialOnly(sMode) && sMode.pairedOffsetIndex != kNullLocation &&
-                stateDataValue.algState != nullptr) {
-                const auto& pairedMode = offsets.getSolverMode(sMode.pairedOffsetIndex);
-                if (pairedMode.algebraic && limiter->algSize(pairedMode) > 0) {
-                    outputMode = &pairedMode;
-                    outputStateData.state = stateDataValue.algState;
-                }
-            }
             signalFrame.values[(model == OEL_LOC) ? overExcitationAction : underExcitationAction] =
-                limiter->getOutput(subInputs.inputs[model], outputStateData, *outputMode);
+                controllerOutput(*limiter, subInputs.inputs[model]);
         }
     }
-    writeModelInputs(EXCITER_LOC, stateDataValue, sMode);
+    // VFB depends on the current limiter outputs at the exciter's reference gates.
+    // Collect those algebraic outputs before evaluating feedback and then refresh
+    // limiter inputs so their residuals use the same values as the chain-rule Jacobian.
+    updateExciterFeedbackValues(stateDataValue, sMode);
+    for (auto model : {OEL_LOC, UEL_LOC}) {
+        auto* limiter = model == OEL_LOC ? oel : uel;
+        if (limiter != nullptr && limiter->isEnabled()) {
+            writeModelInputs(model, stateDataValue, sMode);
+        }
+    }
     double eft = m_Eft;
     if ((ext != nullptr) && (ext->isEnabled())) {
-        const SolverMode* outputMode = &sMode;
-        StateData outputStateData = stateDataValue;
-        if (isDifferentialOnly(sMode) && (sMode.pairedOffsetIndex != kNullLocation) &&
-            (stateDataValue.algState != nullptr)) {
-            const auto& pairedMode = offsets.getSolverMode(sMode.pairedOffsetIndex);
-            if (pairedMode.algebraic && (ext->algSize(pairedMode) > 0)) {
-                // The exciter field output is an algebraic state.  A
-                // differential-only callback still carries that state in
-                // StateData::algState, but GridComponent::getOutput uses the
-                // differential mode's first state when called with the
-                // differential mode.  Evaluate the output in the paired
-                // algebraic mode so the generator sees Efd rather than the
-                // exciter's first dynamic state.
-                outputMode = &pairedMode;
-                outputStateData.state = stateDataValue.algState;
-            }
-        }
-        eft = ext->getOutput(subInputs.inputs[EXCITER_LOC], outputStateData, *outputMode, 0);
+        eft = controllerOutput(*ext, subInputs.inputs[EXCITER_LOC]);
     }
     signalFrame.values[fieldVoltage] = eft;
     writeModelInputs(GEN_MODEL_LOC, stateDataValue, sMode);

@@ -37,6 +37,7 @@ set(file_reader_gtest_sources
     readerTests/testReaderInfo.cpp
     readerTests/testExampleReaders.cpp
     readerTests/testLegacyExciterReaders.cpp
+    readerTests/testStaticWeccExciterReaders.cpp
     readerTests/testSavReader.cpp
     readerTests/testSolverReader.cpp
     readerTests/testXML.cpp
@@ -76,6 +77,7 @@ set(generator_component_gtest_sources
     componentTests/testExciters.cpp
     componentTests/testExcitationLimiters.cpp
     componentTests/testLegacyExciters.cpp
+    componentTests/testStaticWeccExciters.cpp
     componentTests/testSolverStateDescriptions.cpp
     componentTests/testExciterDescription.cpp
     componentTests/testVoltageCompensators.cpp

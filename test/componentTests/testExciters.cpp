@@ -127,7 +127,9 @@ void verifyStabilityCase(ExciterTests& fixture,
             (exciterName == "esac3a") || (exciterName == "exst3") || (exciterName == "ieeet4") ||
             (exciterName == "ieeex4") || (exciterName == "exdc4") || (exciterName == "st5b") ||
             (exciterName == "esst5b") || (exciterName == "ieeet5") || (exciterName == "ieet5a") ||
-            (exciterName == "ieeex3") || (exciterName == "exst2") || (exciterName == "exst2a")) {
+            (exciterName == "ieeex3") || (exciterName == "exst2") || (exciterName == "exst2a") ||
+            (exciterName == "st6b") || (exciterName == "esst6b") || (exciterName == "st7b") ||
+            (exciterName == "esst7b") || (exciterName == "st7c")) {
             continue;
         }
         if (std::find(skippedExcters.begin(), skippedExcters.end(), exciterName) !=
@@ -4144,7 +4146,9 @@ TEST_F(ExciterTests, ExciterTest2AlgDiffTests)
             (excname == "esac3a") || (excname == "exst3") || (excname == "ieeet4") ||
             (excname == "ieeex4") || (excname == "exdc4") || (excname == "st5b") ||
             (excname == "esst5b") || (excname == "ieeet5") || (excname == "ieet5a") ||
-            (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a")) {
+            (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a") ||
+            (excname == "st6b") || (excname == "esst6b") || (excname == "st7b") ||
+            (excname == "esst7b") || (excname == "st7c")) {
             continue;
         }
         gds = readSimXMLFile(fileName);
@@ -4200,7 +4204,9 @@ TEST_F(ExciterTests, ExciterAlgDiffJacobianTests)
             (excname == "esac3a") || (excname == "exst3") || (excname == "ieeet4") ||
             (excname == "ieeex4") || (excname == "exdc4") || (excname == "st5b") ||
             (excname == "esst5b") || (excname == "ieeet5") || (excname == "ieet5a") ||
-            (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a")) {
+            (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a") ||
+            (excname == "st6b") || (excname == "esst6b") || (excname == "st7b") ||
+            (excname == "esst7b") || (excname == "st7c")) {
             continue;
         }
         gds = readSimXMLFile(fileName);

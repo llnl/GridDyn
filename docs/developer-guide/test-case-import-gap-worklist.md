@@ -1,5 +1,25 @@
 # Test case import gap worklist
 
+GridDyn reads the seven-field `STAB1` and 18-field `TGOV3` records in `Base.dyr`.
+
+- **STAB1** applies `K*s/(1+s*T)` to rotor speed deviation. The first DYR
+  field is `K/T`, so a speed step of size `d` gives an initial washout
+  output of `(K/T)*d` that decays with time constant `T`. Two lead-lag
+  stages use the DYR ratios `T1/T3` and `T2/T4`, followed by symmetric
+  clipping at `HLIM`.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Stabilizer%20STAB1.htm)
+  and [OPAL-RT equations](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/Stabilizer/STAB1.mo).
+- **TGOV3** sums steam-bowl, reheater-outlet, and crossover flows using
+  the supplied `K1`, `K2`, and `K3`. Its intercept valve uses OPAL-RT's
+  fixed position-to-flow curve, which passes about 0.51% of reheater
+  pressure at full closure. Set `fast_valve_time` in seconds to schedule
+  a single operation. The default leaves the valve open. From the trigger,
+  `TA` is time to full closure, `TB` is time to start reopening, and `TC`
+  is time to full reopening. GridDyn requires positive `T3`, `T4`, `T5`,
+  and `T6` and bypasses the speed filter when both `T1` and `T2` are zero.
+  [OPAL-RT governor](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/TGOV3.mo)
+  and [intercept-valve curve](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/Common/FlowValvePosition.mo).
+
 December 2026 follow-up: IEEET5, IEET5A, IEEEX3, EXST2, and EXST2A now have
 native diagram-based equations and strict DYR/compact DYD paths. All 61
 Base.dyr parameter sets have individual reader coverage. See the
@@ -426,7 +446,7 @@ validation work.
 | Constrained compatibility path              | `TIOCR1`                                                                                                                                                                       | The observed 29-parameter Bus200 transformer form is imported into `TimeOverCurrentRelay`; complete PSS/E/InterPSS field semantics remain unresolved.                                                                       | Keep the importer guarded to the observed variant and validate against an authoritative relay trajectory before broadening it.     |
 | Implemented legacy exciter wave             | IEEEX2, IEEX2A, EXAC3, ESAC3A, EXST3                                                                                                                                           | Native source-backed models and strict DYR/compact DYD mappings cover 148 corpus parameter sets; variant-specific feedback, limits, bypasses, and solver integration are tested.                                            | Capture independent trajectories and audit vendor default/trailer layouts; see [model notes](legacy-exciter-models.md).            |
 | Implemented rheostat/ST5B wave              | IEEET4, IEEEX4, EXDC4, ST5B, ESST5B                                                                                                                                            | Native equations, strict DYR/compact DYD mappings, all 65 Type 4 corpus parameter sets, limiter roots, bypasses and solver tests. Parameter-free ST5B/ESST5B DYD records use OpenIPSL defaults with an explicit diagnostic. | Capture independent trajectories and verify vendor defaults; see [model notes](rheostat-st5b-models.md).                           |
-| Archaeology / external documentation needed | `DISTR1`, `IEELBL`, `CGEN1`, `GAST2A`, `CRCMGV`, `STAB1`, `TGOV3`, `OEX12T`, `IEET1A`, `IEELAL`, `WESGOV`, `TGOV2`, `PTIST3`, `EXAC1A`, `PTIST1`, `BBSEX1`, `HYGOV2`, `SYSANG` | No exact local OpenIPSL/GridKit/PowerDynamics/ANDES source found. Several `interpss\psse\v30\Bus200` records look like protection, distribution, or legacy relay/control data rather than ordinary generator controls.      | Obtain PSS/E/InterPSS/vendor documentation, or choose explicit unsupported diagnostics/approved approximations.                    |
+| Archaeology / external documentation needed | `DISTR1`, `IEELBL`, `CGEN1`, `GAST2A`, `CRCMGV`, `OEX12T`, `IEET1A`, `IEELAL`, `WESGOV`, `TGOV2`, `PTIST3`, `EXAC1A`, `PTIST1`, `BBSEX1`, `HYGOV2`, `SYSANG` | No exact local OpenIPSL/GridKit/PowerDynamics/ANDES source found. Several `interpss\psse\v30\Bus200` records look like protection, distribution, or legacy relay/control data rather than ordinary generator controls.      | Obtain PSS/E/InterPSS/vendor documentation, or choose explicit unsupported diagnostics/approved approximations.                    |
 | Blocked external dependency                 | `USRMDL`                                                                                                                                                                       | User-written model; DYR parameters alone are insufficient.                                                                                                                                                                  | Obtain compiled-model equations/source or an approved replacement before implementation.                                           |
 
 - Exact source hits:

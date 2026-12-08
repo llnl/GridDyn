@@ -29,6 +29,7 @@
 #include "griddyn/governors/GovernorTG2.h"
 #include "griddyn/governors/GovernorTgov1.h"
 #include "griddyn/governors/GovernorTgov1Variants.h"
+#include "griddyn/governors/GovernorTgov3.h"
 #include "griddyn/governors/GovernorWpidHy.h"
 #include "griddyn/simulation/Diagnostics.h"
 #include "utilities/MatrixDataSparse.hpp"
@@ -1220,6 +1221,140 @@ TEST(GovernorModelTests, HygovFactoryCloneAndParameterValidation)
     singularGovernor.dynInitializeA(0.0, 0);
     IOdata fieldSet(2, 0.0);
     EXPECT_ANY_THROW(singularGovernor.dynInitializeB({1.0, 0.0}, {0.0}, fieldSet));
+}
+
+TEST(GovernorModelTests, Tgov3FastValveFlowAndPressureLimitMatchReference)
+{
+    governors::GovernorTgov3 governor;
+    governor.set("t1", 0.0);
+    governor.set("t2", 0.0);
+    governor.set("fast_valve_time", 1.0);
+    governor.dynInitializeA(0.0, 0);
+    IOdata fields;
+    const IOdata inputs{1.0, 0.6};
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    ASSERT_EQ(governor.getStates().size(), 5U);
+    const auto valve = governor.findIndex("valve", cLocalSolverMode);
+    const auto reheater = governor.findIndex("reheater", cLocalSolverMode);
+    const auto crossover = governor.findIndex("crossover", cLocalSolverMode);
+    std::vector<double> result(5, 0.0);
+    governor.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    for (const auto value : result) {
+        EXPECT_NEAR(value, 0.0, 1e-12);
+    }
+
+    const double closedFlow = std::exp(-5.28107);
+    // Advance the local clock into the closed interval; local calls use the stored state and time.
+    governor.timestep(1.5, inputs, cLocalSolverMode);
+    EXPECT_NEAR(governor.getOutput(), 0.6 + 0.5 * 0.6 * (closedFlow - 1.0), 1e-12);
+    governor.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_NEAR(result[0], 0.0, 1e-12);
+    EXPECT_NEAR(result[reheater], 0.6 * (1.0 - closedFlow) / 7.0, 1e-12);
+    EXPECT_NEAR(result[crossover], 0.6 * (closedFlow - 1.0) / 0.6, 1e-12);
+    MatrixDataSparse<double> matrix;
+    governor.jacobianElements(inputs, emptyStateData, matrix, {5, 6}, cLocalSolverMode);
+    EXPECT_NEAR(matrix.at(0, reheater), 0.5 * closedFlow, 1e-12);
+    EXPECT_NEAR(matrix.at(valve, 5), -100.0, 1e-12);
+
+    governor.derivative({0.99, 0.6}, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(result[valve], 0.1);
+    governor.derivative({1.01, 0.6}, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(result[valve], -0.2);
+    auto state = governor.getStates();
+    state[reheater] = 1.0;
+    const std::vector<double> rates(5, 0.0);
+    governor.setState(1.5, state.data(), rates.data(), cLocalSolverMode);
+    governor.derivative(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(result[reheater], 0.0);
+    governor.setState(7.1, state.data(), rates.data(), cLocalSolverMode);
+    governor.derivative(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_NEAR(result[reheater], -0.4 / 7.0, 1e-12);
+    EXPECT_THROW(governor.set("t1", 0.2), InvalidParameterValue);
+    for (const double limit : {0.0, 1.0}) {
+        state[valve] = limit;
+        governor.setState(7.1, state.data(), rates.data(), cLocalSolverMode);
+        const double outwardCommand = limit == 1.0 ? 1.1 : -0.1;
+        governor.derivative({1.0, outwardCommand}, emptyStateData, result.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(result[valve], 0.0);
+        governor.derivative(inputs, emptyStateData, result.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(result[valve], limit == 1.0 ? -0.2 : 0.1);
+    }
+}
+
+TEST(GovernorModelTests, Tgov3InstantaneousClosureAtInitializationHasConsistentStates)
+{
+    governors::GovernorTgov3 governor;
+    governor.set("ta", 0.0);
+    governor.set("fast_valve_time", 2.0);
+    governor.dynInitializeA(2.0, 0);
+    IOdata fields;
+    const IOdata inputs{1.0, 0.6};
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    const double outlet = 0.6 * std::exp(-5.28107);
+    EXPECT_NEAR(governor.getOutput(), 0.2 * 0.6 + 0.5 * outlet + 0.3 * 0.6, 1e-13);
+    std::vector<double> result(governor.getStates().size());
+    governor.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    for (const double value : result) {
+        EXPECT_NEAR(value, 0.0, 1e-13);
+    }
+}
+
+TEST(GovernorModelTests, Tgov3SpeedFeedbackAndSteamStagesMatchBlockDiagram)
+{
+    governors::GovernorTgov3 governor;
+    governor.set("k", 2.0);
+    governor.set("t1", 0.4);
+    governor.set("t2", 0.1);
+    governor.set("k2", 0.4);
+    governor.set("k3", 0.2);
+    governor.set("ta", 0.5);
+    governor.set("tb", 1.0);
+    governor.set("tc", 2.0);
+    governor.set("fast_valve_time", 1.0);
+    governor.dynInitializeA(0.0, 0);
+    IOdata fields;
+    governor.dynInitializeB({0.99, 0.45}, {0.4}, fields);
+    EXPECT_EQ(governor.solverStateNames(),
+              (stringVec{"pmech", "valve", "bowl", "reheater", "crossover", "speed_lag"}));
+    // Initial stage flow = 0.4/(0.2+0.4+0.2), with the speed lag already at equilibrium.
+    ASSERT_EQ(governor.getStates().size(), 6U);
+    for (int i = 1; i <= 4; ++i) {
+        EXPECT_NEAR(governor.getStates()[i], 0.5, 1e-13);
+    }
+    EXPECT_NEAR(governor.getStates()[5], 0.01, 1e-13);
+    std::vector<double> initialResidual(6);
+    governor.residual({0.99, 0.45}, emptyStateData, initialResidual.data(), cLocalSolverMode);
+    for (const double value : initialResidual) {
+        EXPECT_NEAR(value, 0.0, 1e-13);
+    }
+    const IOdata inputs{1.002, 0.46};
+    const std::vector<double> state{0.4, 0.48, 0.46, 0.52, 0.4, 0.004};
+    const std::vector<double> rates(6);
+    expectGovernorEquationConsistency(governor, inputs, state);
+    // The intercept valve passes through half travel at 1.25 s and again at 2.5 s.
+    const double closed = std::exp(-5.28107);
+    const double halfOpen = 1.0 - std::exp(-5.28107 / 2.0) + closed;
+    for (const auto& [time, flow] :
+         std::initializer_list<std::pair<double, double>>{{0.0, 1.0},
+                                                          {1.25, halfOpen},
+                                                          {1.5, closed},
+                                                          {2.0, closed},
+                                                          {2.5, halfOpen},
+                                                          {3.0, 1.0}}) {
+        SCOPED_TRACE(time);
+        const double outlet = flow * 0.52;
+        std::vector<double> result(6);
+        governor.residual(inputs,
+                          StateData(time, state.data(), rates.data()),
+                          result.data(),
+                          cDaeSolverMode);
+        EXPECT_NEAR(result[0], 0.2 * 0.46 + 0.4 * outlet + 0.2 * 0.4 - 0.4, 1e-13);
+        EXPECT_NEAR(result[1], 0.075, 1e-13);
+        EXPECT_NEAR(result[2], 0.05, 1e-13);
+        EXPECT_NEAR(result[3], (0.46 - outlet) / 7.0, 1e-13);
+        EXPECT_NEAR(result[4], (outlet - 0.4) / 0.6, 1e-13);
+        EXPECT_NEAR(result[5], -0.015, 1e-13);
+    }
 }
 
 TEST(GovernorModelTests, IeeeG1AuxiliaryReferencePreservesDefaultAndConvertsUnits)

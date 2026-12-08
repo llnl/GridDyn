@@ -167,6 +167,7 @@ set(exciter_headers
     stabilizers/StabilizerPss2a.h
     stabilizers/StabilizerPss2b.h
     stabilizers/StabilizerStab2a.h
+    stabilizers/StabilizerStab1.h
     stabilizers/StabilizerStab3.h
     stabilizers/StabilizerST2CUT.h
     exciters/ExciterDC1A.h
@@ -261,6 +262,7 @@ set(exciter_sources
     stabilizers/StabilizerPss2a.cpp
     stabilizers/StabilizerPss2b.cpp
     stabilizers/StabilizerStab2a.cpp
+    stabilizers/StabilizerStab1.cpp
     stabilizers/StabilizerStab3.cpp
     stabilizers/StabilizerST2CUT.cpp
 )
@@ -278,6 +280,7 @@ set(gov_headers
     governors/GovernorGast.h
     governors/GovernorGPWSCC.h
     governors/GovernorIeeeG1.h
+    governors/GovernorTgov3.h
     governors/GovernorIeeeG2.h
     governors/GovernorIeeeG3.h
     governors/GovernorWpidHy.h
@@ -302,6 +305,7 @@ set(gov_sources
     governors/GovernorGast.cpp
     governors/GovernorGPWSCC.cpp
     governors/GovernorIeeeG1.cpp
+    governors/GovernorTgov3.cpp
     governors/GovernorIeeeG2.cpp
     governors/GovernorIeeeG3.cpp
     governors/GovernorWpidHy.cpp

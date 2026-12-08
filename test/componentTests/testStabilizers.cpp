@@ -13,6 +13,7 @@
 #include "griddyn/stabilizers/StabilizerIee2st.h"
 #include "griddyn/stabilizers/StabilizerPss2a.h"
 #include "griddyn/stabilizers/StabilizerST2CUT.h"
+#include "griddyn/stabilizers/StabilizerStab1.h"
 #include "griddyn/stabilizers/StabilizerStab2a.h"
 #include "griddyn/stabilizers/StabilizerStab3.h"
 #include "utilities/MatrixDataSparse.hpp"
@@ -45,9 +46,9 @@ void configureStab2a(stabilizers::StabilizerStab2a& stabilizer)
     }
 }
 
-void checkStab2aJacobian(stabilizers::StabilizerStab2a& stabilizer,
-                         const IOdata& inputs,
-                         const std::vector<double>& state)
+void checkStabilizerJacobian(Stabilizer& stabilizer,
+                             const IOdata& inputs,
+                             const std::vector<double>& state)
 {
     stabilizer.setOffset(0, cDaeSolverMode);
     constexpr double step = 1e-6;
@@ -667,6 +668,94 @@ TEST(StabilizerModelTests, Pss2aAppliesKs2OnceForItsDynamicSecondLag)
     EXPECT_NEAR(residual[0], 0.2, 1e-14);
 }
 
+TEST(StabilizerModelTests, Stab1UsesSpeedAndPositionalRatios)
+{
+    stabilizers::StabilizerStab1 stabilizer;
+    stabilizer.set("kt", -2.0);
+    stabilizer.set("t", 10.0);
+    stabilizer.set("t1_t3", 2.0);
+    stabilizer.set("t3", 0.1);
+    stabilizer.set("t2_t4", 0.5);
+    stabilizer.set("t4", 0.2);
+    stabilizer.set("hlim", 0.05);
+    stabilizer.dynInitializeA(0.0, 0);
+    IOdata fields;
+    stabilizer.dynInitializeB({1.0, 0.9, 0.8, 0.7}, {0.0}, fields);
+    ASSERT_EQ(stabilizer.getStates().size(), 4U);
+    std::vector<double> result(4);
+    const IOdata inputs{1.002, 0.9, 0.8, 0.7};
+    stabilizer.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    // K/T times the speed step is -0.004; the lead-lag feedthroughs are 2 and 0.5.
+    EXPECT_NEAR(result[0], -0.004, 1e-12);
+    EXPECT_NEAR(result[1], 0.0002, 1e-12);
+    EXPECT_NEAR(result[2], -0.04, 1e-12);
+    EXPECT_NEAR(result[3], -0.04, 1e-12);
+
+    MatrixDataSparse<double> matrix;
+    stabilizer.jacobianElements(inputs, emptyStateData, matrix, {4, 5, 6, 7}, cLocalSolverMode);
+    EXPECT_NEAR(matrix.at(0, 4), -2.0, 1e-12);
+    EXPECT_NEAR(matrix.at(0, 1), 2.0, 1e-12);
+    stabilizer.residual({1.05, 1.0, 0.0, 0.0}, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(result[0], -0.05);
+    checkStabilizerJacobian(stabilizer, inputs, stabilizer.getStates());
+    checkStabilizerJacobian(stabilizer, {1.05}, stabilizer.getStates());
+}
+
+TEST(StabilizerModelTests, Stab1WashoutMatchesAnalyticSpeedStep)
+{
+    for (const double washoutTime : {0.5, 10.0}) {
+        stabilizers::StabilizerStab1 stabilizer;
+        stabilizer.set("kt", 3.0);
+        stabilizer.set("t", washoutTime);
+        stabilizer.set("t3", 0.0);
+        stabilizer.set("t4", 0.0);
+        stabilizer.dynInitializeA(0.0, 0);
+        IOdata fields;
+        stabilizer.dynInitializeB({0.99}, {0.0}, fields);
+        ASSERT_EQ(stabilizer.getStates().size(), 2U);
+        EXPECT_THROW(stabilizer.set("t3", 0.1), InvalidParameterValue);
+        // For a +0.02 step, K*s/(1+s*T) gives (K/T)*0.02*exp(-t/T).
+        for (const double time : {0.0, 0.5, 2.0}) {
+            const double transient = 0.02 * std::exp(-time / washoutTime);
+            const std::vector<double> states{3.0 * transient, 0.01 - transient};
+            const std::vector<double> rates{0.0, transient / washoutTime};
+            std::vector<double> residual(2);
+            stabilizer.setOffset(0, cDaeSolverMode);
+            stabilizer.residual({1.01},
+                                StateData(time, states.data(), rates.data()),
+                                residual.data(),
+                                cDaeSolverMode);
+            EXPECT_NEAR(residual[0], 0.0, 1e-13);
+            EXPECT_NEAR(residual[1], 0.0, 1e-13);
+            checkStabilizerJacobian(stabilizer, {1.01}, states);
+        }
+    }
+}
+
+TEST(StabilizerModelTests, Stab1EitherLeadLagCanBeBypassed)
+{
+    for (const bool bypassFirst : {false, true}) {
+        stabilizers::StabilizerStab1 stabilizer;
+        stabilizer.set("kt", 2.0);
+        stabilizer.set("t1_t3", 3.0);
+        stabilizer.set("t2_t4", 0.5);
+        stabilizer.set("t3", bypassFirst ? 0.0 : 0.2);
+        stabilizer.set("t4", bypassFirst ? 0.4 : 0.0);
+        stabilizer.dynInitializeA(0.0, 0);
+        IOdata fields;
+        stabilizer.dynInitializeB({1.0}, {0.0}, fields);
+        ASSERT_EQ(stabilizer.getStates().size(), 3U);
+        EXPECT_EQ(stabilizer.findIndex(bypassFirst ? "lead2" : "lead1", cLocalSolverMode), 2);
+        EXPECT_THROW(stabilizer.set(bypassFirst ? "t4" : "t3", 0.0), InvalidParameterValue);
+        const IOdata inputs{1.01};
+        std::vector<double> result(3);
+        stabilizer.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+        EXPECT_NEAR(result[0], bypassFirst ? 0.01 : 0.06, 1e-13);
+        EXPECT_NEAR(result[2], bypassFirst ? 0.05 : 0.1, 1e-13);
+        checkStabilizerJacobian(stabilizer, inputs, stabilizer.getStates());
+    }
+}
+
 TEST(StabilizerModelTests, Stab3MatchesPowerSensitiveReferenceEquation)
 {
     stabilizers::StabilizerStab3 stabilizer;
@@ -716,7 +805,7 @@ TEST(Stab2aTests, InitializationAndPerturbedEquationsMatchOpenIpsl)
     for (std::size_t ii = 0; ii < expected.size(); ++ii) {
         EXPECT_NEAR(residual[ii], expected[ii], 1e-13) << ii;
     }
-    checkStab2aJacobian(stabilizer, inputs, state);
+    checkStabilizerJacobian(stabilizer, inputs, state);
     EXPECT_EQ(stabilizer.findIndex("washout1", cLocalSolverMode), 1);
     EXPECT_EQ(stabilizer.findIndex("outputlag2", cLocalSolverMode), 6);
 }
@@ -748,7 +837,7 @@ TEST(Stab2aTests, ZeroTimeConstantsHaveExactBypassesAndJacobians)
                 for (std::size_t ii = 1; ii < state.size(); ++ii) {
                     state[ii] += 0.003 * static_cast<double>(ii);
                 }
-                checkStab2aJacobian(stabilizer, inputs, state);
+                checkStabilizerJacobian(stabilizer, inputs, state);
                 std::vector<double> rate(count, 0.0);
                 std::vector<double> update(count, 0.0);
                 stabilizer.setState(0.0, state.data(), rate.data(), cLocalSolverMode);
@@ -841,7 +930,7 @@ TEST(Stab2aTests, OutputLimitsReleaseWithoutFreezingFilters)
                   std::abs(outputState) >= 0.1);
         EXPECT_EQ(stabilizer.checkFlag(stabilizers::StabilizerStab2a::OUTPUT_LIMIT_HIGH),
                   outputState >= 0.1);
-        checkStab2aJacobian(stabilizer, inputs, state);
+        checkStabilizerJacobian(stabilizer, inputs, state);
     }
 }
 

@@ -180,7 +180,7 @@ integration and reference events.
 GridDyn's two-bus fixture uses the published GENROU parameters, a
 constant-impedance load and a single 0.1 pu tie equivalent to the reference
 network's parallel circuits. CI uses three rounded checkpoints per model.
-[Reference network and parameters](https://github.com/InterPSS-Project/ipss-plugin/tree/74d795ab39f6590fafcfd3b1a5f91647a8ee7253/ipss.test.plugin.core/testData/adpter/psse/v33/SMIB).
+[Reference network and parameters](https://github.com/InterPSS-Project/ipss-plugin/tree/74d795ab39f6590fafcfd3b1a5f91647a8ee7253/ipss.test.plugin.core/testData/adapter/psse/v33/SMIB).
 
 - For ST6B, a three-cycle fault with reactance 0.2 pu exercises the
   terminal-voltage multiplier. The review compared Efd, sensed voltage and

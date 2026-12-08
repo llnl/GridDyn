@@ -27,10 +27,14 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <iomanip>
+#include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace {
 std::filesystem::path comparisonFile(std::string_view name)
@@ -168,6 +172,159 @@ TEST(LegacyExciterReaderTests, RheostatAndSt5bSchemasHaveCoupledSolverJacobians)
     }
 }
 
+TEST(LegacyExciterReaderTests, Type5AndCompoundSchemasHaveCoupledSolverJacobians)
+{
+    for (const auto* file : {"ieee14_type5_compound.dyr", "ieee14_type5_compound.dyd"}) {
+        SCOPED_TRACE(file);
+        auto simulation = dynamicCase();
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, comparisonFile(file).string()));
+        const std::array<std::pair<int, std::string_view>, 5> models{std::pair{1, "ExciterIEEET5"},
+                                                                     std::pair{2, "ExciterIEET5A"},
+                                                                     std::pair{3, "ExciterIEEEX3"},
+                                                                     std::pair{6, "ExciterEXST2"},
+                                                                     std::pair{8, "ExciterEXST2A"}};
+        for (const auto& [bus, name] : models) {
+            auto* exciter = generatorAt(*simulation, bus)->find("exciter");
+            ASSERT_NE(exciter, nullptr);
+            EXPECT_EQ(exciter->getModelDescription().name(), name);
+        }
+        EXPECT_DOUBLE_EQ(generatorAt(*simulation, 2)->find("exciter")->get("ka"), 4.0);
+        EXPECT_DOUBLE_EQ(generatorAt(*simulation, 2)->find("exciter")->get("trh"), 2.0);
+        EXPECT_DOUBLE_EQ(generatorAt(*simulation, 3)->find("exciter")->get("vbmax"), 4.0);
+        EXPECT_DOUBLE_EQ(generatorAt(*simulation, 6)->find("exciter")->get("kc"), 0.1);
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        EXPECT_EQ(runResidualCheck(simulation, griddyn::cDaeSolverMode, false), 0);
+        for (const auto& mode :
+             {griddyn::cDaeSolverMode, griddyn::cDynDiffSolverMode, griddyn::cDynAlgSolverMode}) {
+            EXPECT_EQ(runJacobianCheck(simulation, mode, false), 0);
+        }
+        ASSERT_EQ(simulation->run(0.1), 0);
+        EXPECT_EQ(runResidualCheck(simulation, griddyn::cDaeSolverMode, false), 0);
+    }
+}
+
+TEST(LegacyExciterReaderTests, Type5AndCompoundCorpusMapsEveryParameterOfAll61Records)
+{
+    auto simulation = dynamicCase();
+    std::ifstream corpus(comparisonFile("ieee14_type5_compound_inventory.dyr"));
+    ASSERT_TRUE(corpus.is_open());
+    TemporaryRecord record{.mPath = std::filesystem::temp_directory_path() /
+                               "griddyn_type5_compound_inventory.dyr"};
+    const std::map<std::string, std::vector<std::string>> fields{
+        {"IEEET5", {"trh", "kv", "vrmax", "vrmin", "te", "ke", "e1", "se1", "e2", "se2"}},
+        {"IEET5A",
+         {"ka",
+          "trh",
+          "kv",
+          "vrmax",
+          "vrmin",
+          "te",
+          "ke",
+          "e1",
+          "se1",
+          "e2",
+          "se2",
+          "efdmax",
+          "efdmin"}},
+        {"IEEEX3",
+         {"tr", "ka", "ta", "vrmax", "vrmin", "te", "kf", "tf", "kp", "ki", "vbmax", "ke"}},
+        {"EXST2",
+         {"tr", "ka", "ta", "vrmax", "vrmin", "ke", "te", "kf", "tf", "kp", "ki", "kc", "efdmax"}},
+        {"EXST2A",
+         {"tr", "ka", "ta", "vrmax", "vrmin", "ke", "te", "kf", "tf", "kp", "ki", "kc", "efdmax"}}};
+    std::map<std::string, int> counts;
+    std::string line;
+    while (std::getline(corpus, line)) {
+        if (line.empty() || line.starts_with("//")) {
+            continue;
+        }
+        std::istringstream parser(line);
+        int bus = 0;
+        std::string name;
+        std::string machine;
+        ASSERT_TRUE(parser >> bus >> std::quoted(name, '\'') >> machine);
+        name.erase(name.find_last_not_of(' ') + 1);
+        SCOPED_TRACE(name);
+        ASSERT_TRUE(fields.contains(name));
+        {
+            std::ofstream output(record.mPath);
+            output << line << '\n';
+        }
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, record.mPath.string()));
+        auto* exciter = generatorAt(*simulation, bus)->find("exciter");
+        ASSERT_NE(exciter, nullptr);
+        EXPECT_EQ(exciter->getModelDescription().name(), "Exciter" + name);
+        for (const auto& parameter : fields.at(name)) {
+            double value = 0.0;
+            ASSERT_TRUE(parser >> value);
+            EXPECT_DOUBLE_EQ(exciter->get(parameter), value) << parameter;
+        }
+        ++counts[name];
+    }
+    EXPECT_EQ(counts["IEEET5"], 26);
+    EXPECT_EQ(counts["IEET5A"], 8);
+    EXPECT_EQ(counts["IEEEX3"], 6);
+    EXPECT_EQ(counts["EXST2"], 20);
+    EXPECT_EQ(counts["EXST2A"], 1);
+}
+
+TEST(LegacyExciterReaderTests, Type5AndCompoundBypassesAndLeadLagExtensionsProcessReferenceEvents)
+{
+    for (const auto* extension : {".dyr", ".dyd"}) {
+        SCOPED_TRACE(extension);
+        auto simulation = dynamicCase();
+        // Direct regulators amplify interpolated derivative errors during the reference transient.
+        simulation->set("tolerance", 1e-9);
+        griddyn::loadFile(simulation, comparisonFile("ieee14_type5_compound.dyr").string());
+        TemporaryRecord record{.mPath = std::filesystem::temp_directory_path() /
+                                   (std::string{"griddyn_st2_extended"} + extension)};
+        {
+            std::ofstream output(record.mPath);
+            for (const auto& [bus, name] : {std::pair{6, "EXST2"}, std::pair{8, "EXST2A"}}) {
+                if (std::string_view{extension} == ".dyr") {
+                    output << bus << " '" << name << "' 1 ";
+                } else {
+                    output << name << ' ' << bus << R"( "Bus" 69 "1" : )";
+                }
+                output << "0 50 0 5 -5 1 1 .1 1 2 .1 .1 6 .4 .1 /\n";
+            }
+        }
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, record.mPath.string()));
+        for (const auto bus : {6, 8}) {
+            auto* exciter = generatorAt(*simulation, bus)->find("exciter");
+            EXPECT_DOUBLE_EQ(exciter->get("tb"), 0.4);
+            EXPECT_DOUBLE_EQ(exciter->get("tc"), 0.1);
+        }
+        generatorAt(*simulation, 2)->find("exciter")->set("trh", 0.0);
+        generatorAt(*simulation, 3)->find("exciter")->set("tr", 0.0);
+        generatorAt(*simulation, 3)->find("exciter")->set("ta", 0.0);
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        for (const auto bus : {1, 2, 3, 6, 8}) {
+            auto* exciter = generatorAt(*simulation, bus)->find("exciter");
+            const double reference = exciter->get("vref");
+            auto increase = std::make_shared<griddyn::Event>(0.05);
+            ASSERT_TRUE(increase->setTarget(exciter, "vref"));
+            increase->setValue(reference + 0.01);
+            simulation->add(increase);
+            auto restore = std::make_shared<griddyn::Event>(0.1);
+            ASSERT_TRUE(restore->setTarget(exciter, "vref"));
+            restore->setValue(reference);
+            simulation->add(restore);
+        }
+        EXPECT_EQ(runResidualCheck(simulation, griddyn::cDaeSolverMode, false), 0);
+        ASSERT_EQ(simulation->run(0.08), 0);
+        for (const auto& mode :
+             {griddyn::cDaeSolverMode, griddyn::cDynDiffSolverMode, griddyn::cDynAlgSolverMode}) {
+            EXPECT_EQ(runJacobianCheck(simulation, mode, false), 0);
+        }
+        ASSERT_EQ(simulation->run(0.15), 0);
+        EXPECT_EQ(runResidualCheck(simulation, griddyn::cDaeSolverMode, false), 0);
+        for (double value : simulation->getState(griddyn::cDaeSolverMode)) {
+            EXPECT_TRUE(std::isfinite(value));
+        }
+    }
+}
+
 TEST(LegacyExciterReaderTests, Esst5bDefaultRecordUsesTheDocumentedOpenIpslCompatibilityChoice)
 {
     auto simulation = dynamicCase();
@@ -241,7 +398,16 @@ TEST(LegacyExciterReaderTests, RheostatCorpusParameterSetsImportAll65Records)
 
 TEST(LegacyExciterReaderTests, RheostatAndSt5bRespondToRoutedLimiterPickupAndRelease)
 {
-    for (const auto* name : {"ieeet4", "ieeex4", "exdc4", "st5b", "esst5b"}) {
+    for (const auto* name : {"ieeet4",
+                             "ieeex4",
+                             "exdc4",
+                             "st5b",
+                             "esst5b",
+                             "ieeet5",
+                             "ieet5a",
+                             "ieeex3",
+                             "exst2",
+                             "exst2a"}) {
         SCOPED_TRACE(name);
         for (const auto role :
              {griddyn::ExcitationLimiter::Role::UNDER, griddyn::ExcitationLimiter::Role::OVER}) {
@@ -251,6 +417,10 @@ TEST(LegacyExciterReaderTests, RheostatAndSt5bRespondToRoutedLimiterPickupAndRel
             auto* exciter = dynamic_cast<griddyn::Exciter*>(
                 griddyn::CoreObjectFactory::instance()->createObject("exciter", name));
             ASSERT_NE(exciter, nullptr);
+            if (std::string_view{name} == "ieet5a") {
+                exciter->set("ka", 4.0);
+                exciter->set("trh", 0.1);
+            }
             generator->add(exciter);
             auto* under = new griddyn::ExcitationLimiter("test_uel");
             under->setRole(griddyn::ExcitationLimiter::Role::UNDER);
@@ -323,7 +493,15 @@ TEST(LegacyExciterReaderTests, InvalidRecordsPreserveExistingExciters)
         Record{.mName = "EXDC4", .mPayload = ".01 20 .05 5 -1 1 1 2 .05 3 .1 2"},
         Record{.mName = "ST5B", .mPayload = ".02 .1 0 1 1 1 10 -10 .58 .3 1 1 1 1 1 1 1 1"},
         Record{.mName = "ESST5B", .mPayload = ".02 .1 .2 1 1 1 10 -10 .58 .3 1 1 1 1 1 1 1"},
-        Record{.mName = "ST5B", .mPayload = ".02 .1 .2 1 1 1 10 -10 .58 .3 1 1 1 1 1 1 1 1junk"}};
+        Record{.mName = "ST5B", .mPayload = ".02 .1 .2 1 1 1 10 -10 .58 .3 1 1 1 1 1 1 1 1junk"},
+        Record{.mName = "IEEET5", .mPayload = "0 .05 5 -1 1 1 2 .05 3 .1"},
+        Record{.mName = "IEEET5", .mPayload = "20 .05 5 -1 1 1 2 .05 3"},
+        Record{.mName = "IEET5A", .mPayload = "4 2 .05 5 -1 1 1 2 .05 3 .1 0 6"},
+        Record{.mName = "IEET5A", .mPayload = "4 2 .05 5 -1 1 1 2 .05 3 .1 6 nan"},
+        Record{.mName = "IEEEX3", .mPayload = "0 50 .04 5 -5 1 .1 0 2 .1 4 1"},
+        Record{.mName = "EXST2", .mPayload = "0 50 .04 5 -5 1 1 .1 1 2 .1 .1 6 extra=1"},
+        Record{.mName = "EXST2A", .mPayload = "0 50 .04 5 -5 1 1 .1 1 2 .1 .1 6 0 .1"},
+        Record{.mName = "EXST2A", .mPayload = "0 50 .04 5 -5 1 1 .1 1 2 .1 .1 6 .4"}};
     for (const auto* extension : {".dyr", ".dyd"}) {
         TemporaryRecord file{.mPath = std::filesystem::temp_directory_path() /
                                  (std::string{"griddyn_legacy_exciter_invalid"} + extension)};
@@ -384,7 +562,8 @@ TEST(LegacyExciterReaderTests, PartitionedIntegrationPreservesTheOperatingPointA
         "cvode",
 #endif
     };
-    for (const auto* file : {"ieee14_legacy_exciters.dyr", "ieee14_rheostat_st5b.dyr"}) {
+    for (const auto* file :
+         {"ieee14_legacy_exciters.dyr", "ieee14_rheostat_st5b.dyr", "ieee14_type5_compound.dyr"}) {
         SCOPED_TRACE(file);
         for (const auto* solver : solvers) {
             SCOPED_TRACE(solver);

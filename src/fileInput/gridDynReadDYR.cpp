@@ -414,7 +414,8 @@ namespace detail {
         } else if (type == "'IEEEX2'" || type == "'IEEX2A'" || type == "'EXAC3'" ||
                    type == "'ESAC3A'" || type == "'EXST3'" || type == "'IEEET4'" ||
                    type == "'IEEEX4'" || type == "'EXDC4'" || type == "'ST5B'" ||
-                   type == "'ESST5B'") {
+                   type == "'ESST5B'" || type == "'IEEET5'" || type == "'IEET5A'" ||
+                   type == "'IEEEX3'" || type == "'EXST2'" || type == "'EXST2A'") {
             loadLegacyExciterRecord(parentObject, lineTokens, type.substr(1, type.size() - 2));
         } else if (type == "'AC7B'") {
             loadAC7B(parentObject, lineTokens);
@@ -2385,7 +2386,47 @@ namespace {
     {
         static constexpr std::array<std::string_view, 0> noExtensions{};
         static constexpr std::array<std::string_view, 1> speedExtension{"spdmlt"};
-        if (name == "IEEET4" || name == "IEEEX4" || name == "EXDC4") {
+        if (name == "IEEET5") {
+            static constexpr std::array<std::string_view, 10> fields{
+                "trh", "kv", "vrmax", "vrmin", "te", "ke", "e1", "se1", "e2", "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "IEET5A") {
+            static constexpr std::array<std::string_view, 13> fields{"ka",
+                                                                     "trh",
+                                                                     "kv",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "te",
+                                                                     "ke",
+                                                                     "e1",
+                                                                     "se1",
+                                                                     "e2",
+                                                                     "se2",
+                                                                     "efdmax",
+                                                                     "efdmin"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "IEEEX3") {
+            static constexpr std::array<std::string_view, 12> fields{
+                "tr", "ka", "ta", "vrmax", "vrmin", "te", "kf", "tf", "kp", "ki", "vbmax", "ke"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "EXST2" || name == "EXST2A") {
+            static constexpr std::array<std::string_view, 13> fields{"tr",
+                                                                     "ka",
+                                                                     "ta",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "ke",
+                                                                     "te",
+                                                                     "kf",
+                                                                     "tf",
+                                                                     "kp",
+                                                                     "ki",
+                                                                     "kc",
+                                                                     "efdmax"};
+            // The PSS/E layout has no lead-lag fields. GridDyn optionally appends TB TC.
+            static constexpr std::array<std::string_view, 2> extensions{"tb", "tc"};
+            loadLegacyExciter(parentObject, tokens, name, fields, extensions);
+        } else if (name == "IEEET4" || name == "IEEEX4" || name == "EXDC4") {
             const std::array<std::string_view, 11> fields{name == "IEEEX4" ? "tr" : "kr",
                                                           "trh",
                                                           "kv",

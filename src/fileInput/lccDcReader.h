@@ -10,6 +10,7 @@
 #include "fileInput.h"
 #include "griddyn/links/LccDcLine.h"
 #include "readerHelper.h"
+#include <string>
 
 namespace griddyn {
 

@@ -13,6 +13,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <string>
 
 namespace griddyn::links {
 namespace {
@@ -20,56 +21,55 @@ namespace {
     constexpr double radians = kPI / 180.0;
 
     struct Bridge {
-        const LccDcLine::Converter& settings;
-        double emf;  //!< ideal bridge-group voltage at unity tap (kV)
-        double commutationDrop;  //!< voltage drop per kA from commutation overlap
-        double lossSlope;  //!< resistive voltage drop per kA
-        double lossOffset;  //!< valve drop (kV)
+        const LccDcLine::Converter& mSettings;
+        double mEmf;  //!< ideal bridge-group voltage at unity tap (kV)
+        double mCommutationDrop;  //!< voltage drop per kA from commutation overlap
+        double mLossSlope;  //!< resistive voltage drop per kA
+        double mLossOffset;  //!< valve drop (kV)
 
         Bridge(const LccDcLine::Converter& converter, double acVoltage):
-            settings(converter),
-            emf(bridgeVoltage * converter.bridges * converter.valveBaseKv * acVoltage),
-            commutationDrop(3.0 / kPI * converter.bridges * converter.reactanceOhm),
-            lossSlope(2.0 * converter.bridges * converter.resistanceOhm),
-            lossOffset(converter.bridges * converter.valveDropKv)
+            mSettings(converter),
+            mEmf(bridgeVoltage * converter.bridges * converter.valveBaseKv * acVoltage),
+            mCommutationDrop(3.0 / kPI * converter.bridges * converter.reactanceOhm),
+            mLossSlope(2.0 * converter.bridges * converter.resistanceOhm),
+            mLossOffset(converter.bridges * converter.valveDropKv)
         {
         }
 
-        double maxNoLoadVoltage() const
+        [[nodiscard]] double maxNoLoadVoltage() const
         {
-            return emf * std::cos(settings.minAngleDeg * radians) / settings.minTap;
+            return mEmf * std::cos(mSettings.minAngleDeg * radians) / mSettings.minTap;
         }
 
-        double tapForVoltage(double voltage) const
+        [[nodiscard]] double tapForVoltage(double voltage) const
         {
             // Choose the highest tap that can supply the voltage at the minimum angle.
             // Tap steps are measured from the imported tap position.
-            const auto feasibleTap = emf * std::cos(settings.minAngleDeg * radians) / voltage;
-            if (feasibleTap >= settings.maxTap) {
-                return settings.maxTap;
+            const auto feasibleTap = mEmf * std::cos(mSettings.minAngleDeg * radians) / voltage;
+            if (feasibleTap >= mSettings.maxTap) {
+                return mSettings.maxTap;
             }
-            if (settings.tapStep > 0.0) {
-                const auto steps = std::floor((feasibleTap - settings.tap) / settings.tapStep);
-                return std::max(settings.minTap, settings.tap + steps * settings.tapStep);
+            if (mSettings.tapStep > 0.0) {
+                const auto steps = std::floor((feasibleTap - mSettings.tap) / mSettings.tapStep);
+                return std::max(mSettings.minTap, mSettings.tap + (steps * mSettings.tapStep));
             }
-            return std::max(settings.minTap, feasibleTap);
+            return std::max(mSettings.minTap, feasibleTap);
         }
 
-        double reactiveFactor(double angle, double tap, double current) const
+        [[nodiscard]] double reactiveFactor(double angle, double tap, double current) const
         {
             const auto cosine = std::cos(angle);
-            const auto valveAc = emf / (bridgeVoltage * settings.bridges * tap);
-            const auto endAngle = std::acos(
-                std::clamp(cosine - std::numbers::sqrt2 * settings.reactanceOhm * current / valveAc,
-                           -1.0,
-                           1.0));
+            const auto valveAc = mEmf / (bridgeVoltage * mSettings.bridges * tap);
+            const auto cosineDrop =
+                std::numbers::sqrt2 * mSettings.reactanceOhm * current / valveAc;
+            const auto endAngle = std::acos(std::clamp(cosine - cosineDrop, -1.0, 1.0));
             const auto overlap = endAngle - angle;
             if (overlap < 1e-7) {
                 return std::tan(angle);
             }
             const auto sum = endAngle + angle;
             // Stable form of the fundamental-frequency overlap integral.
-            return (overlap / std::sin(overlap) - std::cos(sum)) / std::sin(sum);
+            return ((overlap / std::sin(overlap)) - std::cos(sum)) / std::sin(sum);
         }
     };
 }  // namespace
@@ -82,15 +82,18 @@ bool LccDcLine::Data::valid() const
         std::isfinite(compoundingOhm) && compoundingOhm >= 0.0 && compoundingOhm <= resistanceOhm &&
         std::isfinite(currentMargin) && currentMargin >= 0.0 && currentMargin <= 1.0 &&
         std::isfinite(switchVoltageKv) && switchVoltageKv >= 0.0 &&
-        std::ranges::all_of(converters, [](const Converter& c) {
-               return c.bridges > 0 && std::isfinite(c.valveBaseKv) && c.valveBaseKv > 0.0 &&
-                   std::isfinite(c.resistanceOhm) && c.resistanceOhm >= 0.0 &&
-                   std::isfinite(c.reactanceOhm) && c.reactanceOhm >= 0.0 &&
-                   std::isfinite(c.valveDropKv) && c.valveDropKv >= 0.0 && std::isfinite(c.tap) &&
-                   c.tap > 0.0 && std::isfinite(c.minTap) && c.minTap > 0.0 &&
-                   std::isfinite(c.maxTap) && c.maxTap >= c.minTap && std::isfinite(c.tapStep) &&
-                   c.tapStep >= 0.0 && std::isfinite(c.minAngleDeg) && c.minAngleDeg >= 0.0 &&
-                   c.minAngleDeg < 90.0 && std::isfinite(c.nominalMaxAngleDeg);
+        std::ranges::all_of(converters, [](const Converter& converter) {
+               return converter.bridges > 0 && std::isfinite(converter.valveBaseKv) &&
+                   converter.valveBaseKv > 0.0 && std::isfinite(converter.resistanceOhm) &&
+                   converter.resistanceOhm >= 0.0 && std::isfinite(converter.reactanceOhm) &&
+                   converter.reactanceOhm >= 0.0 && std::isfinite(converter.valveDropKv) &&
+                   converter.valveDropKv >= 0.0 && std::isfinite(converter.tap) &&
+                   converter.tap > 0.0 && std::isfinite(converter.minTap) &&
+                   converter.minTap > 0.0 && std::isfinite(converter.maxTap) &&
+                   converter.maxTap >= converter.minTap && std::isfinite(converter.tapStep) &&
+                   converter.tapStep >= 0.0 && std::isfinite(converter.minAngleDeg) &&
+                   converter.minAngleDeg >= 0.0 && converter.minAngleDeg < 90.0 &&
+                   std::isfinite(converter.nominalMaxAngleDeg);
            });
 }
 
@@ -138,16 +141,16 @@ LccDcLine::OperatingPoint LccDcLine::solve(const std::array<double, 2>& acVoltag
     const Bridge inverter(data.converters[1], acVoltage[1]);
     // Each converter bounds inverter voltage from above. Include the line drop on the
     // rectifier side. Converter resistance and valve drop are dissipative on both sides.
-    const auto rectIntercept = rectifier.maxNoLoadVoltage() - rectifier.lossOffset;
-    const auto invIntercept = inverter.maxNoLoadVoltage() + inverter.lossOffset;
-    const auto rectSlope = rectifier.commutationDrop + rectifier.lossSlope + data.resistanceOhm;
-    const auto invSlope = inverter.commutationDrop - inverter.lossSlope;
+    const auto rectIntercept = rectifier.maxNoLoadVoltage() - rectifier.mLossOffset;
+    const auto invIntercept = inverter.maxNoLoadVoltage() + inverter.mLossOffset;
+    const auto rectSlope = rectifier.mCommutationDrop + rectifier.mLossSlope + data.resistanceOhm;
+    const auto invSlope = inverter.mCommutationDrop - inverter.mLossSlope;
     const auto voltage = data.scheduledVoltageKv;
     const auto resistanceAtOrderedEnd = (data.control == Control::RectifierPower) ?
         (data.resistanceOhm - data.compoundingOhm) :
         -data.compoundingOhm;
     // On the scheduled-voltage characteristic the measured power is I*(V + R*I).
-    const auto discriminant = voltage * voltage + 4.0 * resistanceAtOrderedEnd * data.order;
+    const auto discriminant = (voltage * voltage) + (4.0 * resistanceAtOrderedEnd * data.order);
     const auto scheduledCurrent = (data.control == Control::Current) ?
         data.order :
         (2.0 * data.order / (voltage + std::sqrt(std::max(0.0, discriminant))));
@@ -162,39 +165,39 @@ LccDcLine::OperatingPoint LccDcLine::solve(const std::array<double, 2>& acVoltag
                                           maxCurrentAtSchedule(invIntercept, invSlope));
         return std::clamp(holdVoltage, current * (1.0 - data.currentMargin), current);
     };
-    const auto inverterVoltage = [&](double current) {
-        return std::min({voltage - data.compoundingOhm * current,
-                         rectIntercept - rectSlope * current,
-                         invIntercept - invSlope * current});
+    const auto limitedInverterVoltage = [&](double current) {
+        return std::min({voltage - (data.compoundingOhm * current),
+                         rectIntercept - (rectSlope * current),
+                         invIntercept - (invSlope * current)});
     };
     auto current = operatingCurrent(scheduledCurrent);
-    auto vi = inverterVoltage(current);
+    auto inverterVoltage = limitedInverterVoltage(current);
     if (data.control != Control::Current && data.switchVoltageKv > 0.0 &&
-        vi < data.switchVoltageKv) {
+        inverterVoltage < data.switchVoltageKv) {
         current = operatingCurrent(data.order / voltage);
-        vi = inverterVoltage(current);
+        inverterVoltage = limitedInverterVoltage(current);
     }
-    if (current <= 0.0 || vi <= 0.0) {
+    if (current <= 0.0 || inverterVoltage <= 0.0) {
         return result;
     }
 
     result.current = current;
-    result.voltage = {vi + data.resistanceOhm * current, vi};
+    result.voltage = {inverterVoltage + (data.resistanceOhm * current), inverterVoltage};
     const std::array<Bridge, 2> bridges{rectifier, inverter};
     for (size_t index = 0; index < bridges.size(); ++index) {
         const auto& bridge = bridges[index];
         const auto direction = index == 0 ? 1.0 : -1.0;
-        const auto lossDrop = bridge.lossSlope * current + bridge.lossOffset;
+        const auto lossDrop = (bridge.mLossSlope * current) + bridge.mLossOffset;
         const auto idealVoltage =
-            result.voltage[index] + bridge.commutationDrop * current + direction * lossDrop;
+            result.voltage[index] + (bridge.mCommutationDrop * current) + (direction * lossDrop);
         if (idealVoltage <= 0.0) {
             return {};
         }
         const auto tap = bridge.tapForVoltage(idealVoltage);
-        const auto angle = std::acos(std::clamp(idealVoltage * tap / bridge.emf, 0.0, 1.0));
+        const auto angle = std::acos(std::clamp(idealVoltage * tap / bridge.mEmf, 0.0, 1.0));
         result.tap[index] = tap;
         result.angle[index] = angle;
-        result.power[index] = (direction * result.voltage[index] + lossDrop) * current;
+        result.power[index] = ((direction * result.voltage[index]) + lossDrop) * current;
         result.reactive[index] =
             std::abs(result.power[index]) * bridge.reactiveFactor(angle, tap, current);
     }

@@ -1336,13 +1336,13 @@ namespace {
                                     delimiter_compression::on);
         };
         struct Station {
-            GridBus* acBus;
-            int role;
-            int mode;
-            bool enabled;
-            double powerOrder;
-            double voltageOrder;
-            Lcc::Converter converter;
+            GridBus* mAcBus;
+            int mRole;
+            int mMode;
+            bool mEnabled;
+            double mPowerOrder;
+            double mVoltageOrder;
+            Lcc::Converter mConverter;
         };
         std::unordered_map<int, Station> stations;
         std::unordered_set<int> duplicatedStations;
@@ -1357,23 +1357,23 @@ namespace {
             const auto val = [&](size_t index) { return numeric_conversion<double>(card[index], 0.0); };
             const auto dcNumber = numeric_conversion<int>(card[3], 0);
             const auto role = numeric_conversion<int>(card[9], 0);
-            Station station{.acBus = acBuses[acNumber - 1],
-                            .role = role,
-                            .mode = numeric_conversion<int>(card[10], 0),
-                            .enabled = val(8) != 0.0,
-                            .powerOrder = val(24),
-                            .voltageOrder = val(26),
-                            .converter = {.bridges = numeric_conversion<int>(card[11], 0),
-                                          .valveBaseKv = val(32),
-                                          .resistanceOhm = val(39),
-                                          .reactanceOhm = val(40),
-                                          .valveDropKv = val(41),
-                                          .tap = val(46),
-                                          .minTap = val(48),
-                                          .maxTap = val(49),
-                                          .tapStep = val(50),
-                                          .minAngleDeg = val(role == 1 ? 34 : 37),
-                                          .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
+            Station station{.mAcBus = acBuses[acNumber - 1],
+                            .mRole = role,
+                            .mMode = numeric_conversion<int>(card[10], 0),
+                            .mEnabled = val(8) != 0.0,
+                            .mPowerOrder = val(24),
+                            .mVoltageOrder = val(26),
+                            .mConverter = {.bridges = numeric_conversion<int>(card[11], 0),
+                                           .valveBaseKv = val(32),
+                                           .resistanceOhm = val(39),
+                                           .reactanceOhm = val(40),
+                                           .valveDropKv = val(41),
+                                           .tap = val(46),
+                                           .minTap = val(48),
+                                           .maxTap = val(49),
+                                           .tapStep = val(50),
+                                           .minAngleDeg = val(role == 1 ? 34 : 37),
+                                           .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
             if (!stations.emplace(dcNumber, station).second) {
                 duplicatedStations.insert(dcNumber);
             }
@@ -1400,44 +1400,49 @@ namespace {
                 std::cerr << "Invalid EPC DC line record\n";
                 continue;
             }
-            const auto from = numeric_conversion<int>(card[0], 0);
-            const auto to = numeric_conversion<int>(card[3], 0);
-            const auto first = stations.find(from);
-            const auto second = stations.find(to);
-            if (!busNumbers.contains(from) || !busNumbers.contains(to) ||
-                first == stations.end() || second == stations.end() ||
-                degree[from] != 1 || degree[to] != 1 ||
-                duplicatedStations.contains(from) || duplicatedStations.contains(to)) {
+            const auto fromNumber = numeric_conversion<int>(card[0], 0);
+            const auto toNumber = numeric_conversion<int>(card[3], 0);
+            const auto first = stations.find(fromNumber);
+            const auto second = stations.find(toNumber);
+            if (!busNumbers.contains(fromNumber) || !busNumbers.contains(toNumber) ||
+                first == stations.end() || second == stations.end() || degree[fromNumber] != 1 ||
+                degree[toNumber] != 1 || duplicatedStations.contains(fromNumber) ||
+                duplicatedStations.contains(toNumber)) {
                 nativeLines.push_back(record);
                 continue;
             }
-            const auto& rectifier = first->second.role == 1 ? first->second : second->second;
-            const auto& inverter = first->second.role == 1 ? second->second : first->second;
-            if (rectifier.role != 1 || inverter.role != 2 || rectifier.mode != 2 ||
-                inverter.mode != 3 || rectifier.acBus == inverter.acBus) {
+            const auto& rectifier = first->second.mRole == 1 ? first->second : second->second;
+            const auto& inverter = first->second.mRole == 1 ? second->second : first->second;
+            if (rectifier.mRole != 1 || inverter.mRole != 2 || rectifier.mMode != 2 ||
+                inverter.mMode != 3 || rectifier.mAcBus == inverter.mAcBus) {
                 nativeLines.push_back(record);
                 continue;
             }
-            const bool enabled = rectifier.enabled && inverter.enabled &&
-                numeric_conversion<int>(card[8], 0) != 0;
-            Lcc::Data data{.converters = {rectifier.converter, inverter.converter},
-                           .control = enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
+            const bool enabled =
+                rectifier.mEnabled && inverter.mEnabled && numeric_conversion<int>(card[8], 0) != 0;
+            Lcc::Data data{.converters = {rectifier.mConverter, inverter.mConverter},
+                           .control =
+                               enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
                            .resistanceOhm = numeric_conversion<double>(card[11], 0.0),
-                           .order = std::abs(rectifier.powerOrder),
-                           .scheduledVoltageKv = inverter.voltageOrder};
+                           .order = std::abs(rectifier.mPowerOrder),
+                           .scheduledVoltageKv = inverter.mVoltageOrder};
             if (!data.valid()) {
-                std::cerr << "EPC LCC " << from << " to " << to
+                std::cerr << "EPC LCC " << fromNumber << " to " << toNumber
                           << " blocked: invalid converter or line data\n";
                 data.control = Lcc::Control::Blocked;
             }
-            const auto name = "epc_dc_" + std::to_string(from) + "_" + std::to_string(to);
-            auto* link = addLccDcLine(parent, rectifier.acBus, inverter.acBus,
+            const auto name =
+                "epc_dc_" + std::to_string(fromNumber) + "_" + std::to_string(toNumber);
+            auto* link = addLccDcLine(parent,
+                                      rectifier.mAcBus,
+                                      inverter.mAcBus,
                                       options.prefix.empty() ? name : options.prefix + '_' + name,
-                                      data, base);
+                                      data,
+                                      base);
             link->setDescription(std::string(trim(removeQuotes(card[1]))) + " to " +
                                  std::string(trim(removeQuotes(card[4]))));
-            paired.insert(from);
-            paired.insert(to);
+            paired.insert(fromNumber);
+            paired.insert(toNumber);
         }
 
         // Standalone and meshed DC branches retain the existing native DC representation.
@@ -1469,7 +1474,7 @@ namespace {
         for (const auto& [number, station] : stations) {
             if (!paired.contains(number)) {
                 std::cerr << "Unsupported EPC DC converter topology or mode at DC bus " << number
-                          << " (role " << station.role << ", mode " << station.mode << ")\n";
+                          << " (role " << station.mRole << ", mode " << station.mMode << ")\n";
             }
         }
     }

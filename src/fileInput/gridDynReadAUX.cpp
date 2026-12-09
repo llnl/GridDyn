@@ -790,18 +790,20 @@ namespace {
     void readAuxDcLine(AuxNetwork& network, const AuxRow& row)
     {
         using Lcc = links::LccDcLine;
-        const auto from = row.integer({"busnum", "busnumfrom"});
-        const auto to = row.integer({"busnum:1", "busnumto"});
-        auto* rectifier = requireAuxBus(network, from, row);
-        auto* inverter = requireAuxBus(network, to, row);
+        const auto fromBusNumber = row.integer({"busnum", "busnumfrom"});
+        const auto toBusNumber = row.integer({"busnum:1", "busnumto"});
+        auto* rectifier = requireAuxBus(network, fromBusNumber, row);
+        auto* inverter = requireAuxBus(network, toBusNumber, row);
         const auto mode = lowerAux(trimAux(row.value({"dclmode"})));
         const auto end = lowerAux(trimAux(row.value({"dclsetpointspecifiedend"})));
         const auto order = row.number({"dclsetpointmag", "dclsetpoint"});
-        const auto control = mode.starts_with("current") ? Lcc::Control::Current :
-            mode.starts_with("power") ?
-                ((end == "inverter" || (end.empty() && order < 0.0)) ?
-                     Lcc::Control::InverterPower : Lcc::Control::RectifierPower) :
-                Lcc::Control::Blocked;
+        auto control = Lcc::Control::Blocked;
+        if (mode.starts_with("current")) {
+            control = Lcc::Control::Current;
+        } else if (mode.starts_with("power")) {
+            const bool orderAtInverter = end == "inverter" || (end.empty() && order < 0.0);
+            control = orderAtInverter ? Lcc::Control::InverterPower : Lcc::Control::RectifierPower;
+        }
         const auto rectifierTap = row.number({"dclrtap"}, 1.0);
         const auto inverterTap = row.number({"dclitap"}, 1.0);
         Lcc::Data data{
@@ -850,11 +852,10 @@ namespace {
         if (row.has({"dclstatus", "status"}) && !auxClosed(row.value({"dclstatus", "status"}))) {
             data.control = Lcc::Control::Blocked;
         }
-        auto* line = addLccDcLine(network.mParent, rectifier, inverter,
-                                  auxName(network, "aux_dc_" + std::to_string(from) + "_" +
-                                              std::to_string(to) + "_" +
-                                              trimAux(row.value({"dclid"}))),
-                                  data, network.mBase);
+        const auto linkName = "aux_dc_" + std::to_string(fromBusNumber) + "_" +
+            std::to_string(toBusNumber) + "_" + trimAux(row.value({"dclid"}));
+        auto* line = addLccDcLine(
+            network.mParent, rectifier, inverter, auxName(network, linkName), data, network.mBase);
         line->setDescription(name);
     }
 

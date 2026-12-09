@@ -26,10 +26,12 @@
 #include <cmath>
 #include <compare>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -554,7 +556,7 @@ namespace {
                          double basePower)
     {
         // In MATPOWER power flow, PT is calculated from PF and the two loss coefficients.
-        enum Column : std::size_t {
+        enum Column : std::uint8_t {
             F_BUS,
             T_BUS,
             STATUS,
@@ -574,12 +576,13 @@ namespace {
             LOSS1,
             COLUMN_COUNT
         };
-        const auto findBus = [&](double id) -> GridBus* {
-            if (!std::isfinite(id) || id < 0.0 || id >= static_cast<double>(busList.size()) ||
-                std::trunc(id) != id) {
+        const auto findBus = [&](double busNumber) -> GridBus* {
+            if (!std::isfinite(busNumber) || busNumber < 0.0 ||
+                busNumber >= static_cast<double>(busList.size()) ||
+                std::trunc(busNumber) != busNumber) {
                 return nullptr;
             }
-            return busList[static_cast<std::size_t>(id)];
+            return busList[static_cast<std::size_t>(busNumber)];
         };
         std::unordered_set<GridBus*> controlledBuses;
         std::size_t row = 0;
@@ -644,7 +647,7 @@ namespace {
                 line->updateBus(nullptr, 2);
                 throw;
             }
-            line.release();
+            std::ignore = line.release();
         }
     }
 

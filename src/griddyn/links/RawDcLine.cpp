@@ -157,7 +157,7 @@ void RawDcLine::updateTerminalFlows()
     }
     linkFlows.P1 = Pset;
     linkFlows.P2 =
-        -Pset * (1.0 - lossFraction) + convert(constantLossMW, units::MW, puMW, systemBasePower);
+        (-Pset * (1.0 - lossFraction)) + convert(constantLossMW, units::MW, puMW, systemBasePower);
     linkFlows.Q1 = fromReactivePower;
     linkFlows.Q2 = toReactivePower;
 }
@@ -260,12 +260,12 @@ void RawDcLine::residual(const IOdata& inputs,
             if (offset == kNullLocation) {
                 return;
             }
-            const auto q = stateDataValue.state[offset];
+            const auto reactivePower = stateDataValue.state[offset];
             const auto voltageError = bus->getVoltage(stateDataValue, sMode) - target;
-            const auto request = q + voltageError;
+            const auto request = reactivePower + voltageError;
             // A free terminal holds voltage. A saturated terminal holds its MVAr limit.
             if (request < limits.first || request > limits.second) {
-                resid[offset] = q - std::clamp(request, limits.first, limits.second);
+                resid[offset] = reactivePower - std::clamp(request, limits.first, limits.second);
             } else {
                 resid[offset] = -voltageError;
             }

@@ -8,6 +8,7 @@
 
 #include "../Link.h"
 #include <array>
+#include <string>
 
 namespace griddyn::links {
 

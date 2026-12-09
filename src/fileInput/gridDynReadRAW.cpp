@@ -1348,9 +1348,12 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
                 .minAngleDeg = rawDcField(record, 3),
                 .nominalMaxAngleDeg = rawDcField(record, 2)};
     };
-    const auto control = mdc == 0 ? Lcc::Control::Blocked :
-        mdc == 2 ? Lcc::Control::Current :
-        setvl < 0.0 ? Lcc::Control::InverterPower : Lcc::Control::RectifierPower;
+    auto control = Lcc::Control::Blocked;
+    if (mdc == 1) {
+        control = setvl < 0.0 ? Lcc::Control::InverterPower : Lcc::Control::RectifierPower;
+    } else if (mdc == 2) {
+        control = Lcc::Control::Current;
+    }
     Lcc::Data data{.converters = {readConverter(rectifier), readConverter(inverter)},
                    .control = control,
                    .resistanceOhm = rawDcField(header, 2),

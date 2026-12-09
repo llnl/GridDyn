@@ -127,9 +127,9 @@ void StabilizerStab1::dynObjectInitializeB(const IOdata& inputs,
 std::array<StabilizerStab1::Stage, 3> StabilizerStab1::stages() const
 {
     // speed - lag realizes s*T/(1+s*T); the DYR gain is already K/T.
-    return {{{0, T, kOverT, -kOverT},
-             {lead1, T3, ratio1, 1.0 - ratio1},
-             {lead2, T4, ratio2, 1.0 - ratio2}}};
+    return {Stage{.state = 0, .time = T, .direct = kOverT, .feedback = -kOverT},
+            Stage{.state = lead1, .time = T3, .direct = ratio1, .feedback = 1.0 - ratio1},
+            Stage{.state = lead2, .time = T4, .direct = ratio2, .feedback = 1.0 - ratio2}};
 }
 
 double StabilizerStab1::evaluate(double speed, const double state[], double rates[]) const
@@ -143,7 +143,7 @@ double StabilizerStab1::evaluate(double speed, const double state[], double rate
         if (rates != nullptr) {
             rates[stage.state] = (signal - lag) / stage.time;
         }
-        signal = stage.direct * signal + stage.feedback * lag;
+        signal = (stage.direct * signal) + (stage.feedback * lag);
     }
     return signal;
 }
@@ -161,8 +161,8 @@ void StabilizerStab1::residual(const IOdata& inputs,
         loc.destLoc[0] = std::clamp(signal, -Hlim, Hlim) - loc.algStateLoc[0];
     }
     if (diff) {
-        for (index_t i = 0; i < loc.diffSize; ++i) {
-            loc.destDiffLoc[i] -= loc.dstateLoc[i];
+        for (index_t stateIndex = 0; stateIndex < loc.diffSize; ++stateIndex) {
+            loc.destDiffLoc[stateIndex] -= loc.dstateLoc[stateIndex];
         }
     }
 }
@@ -207,10 +207,10 @@ void StabilizerStab1::jacobianElements(const IOdata& inputs,
         }
         if (diff) {
             const auto row = loc.diffOffset + stage.state;
-            matrixData.assign(row, row, -1.0 / stage.time - stateData.cj);
+            matrixData.assign(row, row, (-1.0 / stage.time) - stateData.cj);
             matrixData.assignCheckCol(row, inputLocs[pssOmegaInLocation], inputGain / stage.time);
-            for (index_t i = 0; i < stage.state; ++i) {
-                matrixData.assign(row, loc.diffOffset + i, gains[i] / stage.time);
+            for (index_t stateIndex = 0; stateIndex < stage.state; ++stateIndex) {
+                matrixData.assign(row, loc.diffOffset + stateIndex, gains[stateIndex] / stage.time);
             }
         }
         inputGain *= stage.direct;
@@ -226,8 +226,8 @@ void StabilizerStab1::jacobianElements(const IOdata& inputs,
     if (std::abs(evaluate(inputs[pssOmegaInLocation], loc.diffStateLoc, nullptr)) < Hlim) {
         matrixData.assignCheckCol(loc.algOffset, inputLocs[pssOmegaInLocation], inputGain);
         if (diff) {
-            for (index_t i = 0; i < loc.diffSize; ++i) {
-                matrixData.assign(loc.algOffset, loc.diffOffset + i, gains[i]);
+            for (index_t stateIndex = 0; stateIndex < loc.diffSize; ++stateIndex) {
+                matrixData.assign(loc.algOffset, loc.diffOffset + stateIndex, gains[stateIndex]);
             }
         }
     }
@@ -237,8 +237,9 @@ void StabilizerStab1::timestep(CoreTime time, const IOdata& inputs, const Solver
 {
     derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
     const double step = time - prevTime;
-    for (index_t i = 1; i < offsets.local().local.diffSize + 1; ++i) {
-        m_state[i] += step * m_dstate_dt[i];
+    const auto stateCount = offsets.local().local.diffSize + 1;
+    for (index_t stateIndex = 1; stateIndex < stateCount; ++stateIndex) {
+        m_state[stateIndex] += step * m_dstate_dt[stateIndex];
     }
     algebraicUpdate(inputs, emptyStateData, m_state.data(), cLocalSolverMode, 1.0);
     prevTime = time;

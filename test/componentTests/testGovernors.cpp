@@ -1246,7 +1246,7 @@ TEST(GovernorModelTests, Tgov3FastValveFlowAndPressureLimitMatchReference)
     const double closedFlow = std::exp(-5.28107);
     // Advance the local clock into the closed interval; local calls use the stored state and time.
     governor.timestep(1.5, inputs, cLocalSolverMode);
-    EXPECT_NEAR(governor.getOutput(), 0.6 + 0.5 * 0.6 * (closedFlow - 1.0), 1e-12);
+    EXPECT_NEAR(governor.getOutput(), 0.6 + (0.5 * 0.6 * (closedFlow - 1.0)), 1e-12);
     governor.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
     EXPECT_NEAR(result[0], 0.0, 1e-12);
     EXPECT_NEAR(result[reheater], 0.6 * (1.0 - closedFlow) / 7.0, 1e-12);
@@ -1291,7 +1291,7 @@ TEST(GovernorModelTests, Tgov3InstantaneousClosureAtInitializationHasConsistentS
     const IOdata inputs{1.0, 0.6};
     governor.dynInitializeB(inputs, {0.6}, fields);
     const double outlet = 0.6 * std::exp(-5.28107);
-    EXPECT_NEAR(governor.getOutput(), 0.2 * 0.6 + 0.5 * outlet + 0.3 * 0.6, 1e-13);
+    EXPECT_NEAR(governor.getOutput(), (0.2 * 0.6) + (0.5 * outlet) + (0.3 * 0.6), 1e-13);
     std::vector<double> result(governor.getStates().size());
     governor.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
     for (const double value : result) {
@@ -1348,7 +1348,7 @@ TEST(GovernorModelTests, Tgov3SpeedFeedbackAndSteamStagesMatchBlockDiagram)
                           StateData(time, state.data(), rates.data()),
                           result.data(),
                           cDaeSolverMode);
-        EXPECT_NEAR(result[0], 0.2 * 0.46 + 0.4 * outlet + 0.2 * 0.4 - 0.4, 1e-13);
+        EXPECT_NEAR(result[0], (0.2 * 0.46) + (0.4 * outlet) + (0.2 * 0.4) - 0.4, 1e-13);
         EXPECT_NEAR(result[1], 0.075, 1e-13);
         EXPECT_NEAR(result[2], 0.05, 1e-13);
         EXPECT_NEAR(result[3], (0.46 - outlet) / 7.0, 1e-13);

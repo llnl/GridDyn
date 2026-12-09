@@ -198,7 +198,7 @@ void GovernorTgov3::dynObjectInitializeB(const IOdata& inputs,
 
     const double speedError = 1.0 - inputs[govOmegaInLocation];
     Pset = (inputs[govpSetInLocation] == kNullVal) ? desired[0] : inputs[govpSetInLocation];
-    referenceOffset = initialFlow - Pset - K * speedError;
+    referenceOffset = initialFlow - Pset - (K * speedError);
     fields = {Pset, Pset};
     double* state = m_state.data() + 1;
     std::fill_n(state, speedLag, initialFlow);
@@ -223,7 +223,7 @@ double GovernorTgov3::flowMultiplier(CoreTime time) const
     // The PSS/E schema uses the fixed nonlinear curve in the OPAL-RT reference.
     double position = 0.0;
     if (elapsed < Ta) {
-        position = 1.0 - elapsed / Ta;
+        position = 1.0 - (elapsed / Ta);
     } else if (elapsed > Tb) {
         position = (elapsed - Tb) / (Tc - Tb);
     }
@@ -234,10 +234,10 @@ double GovernorTgov3::requestedValveRate(const IOdata& inputs, const double stat
 {
     const double error = 1.0 - inputs[govOmegaInLocation];
     const double speed =
-        (T1 > 0.0) ? state[speedLag] + (T2 / T1) * (error - state[speedLag]) : error;
+        (T1 > 0.0) ? state[speedLag] + ((T2 / T1) * (error - state[speedLag])) : error;
     const double command =
         (inputs[govpSetInLocation] == kNullVal) ? Pset : inputs[govpSetInLocation];
-    return (command + referenceOffset + K * speed - state[valve]) / T3;
+    return (command + referenceOffset + (K * speed) - state[valve]) / T3;
 }
 
 bool GovernorTgov3::valveStopped(double position, double rate) const
@@ -247,7 +247,7 @@ bool GovernorTgov3::valveStopped(double position, double rate) const
 
 double GovernorTgov3::mechanicalPower(const double state[], double flow) const
 {
-    return K1 * state[bowl] + K2 * flow * state[reheater] + K3 * state[crossover];
+    return (K1 * state[bowl]) + (K2 * flow * state[reheater]) + (K3 * state[crossover]);
 }
 
 void GovernorTgov3::residual(const IOdata& inputs,
@@ -262,8 +262,8 @@ void GovernorTgov3::residual(const IOdata& inputs,
     }
     if (hasDifferential(sMode)) {
         derivative(inputs, stateData, resid, sMode);
-        for (index_t i = 0; i < loc.diffSize; ++i) {
-            loc.destDiffLoc[i] -= loc.dstateLoc[i];
+        for (index_t stateIndex = 0; stateIndex < loc.diffSize; ++stateIndex) {
+            loc.destDiffLoc[stateIndex] -= loc.dstateLoc[stateIndex];
         }
     }
 }
@@ -341,7 +341,7 @@ void GovernorTgov3::jacobianElements(const IOdata& inputs,
     }
     const index_t bowlRow = offset + bowl;
     matrixData.assign(bowlRow, valveRow, 1.0 / T4);
-    matrixData.assign(bowlRow, bowlRow, -1.0 / T4 - stateData.cj);
+    matrixData.assign(bowlRow, bowlRow, (-1.0 / T4) - stateData.cj);
 
     const index_t pressureRow = offset + reheater;
     matrixData.assign(pressureRow, pressureRow, -stateData.cj);
@@ -351,10 +351,10 @@ void GovernorTgov3::jacobianElements(const IOdata& inputs,
     }
     const index_t crossoverRow = offset + crossover;
     matrixData.assign(crossoverRow, pressureRow, flow / T6);
-    matrixData.assign(crossoverRow, crossoverRow, -1.0 / T6 - stateData.cj);
+    matrixData.assign(crossoverRow, crossoverRow, (-1.0 / T6) - stateData.cj);
     if (T1 > 0.0) {
         const index_t speedRow = offset + speedLag;
-        matrixData.assign(speedRow, speedRow, -1.0 / T1 - stateData.cj);
+        matrixData.assign(speedRow, speedRow, (-1.0 / T1) - stateData.cj);
         matrixData.assignCheckCol(speedRow, inputLocs[govOmegaInLocation], -1.0 / T1);
     }
 }
@@ -374,8 +374,9 @@ void GovernorTgov3::timestep(CoreTime time, const IOdata& inputs, const SolverMo
 {
     derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
     const double step = time - prevTime;
-    for (index_t i = 1; i < offsets.local().local.diffSize + 1; ++i) {
-        m_state[i] += step * m_dstate_dt[i];
+    const auto stateCount = offsets.local().local.diffSize + 1;
+    for (index_t stateIndex = 1; stateIndex < stateCount; ++stateIndex) {
+        m_state[stateIndex] += step * m_dstate_dt[stateIndex];
     }
     clampStates(m_state.data() + 1);
     prevTime = time;
@@ -414,8 +415,8 @@ void GovernorTgov3::rootTrigger(CoreTime time,
         return;
     }
     const auto root = offsets.getRootOffset(sMode);
-    for (index_t i = 0; i < 7; ++i) {
-        if (rootMask[root + i] != 0) {
+    for (index_t rootIndex = 0; rootIndex < 7; ++rootIndex) {
+        if (rootMask[root + rootIndex] != 0) {
             clampStates(m_state.data() + 1);
             prevTime = time;
             algebraicUpdate(inputs, emptyStateData, m_state.data(), cLocalSolverMode, 1.0);

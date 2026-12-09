@@ -1063,11 +1063,8 @@ void loadRaw(CoreObject* parentObject,
                             moreData = false;
                             continue;
                         }
-                        rawReadTwoTerminalDc(parentObject,
-                                             records,
-                                             busList,
-                                             ++dcLineSequence,
-                                             opt.base);
+                        rawReadTwoTerminalDc(
+                            parentObject, records, busList, ++dcLineSequence, opt.base);
                     } else {
                         moreData = false;
                     }
@@ -1316,7 +1313,8 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
     const auto localLcc = [](const stringVector& record) {
         const auto optionalField = [&](size_t index) {
             return index < record.size() ?
-                numeric_conversion<double>(trim(removeQuotes(record[index])), 0.0) : 0.0;
+                numeric_conversion<double>(trim(removeQuotes(record[index])), 0.0) :
+                0.0;
         };
         // Some RAW exports include a converter node number after the angle bus.
         const auto transformer = record.size() >= 18 ? 14U : 13U;
@@ -1328,8 +1326,7 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
         parentObject->log(parentObject,
                           PrintLevel::WARNING,
                           "Skipped RAW two-terminal DC line '" + name + "' (" +
-                              std::to_string(fromBusNumber) + " to " +
-                              std::to_string(toBusNumber) +
+                              std::to_string(fromBusNumber) + " to " + std::to_string(toBusNumber) +
                               ") due to unsupported converter fields or control mode");
         return;
     }
@@ -1363,14 +1360,13 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
                    .currentMargin = rawDcField(header, 7),
                    .switchVoltageKv = rawDcField(header, 5)};
     if (!data.valid()) {
-        std::cerr << "RAW LCC '" << name << "' (" << fromBusNumber << " to "
-                  << toBusNumber << ") blocked: invalid converter or line data"
-                  << " (minimum alpha " << data.converters[0].minAngleDeg
-                  << ", minimum gamma " << data.converters[1].minAngleDeg << ")\n";
+        std::cerr << "RAW LCC '" << name << "' (" << fromBusNumber << " to " << toBusNumber
+                  << ") blocked: invalid converter or line data"
+                  << " (minimum alpha " << data.converters[0].minAngleDeg << ", minimum gamma "
+                  << data.converters[1].minAngleDeg << ")\n";
         data.control = Lcc::Control::Blocked;
     }
-    auto* link = addLccDcLine(
-        parentObject,
+    auto* link = addLccDcLine(parentObject,
         fromBus,
         toBus,
         parentObject->getName() + "_psse_dc_" + std::to_string(sequence),
@@ -1442,10 +1438,9 @@ static void rawReadVscDc(CoreObject* parentObject,
     // The RAW VSC equivalent starts at zero active transfer, as in PowerModels.
     auto* link =
         new links::RawDcLine(parentObject->getName() + "_psse_dc_" + std::to_string(sequence));
-    link->setDescription(
-        "PSS/E RAW VSC DC compatibility import; name='" + name + "', MDC=" + std::to_string(mdc) +
-            ", RDC=" + std::to_string(resistance) + ", loss0=" + std::to_string(loss0) +
-            ", loss1=" + std::to_string(loss1) +
+    link->setDescription("PSS/E RAW VSC DC compatibility import; name='" + name +
+                         "', MDC=" + std::to_string(mdc) + ", RDC=" + std::to_string(resistance) +
+                         ", loss0=" + std::to_string(loss0) + ", loss1=" + std::to_string(loss1) +
             ", qminf=" + std::to_string(rawDcField(fromConverter, 12)) +
             ", qmaxf=" + std::to_string(rawDcField(fromConverter, 11)) +
             ", qmint=" + std::to_string(rawDcField(toConverter, 12)) +
@@ -1464,11 +1459,14 @@ static void rawReadVscDc(CoreObject* parentObject,
     link->set("from_vtarget", fromVoltageTarget);
     link->set("to_vtarget", toVoltageTarget);
     link->set("from_voltage_control",
-              fromMode == 1 && rawDcUseVoltageControl(fromBus, fromBusNumber, voltageControlledBuses) ?
-                  1.0 : 0.0);
+              fromMode == 1 &&
+                      rawDcUseVoltageControl(fromBus, fromBusNumber, voltageControlledBuses) ?
+                  1.0 :
+                  0.0);
     link->set("to_voltage_control",
               toMode == 1 && rawDcUseVoltageControl(toBus, toBusNumber, voltageControlledBuses) ?
-                  1.0 : 0.0);
+                  1.0 :
+                  0.0);
     if (rating > 0.0) {
         link->set("rating", rating, MW);
     }

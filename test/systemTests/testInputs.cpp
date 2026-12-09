@@ -385,10 +385,8 @@ TEST_F(InputTests, PssERawSkipsUnsupportedTwoTerminalDcAndReadsFollowingVsc)
 {
     std::vector<std::string> messages;
     gds = std::make_unique<GridDynSimulation>();
-    gds->setLogger(
-        [&messages](int, const std::string& message) { messages.push_back(message); });
-    ASSERT_NO_THROW(
-        loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "psse_dc_components.raw"));
+    gds->setLogger([&messages](int, const std::string& message) { messages.push_back(message); });
+    ASSERT_NO_THROW(loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "psse_dc_components.raw"));
     EXPECT_TRUE(std::ranges::any_of(messages, [](const auto& message) {
         return message.find("Skipped RAW two-terminal DC line 'TTDC Ln 1' (1 to 2)") !=
             std::string::npos;

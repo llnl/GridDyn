@@ -806,10 +806,10 @@ namespace {
         }
         const auto rectifierTap = row.number({"dclrtap"}, 1.0);
         const auto inverterTap = row.number({"dclitap"}, 1.0);
-        Lcc::Data data{
-            .converters = {{
+        Lcc::Data data{.converters = {{
                 {.bridges = row.integer({"numbridges"}),
-                 .valveBaseKv = row.number({"dcbaseac"}, rectifier->get("basevoltage", units::kV)) *
+                            .valveBaseKv =
+                                row.number({"dcbaseac"}, rectifier->get("basevoltage", units::kV)) *
                      row.number({"dclrtr"}, 1.0),
                  .resistanceOhm = row.number({"dcrc"}),
                  .reactanceOhm = row.number({"dcxc"}),
@@ -821,7 +821,8 @@ namespace {
                  .minAngleDeg = row.number({"dclalphamin"}),
                  .nominalMaxAngleDeg = row.number({"dclalphamax"}, 90.0)},
                 {.bridges = row.integer({"numbridges:1"}),
-                 .valveBaseKv = row.number({"dcbaseac:1"}, inverter->get("basevoltage", units::kV)) *
+                            .valveBaseKv = row.number({"dcbaseac:1"},
+                                                      inverter->get("basevoltage", units::kV)) *
                      row.number({"dclitr"}, 1.0),
                  .resistanceOhm = row.number({"dcrc:1"}),
                  .reactanceOhm = row.number({"dcxc:1"}),
@@ -841,12 +842,13 @@ namespace {
             .currentMargin = row.number({"dcmargin"}),
             .switchVoltageKv = row.number({"dcmodeswitchvolt"})};
         const auto name = trimAux(row.value({"dcname"}));
-        if (!data.valid() || (control == Lcc::Control::Blocked && mode != "blocked" &&
-                              mode != "off" && mode != "open" && !mode.empty())) {
+        if (!data.valid() ||
+            (control == Lcc::Control::Blocked && mode != "blocked" && mode != "off" &&
+             mode != "open" && !mode.empty())) {
             std::cerr << "AUX LCC '" << name << "' at line " << row.mLineNumber
                       << " blocked: invalid converter, line data, or mode"
-                      << " (minimum alpha " << data.converters[0].minAngleDeg
-                      << ", minimum gamma " << data.converters[1].minAngleDeg << ")\n";
+                      << " (minimum alpha " << data.converters[0].minAngleDeg << ", minimum gamma "
+                      << data.converters[1].minAngleDeg << ")\n";
             data.control = Lcc::Control::Blocked;
         }
         if (row.has({"dclstatus", "status"}) && !auxClosed(row.value({"dclstatus", "status"}))) {
@@ -1369,9 +1371,8 @@ void loadAux(CoreObject* parentObject,
                 readAuxThreeWinding(network, row);
             } else if (row.mSection.mType == "transformer") {
                 readAuxTransformerSettings(network, row);
-            } else if (row.mSection.mType == "dctransmissionline" &&
-                       row.has({"dclmode"}) && row.has({"dclr"}) &&
-                       row.has({"dclsetvolt"})) {
+            } else if (row.mSection.mType == "dctransmissionline" && row.has({"dclmode"}) &&
+                       row.has({"dclr"}) && row.has({"dclsetvolt"})) {
                 readAuxDcLine(network, row);
             }
         });

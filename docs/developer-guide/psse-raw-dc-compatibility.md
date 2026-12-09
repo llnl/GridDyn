@@ -1,8 +1,8 @@
 # PSS/E RAW DC power-flow support
 
-| RAW section | GridDyn model | Power-flow behavior |
-| --- | --- | --- |
-| `BEGIN TWO-TERMINAL DC DATA` or `BEGIN TWO-TERMINAL DC LINE DATA` | `links::LccDcLine` | Bridge and line equations determine terminal MW and MVAr, including resistive loss and commutation overlap. |
+| RAW section                                                       | GridDyn model      | Power-flow behavior                                                                                                    |
+| ----------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `BEGIN TWO-TERMINAL DC DATA` or `BEGIN TWO-TERMINAL DC LINE DATA` | `links::LccDcLine` | Bridge and line equations determine terminal MW and MVAr, including resistive loss and commutation overlap.            |
 | `BEGIN VOLTAGE SOURCE CONVERTER DATA` or `BEGIN VSC DC LINE DATA` | `links::RawDcLine` | A terminal equivalent starts at zero active transfer and can regulate AC voltage at an eligible PQ terminal in mode 1. |
 
 Two-terminal LCC records support blocked, MW-order, and ampere-order control.

@@ -1332,7 +1332,9 @@ namespace {
     {
         using Lcc = links::LccDcLine;
         const auto fields = [](string_view record) {
-            return splitlineBracket(record, " :\t", default_bracket_chars,
+            return splitlineBracket(record,
+                                    " :\t",
+                                    default_bracket_chars,
                                     delimiter_compression::on);
         };
         struct Station {
@@ -1354,7 +1356,9 @@ namespace {
                 std::cerr << "Invalid EPC DC converter at AC bus " << acNumber << '\n';
                 continue;
             }
-            const auto val = [&](size_t index) { return numeric_conversion<double>(card[index], 0.0); };
+            const auto val = [&](size_t index) {
+                return numeric_conversion<double>(card[index], 0.0);
+            };
             const auto dcNumber = numeric_conversion<int>(card[3], 0);
             const auto role = numeric_conversion<int>(card[9], 0);
             Station station{.mAcBus = acBuses[acNumber - 1],

@@ -23,6 +23,7 @@
 #include "griddyn/governors/GovernorGgov1.h"
 #include "griddyn/governors/GovernorIeeeG2.h"
 #include "griddyn/governors/GovernorIeeeG3.h"
+#include "griddyn/governors/GovernorTgov3.h"
 #include "griddyn/governors/GovernorWpidHy.h"
 #include "griddyn/limiters/ExcitationLimiterMNLEX2.h"
 #include "griddyn/limiters/ExcitationLimiterOEL3C.h"
@@ -39,6 +40,7 @@
 #include "griddyn/solvers/SolverInterface.h"
 #include "griddyn/stabilizers/StabilizerIee2st.h"
 #include "griddyn/stabilizers/StabilizerPss2a.h"
+#include "griddyn/stabilizers/StabilizerStab1.h"
 #include "griddyn/stabilizers/StabilizerStab3.h"
 #include "griddyn/voltagecompensators/VoltageCompensatorIeeeVC.h"
 #include <algorithm>
@@ -864,6 +866,117 @@ TEST(ExampleReaderTests, LoadIeeeG2AndIeeeVCFromDyd)
               nullptr);
     EXPECT_NE(generator->find("exciter"), nullptr);
     EXPECT_EQ(simulation->dynInitialize(), 0);
+}
+
+TEST(ExampleReaderTests, Stab1AndTgov3DyrInitializeAndRunFastValving)
+{
+    const auto rawPath = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "comparison_tests" /
+        "static_wecc_smib" / "case.raw";
+    const auto dyrPath = std::filesystem::temp_directory_path() / "griddyn_stab1_tgov3.dyr";
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{dyrPath};
+    {
+        std::ofstream output(dyrPath);
+        ASSERT_TRUE(output.is_open());
+        output << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n"
+               << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n"
+               << "1 'STAB1' 1 3 20 2.1 .1 7 .03 .06 /\n"
+               << "1 'TGOV3' 1 20 .15 0 .2 .2 -.2 .97 .05 .218 .18 5.3 .37 .5 .45 "
+                  ".375 .9 6 .97 /\n";
+    }
+    auto simulation = std::make_unique<griddyn::GridDynSimulation>();
+    ASSERT_NO_THROW(griddyn::loadFile(simulation, rawPath.string()));
+    ASSERT_NO_THROW(griddyn::loadFile(simulation, dyrPath.string()));
+    auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+    ASSERT_NE(bus, nullptr);
+    auto* generator = dynamic_cast<griddyn::DynamicGenerator*>(bus->getGen(0));
+    ASSERT_NE(generator, nullptr);
+    const auto* stabilizer =
+        dynamic_cast<griddyn::stabilizers::StabilizerStab1*>(generator->find("pss"));
+    auto* governor = dynamic_cast<griddyn::governors::GovernorTgov3*>(generator->find("governor"));
+    ASSERT_NE(stabilizer, nullptr);
+    ASSERT_NE(governor, nullptr);
+    EXPECT_DOUBLE_EQ(stabilizer->get("kt"), 3.0);
+    EXPECT_DOUBLE_EQ(stabilizer->get("t1_t3"), 2.1);
+    EXPECT_DOUBLE_EQ(stabilizer->get("t2_t4"), 7.0);
+    EXPECT_DOUBLE_EQ(governor->get("k2"), 0.37);
+    EXPECT_DOUBLE_EQ(governor->get("tc"), 6.0);
+    EXPECT_DOUBLE_EQ(governor->get("prmax"), 0.97);
+    // Hold the inlet flow fixed so reopening forces a release from the pressure limit.
+    EXPECT_DOUBLE_EQ(governor->get("k"), 20.0);
+    governor->set("k", 0.0);
+    governor->set("prmax", 0.52);
+    governor->set("fast_valve_time", 0.2);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    ASSERT_EQ(simulation->run(0.1), 0);
+    const double initialPower = governor->getOutput();
+    EXPECT_NEAR(initialPower, 0.5, 0.01);
+    ASSERT_EQ(simulation->run(0.65), 0);
+    EXPECT_LT(governor->getOutput(), 0.85 * initialPower);
+    const auto pressure = governor->findIndex("reheater", griddyn::cLocalSolverMode);
+    ASSERT_LT(static_cast<std::size_t>(pressure), governor->getStates().size());
+    ASSERT_EQ(simulation->run(1.1), 0);
+    EXPECT_NEAR(governor->getStates()[pressure], 0.52, 1e-6);
+    const double closedPower = governor->getOutput();
+    ASSERT_EQ(simulation->run(6.3), 0);
+    EXPECT_GT(governor->getOutput(), closedPower);
+    EXPECT_LT(governor->getStates()[pressure], 0.52);
+}
+
+TEST(ExampleReaderTests, Stab1AndTgov3DyrValidateFieldsBeforeAttachment)
+{
+    const auto rawPath = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "comparison_tests" /
+        "static_wecc_smib" / "case.raw";
+    const auto dyrPath = std::filesystem::temp_directory_path() / "griddyn_stab1_tgov3_fields.dyr";
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{dyrPath};
+    auto simulation = std::make_unique<griddyn::GridDynSimulation>();
+    simulation->setFlag("disable_stabilizers", true);
+    griddyn::loadFile(simulation, rawPath.string());
+    {
+        std::ofstream output(dyrPath);
+        ASSERT_TRUE(output.is_open());
+        output
+            << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n"
+            << "1 'STAB1' 1 3 20 2.1 .1 7 .03 .06 /\n"
+            << "1 'TGOV3' 1 20 .15 0 .2 .2 -.2 .97 .05 .218 .18 5.3 .37 .5 .45 .375 .9 6 .97 /\n";
+    }
+    griddyn::loadFile(simulation, dyrPath.string());
+    auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+    ASSERT_NE(bus, nullptr);
+    auto* gen = bus->getGen(0);
+    ASSERT_NE(gen, nullptr);
+    const auto* stab = gen->find("pss");
+    const auto* gov = gen->find("governor");
+    ASSERT_NE(stab, nullptr);
+    ASSERT_NE(gov, nullptr);
+    EXPECT_DOUBLE_EQ(stab->get("kt"), 0.0);
+    EXPECT_DOUBLE_EQ(stab->get("hlim"), 0.06);
+    EXPECT_DOUBLE_EQ(gov->get("k"), 20.0);
+    for (const auto* record :
+         {"1 'STAB1' 1 3 20 2.1 .1 7 .03 /",
+          "1 'STAB1' 1 nan 20 2.1 .1 7 .03 .06 /",
+          "1 'TGOV3' 1 20 .15 0 .2 .2 -.2 .97 .05 .218 .18 5.3 .37 .5 .45 .375 .9 6 /",
+          "1 'TGOV3' 1 20 .15 0 .2 .2 -.2 .97 .05 .218 .18 5.3 .37 .5 .45 .375 .9 6 inf /"}) {
+        SCOPED_TRACE(record);
+        std::ofstream(dyrPath) << record << '\n';
+        EXPECT_THROW(griddyn::loadFile(simulation, dyrPath.string()),
+                     griddyn::InvalidParameterValue);
+        EXPECT_EQ(gen->find("pss"), stab);
+        EXPECT_EQ(gen->find("governor"), gov);
+    }
 }
 
 TEST(ExampleReaderTests, LoadStabilizersFromDyr)

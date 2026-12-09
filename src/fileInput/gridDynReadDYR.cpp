@@ -32,6 +32,7 @@
 #include "griddyn/governors/GovernorIeeeG2.h"
 #include "griddyn/governors/GovernorIeeeG3.h"
 #include "griddyn/governors/GovernorReheat.h"
+#include "griddyn/governors/GovernorTgov3.h"
 #include "griddyn/governors/GovernorWpidHy.h"
 #include "griddyn/limiters/ExcitationLimiterMNLEX2.h"
 #include "griddyn/limiters/ExcitationLimiterOEL3C.h"
@@ -71,6 +72,7 @@
 #include "griddyn/stabilizers/StabilizerPss2a.h"
 #include "griddyn/stabilizers/StabilizerPss2b.h"
 #include "griddyn/stabilizers/StabilizerST2CUT.h"
+#include "griddyn/stabilizers/StabilizerStab1.h"
 #include "griddyn/stabilizers/StabilizerStab2a.h"
 #include "griddyn/stabilizers/StabilizerStab3.h"
 #include "griddyn/voltagecompensators/VoltageCompensatorIeeeVC.h"
@@ -145,6 +147,7 @@ namespace {
     void loadEXAC2(CoreObject* parentObject, stringVec& tokens);
     void loadEXAC4(CoreObject* parentObject, stringVec& tokens);
     void loadTGOV1(CoreObject* parentObject, stringVec& tokens);
+    void loadTGOV3(CoreObject* parentObject, const stringVec& tokens);
     void loadHYGOV(CoreObject* parentObject, stringVec& tokens);
     void loadGovernorVariant(CoreObject* parentObject, stringVec& tokens, std::string_view model);
     void loadGGOV1(CoreObject* parentObject, stringVec& tokens);
@@ -167,6 +170,7 @@ namespace {
     void loadPSS2A(CoreObject* parentObject, stringVec& tokens, bool zeroGain = false);
     void loadPSS2B(CoreObject* parentObject, stringVec& tokens, bool zeroGain = false);
     void loadSTAB3(CoreObject* parentObject, stringVec& tokens, bool zeroGain = false);
+    void loadSTAB1(CoreObject* parentObject, const stringVec& tokens, bool zeroGain);
     void loadSTAB2A(CoreObject* parentObject, stringVec& tokens, bool zeroGain = false);
     void loadST2CUT(CoreObject* parentObject, stringVec& tokens, bool zeroGain = false);
     void loadEXDC2(CoreObject* parentObject, stringVec& tokens);
@@ -455,6 +459,8 @@ namespace detail {
             loadEXDC2(parentObject, lineTokens);
         } else if (type == "'TGOV1'") {
             loadTGOV1(parentObject, lineTokens);
+        } else if (type == "'TGOV3'") {
+            loadTGOV3(parentObject, lineTokens);
         } else if (type == "'HYGOV'") {
             loadHYGOV(parentObject, lineTokens);
         } else if (type == "'TG2'") {
@@ -519,6 +525,11 @@ namespace detail {
                 ++zeroGainStabilizers;
             }
             loadPSS2B(parentObject, lineTokens, disableStabilizers);
+        } else if (type == "'STAB1'") {
+            if (disableStabilizers) {
+                ++zeroGainStabilizers;
+            }
+            loadSTAB1(parentObject, lineTokens, disableStabilizers);
         } else if (type == "'STAB2A'") {
             if (disableStabilizers) {
                 ++zeroGainStabilizers;
@@ -3449,7 +3460,8 @@ namespace {
     void loadGeneratorController(CoreObject* parentObject,
                                  const stringVec& tokens,
                                  std::string_view name,
-                                 const std::array<std::string_view, N>& fields)
+                                 const std::array<std::string_view, N>& fields,
+                                 std::string_view zeroedField = {})
     {
         if (tokens.size() != N + 3U) {
             throw InvalidParameterValue(std::string{name} + " DYR record requires " +
@@ -3468,9 +3480,40 @@ namespace {
                 throw InvalidParameterValue(std::string{name} + " invalid parameter " +
                                             std::string{fields[index]});
             }
-            model->set(fields[index], value);
+            model->set(fields[index], fields[index] == zeroedField ? 0.0 : value);
         }
         generator->add(model.release());
+    }
+
+    void loadSTAB1(CoreObject* parentObject, const stringVec& tokens, bool zeroGain)
+    {
+        static constexpr std::array<std::string_view, 7> fields{
+            "kt", "t", "t1_t3", "t3", "t2_t4", "t4", "hlim"};
+        loadGeneratorController<stabilizers::StabilizerStab1>(
+            parentObject, tokens, "STAB1", fields, zeroGain ? "kt" : "");
+    }
+
+    void loadTGOV3(CoreObject* parentObject, const stringVec& tokens)
+    {
+        static constexpr std::array<std::string_view, 18> fields{"k",
+                                                                 "t1",
+                                                                 "t2",
+                                                                 "t3",
+                                                                 "uo",
+                                                                 "uc",
+                                                                 "pmax",
+                                                                 "pmin",
+                                                                 "t4",
+                                                                 "k1",
+                                                                 "t5",
+                                                                 "k2",
+                                                                 "t6",
+                                                                 "k3",
+                                                                 "ta",
+                                                                 "tb",
+                                                                 "tc",
+                                                                 "prmax"};
+        loadGeneratorController<governors::GovernorTgov3>(parentObject, tokens, "TGOV3", fields);
     }
 
     void loadIEEEG3(CoreObject* parentObject, stringVec& tokens)

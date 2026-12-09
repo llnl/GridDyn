@@ -13,6 +13,7 @@
 #include "StabilizerPss2a.h"
 #include "StabilizerPss2b.h"
 #include "StabilizerST2CUT.h"
+#include "StabilizerStab1.h"
 #include "StabilizerStab2a.h"
 #include "StabilizerStab3.h"
 #include "core/CoreObjectTemplates.hpp"
@@ -35,6 +36,7 @@ static ChildTypeFactory<stabilizers::StabilizerPss2a, Stabilizer>
     gPss2aFactory("pss", std::to_array<std::string_view>({"pss2a"}));
 static ChildTypeFactory<stabilizers::StabilizerPss2b, Stabilizer>
     gPss2bFactory("pss", std::to_array<std::string_view>({"pss2b"}));
+static ChildTypeFactory<stabilizers::StabilizerStab1, Stabilizer> gStab1Factory("pss", "stab1");
 static ChildTypeFactory<stabilizers::StabilizerStab3, Stabilizer>
     gStab3Factory("pss", std::to_array<std::string_view>({"stab3"}));
 static ChildTypeFactory<stabilizers::StabilizerStab2a, Stabilizer>

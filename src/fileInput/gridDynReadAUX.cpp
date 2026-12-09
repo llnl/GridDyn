@@ -798,63 +798,69 @@ namespace {
         const auto end = lowerAux(trimAux(row.value({"dclsetpointspecifiedend"})));
         const auto order = row.number({"dclsetpointmag", "dclsetpoint"});
         const auto control = mode.starts_with("current") ? Lcc::Control::Current :
-            mode.starts_with("power") ?
-                ((end == "inverter" || (end.empty() && order < 0.0)) ?
-                     Lcc::Control::InverterPower : Lcc::Control::RectifierPower) :
-                Lcc::Control::Blocked;
+            mode.starts_with("power") ? ((end == "inverter" || (end.empty() && order < 0.0)) ?
+                                             Lcc::Control::InverterPower :
+                                             Lcc::Control::RectifierPower) :
+                                        Lcc::Control::Blocked;
         const auto rectifierTap = row.number({"dclrtap"}, 1.0);
         const auto inverterTap = row.number({"dclitap"}, 1.0);
-        Lcc::Data data{
-            .converters = {{
-                {.bridges = row.integer({"numbridges"}),
-                 .valveBaseKv = row.number({"dcbaseac"}, rectifier->get("basevoltage", units::kV)) *
-                     row.number({"dclrtr"}, 1.0),
-                 .resistanceOhm = row.number({"dcrc"}),
-                 .reactanceOhm = row.number({"dcxc"}),
-                 .valveDropKv = row.number({"gedcvdiode"}),
-                 .tap = rectifierTap,
-                 .minTap = row.number({"dclrtmn"}, rectifierTap),
-                 .maxTap = row.number({"dclrtmx"}, rectifierTap),
-                 .tapStep = row.number({"dcstep"}),
-                 .minAngleDeg = row.number({"dclalphamin"}),
-                 .nominalMaxAngleDeg = row.number({"dclalphamax"}, 90.0)},
-                {.bridges = row.integer({"numbridges:1"}),
-                 .valveBaseKv = row.number({"dcbaseac:1"}, inverter->get("basevoltage", units::kV)) *
-                     row.number({"dclitr"}, 1.0),
-                 .resistanceOhm = row.number({"dcrc:1"}),
-                 .reactanceOhm = row.number({"dcxc:1"}),
-                 .valveDropKv = row.number({"gedcvdiode:1"}),
-                 .tap = inverterTap,
-                 .minTap = row.number({"dclitmn"}, inverterTap),
-                 .maxTap = row.number({"dclitmx"}, inverterTap),
-                 .tapStep = row.number({"dcstep:1"}),
-                 .minAngleDeg = row.number({"dclgammamin"}),
-                 .nominalMaxAngleDeg = row.number({"dclgammamax"}, 90.0)},
-            }},
-            .control = control,
-            .resistanceOhm = row.number({"dclr"}),
-            .order = std::abs(order) * (control == Lcc::Control::Current ? 0.001 : 1.0),
-            .scheduledVoltageKv = row.number({"dclsetvolt"}),
-            .compoundingOhm = row.number({"dcrcomp"}),
-            .currentMargin = row.number({"dcmargin"}),
-            .switchVoltageKv = row.number({"dcmodeswitchvolt"})};
+        Lcc::Data data{.converters = {{
+                           {.bridges = row.integer({"numbridges"}),
+                            .valveBaseKv =
+                                row.number({"dcbaseac"}, rectifier->get("basevoltage", units::kV)) *
+                                row.number({"dclrtr"}, 1.0),
+                            .resistanceOhm = row.number({"dcrc"}),
+                            .reactanceOhm = row.number({"dcxc"}),
+                            .valveDropKv = row.number({"gedcvdiode"}),
+                            .tap = rectifierTap,
+                            .minTap = row.number({"dclrtmn"}, rectifierTap),
+                            .maxTap = row.number({"dclrtmx"}, rectifierTap),
+                            .tapStep = row.number({"dcstep"}),
+                            .minAngleDeg = row.number({"dclalphamin"}),
+                            .nominalMaxAngleDeg = row.number({"dclalphamax"}, 90.0)},
+                           {.bridges = row.integer({"numbridges:1"}),
+                            .valveBaseKv = row.number({"dcbaseac:1"},
+                                                      inverter->get("basevoltage", units::kV)) *
+                                row.number({"dclitr"}, 1.0),
+                            .resistanceOhm = row.number({"dcrc:1"}),
+                            .reactanceOhm = row.number({"dcxc:1"}),
+                            .valveDropKv = row.number({"gedcvdiode:1"}),
+                            .tap = inverterTap,
+                            .minTap = row.number({"dclitmn"}, inverterTap),
+                            .maxTap = row.number({"dclitmx"}, inverterTap),
+                            .tapStep = row.number({"dcstep:1"}),
+                            .minAngleDeg = row.number({"dclgammamin"}),
+                            .nominalMaxAngleDeg = row.number({"dclgammamax"}, 90.0)},
+                       }},
+                       .control = control,
+                       .resistanceOhm = row.number({"dclr"}),
+                       .order = std::abs(order) * (control == Lcc::Control::Current ? 0.001 : 1.0),
+                       .scheduledVoltageKv = row.number({"dclsetvolt"}),
+                       .compoundingOhm = row.number({"dcrcomp"}),
+                       .currentMargin = row.number({"dcmargin"}),
+                       .switchVoltageKv = row.number({"dcmodeswitchvolt"})};
         const auto name = trimAux(row.value({"dcname"}));
-        if (!data.valid() || (control == Lcc::Control::Blocked && mode != "blocked" &&
-                              mode != "off" && mode != "open" && !mode.empty())) {
+        if (!data.valid() ||
+            (control == Lcc::Control::Blocked && mode != "blocked" && mode != "off" &&
+             mode != "open" && !mode.empty())) {
             std::cerr << "AUX LCC '" << name << "' at line " << row.mLineNumber
                       << " blocked: invalid converter, line data, or mode"
-                      << " (minimum alpha " << data.converters[0].minAngleDeg
-                      << ", minimum gamma " << data.converters[1].minAngleDeg << ")\n";
+                      << " (minimum alpha " << data.converters[0].minAngleDeg << ", minimum gamma "
+                      << data.converters[1].minAngleDeg << ")\n";
             data.control = Lcc::Control::Blocked;
         }
         if (row.has({"dclstatus", "status"}) && !auxClosed(row.value({"dclstatus", "status"}))) {
             data.control = Lcc::Control::Blocked;
         }
-        auto* line = addLccDcLine(network.mParent, rectifier, inverter,
-                                  auxName(network, "aux_dc_" + std::to_string(from) + "_" +
-                                              std::to_string(to) + "_" +
-                                              trimAux(row.value({"dclid"}))),
-                                  data, network.mBase);
+        auto* line =
+            addLccDcLine(network.mParent,
+                         rectifier,
+                         inverter,
+                         auxName(network,
+                                 "aux_dc_" + std::to_string(from) + "_" + std::to_string(to) + "_" +
+                                     trimAux(row.value({"dclid"}))),
+                         data,
+                         network.mBase);
         line->setDescription(name);
     }
 
@@ -1368,9 +1374,8 @@ void loadAux(CoreObject* parentObject,
                 readAuxThreeWinding(network, row);
             } else if (row.mSection.mType == "transformer") {
                 readAuxTransformerSettings(network, row);
-            } else if (row.mSection.mType == "dctransmissionline" &&
-                       row.has({"dclmode"}) && row.has({"dclr"}) &&
-                       row.has({"dclsetvolt"})) {
+            } else if (row.mSection.mType == "dctransmissionline" && row.has({"dclmode"}) &&
+                       row.has({"dclr"}) && row.has({"dclsetvolt"})) {
                 readAuxDcLine(network, row);
             }
         });

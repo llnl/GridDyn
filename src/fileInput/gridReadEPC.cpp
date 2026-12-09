@@ -1332,7 +1332,9 @@ namespace {
     {
         using Lcc = links::LccDcLine;
         const auto fields = [](string_view record) {
-            return splitlineBracket(record, " :\t", default_bracket_chars,
+            return splitlineBracket(record,
+                                    " :\t",
+                                    default_bracket_chars,
                                     delimiter_compression::on);
         };
         struct Station {
@@ -1354,7 +1356,9 @@ namespace {
                 std::cerr << "Invalid EPC DC converter at AC bus " << acNumber << '\n';
                 continue;
             }
-            const auto val = [&](size_t index) { return numeric_conversion<double>(card[index], 0.0); };
+            const auto val = [&](size_t index) {
+                return numeric_conversion<double>(card[index], 0.0);
+            };
             const auto dcNumber = numeric_conversion<int>(card[3], 0);
             const auto role = numeric_conversion<int>(card[9], 0);
             Station station{.acBus = acBuses[acNumber - 1],
@@ -1404,9 +1408,8 @@ namespace {
             const auto to = numeric_conversion<int>(card[3], 0);
             const auto first = stations.find(from);
             const auto second = stations.find(to);
-            if (!busNumbers.contains(from) || !busNumbers.contains(to) ||
-                first == stations.end() || second == stations.end() ||
-                degree[from] != 1 || degree[to] != 1 ||
+            if (!busNumbers.contains(from) || !busNumbers.contains(to) || first == stations.end() ||
+                second == stations.end() || degree[from] != 1 || degree[to] != 1 ||
                 duplicatedStations.contains(from) || duplicatedStations.contains(to)) {
                 nativeLines.push_back(record);
                 continue;
@@ -1418,10 +1421,11 @@ namespace {
                 nativeLines.push_back(record);
                 continue;
             }
-            const bool enabled = rectifier.enabled && inverter.enabled &&
-                numeric_conversion<int>(card[8], 0) != 0;
+            const bool enabled =
+                rectifier.enabled && inverter.enabled && numeric_conversion<int>(card[8], 0) != 0;
             Lcc::Data data{.converters = {rectifier.converter, inverter.converter},
-                           .control = enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
+                           .control =
+                               enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
                            .resistanceOhm = numeric_conversion<double>(card[11], 0.0),
                            .order = std::abs(rectifier.powerOrder),
                            .scheduledVoltageKv = inverter.voltageOrder};
@@ -1431,9 +1435,12 @@ namespace {
                 data.control = Lcc::Control::Blocked;
             }
             const auto name = "epc_dc_" + std::to_string(from) + "_" + std::to_string(to);
-            auto* link = addLccDcLine(parent, rectifier.acBus, inverter.acBus,
+            auto* link = addLccDcLine(parent,
+                                      rectifier.acBus,
+                                      inverter.acBus,
                                       options.prefix.empty() ? name : options.prefix + '_' + name,
-                                      data, base);
+                                      data,
+                                      base);
             link->setDescription(std::string(trim(removeQuotes(card[1]))) + " to " +
                                  std::string(trim(removeQuotes(card[4]))));
             paired.insert(from);

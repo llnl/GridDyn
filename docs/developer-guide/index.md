@@ -55,7 +55,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [OpenIPSL compatibility](openipsl-compatibility.md)
 - [PowerDynamics compatibility](powerdynamics-compatibility.md)
 - [PowerWorld AUX reader](powerworld-aux-reader.md)
-- [PSS/E RAW DC compatibility](psse-raw-dc-compatibility.md)
+- [PSS/E RAW DC power-flow support](psse-raw-dc-compatibility.md)
 - [RAW model coverage worklist](raw-model-coverage-worklist.md)
 - [SyntheticUSA compatibility](syntheticusa-compatibility.md)
 - [Test case import gaps](test-case-import-gap-worklist.md)

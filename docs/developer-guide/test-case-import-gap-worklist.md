@@ -606,17 +606,12 @@ transferID="A" scheduledMW="50"/>` under the root `<griddyn>` element.
 
 ### [ ] RAW-005: Increase two-terminal and VSC DC model fidelity
 
-- Current behavior:
-  - The compatibility link now applies the scheduled two-terminal transfer with
-    opposite terminal signs, and only VSC converter `MODE=1` creates an AC
-    voltage-control equation.
-  - It is not a physical DC-network model. Two-terminal `RDC` losses are not
-    calculated, VSC active transfer starts at zero, and several converter loss
-    and reactive-limit fields are retained only as descriptive metadata.
-- Work needed:
-  - Decide whether RAW import should construct GridDyn's physical DC/converter
-    objects or extend the compatibility link with mode-specific active-power,
-    loss, and reactive-limit behavior.
+- Standard two-terminal LCC records use physical bridge and resistive line
+  equations. Capacitor-commutated records and remote converter controls are
+  reported as unsupported.
+- VSC equivalents start at zero active transfer. Converter `MODE=1` can add
+  an AC voltage-control equation at a PQ terminal. Physical VSC active-power
+  control, converter losses, and terminal limit enforcement remain open.
 - Exercised by:
   - `interpss\psse\v30\42bus_3winding_from_PSSE_V30.raw`
 

@@ -53,8 +53,14 @@ double interpretString(const std::string& command, ReaderInfo& ReaderInformation
 
 // NOTE:PT I am leaving these as size_t since they are part of file reading and text location types
 // and spread across multiple files
-void readMatlabArray(const std::string& text, size_t start, mArray& matlabArray);
-bool readMatlabArray(const std::string& name, const std::string& text, mArray& matlabArray);
+void readMatlabArray(const std::string& text,
+                     size_t start,
+                     mArray& matlabArray,
+                     double invalidValue = 0.0);
+bool readMatlabArray(const std::string& name,
+                     const std::string& text,
+                     mArray& matlabArray,
+                     double invalidValue = 0.0);
 stringVec readMatlabCellArray(const std::string& text, size_t start);
 void removeMatlabComments(std::string& text);
 

@@ -7,24 +7,21 @@
 #pragma once
 
 #include "../Link.h"
+#include <array>
+#include <limits>
 #include <string>
+#include <utility>
 
 namespace griddyn::links {
 
 /**
- * @brief PowerModels-compatible representation of a PSS/E RAW DC line.
+ * @brief Scheduled DC transfer between two AC terminals.
  *
- * PSS/E RAW DC records are translated by PowerModels into the ``dcline``
- * abstraction.  It is not a physical DC network: active terminal powers are
- * scheduled, and a terminal on a PQ AC bus receives an independent reactive
- * power variable together with a voltage-magnitude setpoint.  This class
- * supplies those AC-terminal equations without altering GridDyn's physical
- * DcBus, DcLink, AcDcConverter, VSCShunt, or Hvdc models.
- *
- * A GridDyn PV/slack bus already eliminates its reactive balance equation, so
- * the compatibility reactive variable is only required on a PQ terminal.  A
- * reader must select at most one voltage controller for any PQ bus; additional
- * RAW DC terminals at that bus retain their specified initial reactive flow.
+ * Used for MATPOWER ``dcline`` and the PSS/E RAW VSC terminal equivalent.
+ * Active terminal powers follow the schedule and affine loss. A regulated
+ * PQ terminal has a reactive power variable, a voltage setpoint, and optional
+ * reactive power limits. A reader selects at most one voltage controller per
+ * PQ bus. Other terminals use the specified reactive flow.
  */
 class RawDcLine final: public Link {
   private:
@@ -32,15 +29,25 @@ class RawDcLine final: public Link {
     double toVoltageTarget = 1.0;
     double fromReactivePower = 0.0;
     double toReactivePower = 0.0;
+    double constantLossMW = 0.0;
+    using ReactiveLimits = std::pair<double, double>;
+    static constexpr double unbounded = std::numeric_limits<double>::infinity();
+    std::array<ReactiveLimits, 2> reactiveLimits{
+        {{-unbounded, unbounded}, {-unbounded, unbounded}}};
     bool controlFromVoltage = false;
     bool controlToVoltage = false;
 
     index_t fromReactiveOffset(const SolverMode& sMode) const;
     index_t toReactiveOffset(const SolverMode& sMode) const;
+    void updateTerminalFlows();
 
   public:
     const ModelDescription& getModelDescription() const override;
     explicit RawDcLine(const std::string& objName = "rawdcline_$");
+    CoreObject* clone(CoreObject* obj = nullptr) const override;
+
+    /** Set bounds on reactive power drawn from an AC terminal in system per unit. */
+    void setReactiveLimits(index_t terminal, double minimum, double maximum);
 
     using Link::set;
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
@@ -54,6 +61,10 @@ class RawDcLine final: public Link {
     void updateLocalCache(const IOdata& inputs,
                           const StateData& stateDataValue,
                           const SolverMode& sMode) override;
+    using Link::getOutputs;
+    IOdata getOutputs(id_type_t busId,
+                      const StateData& stateDataValue,
+                      const SolverMode& sMode) const override;
     using Link::outputPartialDerivatives;
     void outputPartialDerivatives(id_type_t busId,
                                   const StateData& stateDataValue,

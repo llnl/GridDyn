@@ -388,11 +388,9 @@ is split from the static load record.
 
 **Priority:** Medium
 
-GridDyn contains `DcBus`, `DcLink`, `AcDcConverter`, `VSCShunt`, and `Hvdc`, so
-the model layer has meaningful physical building blocks. The RAW reader
-currently uses `RawDcLine`, a compatibility model for scheduled terminal
-transfers rather than a physical HVDC network. Two-terminal and VSC imports
-should remain separate from future multi-terminal topology assembly.
+The RAW reader uses `LccDcLine` for standard two-terminal LCC records.
+Open work includes capacitor commutation, remote converter controls, and
+physical VSC import. Multiterminal topology is tracked in RAW-031.
 
 ### RAW-031: Add multi-terminal DC topology import
 

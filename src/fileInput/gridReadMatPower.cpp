@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+#include "core/CoreExceptions.h"
 #include "core/ObjectFactoryTemplates.hpp"
 #include "fileInput.h"
 #include "griddyn/Generator.h"
@@ -11,6 +12,7 @@
 #include "griddyn/GridBus.h"
 #include "griddyn/MatPowerCostCurve.h"
 #include "griddyn/links/AcLine.h"
+#include "griddyn/links/RawDcLine.h"
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/simulation/GridSimulation.h"
 #include "readerHelper.h"
@@ -25,8 +27,11 @@
 #include <compare>
 #include <cstddef>
 #include <cstdlib>
+#include <limits>
+#include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -65,6 +70,10 @@ namespace {
                        mArray& lnks,
                        std::vector<GridBus*>& busList,
                        const BasicReaderInfo& readerOptions);
+    void loadDcLineArray(CoreObject* parentObject,
+                         const mArray& lines,
+                         const std::vector<GridBus*>& busList,
+                         double basePower);
 
 }  // namespace
 
@@ -104,6 +113,12 @@ void loadMatPower(CoreObject* parentObject,
     }
     if (readMatlabArray(basename + ".branch", filetext, matlabArrayData)) {
         loadLinkArray(parentObject, matlabArrayData, busList, readerOptions);
+    }
+    if (readMatlabArray(basename + ".dcline",
+                        filetext,
+                        matlabArrayData,
+                        std::numeric_limits<double>::quiet_NaN())) {
+        loadDcLineArray(parentObject, matlabArrayData, busList, basepower);
     }
     if (readMatlabArray(basename + ".gencost", filetext, matlabArrayData)) {
         loadGenCostArray(parentObject, matlabArrayData, gencount);
@@ -530,6 +545,106 @@ namespace {
                     lnk->set("maxangle", linkData[12], deg);
                 }
             }
+        }
+    }
+
+    void loadDcLineArray(CoreObject* parentObject,
+                         const mArray& lines,
+                         const std::vector<GridBus*>& busList,
+                         double basePower)
+    {
+        // In MATPOWER power flow, PT is calculated from PF and the two loss coefficients.
+        enum Column : std::size_t {
+            F_BUS,
+            T_BUS,
+            STATUS,
+            PF,
+            PT,
+            QF,
+            QT,
+            VF,
+            VT,
+            PMIN,
+            PMAX,
+            QMINF,
+            QMAXF,
+            QMINT,
+            QMAXT,
+            LOSS0,
+            LOSS1,
+            COLUMN_COUNT
+        };
+        const auto findBus = [&](double id) -> GridBus* {
+            if (!std::isfinite(id) || id < 0.0 || id >= static_cast<double>(busList.size()) ||
+                std::trunc(id) != id) {
+                return nullptr;
+            }
+            return busList[static_cast<std::size_t>(id)];
+        };
+        std::unordered_set<GridBus*> controlledBuses;
+        std::size_t row = 0;
+        for (const auto& data : lines) {
+            ++row;
+            const auto name = "MATPOWER dcline row " + std::to_string(row);
+            if (data.size() < COLUMN_COUNT) {
+                throw InvalidParameterValue(name + " requires at least 17 columns");
+            }
+            auto* fromBus = findBus(data[F_BUS]);
+            auto* toBus = findBus(data[T_BUS]);
+            if (fromBus == nullptr || toBus == nullptr || fromBus == toBus) {
+                throw InvalidParameterValue(name + " has invalid terminal buses");
+            }
+            if (!std::isfinite(data[STATUS]) || !std::isfinite(data[PF]) ||
+                !std::isfinite(data[LOSS0]) || !std::isfinite(data[LOSS1])) {
+                throw InvalidParameterValue(name + " has invalid status, schedule, or losses");
+            }
+            const bool inService = data[STATUS] > 0.0 && fromBus->isEnabled() && toBus->isEnabled();
+            auto line = std::make_unique<links::RawDcLine>("matpower_dc_" + std::to_string(row));
+            const auto configureTerminal = [&](index_t terminal,
+                                               GridBus* bus,
+                                               double injection,
+                                               double voltage,
+                                               double qmin,
+                                               double qmax) {
+                if (!std::isfinite(injection) || !std::isfinite(voltage) || !(qmin <= qmax) ||
+                    qmin == std::numeric_limits<double>::infinity() ||
+                    qmax == -std::numeric_limits<double>::infinity()) {
+                    throw InvalidParameterValue(name + " has invalid AC terminal settings");
+                }
+                const bool from = terminal == 1;
+                line->setReactiveLimits(terminal,
+                                        convert(-qmax, MVAR, puMW, basePower),
+                                        convert(-qmin, MVAR, puMW, basePower));
+                line->set(from ? "from_q" : "to_q", -std::clamp(injection, qmin, qmax), MVAR);
+                const bool regulates = inService && qmin < qmax && voltage > 0.0 &&
+                    bus->getBusType() == static_cast<int>(GridBus::BusType::PQ) &&
+                    controlledBuses.insert(bus).second;
+                line->set(from ? "from_vtarget" : "to_vtarget", voltage);
+                line->set(from ? "from_voltage_control" : "to_voltage_control",
+                          regulates ? 1.0 : 0.0);
+            };
+            line->set("basepower", basePower);
+            configureTerminal(1, fromBus, data[QF], data[VF], data[QMINF], data[QMAXF]);
+            configureTerminal(2, toBus, data[QT], data[VT], data[QMINT], data[QMAXT]);
+            line->set("pset", data[PF], MW);
+            line->set("loss0", data[LOSS0], MW);
+            line->set("lossfraction", data[LOSS1]);
+            if (!inService) {
+                line->disable();
+                line->switchMode(1, true);
+                line->switchMode(2, true);
+            }
+            try {
+                line->updateBus(fromBus, 1);
+                line->updateBus(toBus, 2);
+                getReaderLinkParent(parentObject, line.get())->add(line.get());
+            }
+            catch (...) {
+                line->updateBus(nullptr, 1);
+                line->updateBus(nullptr, 2);
+                throw;
+            }
+            line.release();
         }
     }
 

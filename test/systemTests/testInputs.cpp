@@ -13,6 +13,7 @@
 #include "griddyn/Load.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/links/LccDcLine.h"
 #include "griddyn/links/RawDcLine.h"
 #include "griddyn/primary/AcBus.h"
 #include <algorithm>
@@ -140,7 +141,7 @@ TEST_F(InputTests, LargeRawCaseImportsFixedShuntAndTwoTerminalDcLine)
     std::vector<Link*> links;
     gds->getLinkVector(links);
     const auto dcLink = std::ranges::find_if(links, [](const auto* link) {
-        return dynamic_cast<const links::RawDcLine*>(link) != nullptr;
+        return dynamic_cast<const links::LccDcLine*>(link) != nullptr;
     });
     ASSERT_NE(dcLink, links.end());
     const auto* fromBus = gds->findByUserID("bus", 119);
@@ -380,43 +381,117 @@ TEST_F(InputTests, TestPowerFlowInputs)
     }
 }
 
-TEST_F(InputTests, PssERawDcComponentsImportAsScheduledLinks)
+TEST_F(InputTests, PssERawSkipsUnsupportedTwoTerminalDcAndReadsFollowingVsc)
 {
+    std::vector<std::string> messages;
     gds = std::make_unique<GridDynSimulation>();
+    gds->setLogger([&messages](int, const std::string& message) { messages.push_back(message); });
     ASSERT_NO_THROW(loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "psse_dc_components.raw"));
+    EXPECT_TRUE(std::ranges::any_of(messages, [](const auto& message) {
+        return message.find("Skipped RAW two-terminal DC line 'TTDC Ln 1' (1 to 2)") !=
+            std::string::npos;
+    }));
 
     EXPECT_EQ(gds->getInt("totalbuscount"), 2);
-    // One AC branch plus the two PSS/E DC records.  The imported records use
-    // the scheduled-link compatibility model and do not replace GridDyn's
-    // native DcLink, AcDcConverter, or Hvdc models.
-    ASSERT_EQ(gds->getInt("totallinkcount"), 3);
-    auto* twoTerminal = dynamic_cast<links::RawDcLine*>(gds->getLink(1));
-    auto* vsc = dynamic_cast<links::RawDcLine*>(gds->getLink(2));
-    ASSERT_NE(twoTerminal, nullptr);
+    ASSERT_EQ(gds->getInt("totallinkcount"), 2);
+    const auto* vsc = dynamic_cast<const links::RawDcLine*>(gds->getLink(1));
     ASSERT_NE(vsc, nullptr);
-
-    // Match PowerModels' RAW conversion: a mode-1 two-terminal record imports
-    // SETVL as a lossless scheduled transport power, while a VSC record starts
-    // at zero active power and carries its affine loss slope.  Bus 2 is PQ, so
-    // the first DC terminal adds PowerModels' q variable and voltage equality.
-    EXPECT_NEAR(twoTerminal->get("pset", units::MW), 5.0, 1e-9);
-    EXPECT_NEAR(twoTerminal->get("lossfraction"), 0.0, 1e-12);
     EXPECT_NEAR(vsc->get("pset", units::MW), 0.0, 1e-12);
     EXPECT_NEAR(vsc->get("lossfraction"), 0.003, 1e-12);
-    EXPECT_EQ(twoTerminal->get("to_voltage_control"), 1.0);
-    EXPECT_EQ(vsc->get("to_voltage_control"), 0.0);
+    EXPECT_EQ(vsc->get("to_voltage_control"), 1.0);
 
-    gds->powerflow();
+    ASSERT_EQ(gds->powerflow(), 0);
     requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
-    // The scheduled DC transfer withdraws 5 MW at bus 1 and delivers 5 MW at
-    // bus 2.  Both RAW DC records touch bus 2, so compare their terminal Q total.
-    EXPECT_NEAR(twoTerminal->getRealPower(1), 0.05, 1e-10);
-    EXPECT_NEAR(twoTerminal->getRealPower(2), -0.05, 1e-10);
+    EXPECT_DOUBLE_EQ(vsc->getRealPower(1), 0.0);
+    EXPECT_DOUBLE_EQ(vsc->getRealPower(2), 0.0);
     EXPECT_NEAR(gds->getBus(1)->getVoltage(), 1.0, 1e-8);
-    EXPECT_NEAR(gds->getBus(1)->getAngle(), -0.015162075122, 1e-8);
-    EXPECT_NEAR(twoTerminal->getReactivePower(2) + vsc->getReactivePower(2),
-                -0.0661494198609,
-                1e-7);
+}
+
+TEST_F(InputTests, PssERawLccResistiveLinePowerFlow)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "psse_lcc_pflow.raw"));
+    auto* line = dynamic_cast<links::LccDcLine*>(gds->getLink(1));
+    ASSERT_NE(line, nullptr);
+    auto* blocked = dynamic_cast<links::LccDcLine*>(gds->getLink(2));
+    ASSERT_NE(blocked, nullptr);
+    EXPECT_FALSE(blocked->isConnected());
+    EXPECT_EQ(line->getData().control, links::LccDcLine::Control::InverterPower);
+
+    ASSERT_EQ(gds->powerflow(), 0);
+    requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
+    EXPECT_NEAR(line->get("dc_current", units::A), 400.0, 1e-6);
+    EXPECT_NEAR(line->get("inverter_dc_voltage", units::kV), 100.0, 1e-8);
+    EXPECT_NEAR(line->get("rectifier_dc_voltage", units::kV), 104.0, 1e-8);
+    EXPECT_NEAR(line->get("dc_line_loss", units::MW), 1.6, 1e-8);
+    // The input base is 50 MVA, and the station resistance adds 0.64 MW on each end.
+    EXPECT_NEAR(line->getRealPower(1) * 50.0, 42.24, 1e-8);
+    EXPECT_NEAR(line->getRealPower(2) * 50.0, -39.36, 1e-8);
+    EXPECT_GT(line->getReactivePower(1), 0.0);
+    EXPECT_GT(line->getReactivePower(2), 0.0);
+    EXPECT_DOUBLE_EQ(blocked->getRealPower(1), 0.0);
+    EXPECT_DOUBLE_EQ(blocked->getReactivePower(2), 0.0);
+}
+
+TEST_F(InputTests, EpcLccPairsConverterRecordsWithDcLine)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "epc_lcc_pair.epc"));
+    // Both AC terminals are fixed-voltage equivalents of the reference buses.
+    gds->setFlag("no_powerflow_adjustments", true);
+    ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+    const auto* line = dynamic_cast<const links::LccDcLine*>(gds->find("epc_dc_1_2"));
+    ASSERT_NE(line, nullptr);
+    EXPECT_EQ(line->getBus(1)->getUserID(), 1);
+    EXPECT_EQ(line->getBus(2)->getUserID(), 2);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_NEAR(line->get("rectifier_mw", units::MW), 500.0, 1e-6);
+    EXPECT_NEAR(line->get("inverter_mw", units::MW), 465.351641, 1e-4);
+    EXPECT_NEAR(line->get("rectifier_mvar", units::MVAR), 370.355699, 1e-3);
+    EXPECT_NEAR(line->get("inverter_mvar", units::MVAR), 369.491182, 1e-3);
+}
+
+TEST_F(InputTests, AuxLccHoldsCurrentAndCompoundedVoltage)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "aux_lcc_current.aux"));
+    gds->setFlag("no_powerflow_adjustments", true);
+    const auto* line = dynamic_cast<const links::LccDcLine*>(gds->find("aux_dc_1_2_1"));
+    ASSERT_NE(line, nullptr);
+    EXPECT_EQ(line->getData().control, links::LccDcLine::Control::Current);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_NEAR(line->get("dc_current", units::A), 400.0, 1e-8);
+    EXPECT_NEAR(line->get("rectifier_dc_voltage", units::kV), 102.0, 1e-8);
+    EXPECT_NEAR(line->get("inverter_dc_voltage", units::kV), 98.0, 1e-8);
+    EXPECT_NEAR(line->get("dc_line_loss", units::MW), 1.6, 1e-8);
+}
+
+TEST_F(InputTests, MatPowerDcLineScheduledFlowAndReactiveLimits)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "matpower_dcline.m"));
+    ASSERT_EQ(gds->getInt("totallinkcount"), 5);
+    auto* disabled = dynamic_cast<links::RawDcLine*>(gds->find("matpower_dc_1"));
+    auto* forward = dynamic_cast<links::RawDcLine*>(gds->find("matpower_dc_2"));
+    auto* reverse = dynamic_cast<links::RawDcLine*>(gds->find("matpower_dc_3"));
+    ASSERT_NE(disabled, nullptr);
+    ASSERT_NE(forward, nullptr);
+    ASSERT_NE(reverse, nullptr);
+    EXPECT_FALSE(disabled->isEnabled());
+    EXPECT_FALSE(disabled->isConnected());
+
+    ASSERT_EQ(gds->powerflow(), 0);
+    requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
+    EXPECT_DOUBLE_EQ(disabled->getRealPower(1), 0.0);
+    EXPECT_DOUBLE_EQ(disabled->getReactivePower(2), 0.0);
+    EXPECT_NEAR(forward->getRealPower(1), 20.0 / 50.0, 1e-10);
+    EXPECT_NEAR(forward->getRealPower(2), -16.0 / 50.0, 1e-10);
+    EXPECT_NEAR(forward->getReactivePower(1), -3.0 / 50.0, 1e-10);
+    EXPECT_NEAR(forward->getBus(2)->getVoltage(), 1.02, 1e-8);
+    EXPECT_NEAR(reverse->getRealPower(1), -10.0 / 50.0, 1e-10);
+    EXPECT_NEAR(reverse->getRealPower(2), 11.5 / 50.0, 1e-10);
+    EXPECT_NEAR(reverse->getReactivePower(2), -5.0 / 50.0, 1e-8);
+    EXPECT_LT(reverse->getBus(2)->getVoltage(), 1.15);
 }
 
 TEST_F(InputTests, PssERawBranchTerminalShunts)

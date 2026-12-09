@@ -20,6 +20,7 @@
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/primary/DcBus.h"
 #include "griddyn/simulation/GridSimulation.h"
+#include "lccDcReader.h"
 #include "readerHelper.h"
 #include <algorithm>
 #include <array>
@@ -32,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -98,6 +100,13 @@ namespace {
                          double base,
                          std::vector<DcBus*>& dcbusList,
                          const BasicReaderInfo& bri);
+    void readEpcDcNetwork(CoreObject* parent,
+                          const std::vector<GridBus*>& acBuses,
+                          const std::vector<std::string>& dcBuses,
+                          const std::vector<std::string>& dcLines,
+                          const std::vector<std::string>& dcConverters,
+                          double base,
+                          const BasicReaderInfo& options);
     std::string generateLineName(const string_viewVector& svec, const std::string& prefix);
     void epcReadThreeWindingTX(CoreObject* parentObject,
                                const string_viewVector& fields,
@@ -464,7 +473,9 @@ void loadEpc(CoreObject* parentObject,
 
     std::string temp1;  // temporary storage for substrings
     std::vector<GridBus*> busList;
-    std::vector<DcBus*> dcbusList;
+    std::vector<std::string> dcBuses;
+    std::vector<std::string> dcLines;
+    std::vector<std::string> dcConverters;
     int index;
     double base = 100;
     int cnt;
@@ -635,61 +646,22 @@ void loadEpc(CoreObject* parentObject,
             }
             ignoreSection(line, file);
         } else if (tokens[0] == "dc") {
-            if (tokens.size() > 1) {
-                std::cerr << ' ' << tokens[1];
-            }
-            std::cerr << '\n';
             if (tokens.size() < 2) {
                 std::cerr << "invalid dc section header\n";
                 continue;
             }
+            std::vector<std::string>* records = nullptr;
             if (tokens[1] == "bus") {
-                cnt = getSectionCount(line);
-
-                bcount = 0;
-                if (cnt < 0) {
-                    cnt = kBigINT;
-                } else if (std::cmp_greater(cnt, dcbusList.size())) {
-                    dcbusList.resize(cnt + 2);
-                }
-                while (bcount < cnt) {
-                    nextLine(file, line);
-                    index = getLineIndex(line);
-                    if (index < 0) {
-                    }
-                    ++bcount;
-                    if (std::cmp_greater(index, dcbusList.size())) {
-                        if (index < 100000000) {
-                            dcbusList.resize(static_cast<std::vector<DcBus*>::size_type>(
-                                                 static_cast<std::int64_t>(2) * index),
-                                             nullptr);
-                        } else {
-                            std::cerr << "Bus index overload " << index << '\n';
-                        }
-                    }
-                    if (dcbusList[index - 1] == nullptr) {
-                        dcbusList[index - 1] = new DcBus();
-                        dcbusList[index - 1]->set("basepower", base);
-                        epcReadDCBus(dcbusList[index - 1], line, base, bri);
-                        try {
-                            parentObject->add(dcbusList[index - 1]);
-                        }
-                        catch (const ObjectAddFailure&) {
-                            addToParentWithRename(dcbusList[index - 1], parentObject);
-                        }
-                    } else {
-                        std::cerr << "Invalid bus code " << index << '\n';
-                    }
-                }
+                records = &dcBuses;
             } else if (tokens[1] == "line") {
-                processSection(line, file, [&](string_view config) {
-                    epcReadDCBranch(parentObject, config, base, dcbusList, bri);
-                });
+                records = &dcLines;
             } else if (tokens[1] == "converter") {
-                if (getSectionCount(line) != 0) {
-                    std::cerr << "unsupported nonempty EPC dc converter section\n";
-                }
-                ignoreSection(line, file);
+                records = &dcConverters;
+            }
+            if (records != nullptr) {
+                processSection(line, file, [&](string_view record) {
+                    records->emplace_back(record);
+                });
             }
         } else if (tokens[0] == "end") {
             break;
@@ -697,6 +669,7 @@ void loadEpc(CoreObject* parentObject,
             std::cerr << "unrecognized token " << tokens[0] << '\n';
         }
     }
+    readEpcDcNetwork(parentObject, busList, dcBuses, dcLines, dcConverters, base, bri);
     file.close();
 }
 
@@ -1349,6 +1322,167 @@ namespace {
     //  rate8 #len-- - loss - date_in date_out pid N  rate5  rate6  rate7  rate8 ow1 part1 ow2 part2
     //  ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8
 
+    void readEpcDcNetwork(CoreObject* parent,
+                          const std::vector<GridBus*>& acBuses,
+                          const std::vector<std::string>& dcBuses,
+                          const std::vector<std::string>& dcLines,
+                          const std::vector<std::string>& dcConverters,
+                          double base,
+                          const BasicReaderInfo& options)
+    {
+        using Lcc = links::LccDcLine;
+        const auto fields = [](string_view record) {
+            return splitlineBracket(record,
+                                    " :\t",
+                                    default_bracket_chars,
+                                    delimiter_compression::on);
+        };
+        struct Station {
+            GridBus* mAcBus;
+            int mRole;
+            int mMode;
+            bool mEnabled;
+            double mPowerOrder;
+            double mVoltageOrder;
+            Lcc::Converter mConverter;
+        };
+        std::unordered_map<int, Station> stations;
+        std::unordered_set<int> duplicatedStations;
+        for (const auto& record : dcConverters) {
+            const auto card = fields(record);
+            const auto acNumber = getLineIndex(record);
+            if (card.size() < 58 || acNumber < 1 || std::cmp_greater(acNumber, acBuses.size()) ||
+                acBuses[acNumber - 1] == nullptr) {
+                std::cerr << "Invalid EPC DC converter at AC bus " << acNumber << '\n';
+                continue;
+            }
+            const auto val = [&](size_t index) {
+                return numeric_conversion<double>(card[index], 0.0);
+            };
+            const auto dcNumber = numeric_conversion<int>(card[3], 0);
+            const auto role = numeric_conversion<int>(card[9], 0);
+            Station station{.mAcBus = acBuses[acNumber - 1],
+                            .mRole = role,
+                            .mMode = numeric_conversion<int>(card[10], 0),
+                            .mEnabled = val(8) != 0.0,
+                            .mPowerOrder = val(24),
+                            .mVoltageOrder = val(26),
+                            .mConverter = {.bridges = numeric_conversion<int>(card[11], 0),
+                                           .valveBaseKv = val(32),
+                                           .resistanceOhm = val(39),
+                                           .reactanceOhm = val(40),
+                                           .valveDropKv = val(41),
+                                           .tap = val(46),
+                                           .minTap = val(48),
+                                           .maxTap = val(49),
+                                           .tapStep = val(50),
+                                           .minAngleDeg = val(role == 1 ? 34 : 37),
+                                           .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
+            if (!stations.emplace(dcNumber, station).second) {
+                duplicatedStations.insert(dcNumber);
+            }
+        }
+
+        std::unordered_map<int, size_t> degree;
+        for (const auto& record : dcLines) {
+            const auto card = fields(record);
+            if (card.size() >= 19) {
+                ++degree[numeric_conversion<int>(card[0], 0)];
+                ++degree[numeric_conversion<int>(card[3], 0)];
+            }
+        }
+
+        std::unordered_set<int> busNumbers;
+        for (const auto& record : dcBuses) {
+            busNumbers.insert(getLineIndex(record));
+        }
+        std::unordered_set<int> paired;
+        std::vector<string_view> nativeLines;
+        for (const auto& record : dcLines) {
+            const auto card = fields(record);
+            if (card.size() < 19) {
+                std::cerr << "Invalid EPC DC line record\n";
+                continue;
+            }
+            const auto fromNumber = numeric_conversion<int>(card[0], 0);
+            const auto toNumber = numeric_conversion<int>(card[3], 0);
+            const auto first = stations.find(fromNumber);
+            const auto second = stations.find(toNumber);
+            if (!busNumbers.contains(fromNumber) || !busNumbers.contains(toNumber) ||
+                first == stations.end() || second == stations.end() || degree[fromNumber] != 1 ||
+                degree[toNumber] != 1 || duplicatedStations.contains(fromNumber) ||
+                duplicatedStations.contains(toNumber)) {
+                nativeLines.push_back(record);
+                continue;
+            }
+            const auto& rectifier = first->second.mRole == 1 ? first->second : second->second;
+            const auto& inverter = first->second.mRole == 1 ? second->second : first->second;
+            if (rectifier.mRole != 1 || inverter.mRole != 2 || rectifier.mMode != 2 ||
+                inverter.mMode != 3 || rectifier.mAcBus == inverter.mAcBus) {
+                nativeLines.push_back(record);
+                continue;
+            }
+            const bool enabled =
+                rectifier.mEnabled && inverter.mEnabled && numeric_conversion<int>(card[8], 0) != 0;
+            Lcc::Data data{.converters = {rectifier.mConverter, inverter.mConverter},
+                           .control =
+                               enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
+                           .resistanceOhm = numeric_conversion<double>(card[11], 0.0),
+                           .order = std::abs(rectifier.mPowerOrder),
+                           .scheduledVoltageKv = inverter.mVoltageOrder};
+            if (!data.valid()) {
+                std::cerr << "EPC LCC " << fromNumber << " to " << toNumber
+                          << " blocked: invalid converter or line data\n";
+                data.control = Lcc::Control::Blocked;
+            }
+            const auto name =
+                "epc_dc_" + std::to_string(fromNumber) + "_" + std::to_string(toNumber);
+            auto* link = addLccDcLine(parent,
+                                      rectifier.mAcBus,
+                                      inverter.mAcBus,
+                                      options.prefix.empty() ? name : options.prefix + '_' + name,
+                                      data,
+                                      base);
+            link->setDescription(std::string(trim(removeQuotes(card[1]))) + " to " +
+                                 std::string(trim(removeQuotes(card[4]))));
+            paired.insert(fromNumber);
+            paired.insert(toNumber);
+        }
+
+        // Standalone and meshed DC branches retain the existing native DC representation.
+        std::vector<DcBus*> nativeBuses;
+        for (const auto& record : dcBuses) {
+            const auto number = getLineIndex(record);
+            if (number < 1 || number >= 100000000 || paired.contains(number)) {
+                continue;
+            }
+            if (std::cmp_greater(number, nativeBuses.size())) {
+                nativeBuses.resize(number, nullptr);
+            }
+            if (nativeBuses[number - 1] == nullptr) {
+                auto* bus = new DcBus();
+                bus->set("basepower", base);
+                epcReadDCBus(bus, record, base, options);
+                try {
+                    parent->add(bus);
+                }
+                catch (const ObjectAddFailure&) {
+                    addToParentWithRename(bus, parent);
+                }
+                nativeBuses[number - 1] = bus;
+            }
+        }
+        for (const auto& record : nativeLines) {
+            epcReadDCBranch(parent, record, base, nativeBuses, options);
+        }
+        for (const auto& [number, station] : stations) {
+            if (!paired.contains(number)) {
+                std::cerr << "Unsupported EPC DC converter topology or mode at DC bus " << number
+                          << " (role " << station.mRole << ", mode " << station.mMode << ")\n";
+            }
+        }
+    }
+
     void epcReadDCBranch(CoreObject* parentObject,
                          string_view line,
                          double base,
@@ -1368,6 +1502,12 @@ namespace {
 
         auto ind2 = numeric_conversion<int>(strvec[3], 0);
 
+        if (ind1 < 1 || ind2 < 1 || std::cmp_greater(ind1, dcbusList.size()) ||
+            std::cmp_greater(ind2, dcbusList.size()) || dcbusList[ind1 - 1] == nullptr ||
+            dcbusList[ind2 - 1] == nullptr) {
+            std::cerr << "Invalid DC bus in EPC DC line\n";
+            return;
+        }
         DcBus* bus1 = dcbusList[ind1 - 1];
         DcBus* bus2 = dcbusList[ind2 - 1];
 

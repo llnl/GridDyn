@@ -1,0 +1,11 @@
+DATA (Bus, [BusNum,BusName,BusNomVolt,BusPUVolt,BusSlack])
+{
+  1 "Rectifier" 230 1.0 YES
+  2 "Inverter" 230 1.0 YES
+}
+DATA (DCTransmissionLine, [DCName,BusNum,BusNum:1,DCLID,DCLMode,DCLR,
+  DCLSetPointMag,DCLSetVolt,DCRComp,NumBridges,NumBridges:1,DCXC,DCXC:1,
+  DCBaseAC,DCBaseAC:1,DCLRTR,DCLITR,DCLAlphaMin,DCLGammaMin])
+{
+  "Current order" 1 2 1 "Current (Amps)" 10 400 100 5 2 2 5 5 230 230 0.25 0.25 15 15
+}

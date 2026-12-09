@@ -7,8 +7,11 @@
 #include "RawDcLine.h"
 
 #include "../GridBus.h"
+#include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "utilities/MatrixDataCompact.hpp"
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -25,6 +28,7 @@ const ModelDescription& RawDcLine::getModelDescription() const
         {parameter(
              {"from_vtarget"}, &RawDcLine::fromVoltageTarget, units::one, "From voltage target"),
          parameter({"to_vtarget"}, &RawDcLine::toVoltageTarget, units::one, "To voltage target"),
+         parameter({"loss0"}, &RawDcLine::constantLossMW, units::MW, "Constant active power loss"),
          flag({"from_voltage_control"}, &RawDcLine::controlFromVoltage, "Control from voltage"),
          flag({"to_voltage_control"}, &RawDcLine::controlToVoltage, "Control to voltage"),
          command({"from_q"}, units::defunit, "Set from q"),
@@ -44,6 +48,31 @@ const ModelDescription& RawDcLine::getModelDescription() const
 
 RawDcLine::RawDcLine(const std::string& objName): Link(objName) {}
 
+CoreObject* RawDcLine::clone(CoreObject* obj) const
+{
+    auto* line = cloneBase<RawDcLine, Link>(this, obj);
+    if (line == nullptr) {
+        return obj;
+    }
+    line->fromVoltageTarget = fromVoltageTarget;
+    line->toVoltageTarget = toVoltageTarget;
+    line->fromReactivePower = fromReactivePower;
+    line->toReactivePower = toReactivePower;
+    line->constantLossMW = constantLossMW;
+    line->reactiveLimits = reactiveLimits;
+    line->controlFromVoltage = controlFromVoltage;
+    line->controlToVoltage = controlToVoltage;
+    return line;
+}
+
+void RawDcLine::setReactiveLimits(index_t terminal, double minimum, double maximum)
+{
+    if ((terminal != 1 && terminal != 2) || !(minimum <= maximum)) {
+        throw InvalidParameterValue("invalid DC line terminal reactive limits");
+    }
+    reactiveLimits[terminal - 1] = {minimum, maximum};
+}
+
 index_t RawDcLine::fromReactiveOffset(const SolverMode& sMode) const
 {
     return controlFromVoltage ? offsets.getAlgOffset(sMode) : kNullLocation;
@@ -61,6 +90,7 @@ index_t RawDcLine::toReactiveOffset(const SolverMode& sMode) const
 void RawDcLine::set(std::string_view param, double val, unit unitType)
 {
     if (isSetHandled(RawDcLine::getModelDescription().trySet(*this, param, val, unitType))) {
+        updateTerminalFlows();
         return;
     }
     if (param == "from_q") {
@@ -70,6 +100,7 @@ void RawDcLine::set(std::string_view param, double val, unit unitType)
     } else {
         Link::set(param, val, unitType);
     }
+    updateTerminalFlows();
 }
 
 double RawDcLine::get(std::string_view param, unit unitType) const
@@ -98,7 +129,7 @@ void RawDcLine::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)
 StateSizes RawDcLine::localStateSizes(const SolverMode& sMode) const
 {
     StateSizes sizes;
-    if (hasAlgebraic(sMode) && isConnected()) {
+    if (hasAlgebraic(sMode) && isEnabled() && isConnected()) {
         sizes.algSize =
             static_cast<count_t>(controlFromVoltage) + static_cast<count_t>(controlToVoltage);
     }
@@ -112,13 +143,21 @@ count_t RawDcLine::localJacobianCount(const SolverMode& sMode) const
 
 void RawDcLine::updateLocalCache()
 {
+    if (isEnabled() && isConnected() && B1 != nullptr && B2 != nullptr) {
+        Link::updateLocalCache();
+    }
+    updateTerminalFlows();
+}
+
+void RawDcLine::updateTerminalFlows()
+{
     if (!isEnabled() || !isConnected()) {
         linkFlows = {};
         return;
     }
-    Link::updateLocalCache();
     linkFlows.P1 = Pset;
-    linkFlows.P2 = -Pset * (1.0 - lossFraction);
+    linkFlows.P2 =
+        (-Pset * (1.0 - lossFraction)) + convert(constantLossMW, units::MW, puMW, systemBasePower);
     linkFlows.Q1 = fromReactivePower;
     linkFlows.Q2 = toReactivePower;
 }
@@ -139,10 +178,20 @@ void RawDcLine::updateLocalCache(const IOdata& /*inputs*/,
     if (toOffset != kNullLocation) {
         toReactivePower = stateDataValue.state[toOffset];
     }
-    linkFlows.P1 = Pset;
-    linkFlows.P2 = -Pset * (1.0 - lossFraction);
-    linkFlows.Q1 = fromReactivePower;
-    linkFlows.Q2 = toReactivePower;
+    updateTerminalFlows();
+}
+
+IOdata RawDcLine::getOutputs(id_type_t busId,
+                             const StateData& stateDataValue,
+                             const SolverMode& sMode) const
+{
+    if (!isEnabled() || !isConnected()) {
+        return {0.0, 0.0};
+    }
+    if (stateDataValue.state != nullptr) {
+        const_cast<RawDcLine*>(this)->updateLocalCache(noInputs, stateDataValue, sMode);
+    }
+    return {getRealPower(busId), getReactivePower(busId)};
 }
 
 void RawDcLine::outputPartialDerivatives(id_type_t busId,
@@ -163,31 +212,38 @@ void RawDcLine::outputPartialDerivatives(id_type_t busId,
 
 count_t RawDcLine::outputDependencyCount(index_t num, const SolverMode& sMode) const
 {
-    if (!hasAlgebraic(sMode) || (num != QOUT_LOCATION) || !isConnected()) {
+    if (!hasAlgebraic(sMode) || (num != QOUT_LOCATION) || !isEnabled() || !isConnected()) {
         return 0;
     }
     return static_cast<count_t>(controlFromVoltage) + static_cast<count_t>(controlToVoltage);
 }
 
 void RawDcLine::jacobianElements(const IOdata& /*inputs*/,
-                                 const StateData& /*stateDataValue*/,
+                                 const StateData& stateDataValue,
                                  MatrixData<double>& matrixDataValue,
                                  const IOlocs& /*inputLocs*/,
                                  const SolverMode& sMode)
 {
-    if (!hasAlgebraic(sMode) || !isConnected()) {
+    if (!hasAlgebraic(sMode) || !isEnabled() || !isConnected()) {
         return;
     }
-    if (controlFromVoltage) {
-        matrixDataValue.assignCheckCol(fromReactiveOffset(sMode),
-                                       B1->getOutputLoc(sMode, VOLTAGE_IN_LOCATION),
-                                       -1.0);
-    }
-    if (controlToVoltage) {
-        matrixDataValue.assignCheckCol(toReactiveOffset(sMode),
-                                       B2->getOutputLoc(sMode, VOLTAGE_IN_LOCATION),
-                                       -1.0);
-    }
+    const auto addTerminal =
+        [&](index_t offset, const GridBus* bus, double target, const ReactiveLimits& limits) {
+            if (offset == kNullLocation) {
+                return;
+            }
+            const auto request =
+                stateDataValue.state[offset] + bus->getVoltage(stateDataValue, sMode) - target;
+            if (request < limits.first || request > limits.second) {
+                matrixDataValue.assign(offset, offset, 1.0);
+            } else {
+                matrixDataValue.assignCheckCol(offset,
+                                               bus->getOutputLoc(sMode, VOLTAGE_IN_LOCATION),
+                                               -1.0);
+            }
+        };
+    addTerminal(fromReactiveOffset(sMode), B1, fromVoltageTarget, reactiveLimits[0]);
+    addTerminal(toReactiveOffset(sMode), B2, toVoltageTarget, reactiveLimits[1]);
 }
 
 void RawDcLine::residual(const IOdata& inputs,
@@ -196,16 +252,26 @@ void RawDcLine::residual(const IOdata& inputs,
                          const SolverMode& sMode)
 {
     updateLocalCache(inputs, stateDataValue, sMode);
-    if (!hasAlgebraic(sMode) || !isConnected()) {
+    if (!hasAlgebraic(sMode) || !isEnabled() || !isConnected()) {
         return;
     }
-    if (controlFromVoltage) {
-        resid[fromReactiveOffset(sMode)] =
-            fromVoltageTarget - B1->getVoltage(stateDataValue, sMode);
-    }
-    if (controlToVoltage) {
-        resid[toReactiveOffset(sMode)] = toVoltageTarget - B2->getVoltage(stateDataValue, sMode);
-    }
+    const auto setTerminal =
+        [&](index_t offset, const GridBus* bus, double target, const ReactiveLimits& limits) {
+            if (offset == kNullLocation) {
+                return;
+            }
+            const auto reactivePower = stateDataValue.state[offset];
+            const auto voltageError = bus->getVoltage(stateDataValue, sMode) - target;
+            const auto request = reactivePower + voltageError;
+            // A free terminal holds voltage. A saturated terminal holds its MVAr limit.
+            if (request < limits.first || request > limits.second) {
+                resid[offset] = reactivePower - std::clamp(request, limits.first, limits.second);
+            } else {
+                resid[offset] = -voltageError;
+            }
+        };
+    setTerminal(fromReactiveOffset(sMode), B1, fromVoltageTarget, reactiveLimits[0]);
+    setTerminal(toReactiveOffset(sMode), B2, toVoltageTarget, reactiveLimits[1]);
 }
 
 void RawDcLine::setState(CoreTime time,

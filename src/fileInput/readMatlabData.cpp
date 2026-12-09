@@ -88,23 +88,31 @@ void removeMatlabComments(std::string& text)
     size_t commentPos = text.find_first_of('%');
     while (commentPos != std::string::npos) {
         const size_t lineEndPos = text.find_first_of('\n', commentPos);
-        text.erase(commentPos, lineEndPos - commentPos + 1);
-        commentPos = text.find_first_of('%');
+        text.erase(commentPos, lineEndPos - commentPos);
+        commentPos = text.find_first_of('%', commentPos);
     }
 }
 
-bool readMatlabArray(const std::string& name, const std::string& text, mArray& matlabArray)
+bool readMatlabArray(const std::string& name,
+                     const std::string& text,
+                     mArray& matlabArray,
+                     double invalidValue)
 {
-    const size_t startPos = text.find(name);
-    if (startPos != std::string::npos) {
-        const size_t equalsPos = text.find_first_of('=', startPos);
-        readMatlabArray(text, equalsPos + 1, matlabArray);
-        return true;
+    for (auto position = text.find(name); position != std::string::npos;
+         position = text.find(name, position + name.size())) {
+        const auto equalsPos = text.find_first_not_of(" \t\r\n", position + name.size());
+        if (equalsPos != std::string::npos && text[equalsPos] == '=') {
+            readMatlabArray(text, equalsPos + 1, matlabArray, invalidValue);
+            return true;
+        }
     }
     return false;
 }
 
-void readMatlabArray(const std::string& text, size_t start, mArray& matlabArray)
+void readMatlabArray(const std::string& text,
+                     size_t start,
+                     mArray& matlabArray,
+                     double invalidValue)
 {
     using std::string_view;
 
@@ -125,7 +133,8 @@ void readMatlabArray(const std::string& text, size_t start, mArray& matlabArray)
         // and let the token loop discard the ellipsis below.
         if (((arrayData[delimiterPos] == '\r') || (arrayData[delimiterPos] == '\n')) &&
             (line.size() >= 3) && (line.substr(line.size() - 3) == "...")) {
-            delimiterPos = arrayData.find_first_of(";]\r\n", delimiterPos + 1);
+            const bool crlf = arrayData.substr(delimiterPos, 2) == "\r\n";
+            delimiterPos = arrayData.find_first_of(";]\r\n", delimiterPos + (crlf ? 2 : 1));
             continue;
         }
         if (line.empty()) {
@@ -134,9 +143,7 @@ void readMatlabArray(const std::string& text, size_t start, mArray& matlabArray)
             continue;
         }
         auto tokens = gmlc::utilities::stringOps::splitline(
-            line,
-            gmlc::utilities::stringOps::whiteSpaceCharacters,
-            gmlc::utilities::stringOps::delimiter_compression::on);
+            line, " ,\t\r\n", gmlc::utilities::stringOps::delimiter_compression::on);
         rowValues.resize(tokens.size());
         size_t offset = 0;
         for (size_t tokenIndex = 0; tokenIndex < tokens.size(); ++tokenIndex) {
@@ -148,7 +155,7 @@ void readMatlabArray(const std::string& text, size_t start, mArray& matlabArray)
                 offset++;
                 continue;
             }
-            rowValues[tokenIndex - offset] = numeric_conversion(tokens[tokenIndex], 0.0);
+            rowValues[tokenIndex - offset] = numeric_conversion(tokens[tokenIndex], invalidValue);
         }
         rowValues.resize(tokens.size() - offset);
         matlabArray.push_back(rowValues);

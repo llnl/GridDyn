@@ -27,6 +27,7 @@
 #include "griddyn/VoltageCompensator.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/generators/RenewableGenerator.h"
+#include "griddyn/governors/GovernorGast2A.h"
 #include "griddyn/governors/GovernorHygov.h"
 #include "griddyn/governors/GovernorIeeeG1.h"
 #include "griddyn/governors/GovernorIeeeG2.h"
@@ -152,6 +153,7 @@ namespace {
     void loadGovernorVariant(CoreObject* parentObject, stringVec& tokens, std::string_view model);
     void loadGGOV1(CoreObject* parentObject, stringVec& tokens);
     void loadGAST(CoreObject* parentObject, stringVec& tokens);
+    void loadGAST2A(CoreObject* parentObject, const stringVec& tokens);
     void loadGPWSCC(CoreObject* parentObject, stringVec& tokens);
     void loadIEEEG1(CoreObject* parentObject, stringVec& tokens);
     void loadIEEEG2(CoreObject* parentObject, stringVec& tokens);
@@ -421,7 +423,8 @@ namespace detail {
                    type == "'ESST5B'" || type == "'IEEET5'" || type == "'IEET5A'" ||
                    type == "'IEEEX3'" || type == "'EXST2'" || type == "'EXST2A'" ||
                    type == "'ST6B'" || type == "'ESST6B'" || type == "'ST7B'" ||
-                   type == "'ESST7B'" || type == "'ST7C'") {
+                   type == "'ESST7B'" || type == "'ST7C'" || type == "'IEET1A'" ||
+                   type == "'EXAC1A'" || type == "'BBSEX1'") {
             loadLegacyExciterRecord(parentObject, lineTokens, type.substr(1, type.size() - 2));
         } else if (type == "'AC7B'") {
             loadAC7B(parentObject, lineTokens);
@@ -479,6 +482,8 @@ namespace detail {
             loadGGOV1(parentObject, lineTokens);
         } else if (type == "'GAST'") {
             loadGAST(parentObject, lineTokens);
+        } else if (type == "'GAST2A'") {
+            loadGAST2A(parentObject, lineTokens);
         } else if (type == "'GPWSCC'") {
             loadGPWSCC(parentObject, lineTokens);
         } else if (type == "'IEEEG1'") {
@@ -2349,6 +2354,19 @@ namespace {
         gen->add(model);
     }
 
+    double controllerDyrParameter(const stringVec& tokens, std::size_t index, std::string_view name)
+    {
+        // PSS/E records can use a trailing decimal point, for example "25.".
+        const auto& token = tokens[index];
+        char* end = nullptr;
+        const double value = std::strtod(token.c_str(), &end);
+        if (end == token.c_str() || end != token.c_str() + token.size() || !std::isfinite(value)) {
+            throw InvalidParameterValue(std::string{name} + " nonfinite or nonnumeric parameter " +
+                                        std::to_string(index - 2));
+        }
+        return value;
+    }
+
     template<std::size_t N, std::size_t Extra>
     void loadLegacyExciter(CoreObject* parentObject,
                            const stringVec& tokens,
@@ -2370,22 +2388,12 @@ namespace {
         if (model == nullptr) {
             throw InvalidParameterValue(std::string{name} + " exciter factory is unavailable");
         }
-        auto parameter = [&](std::size_t index) {
-            char* end = nullptr;
-            const double value = std::strtod(tokens[index].c_str(), &end);
-            if (end == tokens[index].c_str() || *end != '\0' || !std::isfinite(value)) {
-                throw InvalidParameterValue(std::string{name} +
-                                            " nonfinite or nonnumeric parameter " +
-                                            std::to_string(index - 2));
-            }
-            return value;
-        };
         for (std::size_t index = 0; index < N; ++index) {
-            model->set(fields[index], parameter(index + 3));
+            model->set(fields[index], controllerDyrParameter(tokens, index + 3, name));
         }
         if (tokens.size() == N + Extra + 3) {
             for (std::size_t index = 0; index < Extra; ++index) {
-                model->set(extensions[index], parameter(index + N + 3));
+                model->set(extensions[index], controllerDyrParameter(tokens, index + N + 3, name));
             }
         }
         // Reject invalid model parameters before replacing the existing controller.
@@ -2399,7 +2407,45 @@ namespace {
     {
         static constexpr std::array<std::string_view, 0> noExtensions{};
         static constexpr std::array<std::string_view, 1> speedExtension{"spdmlt"};
-        if (name == "ST6B") {
+        if (name == "IEET1A") {
+            static constexpr std::array<std::string_view, 13> fields{"ka",
+                                                                     "ta",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "ke",
+                                                                     "te",
+                                                                     "kf",
+                                                                     "tf",
+                                                                     "efdmin",
+                                                                     "e1",
+                                                                     "se1",
+                                                                     "efdmax",
+                                                                     "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "EXAC1A") {
+            static constexpr std::array<std::string_view, 17> fields{"tr",
+                                                                     "tb",
+                                                                     "tc",
+                                                                     "ka",
+                                                                     "ta",
+                                                                     "vrmax",
+                                                                     "vrmin",
+                                                                     "te",
+                                                                     "kf",
+                                                                     "tf",
+                                                                     "kc",
+                                                                     "kd",
+                                                                     "ke",
+                                                                     "e1",
+                                                                     "se1",
+                                                                     "e2",
+                                                                     "se2"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "BBSEX1") {
+            static constexpr std::array<std::string_view, 11> fields{
+                "tf", "k", "t1", "t2", "t3", "t4", "vrmax", "vrmin", "efdmax", "efdmin", "switch"};
+            loadLegacyExciter(parentObject, tokens, name, fields, noExtensions);
+        } else if (name == "ST6B") {
             static constexpr std::array<std::string_view, 17> fields{"oel",
                                                                      "tr",
                                                                      "kpa",
@@ -3474,15 +3520,21 @@ namespace {
         }
         auto model = std::make_unique<Model>();
         for (std::size_t index = 0; index < N; ++index) {
-            const auto value = gmlc::utilities::numeric_conversionComplete<double>(
-                std::string_view{tokens[index + 3]}, std::numeric_limits<double>::quiet_NaN());
-            if (!std::isfinite(value)) {
-                throw InvalidParameterValue(std::string{name} + " invalid parameter " +
-                                            std::string{fields[index]});
-            }
+            const double value = controllerDyrParameter(tokens, index + 3, name);
             model->set(fields[index], fields[index] == zeroedField ? 0.0 : value);
         }
+        // Validate relationships between fields before replacing an attached controller.
+        model->dynInitializeA(0.0, 0);
         generator->add(model.release());
+    }
+
+    void loadGAST2A(CoreObject* parentObject, const stringVec& tokens)
+    {
+        static constexpr std::array<std::string_view, 31> fields{
+            "w",  "x",   "y",   "z",   "etd", "tcd", "trate", "t",  "max", "min", "ecr",
+            "k3", "a",   "b",   "c",   "tf",  "kf",  "k5",    "k4", "t3",  "t4",  "tt",
+            "t5", "af1", "bf1", "af2", "bf2", "cf2", "tr",    "k6", "tc"};
+        loadGeneratorController<governors::GovernorGast2A>(parentObject, tokens, "GAST2A", fields);
     }
 
     void loadSTAB1(CoreObject* parentObject, const stringVec& tokens, bool zeroGain)
@@ -3557,17 +3609,6 @@ namespace {
                                                                    fields);
     }
 
-    double limiterDyrParameter(const stringVec& tokens, std::size_t index, std::string_view name)
-    {
-        char* end = nullptr;
-        const double value = std::strtod(tokens[index].c_str(), &end);
-        if (end == tokens[index].c_str() || *end != '\0' || !std::isfinite(value)) {
-            throw InvalidParameterValue(std::string{name} + " nonfinite or nonnumeric parameter " +
-                                        std::to_string(index - 2));
-        }
-        return value;
-    }
-
     template<class Model, std::size_t N>
     void loadExcitationLimiter(CoreObject* parentObject,
                                const stringVec& tokens,
@@ -3587,13 +3628,13 @@ namespace {
         }
         auto model = std::make_unique<Model>();
         for (std::size_t index = 0; index < N; ++index) {
-            model->set(fields[index], limiterDyrParameter(tokens, index + 3, name));
+            model->set(fields[index], controllerDyrParameter(tokens, index + 3, name));
         }
         for (std::size_t index = 0; index < curveFields; ++index) {
             model->set(std::string(index % 2 == 0 ? "p" : "q") + std::to_string(index / 2),
-                       limiterDyrParameter(tokens, index + N + 3, name));
+                       controllerDyrParameter(tokens, index + N + 3, name));
         }
-        if (name == "OEL4C" && limiterDyrParameter(tokens, 3, name) == 0.0) {
+        if (name == "OEL4C" && controllerDyrParameter(tokens, 3, name) == 0.0) {
             // PowerWorld's Qref=0 convention selects power-flow Qmax.
             // Retrieve physical Mvar before converting to the machine base.
             const double base = generator->get("mbase", units::MVAR);

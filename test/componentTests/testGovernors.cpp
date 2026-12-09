@@ -14,6 +14,7 @@
 #include "griddyn/genmodels/GenModel6.h"
 #include "griddyn/governors/GovernorGPWSCC.h"
 #include "griddyn/governors/GovernorGast.h"
+#include "griddyn/governors/GovernorGast2A.h"
 #include "griddyn/governors/GovernorGgov1.h"
 #include "griddyn/governors/GovernorHydro.h"
 #include "griddyn/governors/GovernorHygov.h"
@@ -1221,6 +1222,145 @@ TEST(GovernorModelTests, HygovFactoryCloneAndParameterValidation)
     singularGovernor.dynInitializeA(0.0, 0);
     IOdata fieldSet(2, 0.0);
     EXPECT_ANY_THROW(singularGovernor.dynInitializeB({1.0, 0.0}, {0.0}, fieldSet));
+}
+
+TEST(GovernorModelTests, Gast2aCombustionDelaysAndTurbineBaseMatchReference)
+{
+    std::unique_ptr<CoreObject> object(
+        CoreObjectFactory::instance()->createObject("governor", "gast2a"));
+    auto* governor = dynamic_cast<governors::GovernorGast2A*>(object.get());
+    ASSERT_NE(governor, nullptr);
+    governor->set("mvabase", 125.0);
+    governor->set("trate", 100.0);
+    governor->set("x", 0.025);
+    governor->set("t", 0.1);
+    governor->set("ecr", 0.02);
+    governor->set("etd", 0.04);
+    governor->set("tcd", 0.2);
+    constexpr double ratedPower = 0.45;
+    const IOdata initialInputs{1.0, ratedPower};
+    governor->dynInitializeA(0.0, 0);
+    IOdata fields;
+    governor->dynInitializeB(initialInputs, {ratedPower}, fields);
+    const auto initial = governor->getStates();
+    ASSERT_EQ(initial.size(), 14U);
+    // F2 = -0.299 + 1.3 * fuel and TRATE/MBASE = 0.8.
+    const double initialFuel = ((ratedPower / 0.8) + 0.299) / 1.3;
+    const double initialDemand = (initialFuel - 0.23) / 0.77;
+    EXPECT_NEAR(initial[1], initialDemand, 1e-12);
+    EXPECT_NEAR(initial[3], initialFuel, 1e-12);
+    EXPECT_NEAR(governor->getOutput(), ratedPower, 1e-12);
+    std::vector<double> result(initial.size(), 0.0);
+    governor->residual(initialInputs, emptyStateData, result.data(), cLocalSolverMode);
+    for (const double residual : result) {
+        EXPECT_NEAR(residual, 0.0, 1e-10);
+    }
+
+    const std::vector<double> state{
+        ratedPower, 0.58, 0.62, 0.61, 130.0, 900.0, 1.2, 0.62, 0.41, 0.04, 0.59, 0.03, 0.57, 0.02};
+    const IOdata inputs{0.997, ratedPower};
+    const std::vector<double> rates(state.size(), 0.0);
+    governor->setState(0.1, state.data(), rates.data(), cLocalSolverMode);
+    governor->residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    const double speedDemand = 0.5 * (0.58 + initialDemand + 0.06);
+    const double fuelRequest = 0.77 * 0.997 * speedDemand;
+    // In the Padé realization the outlet is the inlet minus the normalized lag rate.
+    const double exhaust = 955.0 - (700.0 * (1.0 - 0.56)) + (550.0 * 0.003);
+    EXPECT_NEAR(result[0],
+                (0.8 * 0.997 * (-0.299 + (1.3 * 0.62) + (0.5 * 0.003))) - ratedPower,
+                1e-12);
+    EXPECT_NEAR(result[1], (speedDemand - 0.58) / 0.025, 1e-12);
+    EXPECT_NEAR(result[2], (fuelRequest - 0.04 + 0.23 - 0.62) / 0.05, 1e-12);
+    EXPECT_NEAR(result[3], 0.01 / 0.4, 1e-12);
+    EXPECT_NEAR(result[4], ((0.2 * exhaust) - 130.0) / 15.0, 1e-12);
+    EXPECT_NEAR(result[5], ((0.8 * exhaust) + 130.0 - 900.0) / 2.5, 1e-12);
+    EXPECT_NEAR(result[6], 55.0 / 450.0, 1e-12);
+    EXPECT_NEAR(result[7], (0.58 - 0.62) / 0.2, 1e-12);
+    EXPECT_NEAR(result[8], 0.04 / 0.1, 1e-12);
+    EXPECT_NEAR(result[9], 120.0 * (fuelRequest - 0.41 - 0.02), 1e-12);
+    EXPECT_NEAR(result[11], 600.0 * (0.61 - 0.59 - 0.015), 1e-12);
+    EXPECT_NEAR(result[13], 300.0 * (0.58 - 0.57 - 0.01), 1e-12);
+    // The forward difference of the Padé input contains a quadratic speed term.
+    expectGovernorEquationConsistency(*governor, inputs, state, 1e-3);
+
+    std::unique_ptr<CoreObject> copy(governor->clone());
+    EXPECT_DOUBLE_EQ(copy->get("trate"), 100.0);
+    EXPECT_DOUBLE_EQ(copy->get("ecr"), 0.02);
+}
+
+TEST(GovernorModelTests, Gast2aResetsTemperaturePIOnlyWhenCrossingIntoTheHotRegion)
+{
+    governors::GovernorGast2A governor;
+    governor.set("ecr", 0.0);
+    governor.set("etd", 0.0);
+    governor.set("tcd", 0.0);
+    governor.dynInitializeA(0.0, 0);
+    governor.setRootOffset(0, cLocalSolverMode);
+    IOdata fields;
+    const IOdata inputs{1.0, 0.5};
+    governor.dynInitializeB(inputs, {0.5}, fields);
+    auto state = governor.getStates();
+    const std::vector<double> rates(state.size(), 0.0);
+    const auto speed = governor.findIndex("speed_governor", cLocalSolverMode);
+    const auto temperature = governor.findIndex("thermocouple", cLocalSolverMode);
+    const auto integral = governor.findIndex("temperature_integral", cLocalSolverMode);
+    state[temperature] = 960.0;
+    governor.setState(0.1, state.data(), rates.data(), cLocalSolverMode);
+    std::array<double, 3> roots{};
+    governor.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(roots[0], -5.0);
+    governor.rootTrigger(0.1, inputs, {1, 0, 0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[integral], state[integral]);
+    governor.rootTrigger(0.1, inputs, {-1, 0, 0}, cLocalSolverMode);
+    EXPECT_NEAR(governor.getStates()[integral], state[speed] + (3.3 * 5.0 / 450.0), 1e-12);
+    governor.timestep(0.11, inputs, cLocalSolverMode);
+    EXPECT_TRUE(std::isfinite(governor.getOutput()));
+
+    governors::GovernorGast2A isochronous;
+    isochronous.set("z", 0.0);
+    isochronous.dynInitializeA(0.0, 0);
+    isochronous.dynInitializeB(inputs, {0.5}, fields);
+    std::vector<double> derivative(isochronous.getStates().size());
+    isochronous.derivative({1.002, 0.5}, emptyStateData, derivative.data(), cLocalSolverMode);
+    EXPECT_NEAR(derivative[speed], -0.8, 1e-12);
+}
+
+TEST(GovernorModelTests, Gast2aInitialTemperatureThresholdAndSmallGovernorLead)
+{
+    governors::GovernorGast2A governor;
+    governor.set("x", 1e-16);
+    governor.set("af1", 0.0);
+    governor.set("k4", 1.0);
+    governor.set("k5", 0.0);
+    governor.dynInitializeA(0.0, 0);
+    IOdata fields;
+    governor.dynInitializeB({1.0, 0.5}, {0.5}, fields);
+    const auto& states = governor.getStates();
+    const auto speed = governor.findIndex("speed_governor", cLocalSolverMode);
+    const auto integral = governor.findIndex("temperature_integral", cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(states[governor.findIndex("thermocouple", cLocalSolverMode)],
+                     governor.get("tc"));
+    EXPECT_NEAR(states[integral], states[speed], 1e-12);
+    std::vector<double> derivative(states.size());
+    governor.derivative({0.9999, 0.5}, emptyStateData, derivative.data(), cLocalSolverMode);
+    EXPECT_NEAR(derivative[speed], 20.0 * 0.0001 / 0.05, 1e-12);
+
+    // With held speed the unbounded Y lag crosses MAX, then the storage approaches MAX on X.
+    governor.set("x", 0.01);
+    governor.dynInitializeA(0.0, 0);
+    governor.dynInitializeB({1.0, 0.5}, {0.5}, fields);
+    const double initial = governor.getStates()[speed];
+    const double drive = initial + 1.0;
+    const double limit = governor.get("max");
+    const double hit = 0.05 * std::log((drive - initial - 0.2) / (drive - limit));
+    ASSERT_GT(hit, 0.0);
+    ASSERT_LT(hit, 0.05);
+    const double atHit = drive + ((initial - drive) * std::exp(-hit / 0.05));
+    const double atEnd = limit + ((atHit - limit) * std::exp(-(0.05 - hit) / 0.01));
+    governor.timestep(0.05, {0.95, 0.5}, cLocalSolverMode);
+    EXPECT_NEAR(governor.getStates()[speed], atEnd, 1e-10);
+    governor.timestep(0.1, {1.0, 0.5}, cLocalSolverMode);
+    EXPECT_NEAR(governor.getStates()[speed], initial + ((atEnd - initial) * std::exp(-1.0)), 1e-8);
 }
 
 TEST(GovernorModelTests, Tgov3FastValveFlowAndPressureLimitMatchReference)

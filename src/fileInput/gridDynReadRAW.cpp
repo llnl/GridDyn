@@ -1367,11 +1367,11 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
         data.control = Lcc::Control::Blocked;
     }
     auto* link = addLccDcLine(parentObject,
-        fromBus,
-        toBus,
-        parentObject->getName() + "_psse_dc_" + std::to_string(sequence),
-        data,
-        basePower);
+                              fromBus,
+                              toBus,
+                              parentObject->getName() + "_psse_dc_" + std::to_string(sequence),
+                              data,
+                              basePower);
     link->setDescription(name);
 }
 
@@ -1441,10 +1441,10 @@ static void rawReadVscDc(CoreObject* parentObject,
     link->setDescription("PSS/E RAW VSC DC compatibility import; name='" + name +
                          "', MDC=" + std::to_string(mdc) + ", RDC=" + std::to_string(resistance) +
                          ", loss0=" + std::to_string(loss0) + ", loss1=" + std::to_string(loss1) +
-            ", qminf=" + std::to_string(rawDcField(fromConverter, 12)) +
-            ", qmaxf=" + std::to_string(rawDcField(fromConverter, 11)) +
-            ", qmint=" + std::to_string(rawDcField(toConverter, 12)) +
-            ", qmaxt=" + std::to_string(rawDcField(toConverter, 11)));
+                         ", qminf=" + std::to_string(rawDcField(fromConverter, 12)) +
+                         ", qmaxf=" + std::to_string(rawDcField(fromConverter, 11)) +
+                         ", qmint=" + std::to_string(rawDcField(toConverter, 12)) +
+                         ", qmaxt=" + std::to_string(rawDcField(toConverter, 11)));
     link->updateBus(fromBus, 1);
     link->updateBus(toBus, 2);
     auto* linkParent = getReaderLinkParent(parentObject, link);

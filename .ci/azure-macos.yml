@@ -1,0 +1,45 @@
+parameters:
+  - name: jobName
+    type: string
+  - name: imageName
+    type: string
+
+jobs:
+  - job: ${{ parameters.jobName }}
+    pool:
+      vmImage: ${{ parameters.imageName }}
+    variables:
+      BOOST_ROOT: $(Pipeline.Workspace)/ci-libs/boost
+      BOOST_VERSION: "1.91.0"
+      BOOST_SHA256: 5734305f40a76c30f951c9abd409a45a2a19fb546efe4162119250bbe4d3a463
+    steps:
+      - task: Cache@2
+        inputs:
+          path: $(BOOST_ROOT)
+          key: '"boost-headers" | "$(BOOST_SHA256)"'
+          cacheHitVar: BOOST_CACHE_RESTORED
+        continueOnError: true
+        displayName: Restore Boost cache
+
+      - bash: bash .ci/install-boost-headers.sh "$BOOST_VERSION" "$BOOST_SHA256" "$BOOST_ROOT"
+        condition: and(succeeded(), ne(variables.BOOST_CACHE_RESTORED, 'true'))
+        displayName: Install Boost headers
+
+      - task: CMake@1
+        inputs:
+          # Use the pinned headers even if the runner already has a Boost package.
+          cmakeArgs: >-
+            -DGRIDDYN_BUILD_TESTS=ON
+            -DGRIDDYN_SUITESPARSE_FORCE_SUBPROJECT=ON
+            -DCMAKE_DISABLE_FIND_PACKAGE_Boost=ON
+            "-DBoost_INCLUDE_DIR=$(BOOST_ROOT)"
+            ..
+        displayName: Configure GridDyn
+
+      - bash: cmake --build . --config Release
+        displayName: Build GridDyn
+        workingDirectory: build
+
+      - bash: ctest --output-on-failure --no-tests=error --timeout 480 -C Release -L "Continuous"
+        displayName: Test GridDyn
+        workingDirectory: build

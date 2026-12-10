@@ -16,6 +16,7 @@
 #include "griddyn/exciters/ExciterIEEEX4.h"
 #include "griddyn/exciters/ExciterIEET5A.h"
 #include "griddyn/exciters/ExciterIEEX2A.h"
+#include "griddyn/exciters/ExciterLegacyVariants.h"
 #include "griddyn/exciters/ExciterST5B.h"
 #include "utilities/MatrixDataSparse.hpp"
 #include <algorithm>
@@ -134,6 +135,180 @@ TEST(LegacyExciterTests, FactoriesCloneAndInitializeAllFiveModels)
         EXPECT_DOUBLE_EQ(exciter->get("ka"), 73.0);
         initialize(*exciter, inputs);
         EXPECT_NEAR(exciter->getOutput(), 2.0, 1e-10);
+    }
+}
+
+TEST(LegacyExciterTests, Ieet1aLimitsTheOutputAndWashesOutTheSaturatedFieldFeedback)
+{
+    exciters::ExciterIEET1A model;
+    model.set("ka", 10.0);
+    model.set("ta", 0.25);
+    model.set("te", 0.5);
+    model.set("kf", 0.2);
+    model.set("tf", 0.4);
+    model.set("e1", 1.0);
+    model.set("efdmax", 2.0);
+    model.set("se2", 0.5);
+    const auto inputs = machineInputs();
+    model.dynInitializeA(0.0, 0);
+    IOdata fields;
+    model.dynInitializeB(inputs, {1.5}, fields);
+    ASSERT_EQ(model.getStates().size(), 4U);
+    EXPECT_NEAR(model.getStates()[3], 1.75, 1e-12);
+    EXPECT_NEAR(model.getOutput(), 1.5, 1e-12);
+
+    // At VE=2.2 the field output clips at 2.0, while VFE is 2.2 + (2.2-1)^2.
+    const std::vector<double> states{2.0, 2.2, 2.5, 3.0};
+    const std::vector<double> derivatives(states.size(), 0.0);
+    std::vector<double> result(states.size());
+    model.setState(0.0, states.data(), derivatives.data(), cLocalSolverMode);
+    model.residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_NEAR(result[0], 0.0, 1e-12);
+    EXPECT_NEAR(result[1], -2.28, 1e-12);
+    EXPECT_NEAR(result[2], -15.8, 1e-12);
+    EXPECT_NEAR(result[3], 1.6, 1e-12);
+    const auto rateFeedback = model.getLimiterFeedback(ExciterFeedbackSignal::STABILIZING,
+                                                       inputs,
+                                                       emptyStateData,
+                                                       cLocalSolverMode);
+    EXPECT_NEAR(rateFeedback.value, 0.32, 1e-12);
+    checkJacobian(model, inputs, states);
+}
+
+TEST(LegacyExciterTests, Ieet1aAutomaticDcParametersPreserveTheImportedValues)
+{
+    exciters::ExciterIEET1A model;
+    model.set("e1", 2.6);
+    model.set("se1", 0.25);
+    model.set("efdmax", 3.46);
+    model.set("se2", 0.498);
+    model.set("vrmax", 0.0);
+    model.set("vrmin", -5.19);
+    model.set("ta", 0.0);
+    model.dynInitializeA(0.0, 1U << STRICT_EXCITER_LIMITS);
+    auto inputs = machineInputs();
+    IOdata fields;
+    model.dynInitializeB(inputs, {2.0}, fields);
+    EXPECT_DOUBLE_EQ(model.get("vrmax"), 0.0);
+    EXPECT_DOUBLE_EQ(model.get("vrmin"), -5.19);
+    std::array<double, 4> rates{};
+    const double initialFeedback = model.getStates()[2];
+    for (const double sign : {1.0, -1.0}) {
+        inputs[exciterVsetInLocation] = 1.0 + sign;
+        model.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+        EXPECT_NEAR(initialFeedback + (0.75 * rates[1]), sign * 5.18308, 1e-12);
+    }
+
+    inputs = machineInputs();
+    model.set("vrmax", 1.7);
+    model.set("ke", 0.0);
+    model.dynInitializeA(0.0, 1U << STRICT_EXCITER_LIMITS);
+    model.dynInitializeB(inputs, {2.6}, fields);
+    EXPECT_DOUBLE_EQ(model.get("ke"), 0.0);
+    EXPECT_NEAR(model.getStates()[2], 0.17, 1e-12);
+}
+
+TEST(LegacyExciterTests, Exac1aUsesEfdForWashoutAndVfeForTheFieldLoop)
+{
+    auto model = makeExciter("exac1a");
+    ASSERT_NE(model, nullptr);
+    model->set("tr", 0.03);
+    model->set("tb", 0.2);
+    model->set("tc", 0.1);
+    model->set("e1", 1.0);
+    model->set("e2", 2.0);
+    model->set("se2", 0.5);
+    auto inputs = machineInputs();
+    initialize(*model, inputs);
+    ASSERT_EQ(model->getStates().size(), 6U);
+    EXPECT_NEAR(model->getStates()[5], 2.0, 1e-12);
+    auto states = model->getStates();
+    states[3] = 2.2;
+    states[4] = 1.6;
+    states[5] = 1.3;
+    inputs[exciterXadIfdInLocation] = 1.27;
+    const std::vector<double> derivatives(states.size(), 0.0);
+    std::vector<double> result(states.size());
+    model->setState(0.0, states.data(), derivatives.data(), cLocalSolverMode);
+    model->residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    constexpr double rectifierSlope = 577.0 / 1000.0;
+    const double efd = 1.6 - (rectifierSlope * 0.2 * 1.27);
+    // At VE=1.6 the saturation voltage is (VE-1)^2, with slope 2*(VE-1).
+    const double vfe = 1.6 + 0.36 + (0.38 * 1.27);
+    EXPECT_NEAR(result[0], efd - 2.0, 1e-12);
+    EXPECT_NEAR(result[4], (2.2 - vfe) / 0.8, 1e-12);
+    EXPECT_NEAR(result[5], efd - 1.3, 1e-12);
+    const auto feedback = model->getLimiterFeedback(ExciterFeedbackSignal::STABILIZING,
+                                                    inputs,
+                                                    emptyStateData,
+                                                    cLocalSolverMode);
+    EXPECT_NEAR(feedback.inputDerivatives[exciterXadIfdInLocation],
+                -0.03 * rectifierSlope * 0.2,
+                1e-12);
+    const auto fieldFeedback = model->getLimiterFeedback(ExciterFeedbackSignal::FIELD_CURRENT,
+                                                         inputs,
+                                                         emptyStateData,
+                                                         cLocalSolverMode);
+    EXPECT_NEAR(fieldFeedback.value, vfe, 1e-12);
+    EXPECT_DOUBLE_EQ(fieldFeedback.inputDerivatives[exciterXadIfdInLocation], 0.38);
+    ASSERT_EQ(fieldFeedback.stateDerivatives.size(), 1U);
+    EXPECT_EQ(fieldFeedback.stateDerivatives[0].location, model->findIndex("ve", cLocalSolverMode));
+    EXPECT_NEAR(fieldFeedback.stateDerivatives[0].value, 2.2, 1e-12);
+    checkJacobian(*model, inputs, states);
+
+    // A nearly collapsed field is still fully blocked when KC*IFD exceeds VE.
+    states[0] = 0.0;
+    states[4] = 1e-13;
+    model->setState(0.1, states.data(), derivatives.data(), cLocalSolverMode);
+    model->residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(result[0], 0.0);
+    inputs[exciterXadIfdInLocation] = 1e-13;
+    model->residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+    EXPECT_NEAR(result[0], 1e-13 * (1.0 - (rectifierSlope * 0.2)), 1e-27);
+}
+
+TEST(LegacyExciterTests, Bbsex1SupplementalSwitchAndTerminalVoltageLimits)
+{
+    for (const int connection : {0, 1}) {
+        auto model = makeExciter("bbsex1");
+        ASSERT_NE(model, nullptr);
+        model->set("k", 10.0);
+        model->set("tf", 0.0);
+        model->set("t1", 2.0);
+        model->set("t2", 1.0);
+        model->set("t3", 0.0);
+        model->set("t4", 0.0);
+        model->set("efdmax", 1.25);
+        model->set("switch", connection);
+        auto inputs = machineInputs();
+        model->dynInitializeA(0.0, 0);
+        IOdata fields;
+        model->dynInitializeB(inputs, {1.0}, fields);
+        EXPECT_NEAR(model->getOutput(), 1.0, 1e-12);
+        EXPECT_TRUE(model->providesLimiterFeedback(ExciterFeedbackSignal::STABILIZING));
+        EXPECT_FALSE(model->providesLimiterFeedback(ExciterFeedbackSignal::FIELD_CURRENT));
+        const auto stabilizing = model->getLimiterFeedback(ExciterFeedbackSignal::STABILIZING,
+                                                           inputs,
+                                                           emptyStateData,
+                                                           cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(stabilizing.value, 0.0);
+        EXPECT_TRUE(stabilizing.stateDerivatives.empty());
+        const auto state = model->getStates();
+        std::vector<double> result(state.size());
+        inputs[exciterVssInLocation] = 0.05;
+        inputs[exciterVdInLocation] = 0.8;
+        model->residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+        // The same PSS signal either increases the regulator input or subtracts from VR.
+        EXPECT_NEAR(result[0], connection == 0 ? 0.0 : -0.05, 1e-12);
+        EXPECT_NEAR(result[3], connection == 0 ? 0.25 : 0.0, 1e-12);
+        checkJacobian(*model, inputs, state);
+        // Saturating VR also limits what enters the regulator's feedback lag.
+        model->set("vrmax", 1.5);
+        model->dynInitializeA(0.0, 0);
+        model->dynInitializeB(machineInputs(), {1.0}, fields);
+        inputs[exciterVsetInLocation] = 1.5;
+        model->residual(inputs, emptyStateData, result.data(), cLocalSolverMode);
+        EXPECT_NEAR(result[3], 0.5, 1e-12);
     }
 }
 

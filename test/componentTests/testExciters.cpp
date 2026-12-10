@@ -129,7 +129,8 @@ void verifyStabilityCase(ExciterTests& fixture,
             (exciterName == "esst5b") || (exciterName == "ieeet5") || (exciterName == "ieet5a") ||
             (exciterName == "ieeex3") || (exciterName == "exst2") || (exciterName == "exst2a") ||
             (exciterName == "st6b") || (exciterName == "esst6b") || (exciterName == "st7b") ||
-            (exciterName == "esst7b") || (exciterName == "st7c")) {
+            (exciterName == "esst7b") || (exciterName == "st7c") || (exciterName == "exac1a") ||
+            (exciterName == "bbsex1")) {
             continue;
         }
         if (std::find(skippedExcters.begin(), skippedExcters.end(), exciterName) !=
@@ -4148,7 +4149,8 @@ TEST_F(ExciterTests, ExciterTest2AlgDiffTests)
             (excname == "esst5b") || (excname == "ieeet5") || (excname == "ieet5a") ||
             (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a") ||
             (excname == "st6b") || (excname == "esst6b") || (excname == "st7b") ||
-            (excname == "esst7b") || (excname == "st7c")) {
+            (excname == "esst7b") || (excname == "st7c") || (excname == "exac1a") ||
+            (excname == "bbsex1")) {
             continue;
         }
         gds = readSimXMLFile(fileName);
@@ -4206,7 +4208,8 @@ TEST_F(ExciterTests, ExciterAlgDiffJacobianTests)
             (excname == "esst5b") || (excname == "ieeet5") || (excname == "ieet5a") ||
             (excname == "ieeex3") || (excname == "exst2") || (excname == "exst2a") ||
             (excname == "st6b") || (excname == "esst6b") || (excname == "st7b") ||
-            (excname == "esst7b") || (excname == "st7c")) {
+            (excname == "esst7b") || (excname == "st7c") || (excname == "exac1a") ||
+            (excname == "bbsex1")) {
             continue;
         }
         gds = readSimXMLFile(fileName);

@@ -1908,53 +1908,6 @@ void DynamicGenerator::generateSubModelInputLocs(const IOlocs& inputLocs,
         }
     }
 
-    if (ext != nullptr && ext->isEnabled()) {
-        const std::array<index_t, exciterInputCount> inputSources{exciterVoltage,
-                                                                  voltageSetpoint,
-                                                                  mechanicalPower,
-                                                                  controllerOmega,
-                                                                  machineSignalBase,
-                                                                  machineSignalBase + 1,
-                                                                  machineSignalBase + 2,
-                                                                  machineSignalBase + 3,
-                                                                  machineSignalBase + 4,
-                                                                  machineSignalBase + 5,
-                                                                  machineSignalBase + 6,
-                                                                  stabilizerOutput,
-                                                                  underExcitationAction,
-                                                                  overExcitationAction};
-        for (auto entry :
-             {std::pair{exciterStabilizingFeedback, ExciterFeedbackSignal::STABILIZING},
-              std::pair{exciterFieldCurrent, ExciterFeedbackSignal::FIELD_CURRENT},
-              std::pair{exciterUelFeedback, ExciterFeedbackSignal::UEL_FEEDBACK}}) {
-            const auto feedback = ext->getLimiterFeedback(entry.second,
-                                                          subInputs.inputs[EXCITER_LOC],
-                                                          stateDataValue,
-                                                          sMode);
-            auto& derivatives = signalFrame.derivatives[entry.first];
-            for (const auto& derivative : feedback.stateDerivatives) {
-                if (derivative.location != kNullLocation && derivative.value != 0.0) {
-                    derivatives.push_back(
-                        {.location = derivative.location, .value = derivative.value});
-                }
-            }
-            for (index_t input = 0; input < exciterInputCount; ++input) {
-                const double factor = feedback.inputDerivatives[input];
-                if (factor == 0.0) {
-                    continue;
-                }
-                const auto source = inputSources[input];
-                if (sourceLocations[source] != kNullLocation) {
-                    derivatives.push_back({.location = sourceLocations[source], .value = factor});
-                }
-                for (const auto& derivative : signalFrame.derivatives[source]) {
-                    derivatives.push_back(
-                        {.location = derivative.location, .value = factor * derivative.value});
-                }
-            }
-        }
-    }
-
     const ControlSignalContext context{.hostInputs = signalFrame.values,
                                        .hostInputLocs = &sourceLocations,
                                        .stateData = stateDataValue,
@@ -2003,16 +1956,44 @@ void DynamicGenerator::generateSubModelInputLocs(const IOlocs& inputLocs,
         signalFrame.derivatives[machineSignalBase +
                                 static_cast<index_t>(MachineControllerSignal::ELECTRICAL_POWER)];
 
-    for (auto model : {EXCITER_LOC,
-                       GOVERNOR_LOC,
+    // VF and VFE may depend on machine quantities such as XadIfd. Expand the exciter's
+    // actual input routes after the machine derivatives are available and before the limiters.
+    if (ext != nullptr && ext->isEnabled()) {
+        auto& routes = routeInputLocations[EXCITER_LOC];
+        signalRoutes[EXCITER_LOC].writeInputLocations(context, routes);
+        subInputLocs.inputLocs[EXCITER_LOC] = routes.locations;
+        for (auto entry :
+             {std::pair{exciterStabilizingFeedback, ExciterFeedbackSignal::STABILIZING},
+              std::pair{exciterFieldCurrent, ExciterFeedbackSignal::FIELD_CURRENT},
+              std::pair{exciterUelFeedback, ExciterFeedbackSignal::UEL_FEEDBACK}}) {
+            const auto feedback = ext->getLimiterFeedback(entry.second,
+                                                          subInputs.inputs[EXCITER_LOC],
+                                                          stateDataValue,
+                                                          sMode);
+            auto& derivatives = signalFrame.derivatives[entry.first];
+            for (const auto& derivative : feedback.stateDerivatives) {
+                if (derivative.location != kNullLocation && derivative.value != 0.0) {
+                    derivatives.push_back(
+                        {.location = derivative.location, .value = derivative.value});
+                }
+            }
+            for (index_t input = 0; input < exciterInputCount; ++input) {
+                const double factor = feedback.inputDerivatives[input];
+                if (factor != 0.0 && routes.locations[input] != kNullLocation) {
+                    routes.appendExpanded(routes.locations[input], factor, derivatives);
+                }
+            }
+        }
+    }
+
+    for (auto model : {GOVERNOR_LOC,
                        PSS_LOC,
                        VOLTAGE_COMPENSATOR_LOC,
                        ISOC_CONTROL_LOC,
                        OEL_LOC,
                        UEL_LOC,
                        SHAFT_LOC}) {
-        if ((model == EXCITER_LOC && (ext == nullptr || !ext->isEnabled())) ||
-            (model == GOVERNOR_LOC && (gov == nullptr || !gov->isEnabled())) ||
+        if ((model == GOVERNOR_LOC && (gov == nullptr || !gov->isEnabled())) ||
             (model == PSS_LOC && (pss == nullptr || !pss->isEnabled())) ||
             (model == VOLTAGE_COMPENSATOR_LOC &&
              (voltageCompensator == nullptr || !voltageCompensator->isEnabled())) ||

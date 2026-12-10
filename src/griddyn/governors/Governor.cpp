@@ -6,6 +6,7 @@
 
 #include "../Generator.h"
 #include "../GridBus.h"
+#include "GovernorGast2A.h"
 #include "GovernorTgov3.h"
 #include "GovernorTypes.h"
 #include "core/CoreExceptions.h"
@@ -38,6 +39,7 @@ namespace governors {
     static ChildTypeFactory<GovernorTgov1N, Governor> gFgovTgov1N("governor", "tgov1n");
     static ChildTypeFactory<GovernorTgov1NDB, Governor> gFgovTgov1NDB("governor", "tgov1ndb");
     static ChildTypeFactory<GovernorTgov3, Governor> gFgovTgov3("governor", "tgov3");
+    static ChildTypeFactory<GovernorGast2A, Governor> gFgovGast2a("governor", "gast2a");
 
     static ChildTypeFactory<GovernorSteamNR, Governor>
         gFgov3("governor", std::to_array<std::string_view>({"ieeesteamnr", "steamnr"}));

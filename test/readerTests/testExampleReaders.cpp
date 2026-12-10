@@ -12,6 +12,7 @@
 #include "griddyn/GridBus.h"
 #include "griddyn/Link.h"
 #include "griddyn/Load.h"
+#include "griddyn/events/Event.h"
 #include "griddyn/exciters/ExciterDC1A.h"
 #include "griddyn/exciters/ExciterDC2A.h"
 #include "griddyn/exciters/ExciterESAC1A.h"
@@ -866,6 +867,209 @@ TEST(ExampleReaderTests, LoadIeeeG2AndIeeeVCFromDyd)
               nullptr);
     EXPECT_NE(generator->find("exciter"), nullptr);
     EXPECT_EQ(simulation->dynInitialize(), 0);
+}
+
+TEST(ExampleReaderTests, LegacyExciterAndGast2aDyrParameterSetsInitializeAndRun)
+{
+    const auto rawPath = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "comparison_tests" /
+        "static_wecc_smib" / "case.raw";
+    const auto dyrPath =
+        std::filesystem::temp_directory_path() / "griddyn_legacy_exciter_gast2a.dyr";
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{dyrPath};
+    struct Record {
+        std::string_view name;
+        std::string_view className;
+        std::string_view fields;
+        std::string_view checkField;
+        double checkValue;
+    };
+    const std::array<Record, 12> records{{
+        {.name = "IEET1A",
+         .className = "ExciterIEET1A",
+         .fields = "200 .02 0 -5.19 1 .75 .03 1 0 2.6 .25 3.46 .498",
+         .checkField = "efdmax",
+         .checkValue = 3.46},
+        {.name = "IEET1A",
+         .className = "ExciterIEET1A",
+         .fields = "200 .02 5.1831 -5.1831 1 .75 .03 1 0 2.6 .25 3.46 .498",
+         .checkField = "vrmax",
+         .checkValue = 5.1831},
+        {.name = "IEET1A",
+         .className = "ExciterIEET1A",
+         .fields = "187 .89 1.7 -1.7 0 1.15 .058 .62 .04 2.6 .05 3.33 .23",
+         .checkField = "efdmin",
+         .checkValue = 0.04},
+        {.name = "IEET1A",
+         .className = "ExciterIEET1A",
+         .fields = "500 .02 7.8 -7.8 1 1.2 .015 1 -3 1.575 .023 2.1 1.13",
+         .checkField = "se2",
+         .checkValue = 1.13},
+        {.name = "EXAC1A",
+         .className = "ExciterEXAC1A",
+         .fields = "0 0 0 400 .02 7.3 -6.6 .8 .03 1 .2 .38 1 2.77 .042 3.69 .334",
+         .checkField = "kd",
+         .checkValue = 0.38},
+        {.name = "EXAC1A",
+         .className = "ExciterEXAC1A",
+         .fields = "0 0 0 400 .02 7.09 -6.38 .168 .03 1 .32 .54 1 5.6 .257 4.2 .019",
+         .checkField = "e2",
+         .checkValue = 4.2},
+        {.name = "BBSEX1",
+         .className = "ExciterBBSEX1",
+         .fields = "0 300 5.96 1.025 .0535 .0053 5.24 -4.19 4.76 -3.81 0",
+         .checkField = "k",
+         .checkValue = 300.0},
+        {.name = "BBSEX1",
+         .className = "ExciterBBSEX1",
+         .fields = ".02 63 5.5 1.22 .01 .01 6.6 -5.3 4.42 0 0",
+         .checkField = "efdmax",
+         .checkValue = 4.42},
+        {.name = "GAST2A",
+         .className = "GovernorGast2A",
+         .fields = "20 0 .05 1 .02 .1 173 .25 1.07 .25 .01 .77 1 .05 1 .4 0 0 .8 "
+                   "15 2.5 450 3.3 700 550 -.299 1.3 .5 955 .23 955",
+         .checkField = "t",
+         .checkValue = 0.25},
+        {.name = "GAST2A",
+         .className = "GovernorGast2A",
+         .fields = "20 0 .05 1 .04 .2 85 0 1.05 .5 .01 1 1 .05 1 .4 0 .2 .8 "
+                   "15 2.5 250 3.3 390 306 -.3 1.3 .5 541 0 541",
+         .checkField = "trate",
+         .checkValue = 85.0},
+        {.name = "GAST2A",
+         .className = "GovernorGast2A",
+         .fields = "25 0 .02 1 .04 .2 179.4 0 1.07 .25 .01 .77 1 .2 1 .2 0 .2 .8 "
+                   "15 2.5 1650 3.3 1075 550 -.299 1.3 .5 1100 .23 1100",
+         .checkField = "b",
+         .checkValue = 0.2},
+        {.name = "GAST2A",
+         .className = "GovernorGast2A",
+         .fields = "25. 0. .02 1. .04 .2 179.3 .1 1.04 0. .01 .77 1. .05 1. .4 0. .2 .8 "
+                   "15 2.5 1650. 3.3 1075. 550. -.3 1.3 .5 1100. .23 1200.",
+         .checkField = "tc",
+         .checkValue = 1200.0},
+    }};
+    for (const auto& record : records) {
+        SCOPED_TRACE(testing::Message() << record.name << ' ' << record.fields);
+        const bool gasTurbine = record.name == "GAST2A";
+        {
+            std::ofstream output(dyrPath);
+            ASSERT_TRUE(output.is_open());
+            output << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n";
+            if (gasTurbine) {
+                output << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n";
+            }
+            output << "1 '" << record.name << "' 1 " << record.fields << " /\n";
+            if (record.name == "EXAC1A") {
+                output << "1 'OEL3C' 1 2 10.0 0.5 0.02 2 0.4 24 0.3 0.66 -1 0 -1 /\n";
+            }
+        }
+        auto simulation = std::make_unique<griddyn::GridDynSimulation>();
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, rawPath.string()));
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, dyrPath.string()));
+        auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+        ASSERT_NE(bus, nullptr);
+        auto* generator = bus->getGen(0);
+        ASSERT_NE(generator, nullptr);
+        auto* controller = dynamic_cast<griddyn::GridSubModel*>(
+            generator->find(gasTurbine ? "governor" : "exciter"));
+        ASSERT_NE(controller, nullptr);
+        EXPECT_EQ(controller->getModelDescription().name(), record.className);
+        EXPECT_DOUBLE_EQ(controller->get(record.checkField), record.checkValue);
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        const double initialOutput = controller->getOutput();
+        EXPECT_GT(initialOutput, 0.0);
+        if (record.name == "EXAC1A") {
+            const auto* limiter =
+                dynamic_cast<griddyn::limiters::ExcitationLimiterOEL3C*>(generator->find("oel"));
+            ASSERT_NE(limiter, nullptr);
+            const auto regulator = controller->findIndex("vr", griddyn::cLocalSolverMode);
+            ASSERT_LT(static_cast<std::size_t>(regulator), controller->getStates().size());
+            // At equilibrium VR equals VFE. OELInput=2 filters KSCALE * VFE.
+            EXPECT_NEAR(limiter->getStates()[1], 0.5 * controller->getStates()[regulator], 1e-10);
+            for (const auto& mode : {griddyn::cDaeSolverMode,
+                                     griddyn::cDynDiffSolverMode,
+                                     griddyn::cDynAlgSolverMode}) {
+                EXPECT_EQ(runJacobianCheck(simulation, mode, false), 0);
+            }
+        }
+        ASSERT_EQ(simulation->run(0.2), 0);
+        EXPECT_NEAR(controller->getOutput(), initialOutput, 1e-5);
+        auto change = std::make_shared<griddyn::Event>(0.25);
+        const bool raiseVoltage = record.name == "IEET1A" && controller->get("vrmax") == 0.0;
+        if (gasTurbine) {
+            ASSERT_TRUE(change->setTarget(generator, "pset"));
+            change->setValue(generator->get("pset") + 0.02);
+        } else {
+            ASSERT_TRUE(change->setTarget(controller, "vref"));
+            change->setValue(controller->get("vref") + (raiseVoltage ? 0.005 : -0.005));
+        }
+        simulation->add(change);
+        // Allow the fuel-control delay and turbine lag to settle before checking direction.
+        ASSERT_EQ(simulation->run(gasTurbine ? 1.25 : 0.45), 0);
+        if (gasTurbine || raiseVoltage) {
+            EXPECT_GT(controller->getOutput(), initialOutput + 1e-4);
+        } else {
+            EXPECT_LT(controller->getOutput(), initialOutput - 1e-4);
+        }
+    }
+}
+
+TEST(ExampleReaderTests, LegacyExciterAndGast2aRejectMalformedRecords)
+{
+    const auto rawPath = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "comparison_tests" /
+        "static_wecc_smib" / "case.raw";
+    const auto dyrPath = std::filesystem::temp_directory_path() / "griddyn_bad_legacy_controls.dyr";
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{dyrPath};
+    auto simulation = std::make_unique<griddyn::GridDynSimulation>();
+    griddyn::loadFile(simulation, rawPath.string());
+    {
+        std::ofstream output(dyrPath);
+        ASSERT_TRUE(output.is_open());
+        output << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n"
+               << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n"
+               << "1 'TGOV1' 1 .05 .1 1 0 .2 .5 0 /\n";
+    }
+    griddyn::loadFile(simulation, dyrPath.string());
+    auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+    ASSERT_NE(bus, nullptr);
+    auto* generator = bus->getGen(0);
+    ASSERT_NE(generator, nullptr);
+    const auto* exciter = generator->find("exciter");
+    ASSERT_NE(exciter, nullptr);
+    const auto* governor = generator->find("governor");
+    ASSERT_NE(governor, nullptr);
+    for (const char* record :
+         {"1 'IEET1A' 1 200 .02 0 -5.19 1 .75 .03 1 0 2.6 .25 3.46 /",
+          "1 'EXAC1A' 1 0 0 0 400 .02 7.3 -6.6 .8 .03 1 .2 .38 1 2.77 .042 3.69 nan /",
+          "1 'BBSEX1' 1 .02 63 5.5 1.22 .01 .01 6.6 -5.3 4.42 0 2 /",
+          "1 'GAST2A' 1 20 0 .05 1 .02 .1 173 .25 1.07 .25 .01 .77 1 .05 1 .4 0 0 .8 "
+          "15 2.5 450 3.3 700 550 -.299 1.3 .5 955 .23 inf /",
+          "1 'GAST2A' 1 25.bad 0 .05 1 .02 .1 173 .25 1.07 .25 .01 .77 1 .05 1 .4 0 0 .8 "
+          "15 2.5 450 3.3 700 550 -.299 1.3 .5 955 .23 955 /",
+          "1 'GAST2A' 1 20 0 .05 1 .02 .1 173 .25 .2 .25 .01 .77 1 .05 1 .4 0 0 .8 "
+          "15 2.5 450 3.3 700 550 -.299 1.3 .5 955 .23 955 /"}) {
+        SCOPED_TRACE(record);
+        std::ofstream(dyrPath) << record << '\n';
+        EXPECT_THROW(griddyn::loadFile(simulation, dyrPath.string()),
+                     griddyn::InvalidParameterValue);
+        EXPECT_EQ(generator->find("exciter"), exciter);
+        EXPECT_EQ(generator->find("governor"), governor);
+    }
 }
 
 TEST(ExampleReaderTests, Stab1AndTgov3DyrInitializeAndRunFastValving)

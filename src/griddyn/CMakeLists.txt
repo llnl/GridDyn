@@ -182,6 +182,7 @@ set(exciter_headers
     exciters/ExciterSignalHelper.h
     exciters/StaticExciterRectifier.h
     exciters/ExciterEXAC1.h
+    exciters/ExciterLegacyVariants.h
     exciters/ExciterESAC1A.h
     exciters/ExciterESAC2A.h
     exciters/ExciterESAC5A.h
@@ -234,6 +235,7 @@ set(exciter_sources
     exciters/ExciterEXPIC1.cpp
     exciters/StaticExciterRectifier.cpp
     exciters/ExciterEXAC1.cpp
+    exciters/ExciterLegacyVariants.cpp
     exciters/ExciterESAC1A.cpp
     exciters/ExciterESAC2A.cpp
     exciters/ExciterESAC5A.cpp
@@ -281,6 +283,7 @@ set(gov_headers
     governors/GovernorGPWSCC.h
     governors/GovernorIeeeG1.h
     governors/GovernorTgov3.h
+    governors/GovernorGast2A.h
     governors/GovernorIeeeG2.h
     governors/GovernorIeeeG3.h
     governors/GovernorWpidHy.h
@@ -306,6 +309,7 @@ set(gov_sources
     governors/GovernorGPWSCC.cpp
     governors/GovernorIeeeG1.cpp
     governors/GovernorTgov3.cpp
+    governors/GovernorGast2A.cpp
     governors/GovernorIeeeG2.cpp
     governors/GovernorIeeeG3.cpp
     governors/GovernorWpidHy.cpp

@@ -134,8 +134,8 @@ loads the ACTIVSg500 RAW and DYR files, initializes the dynamic case, and compar
 with the post-initialization state after a no-event run. Linux CI exceeded the original
 `2.5e-4 pu` algebraic-state tolerance at one GENROU current state:
 
-| State | Initial | Final | Change |
-| ----- | ------: | ----: | -----: |
+| State                                                           |                 Initial |                    Final |           Change |
+| --------------------------------------------------------------- | ----------------------: | -----------------------: | ---------------: |
 | `SouthCarolin::CHESNEE 2 5::CHESNEE 2 5_Gen_1::genrou_11552:iq` | `0.5247807309550272 pu` | `0.52507931430238552 pu` | `+2.98583e-4 pu` |
 
 The reported test failure was a small algebraic-state difference after reaching `t = 30 s`, not

@@ -28,6 +28,7 @@
 #include <limits>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <queue>
 #include <string>
 #include <unordered_set>
@@ -48,6 +49,8 @@ using units::s;
 using units::unit;
 
 namespace {
+    constexpr double swingPowerRoundoffTolerance = 1.0e-5;
+
     template<class T>
     void boundedIncrement(T& value)
     {
@@ -149,6 +152,7 @@ CoreObject* AcBus::clone(CoreObject* obj) const
     nobj->Vmin = Vmin;
     nobj->Vmax = Vmax;
     nobj->prevType = prevType;
+    nobj->pvReactiveLimit = pvReactiveLimit;
     nobj->prevDynType = prevDynType;
     nobj->refAngle = refAngle;
     nobj->freq = freq;
@@ -584,6 +588,7 @@ void AcBus::reset(ResetLevels level)
 {
     GridBus::reset(level);
     oCount = 0;
+    pvReactiveLimit = ReactiveLimit::NONE;
     if (prevType != type) {
         type = prevType;
         alert(this, JAC_COUNT_CHANGE);
@@ -716,13 +721,10 @@ ChangeCode AcBus::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Che
 
     if (!CHECK_CONTROLFLAG(flags, IGNORE_BUS_LIMITS)) {
         computePowerAdjustments();
-        // The residual excludes controlled generation. Since generator
-        // outputs enter the bus balance with the opposite sign, the residual
-        // itself is the generator-side output required to balance the bus.
+        // The residual excludes controlled generation. Its sign is the
+        // generator-side output required to balance the bus.
         S.genQ = S.sumQ();
-        S.genP = S.sumP();
         constexpr double reactiveLimitTolerance = 1.0e-5;
-        constexpr double realLimitTolerance = 1.0e-5;
 
         switch (type) {
             case BusType::SLK:
@@ -757,28 +759,23 @@ ChangeCode AcBus::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Che
                 // equation; each remote generator handles its own Q limits.
                 if (!opFlags[INDIRECT_VOLTAGE_CONTROL] && hasReactiveControlRange &&
                     prevType == BusType::PV) {
-                    if (std::abs(S.genQ - busController.Qmin) <= reactiveLimitTolerance) {
-                        if (voltage < vTarget) {
-                            if (oCount < 5) {
-                                voltage = vTarget;
-                                type = BusType::PV;
-                                oCount++;
-                                alert(this, JAC_COUNT_CHANGE);
-                                out = ChangeCode::JACOBIAN_CHANGE;
-                                logging::trace(this, "changing from PQ to PV from low voltage");
-                            }
-                        }
-                    } else {
-                        if (voltage > vTarget) {
-                            if (oCount < 5) {
-                                voltage = vTarget;
-                                type = BusType::PV;
-                                oCount++;
-                                alert(this, JAC_COUNT_CHANGE);
-                                out = ChangeCode::JACOBIAN_CHANGE;
-                                logging::trace(this, "changing from PQ to PV from high voltage");
-                            }
-                        }
+                    // The calculated Q requirement can change while this bus is PQ,
+                    // for example when its remote controllers switch modes.
+                    const bool canReleaseLower =
+                        pvReactiveLimit == ReactiveLimit::LOWER && voltage < vTarget;
+                    const bool canReleaseUpper =
+                        pvReactiveLimit == ReactiveLimit::UPPER && voltage > vTarget;
+                    if ((canReleaseLower || canReleaseUpper) && oCount < 5) {
+                        logging::trace(this,
+                                       "changing from PQ to PV at V {:.8f} (target {:.8f})",
+                                       voltage,
+                                       vTarget);
+                        voltage = vTarget;
+                        type = BusType::PV;
+                        pvReactiveLimit = ReactiveLimit::NONE;
+                        oCount++;
+                        alert(this, JAC_COUNT_CHANGE);
+                        out = ChangeCode::JACOBIAN_CHANGE;
                     }
                 } else if (!opFlags[INDIRECT_VOLTAGE_CONTROL] && hasReactiveControlRange &&
                            prevType == BusType::SLK) {
@@ -809,24 +806,34 @@ ChangeCode AcBus::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Che
             case BusType::PV:
                 if (!ignoreReactivePowerLimits &&
                     S.genQ < (busController.Qmin - reactiveLimitTolerance)) {
+                    logging::trace(this,
+                                   "PV to PQ at Qmin: Q required {:.8f} < {:.8f} pu, V {:.8f}",
+                                   S.genQ,
+                                   busController.Qmin,
+                                   voltage);
                     S.genQ = busController.Qmin;
                     for (auto& vco : busController.vControlObjects) {
                         vco->set("q", "min");
                     }
+                    pvReactiveLimit = ReactiveLimit::LOWER;
                     type = BusType::PQ;
                     alert(this, JAC_COUNT_CHANGE);
                     out = ChangeCode::JACOBIAN_CHANGE;
-                    logging::trace(this, "changing from PV to PQ from Qmin");
                 } else if (!ignoreReactivePowerLimits &&
                            S.genQ > (busController.Qmax + reactiveLimitTolerance)) {
+                    logging::trace(this,
+                                   "PV to PQ at Qmax: Q required {:.8f} > {:.8f} pu, V {:.8f}",
+                                   S.genQ,
+                                   busController.Qmax,
+                                   voltage);
                     S.genQ = busController.Qmax;
                     for (auto& vco : busController.vControlObjects) {
                         vco->set("q", "max");
                     }
+                    pvReactiveLimit = ReactiveLimit::UPPER;
                     type = BusType::PQ;
                     alert(this, JAC_COUNT_CHANGE);
                     out = ChangeCode::JACOBIAN_CHANGE;
-                    logging::trace(this, "changing from PV to PQ from Qmax");
                 } else {
                     // A PV bus has no reactive-balance equation in the Newton
                     // system, so its generator outputs must be refreshed here.
@@ -861,36 +868,7 @@ ChangeCode AcBus::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Che
                     }
                 }
 
-                // AFIX can be the angle reference after a remote voltage
-                // controller takes over a swing bus.  If it uses the
-                // automatic slack generator, it has no explicit P limits;
-                // treating the empty controller list's zero bounds as limits
-                // converts the reference to PQ and leaves the island unsolved.
-                if (!opFlags[USE_AUTOGEN]) {
-                    if (S.genP < (busController.Pmin - realLimitTolerance)) {
-                        S.genP = busController.Pmin;
-                        for (auto& pco : busController.pControlObjects) {
-                            pco->set("p", "min");
-                        }
-                        type = BusType::PQ;
-                        alert(this, JAC_COUNT_CHANGE);
-                        out = ChangeCode::JACOBIAN_CHANGE;
-                        if (prevType == BusType::SLK) {
-                            alert(this, SLACK_BUS_CHANGE);
-                        }
-                    } else if (S.genP > (busController.Pmax + realLimitTolerance)) {
-                        S.genP = busController.Pmax;
-                        type = BusType::PQ;
-                        for (auto& pco : busController.pControlObjects) {
-                            pco->set("p", "max");
-                        }
-                        alert(this, JAC_COUNT_CHANGE);
-                        out = ChangeCode::JACOBIAN_CHANGE;
-                        if (prevType == BusType::SLK) {
-                            alert(this, SLACK_BUS_CHANGE);
-                        }
-                    }
-                }
+                break;
         }
         updateLocalCache();
     }
@@ -913,6 +891,75 @@ ChangeCode AcBus::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Che
     }
     return out;
 }
+
+std::optional<AcBus::SwingPowerViolation> AcBus::swingPowerViolation() const
+{
+    if ((type != BusType::SLK && type != BusType::AFIX) || !isConnected() || !isEnabled() ||
+        opFlags[USE_AUTOGEN]) {
+        return std::nullopt;
+    }
+    const double requiredPower = uncontrolledPower().sumP();
+    if (requiredPower < busController.Pmin - swingPowerRoundoffTolerance) {
+        return SwingPowerViolation{requiredPower, busController.Pmin};
+    }
+    if (requiredPower > busController.Pmax + swingPowerRoundoffTolerance) {
+        return SwingPowerViolation{requiredPower, busController.Pmax};
+    }
+    return std::nullopt;
+}
+
+bool AcBus::SwingPowerViolation::exceedsAllowance(double percent) const
+{
+    return std::abs(required - limit) >
+        std::abs(limit) * (percent / 100.0) + swingPowerRoundoffTolerance;
+}
+
+double AcBus::swingPowerRedispatch(double allowancePercent) const
+{
+    const auto violation = swingPowerViolation();
+    return violation && violation->exceedsAllowance(allowancePercent) ?
+        violation->required - violation->limit :
+        0.0;
+}
+
+bool AcBus::checkSwingPowerLimit(double allowancePercent)
+{
+    const auto violation = swingPowerViolation();
+    if (!violation) {
+        return true;
+    }
+
+    const auto [requiredPower, limit] = *violation;
+    const bool belowMinimum = requiredPower < limit;
+    const double excess = std::abs(requiredPower - limit);
+    const double allowance = std::abs(limit) * (allowancePercent / 100.0);
+    if (violation->exceedsAllowance(allowancePercent)) {
+        logging::error(this,
+                       "Swing bus {} requires {:.3f} MW, outside its {} of {:.3f} MW by "
+                       "{:.3f} MW (allowance {:.3f}%, {:.3f} MW)",
+                       getUserID(),
+                       requiredPower * systemBasePower,
+                       belowMinimum ? "minimum" : "maximum",
+                       limit * systemBasePower,
+                       excess * systemBasePower,
+                       allowancePercent,
+                       allowance * systemBasePower);
+        return false;
+    }
+
+    logging::warning(this,
+                     "Swing bus {} accepted at {:.3f} MW, {:.3f} MW ({:.3f}%) outside its {} "
+                     "of {:.3f} MW, within the {:.3f}% swing allowance",
+                     getUserID(),
+                     requiredPower * systemBasePower,
+                     excess * systemBasePower,
+                     100.0 * (excess / std::abs(limit)),
+                     belowMinimum ? "minimum" : "maximum",
+                     limit * systemBasePower,
+                     allowancePercent);
+    return true;
+}
+
 /*function to check the current status for any limit violations*/
 void AcBus::pFlowCheck(std::vector<Violation>& violations)
 {
@@ -1243,6 +1290,7 @@ void AcBus::set(std::string_view param, std::string_view val)
 {
     auto valLowerCase = convertToLowerCase(val);
     if ((param == "type") || (param == "bustype") || (param == "pflowtype")) {
+        pvReactiveLimit = ReactiveLimit::NONE;
         if ((valLowerCase == "slk") || (valLowerCase == "swing") || (valLowerCase == "slack")) {
             type = BusType::SLK;
             prevType = BusType::SLK;
@@ -2943,41 +2991,45 @@ void AcBus::updateLocalCache()
 
 void AcBus::computePowerAdjustments()
 {
-    // declaring an embedded function
-    auto cid = getID();
+    S = uncontrolledPower();
+}
 
-    S.reset();
+busPowers AcBus::uncontrolledPower() const
+{
+    const auto cid = getID();
+    busPowers powers;
 
     for (auto& link : attachedLinks) {
         if ((link->isConnected()) && (link->isEnabled()) &&
             (!busController.hasVoltageAdjustments(link->getID()))) {
-            S.linkQ += link->getReactivePower(cid);
+            powers.linkQ += link->getReactivePower(cid);
         }
         if ((link->isConnected()) && (link->isEnabled()) &&
             (!busController.hasPowerAdjustments(link->getID()))) {
-            S.linkP += link->getRealPower(cid);
+            powers.linkP += link->getRealPower(cid);
         }
     }
     for (auto& load : attachedLoads) {
         if ((load->isConnected()) && (load->isEnabled()) &&
             (!busController.hasVoltageAdjustments(load->getID()))) {
-            S.loadQ += load->getReactivePower(voltage);
+            powers.loadQ += load->getReactivePower(voltage);
         }
         if ((load->isConnected()) && (load->isEnabled()) &&
             (!busController.hasPowerAdjustments(load->getID()))) {
-            S.loadP += load->getRealPower(voltage);
+            powers.loadP += load->getRealPower(voltage);
         }
     }
     for (auto& gen : attachedGens) {
         if ((gen->isConnected()) && (gen->isEnabled()) &&
             (!busController.hasVoltageAdjustments(gen->getID()))) {
-            S.genQ += gen->getReactivePower();
+            powers.genQ += gen->getReactivePower();
         }
         if ((gen->isConnected()) && (gen->isEnabled()) &&
             (!busController.hasPowerAdjustments(gen->getID()))) {
-            S.genP += gen->getRealPower();
+            powers.genP += gen->getRealPower();
         }
     }
+    return powers;
 }
 
 bool AcBus::dispatchLocalVoltageControls(double requiredReactivePower, bool allowUniformFallback)

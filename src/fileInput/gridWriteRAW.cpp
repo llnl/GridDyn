@@ -11,8 +11,11 @@
 #include "griddyn/Load.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/links/LccDcLine.h"
 #include "griddyn/loads/Svd.h"
 #include "griddyn/loads/ZipLoad.h"
+#include "griddyn/primary/DcBus.h"
+#include "readerHelper.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -154,6 +157,65 @@ namespace {
         bool mTransformer{false};
     };
 
+    struct RawLccLink {
+        const links::LccDcLine* mLine;
+        const RawBus* mRectifier;
+        const RawBus* mInverter;
+    };
+
+    void writeRawLcc(std::ostream& output, const RawLccLink& link, const std::string& name)
+    {
+        using Control = links::LccDcLine::Control;
+        const auto& data = link.mLine->getData();
+        const bool online = link.mLine->isEnabled() && link.mLine->isConnected();
+        int mode = 0;
+        if (online && data.control != Control::Blocked) {
+            mode = data.control == Control::Current ? 2 : 1;
+        }
+        auto order = data.order;
+        if (data.control == Control::Current) {
+            order *= 1000.0;
+        } else if (data.control == Control::InverterPower) {
+            order = -order;
+        }
+        writeRawRecord(output,
+                       {name,
+                        std::to_string(mode),
+                        rawNumber(data.resistanceOhm),
+                        rawNumber(order),
+                        rawNumber(data.scheduledVoltageKv),
+                        rawNumber(data.switchVoltageKv),
+                        rawNumber(data.compoundingOhm),
+                        rawNumber(data.currentMargin),
+                        "I",
+                        "0",
+                        "0",
+                        "0"});
+        const auto station = [&](const RawBus& bus, const links::LccDcLine::Converter& config) {
+            const auto baseKv = bus.mObject->get("basevoltage", units::kV);
+            writeRawRecord(output,
+                           {std::to_string(bus.mNumber),
+                            std::to_string(config.bridges),
+                            rawNumber(config.nominalMaxAngleDeg),
+                            rawNumber(config.minAngleDeg),
+                            rawNumber(config.resistanceOhm),
+                            rawNumber(config.reactanceOhm),
+                            rawNumber(baseKv),
+                            rawNumber(config.valveBaseKv / baseKv),
+                            rawNumber(config.tap),
+                            rawNumber(config.maxTap),
+                            rawNumber(config.minTap),
+                            rawNumber(config.tapStep),
+                            "0",
+                            "0",
+                            "0",
+                            "'1'",
+                            "0"});
+        };
+        station(*link.mRectifier, data.converters[0]);
+        station(*link.mInverter, data.converters[1]);
+    }
+
     void writeRawLoadAndShuntData(std::ostream& output,
                                   const std::vector<RawLoad>& loads,
                                   const std::vector<RawLink>& links,
@@ -268,15 +330,15 @@ namespace {
             return false;
         }
 
-        const auto busCount = static_cast<index_t>(parentObject->get("totalbuscount"));
+        std::vector<GridBus*> caseBuses;
+        std::vector<Link*> caseLinks;
+        getCaseExportObjects(parentObject, caseBuses, caseLinks);
         std::vector<RawBus> buses;
         std::unordered_map<const GridBus*, const RawBus*> busLookup;
         std::unordered_set<index_t> usedBusNumbers;
-        for (index_t index = 1; index <= busCount; ++index) {
-            const auto* bus =
-                dynamic_cast<const GridBus*>(parentObject->findByUserID("bus", index));
-            if (bus == nullptr) {
-                warning("bus slot " + std::to_string(index) + " is not an AC bus and was omitted");
+        for (const auto* bus : caseBuses) {
+            if (dynamic_cast<const DcBus*>(bus) != nullptr) {
+                warning(bus->getName() + " is a standalone DC bus and was omitted");
                 continue;
             }
             index_t number = bus->getUserID();
@@ -310,10 +372,11 @@ namespace {
         int nextArea = 2;
         for (auto& rawBus : buses) {
             const GridArea* area = nullptr;
-            for (auto* object = rawBus.mObject->getParent(); object != nullptr;
+            for (auto* object = rawBus.mObject->getParent();
+                 object != nullptr && object != parentObject;
                  object = object->getParent()) {
                 const auto* candidate = dynamic_cast<const GridArea*>(object);
-                if (candidate != nullptr && candidate != parentObject) {
+                if (candidate != nullptr) {
                     area = candidate;
                     break;
                 }
@@ -382,24 +445,39 @@ namespace {
         }
 
         std::vector<RawLink> links;
+        std::vector<RawLccLink> dcLinks;
         std::unordered_map<std::uint64_t, std::size_t> circuitIds;
-        const auto linkCount = static_cast<index_t>(parentObject->get("totallinkcount"));
-        for (index_t index = 1; index <= linkCount; ++index) {
-            const auto* link = dynamic_cast<const Link*>(parentObject->findByUserID("link", index));
-            if (link == nullptr) {
-                continue;
-            }
+        for (const auto* link : caseLinks) {
             const auto* acLine = dynamic_cast<const AcLine*>(link);
-            const auto* bus1Object = dynamic_cast<const GridBus*>(link->getBus(1));
-            const auto* bus2Object = dynamic_cast<const GridBus*>(link->getBus(2));
-            if (acLine == nullptr || bus1Object == nullptr || bus2Object == nullptr ||
-                !busLookup.contains(bus1Object) || !busLookup.contains(bus2Object)) {
-                warning(link->getName() +
-                        " is not a two-terminal AC link between exported buses and was omitted");
+            const auto* dcLine = dynamic_cast<const links::LccDcLine*>(link);
+            const auto* bus1Object = link->getBus(1);
+            const auto* bus2Object = link->getBus(2);
+            if (!busLookup.contains(bus1Object) || !busLookup.contains(bus2Object) ||
+                (acLine == nullptr && dcLine == nullptr)) {
+                warning(
+                    link->getName() +
+                    " has no supported RAW representation between exported buses and was omitted");
                 continue;
             }
             const auto* bus1 = busLookup.at(bus1Object);
             const auto* bus2 = busLookup.at(bus2Object);
+            if (dcLine != nullptr) {
+                const auto& data = dcLine->getData();
+                const auto usableBase = [](const GridBus* bus) {
+                    const auto baseKv = bus->get("basevoltage", units::kV);
+                    return std::isfinite(baseKv) && baseKv > 0.0;
+                };
+                if (!data.valid() || data.converters[0].valveDropKv != 0.0 ||
+                    data.converters[1].valveDropKv != 0.0 || !usableBase(bus1Object) ||
+                    !usableBase(bus2Object)) {
+                    warning(
+                        link->getName() +
+                        " has invalid LCC settings or valve drops unsupported by RAW v33 and was omitted");
+                    continue;
+                }
+                dcLinks.push_back({.mLine = dcLine, .mRectifier = bus1, .mInverter = bus2});
+                continue;
+            }
             const auto lowBus = (std::min)(bus1->mNumber, bus2->mNumber);
             const auto highBus = (std::max)(bus1->mNumber, bus2->mNumber);
             const auto pairKey =
@@ -731,6 +809,10 @@ namespace {
                            {"1", "0", "0", "0", rawQuoted("AREA_1", 12, "AREA_1", warning)});
         }
         output << "0 / END OF AREA DATA, BEGIN TWO-TERMINAL DC DATA\n";
+        for (size_t index = 0; index < dcLinks.size(); ++index) {
+            const auto name = "DC " + std::to_string(index + 1);
+            writeRawLcc(output, dcLinks[index], rawQuoted(name, 12, name, warning));
+        }
         output << "0 / END OF TWO-TERMINAL DC DATA, BEGIN VSC DC LINE DATA\n";
         output << "0 / END OF VSC DC LINE DATA, BEGIN IMPEDANCE CORRECTION DATA\n";
         output << "0 / END OF IMPEDANCE CORRECTION DATA, BEGIN MULTI-TERMINAL DC DATA\n";

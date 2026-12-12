@@ -12,7 +12,11 @@
 #include "griddyn/Link.h"
 #include "griddyn/Load.h"
 #include "griddyn/exciters/ExciterSEXS.h"
+#include "griddyn/links/AcLine.h"
+#include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/loads/Svd.h"
 #include "griddyn/measurement/Recorder.h"
+#include "griddyn/primary/AcBus.h"
 #include "griddyn/simulation/GridDynActions.h"
 #include "griddyn/simulation/GridDynSimulationFileOps.h"
 #include "griddyn/solvers/SolverInterface.h"
@@ -38,6 +42,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -544,6 +549,230 @@ TEST_F(PowerflowSystemTests, NoPowerFlowAdjustmentsSkipsNormalAdjustmentPasses)
 
     ASSERT_EQ(simulation.powerflow(), FUNCTION_EXECUTION_SUCCESS);
     EXPECT_TRUE(simulation.adjustmentCalls.empty());
+}
+
+TEST_F(PowerflowSystemTests, SwingMwAllowanceAppliesToSlackAndFixedAngleBuses)
+{
+    struct DispatchCase {
+        double minimum;
+        double maximum;
+        bool strict;
+        bool succeeds;
+        bool warns;
+    };
+    const std::array cases{
+        DispatchCase{0.0, 0.199, false, true, true},
+        DispatchCase{0.0, 0.199, true, false, false},
+        DispatchCase{0.0, 0.198, false, false, false},
+        DispatchCase{0.201, 0.3, false, true, true},
+        DispatchCase{0.201, 0.3, true, false, false},
+        DispatchCase{0.0, 0.2, true, true, false},
+        DispatchCase{0.0, 0.0, false, false, false},
+    };
+    for (const auto* busType : {"slk", "afix"}) {
+        for (const auto& test : cases) {
+            SCOPED_TRACE(busType);
+            SCOPED_TRACE(test.minimum);
+            SCOPED_TRACE(test.maximum);
+            SCOPED_TRACE(test.strict);
+            std::vector<std::pair<int, std::string>> messages;
+            auto simulation = readSimXMLFile(std::string(pFlow_test_directory) +
+                                             "continuation_two_bus.xml");
+            ASSERT_NE(simulation, nullptr);
+            auto* swing = simulation->getBus(0);
+            ASSERT_NE(swing, nullptr);
+            swing->set("type", busType);
+            auto* generator = swing->getGen();
+            ASSERT_NE(generator, nullptr);
+            generator->set("pmin", test.minimum);
+            generator->set("pmax", test.maximum);
+            // The second bus provides a voltage reference for the AFIX case.
+            auto* demand = simulation->getBus(1);
+            ASSERT_NE(demand, nullptr);
+            demand->set("type", "pv");
+            demand->add(new Generator("voltage_support"));
+
+            simulation->setLogger([&messages](int level, const std::string& message) {
+                if (message.find("Swing bus") != std::string::npos) {
+                    messages.emplace_back(level, message);
+                }
+            });
+            EXPECT_DOUBLE_EQ(simulation->get("swingpallowance"), 1.0);
+            if (test.strict) {
+                simulation->set("swingpallowance", 0.0);
+            }
+            simulation->setFlag("ignore_reactive_limits");
+
+            const auto previousType = swing->getType();
+            const auto result = simulation->powerflow();
+            EXPECT_EQ(result, test.succeeds ? FUNCTION_EXECUTION_SUCCESS :
+                                              FUNCTION_EXECUTION_FAILURE);
+            EXPECT_EQ(swing->getType(), previousType);
+            EXPECT_DOUBLE_EQ(generator->getPmin(), test.minimum);
+            EXPECT_DOUBLE_EQ(generator->getPmax(), test.maximum);
+            if (test.succeeds) {
+                EXPECT_NEAR(-swing->getGenerationReal(), 0.2, 1e-7);
+            }
+            if (test.warns || !test.succeeds) {
+                ASSERT_EQ(messages.size(), 1U);
+                EXPECT_EQ(messages.front().first,
+                          static_cast<int>(test.warns ? PrintLevel::WARNING : PrintLevel::ERROR));
+                EXPECT_NE(messages.front().second.find("20.000 MW"), std::string::npos);
+            } else {
+                EXPECT_TRUE(messages.empty());
+            }
+        }
+    }
+}
+
+TEST_F(PowerflowSystemTests, PowerAdjustmentPreservesSolvedSwingDispatchWithinThreshold)
+{
+    gds = readSimXMLFile(std::string(pFlow_test_directory) + "continuation_two_bus.xml");
+    ASSERT_NE(gds, nullptr);
+    auto* swing = gds->getBus(0);
+    ASSERT_NE(swing, nullptr);
+    swing->getGen()->set("p", 0.19);
+    gds->setFlag("power_adjust");
+    gds->set("poweradjustthreshold", 0.02);
+    ASSERT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
+    EXPECT_NEAR(swing->getGenerationReal(), -0.2, 1e-7);
+    EXPECT_NEAR(swing->getGenerationReal() + swing->getLinkReal() + swing->getLoadReal(),
+                0.0,
+                1e-7);
+}
+
+TEST_F(PowerflowSystemTests, CoordinatedShuntStepsRejectACrossingAndRestoreSwingLimit)
+{
+    GridDynSimulation simulation;
+    simulation.setFlag("no_powerflow_error_recovery");
+    simulation.set("maxvoltageadjustiterations", 7.0);
+    simulation.set("swingpallowance", 0.0);
+    auto* source = new AcBus("source");
+    source->set("type", "slk");
+    auto* generator = new Generator("source_gen");
+    generator->set("p", 0.05);
+    generator->set("pmin", 0.10);
+    generator->set("q", 1.32);
+    source->add(generator);
+    simulation.add(source);
+
+    std::array<loads::Svd*, 5> banks{};
+    for (size_t index = 0; index < banks.size(); ++index) {
+        auto* terminal = new AcBus("terminal_" + std::to_string(index));
+        simulation.add(terminal);
+        auto* line = new AcLine();
+        line->set("x", 0.2);
+        line->updateBus(source, 1);
+        line->updateBus(terminal, 2);
+        simulation.add(line);
+        auto* demand = new ZipLoad("demand");
+        demand->set("q", 0.25);
+        terminal->add(demand);
+
+        const bool overshoots = index == banks.size() - 1;
+        auto* bank = new loads::Svd("shunt");
+        bank->set("mode", "stepped");
+        bank->set("vmin", overshoots ? 0.95 : 0.98);
+        bank->set("vmax", overshoots ? 0.96 : 1.02);
+        bank->addBlock(overshoots ? 1 : 4, overshoots ? -0.35 : -0.05);
+        terminal->add(bank);
+        banks[index] = bank;
+    }
+
+    auto* dispatchBus = new AcBus("dispatch");
+    dispatchBus->set("type", "pv");
+    simulation.add(dispatchBus);
+    auto* dispatchLink = new AcLine();
+    dispatchLink->set("x", 0.1);
+    dispatchLink->updateBus(source, 1);
+    dispatchLink->updateBus(dispatchBus, 2);
+    simulation.add(dispatchLink);
+    auto* dispatchGenerator = new Generator("dispatch_gen");
+    dispatchGenerator->set("p", 0.15);
+    dispatchGenerator->set("pmin", 0.05);
+    dispatchGenerator->set("pmax", 0.30);
+    dispatchBus->add(dispatchGenerator);
+    auto* dispatchDemand = new ZipLoad("dispatch_demand");
+    dispatchDemand->set("p", 0.20);
+    dispatchBus->add(dispatchDemand);
+
+    for (int solve = 0; solve < 2; ++solve) {
+        SCOPED_TRACE(solve);
+        ASSERT_EQ(simulation.powerflow(), FUNCTION_EXECUTION_SUCCESS);
+        for (size_t index = 0; index < banks.size(); ++index) {
+            const auto* bank = banks[index];
+            const auto* terminal = simulation.getBus(static_cast<index_t>(index + 1));
+            ASSERT_NE(terminal, nullptr);
+            EXPECT_NEAR(bank->get("yq"), index == banks.size() - 1 ? 0.0 : -0.2, 1e-9);
+            EXPECT_NEAR(terminal->getLoadReactive() + terminal->getLinkReactive(), 0.0, 1e-7);
+        }
+        EXPECT_NEAR(source->getGenerationReal(), -0.10, 1e-5);
+        EXPECT_NEAR(dispatchGenerator->getRealPower(), -0.10, 1e-7);
+        EXPECT_NEAR(source->getGenerationReal() + source->getLinkReal(), 0.0, 1e-7);
+    }
+}
+
+TEST_F(PowerflowSystemTests, AcJacobianCoordinatesShuntAndVoltageTapOnCoupledBuses)
+{
+    GridDynSimulation simulation;
+    simulation.setFlag("no_powerflow_error_recovery");
+    auto* source = new AcBus("source");
+    auto* shuntBus = new AcBus("shunt_bus");
+    auto* tapBus = new AcBus("tap_bus");
+    source->set("type", "slk");
+    auto* generator = new Generator("gen");
+    generator->set("q", 0.528);
+    source->add(generator);
+    for (auto* bus : {source, shuntBus, tapBus}) {
+        simulation.add(bus);
+    }
+    for (auto* bus : {shuntBus, tapBus}) {
+        auto* demand = new ZipLoad("demand");
+        demand->set("q", 0.25);
+        bus->add(demand);
+    }
+    for (const auto& [from, to, reactance] :
+         {std::tuple{source, shuntBus, 0.2}, std::tuple{shuntBus, tapBus, 1.0}}) {
+        auto* line = new AcLine(0.0, reactance);
+        line->updateBus(from, 1);
+        line->updateBus(to, 2);
+        simulation.add(line);
+    }
+    auto* shunt = new loads::Svd("bank");
+    shunt->set("mode", "stepped");
+    shunt->set("vmin", 0.98);
+    shunt->set("vmax", 1.02);
+    shunt->addBlock(1, -0.19);
+    shuntBus->add(shunt);
+
+    auto* tap = new links::AdjustableTransformer(0.0, 0.2, "tap");
+    tap->updateBus(source, 1);
+    tap->updateBus(tapBus, 2);
+    tap->set("mode", "voltage");
+    tap->setControlBus(tapBus);
+    tap->set("tap", 1.0);
+    tap->set("stepsize", 0.05);
+    tap->set("mintap", 0.95);
+    tap->set("maxtap", 1.05);
+    tap->set("min", 0.98);
+    tap->set("max", 1.02);
+    simulation.add(tap);
+    std::string coordinated;
+    simulation.setLogger([&](int, const std::string& message) {
+        if (message.find("AC Jacobian coordinated") != std::string::npos) {
+            coordinated += message;
+        }
+    });
+
+    ASSERT_EQ(simulation.powerflow(), FUNCTION_EXECUTION_SUCCESS);
+    EXPECT_NE(coordinated.find("1 shunt and 1 tap"), std::string::npos);
+    EXPECT_NEAR(shunt->get("yq"), -0.19, 1e-9);
+    EXPECT_NEAR(tap->get("tap"), 0.95, 1e-9);
+    for (const auto* bus : {shuntBus, tapBus}) {
+        EXPECT_GE(bus->getVoltage(), 0.98);
+        EXPECT_LE(bus->getVoltage(), 1.02);
+        EXPECT_NEAR(bus->getLoadReactive() + bus->getLinkReactive(), 0.0, 1e-7);
+    }
 }
 
 /** test to make sure the basic power flow loads and runs*/

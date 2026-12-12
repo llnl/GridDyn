@@ -15,6 +15,7 @@
 #include "griddyn/links/AdjustableTransformer.h"
 #include "griddyn/links/LccDcLine.h"
 #include "griddyn/links/RawDcLine.h"
+#include "griddyn/loads/Svd.h"
 #include "griddyn/primary/AcBus.h"
 #include <algorithm>
 #include <array>
@@ -23,12 +24,15 @@
 #include <fstream>
 #include <functional>
 #include <gtest/gtest.h>
+#include <limits>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <print>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 // test case for CoreObject object
 
@@ -40,10 +44,10 @@ using namespace gmlc::utilities;
 
 class InputTests: public GridDynSimulationTestFixture, public ::testing::Test {};
 
-struct TemporaryRawFile {
+struct TemporaryCaseFile {
     std::filesystem::path path;
 
-    ~TemporaryRawFile()
+    ~TemporaryCaseFile()
     {
         std::error_code error;
         std::filesystem::remove(path, error);
@@ -52,8 +56,8 @@ struct TemporaryRawFile {
 
 TEST_F(InputTests, RawImportWarnsWhenCoreSectionMarkersAreMissing)
 {
-    const TemporaryRawFile rawFile{std::filesystem::temp_directory_path() /
-                                   "griddyn_raw_missing_sections.raw"};
+    const TemporaryCaseFile rawFile{std::filesystem::temp_directory_path() /
+                                    "griddyn_raw_missing_sections.raw"};
     {
         std::ofstream output(rawFile.path);
         ASSERT_TRUE(output.is_open());
@@ -82,8 +86,8 @@ TEST_F(InputTests, RawImportWarnsWhenCoreSectionMarkersAreMissing)
 
 TEST_F(InputTests, RawImportWarnsWhenUnsupportedSectionsContainRecords)
 {
-    const TemporaryRawFile rawFile{std::filesystem::temp_directory_path() /
-                                   "griddyn_raw_unsupported_section.raw"};
+    const TemporaryCaseFile rawFile{std::filesystem::temp_directory_path() /
+                                    "griddyn_raw_unsupported_section.raw"};
     {
         std::ofstream output(rawFile.path);
         ASSERT_TRUE(output.is_open());
@@ -431,6 +435,7 @@ TEST_F(InputTests, PssERawLccResistiveLinePowerFlow)
     EXPECT_GT(line->getReactivePower(2), 0.0);
     EXPECT_DOUBLE_EQ(blocked->getRealPower(1), 0.0);
     EXPECT_DOUBLE_EQ(blocked->getReactivePower(2), 0.0);
+    EXPECT_EQ(blocked->getString("dc_limiting_condition"), "blocked");
 }
 
 TEST_F(InputTests, EpcLccPairsConverterRecordsWithDcLine)
@@ -464,6 +469,286 @@ TEST_F(InputTests, AuxLccHoldsCurrentAndCompoundedVoltage)
     EXPECT_NEAR(line->get("rectifier_dc_voltage", units::kV), 102.0, 1e-8);
     EXPECT_NEAR(line->get("inverter_dc_voltage", units::kV), 98.0, 1e-8);
     EXPECT_NEAR(line->get("dc_line_loss", units::MW), 1.6, 1e-8);
+    EXPECT_NEAR(line->get("dc_requested_current", units::A), 400.0, 1e-8);
+    EXPECT_NEAR(line->get("dc_achieved_voltage", units::kV), 100.0, 1e-8);
+    EXPECT_EQ(line->getString("dc_control_mode"), "current");
+}
+
+TEST_F(InputTests, AuxSystemBaseTransformerAndNativeShuntFields)
+{
+    const TemporaryCaseFile file{std::filesystem::temp_directory_path() /
+                                 "griddyn_aux_system_base_voltage_controls.aux"};
+    {
+        std::ofstream output(file.path);
+        ASSERT_TRUE(output.is_open());
+        output << R"(DATA (Bus, [BusNum, BusName, BusNomVolt, BusPUVolt, BusAngle, BusSlack])
+{
+  1 "SOURCE" 230 1.0 0.0 YES
+  2 "LOAD" 115 1.0 0.0 NO
+}
+DATA (Gen, [BusNum, GenID, GenStatus, GenMW, GenMVR, GenMVRMin, GenMVRMax])
+{
+  1 "1" Closed 0.06446 25.38810 -100 100
+}
+DATA (Load, [BusNum, LoadID, LoadStatus, LoadSMW, LoadSMVR])
+{
+  2 "1" Closed 0 25
+}
+DATA (Branch, [BusNum, BusNum:1, LineCircuit, LineStatus, BranchDeviceType, LineR, LineX])
+{
+  1 2 "1" Closed Transformer 0.01 0.2
+}
+DATA (Transformer, [BusNum, BusNum:1, LineCircuit, LineTap, XFMVABase])
+{
+  1 2 "1" 1.0 50
+}
+DATA (Shunt, [BusNum, ShuntID, SSStatus, SSCMode, SSRegNum, SSVHigh, SSVLow, SSNMVR,
+              SSBlockNumSteps, SSBlockMVarPerStep, SSBlockNumSteps:1, SSBlockMVarPerStep:1,
+              SSRegulates, AutoControl])
+{
+  2 "1" Closed Discrete 2 1.010 0.985 0 1 5 1 20 Volt YES
+  2 "2" Closed Discrete 2 1.005 1.001 1 1 50 0 0 Volt NO
+}
+)";
+    }
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, file.path.string()));
+    gds->setFlag("no_powerflow_error_recovery");
+    const auto* transformer = dynamic_cast<const AcLine*>(gds->getLink(0));
+    ASSERT_NE(transformer, nullptr);
+    EXPECT_DOUBLE_EQ(transformer->get("r"), 0.01);
+    EXPECT_DOUBLE_EQ(transformer->get("x"), 0.20);
+    auto* bus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+    ASSERT_NE(bus, nullptr);
+    ASSERT_EQ(bus->getInt("loadcount"), 3);
+    const auto* bank = dynamic_cast<const loads::Svd*>(bus->getLoad(1));
+    ASSERT_NE(bank, nullptr);
+    const auto* fixed = dynamic_cast<const ZipLoad*>(bus->getLoad(2));
+    ASSERT_NE(fixed, nullptr);
+    EXPECT_EQ(dynamic_cast<const loads::Svd*>(fixed), nullptr);
+    ASSERT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
+    EXPECT_GE(bus->getVoltage(), 0.985);
+    EXPECT_LE(bus->getVoltage(), 1.010);
+    EXPECT_NEAR(bank->get("yq", units::MVAR), -25.0, 1e-9);
+    EXPECT_NEAR(fixed->get("yq", units::MVAR), -1.0, 1e-9);
+    EXPECT_NEAR(bus->getLoadReactive() + bus->getLinkReactive(), 0.0, 1e-7);
+}
+
+namespace {
+using Lcc = links::LccDcLine;
+
+Lcc::Converter referenceLccConverter(double noLoadKv)
+{
+    return {.bridges = 1,
+            .valveBaseKv = noLoadKv * std::numbers::pi / (3.0 * std::numbers::sqrt2),
+            .maxTap = 1.25,
+            .minAngleDeg = 30.0};
+}
+
+Lcc* addLccReferenceCase(GridDynSimulation& simulation,
+                         const Lcc::Data& data,
+                         double rectifierVoltage = 1.0)
+{
+    auto* rectifier = new AcBus("rectifier");
+    auto* inverter = new AcBus("inverter");
+    for (auto* bus : {rectifier, inverter}) {
+        const auto voltage = bus == rectifier ? rectifierVoltage : 1.0;
+        bus->set("type", "swing");
+        bus->set("vtarget", voltage);
+        bus->set("voltage", voltage);
+        simulation.add(bus);
+    }
+    auto* line = new Lcc("lcc_reference", data);
+    line->updateBus(rectifier, 1);
+    line->updateBus(inverter, 2);
+    simulation.add(line);
+    simulation.setFlag("no_powerflow_adjustments", true);
+    return line;
+}
+}  // namespace
+
+TEST_F(InputTests, LccAtMaximumTapStillMeetsVoltageOrder)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    const auto converter = referenceLccConverter(180.0);
+    const auto* line = addLccReferenceCase(*gds,
+                                           {.converters = {converter, converter},
+                                            .control = Lcc::Control::Current,
+                                            .resistanceOhm = 10.0,
+                                            .order = 0.5,
+                                            .scheduledVoltageKv = 100.0});
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_NEAR(line->get("dc_achieved_voltage", units::kV), 100.0, 1e-9);
+    EXPECT_NEAR(line->get("dc_achieved_mw", units::MW), 52.5, 1e-9);
+    EXPECT_DOUBLE_EQ(line->get("rectifier_tap"), 1.25);
+    EXPECT_DOUBLE_EQ(line->get("inverter_tap"), 1.25);
+    EXPECT_EQ(line->getString("dc_limiting_condition"), "rectifier_max_tap, inverter_max_tap");
+}
+
+TEST_F(InputTests, LccAtMinimumInverterAngleLowersVoltage)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    const auto* line = addLccReferenceCase(*gds,
+                                           {.converters = {referenceLccConverter(180.0),
+                                                           referenceLccConverter(100.0)},
+                                            .control = Lcc::Control::Current,
+                                            .resistanceOhm = 10.0,
+                                            .order = 0.5,
+                                            .scheduledVoltageKv = 100.0});
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_NEAR(line->get("dc_achieved_voltage", units::kV), 50.0 * std::numbers::sqrt3, 1e-9);
+    EXPECT_NEAR(line->get("dc_current", units::A), 500.0, 1e-9);
+    EXPECT_NEAR(line->get("gamma", units::deg), 30.0, 1e-9);
+    EXPECT_DOUBLE_EQ(line->get("inverter_tap"), 1.0);
+    const auto limit = line->getString("dc_limiting_condition");
+    EXPECT_NE(limit.find("inverter_voltage"), std::string::npos);
+    EXPECT_NE(limit.find("inverter_min_angle"), std::string::npos);
+    EXPECT_NE(limit.find("inverter_min_tap"), std::string::npos);
+}
+
+TEST_F(InputTests, LccLowVoltageSwitchAndCurrentMargin)
+{
+    // At 1 pu the rectifier can produce at most 110 kV at its minimum angle and tap.
+    // The 120 MW order at 100 kV implies 1 kA before voltage mode switching.
+    const Lcc::Data data{.converters = {referenceLccConverter(220.0 / std::numbers::sqrt3),
+                                        referenceLccConverter(180.0)},
+                         .control = Lcc::Control::RectifierPower,
+                         .resistanceOhm = 20.0,
+                         .order = 120.0,
+                         .scheduledVoltageKv = 100.0,
+                         .currentMargin = 0.1,
+                         .switchVoltageKv = 95.0};
+    gds = std::make_unique<GridDynSimulation>();
+    const auto* limited = addLccReferenceCase(*gds, data);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_EQ(limited->getString("dc_requested_mode"), "rectifier_power");
+    EXPECT_EQ(limited->getString("dc_control_mode"), "current");
+    EXPECT_DOUBLE_EQ(limited->get("dc_requested_mw", units::MW), 120.0);
+    EXPECT_NEAR(limited->get("dc_requested_current", units::A), 1000.0, 1e-9);
+    EXPECT_NEAR(limited->get("dc_current_order", units::A), 1200.0, 1e-9);
+    EXPECT_NEAR(limited->get("dc_current", units::A), 1080.0, 1e-9);
+    EXPECT_NEAR(limited->get("dc_achieved_voltage", units::kV), 88.4, 1e-9);
+    EXPECT_NEAR(limited->get("dc_achieved_mw", units::MW), 118.8, 1e-9);
+    EXPECT_NEAR(limited->get("alpha", units::deg), 30.0, 1e-9);
+    const auto limit =
+        std::get<std::string>(gds->getActionValue("lcc_reference:dc_limiting_condition"));
+    EXPECT_NE(limit.find("current_reduced"), std::string::npos);
+    EXPECT_NE(limit.find("low_voltage_switch"), std::string::npos);
+    EXPECT_NE(limit.find("rectifier_min_angle"), std::string::npos);
+
+    auto recovered = std::make_unique<GridDynSimulation>();
+    const auto* normal = addLccReferenceCase(*recovered, data, 1.2);
+    ASSERT_EQ(recovered->powerflow(), 0);
+    EXPECT_EQ(normal->getString("dc_control_mode"), "rectifier_power");
+    EXPECT_NEAR(normal->get("dc_achieved_voltage", units::kV), 100.0, 1e-9);
+    EXPECT_NEAR(normal->get("dc_achieved_mw", units::MW), 120.0, 1e-9);
+}
+
+TEST_F(InputTests, LccInverterOrderAboveCompoundedVoltagePowerCeiling)
+{
+    // With 100 ohms of compounding, inverter power is I*(100 - 100*I).
+    // Its maximum is 25 MW at 0.5 kA even with ample converter voltage.
+    gds = std::make_unique<GridDynSimulation>();
+    const auto converter = referenceLccConverter(180.0);
+    const auto* line = addLccReferenceCase(*gds,
+                                           {.converters = {converter, converter},
+                                            .control = Lcc::Control::InverterPower,
+                                            .resistanceOhm = 100.0,
+                                            .order = 30.0,
+                                            .scheduledVoltageKv = 100.0,
+                                            .compoundingOhm = 100.0});
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_DOUBLE_EQ(line->get("dc_requested_mw", units::MW), 30.0);
+    EXPECT_NEAR(line->get("dc_achieved_mw", units::MW), 25.0, 1e-9);
+    EXPECT_NEAR(line->get("dc_current", units::A), 500.0, 1e-9);
+    EXPECT_NE(line->getString("dc_limiting_condition").find("power_ceiling"), std::string::npos);
+}
+
+TEST_F(InputTests, LccReportsInfeasibleOperatingPoint)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    const auto converter = referenceLccConverter(100.0);
+    const auto* line = addLccReferenceCase(*gds,
+                                           {.converters = {converter, converter},
+                                            .control = Lcc::Control::Current,
+                                            .resistanceOhm = 100.0,
+                                            .order = 1.0,
+                                            .scheduledVoltageKv = 100.0});
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_EQ(line->getString("dc_requested_mode"), "current");
+    EXPECT_EQ(line->getString("dc_control_mode"), "blocked");
+    EXPECT_EQ(line->getString("dc_limiting_condition"), "infeasible");
+    EXPECT_DOUBLE_EQ(line->get("dc_requested_current", units::A), 1000.0);
+    EXPECT_DOUBLE_EQ(line->get("dc_current", units::A), 0.0);
+}
+
+TEST_F(InputTests, RawLccExportRoundTripPreservesPowerFlow)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "psse_lcc_pflow.raw");
+    ASSERT_EQ(gds->powerflow(), 0);
+    const TemporaryCaseFile exported{std::filesystem::temp_directory_path() /
+                                     "griddyn_lcc_roundtrip.raw"};
+    stringVec warnings;
+    ASSERT_TRUE(saveRawCase(gds.get(), exported.path.string(), &warnings));
+    EXPECT_TRUE(warnings.empty());
+    auto imported = std::make_unique<GridDynSimulation>();
+    loadFile(imported, exported.path.string());
+    ASSERT_EQ(imported->powerflow(), 0);
+    ASSERT_EQ(imported->getInt("totallinkcount"), 3);
+    const auto* original = dynamic_cast<const Lcc*>(gds->getLink(1));
+    const auto* saved = dynamic_cast<const Lcc*>(imported->find("Two-terminal LCC power flow_psse_dc_1"));
+    const auto* blocked = dynamic_cast<const Lcc*>(imported->find("Two-terminal LCC power flow_psse_dc_2"));
+    ASSERT_NE(original, nullptr);
+    ASSERT_NE(saved, nullptr);
+    ASSERT_NE(blocked, nullptr);
+    EXPECT_FALSE(blocked->isConnected());
+    EXPECT_EQ(saved->getData().control, original->getData().control);
+    EXPECT_DOUBLE_EQ(saved->getData().currentMargin, original->getData().currentMargin);
+    EXPECT_DOUBLE_EQ(saved->getData().switchVoltageKv, original->getData().switchVoltageKv);
+    EXPECT_EQ(saved->getBus(1)->getUserID(), 101);
+    EXPECT_EQ(saved->getBus(2)->getUserID(), 7077);
+    for (auto field : {"dc_current",
+                       "rectifier_dc_voltage",
+                       "inverter_dc_voltage",
+                       "dc_line_loss",
+                       "rectifier_mw",
+                       "inverter_mw",
+                       "rectifier_mvar",
+                       "inverter_mvar"}) {
+        EXPECT_NEAR(saved->get(field), original->get(field), 1e-6) << field;
+    }
+}
+
+TEST_F(InputTests, MatPowerExportPreservesSolvedLccTerminalEquivalent)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "psse_lcc_pflow.raw");
+    ASSERT_EQ(gds->powerflow(), 0);
+    const TemporaryCaseFile exported{std::filesystem::temp_directory_path() /
+                                     "griddyn_lcc_equivalent.m"};
+    stringVec warnings;
+    ASSERT_TRUE(saveMatPowerCase(gds.get(), exported.path.string(), &warnings));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& message) {
+        return message.find("fixed MATPOWER DC operating point") != std::string::npos;
+    }));
+    auto imported = std::make_unique<GridDynSimulation>();
+    loadFile(imported, exported.path.string());
+    ASSERT_EQ(imported->powerflow(), 0);
+    const auto* original = dynamic_cast<const Lcc*>(gds->getLink(1));
+    const auto* saved = dynamic_cast<const links::RawDcLine*>(imported->find("matpower_dc_1"));
+    const auto* blocked = dynamic_cast<const links::RawDcLine*>(imported->find("matpower_dc_2"));
+    ASSERT_NE(original, nullptr);
+    ASSERT_NE(saved, nullptr);
+    ASSERT_NE(blocked, nullptr);
+    EXPECT_FALSE(blocked->isConnected());
+    EXPECT_EQ(saved->getBus(1)->getUserID(), 101);
+    EXPECT_EQ(saved->getBus(2)->getUserID(), 7077);
+    for (const index_t terminal : {1, 2}) {
+        EXPECT_NEAR(saved->getRealPower(terminal), original->getRealPower(terminal), 1e-9);
+        EXPECT_NEAR(saved->getReactivePower(terminal), original->getReactivePower(terminal), 1e-9);
+    }
+    EXPECT_NEAR(saved->getLoss(), original->getLoss(), 1e-9);
 }
 
 TEST_F(InputTests, MatPowerDcLineScheduledFlowAndReactiveLimits)
@@ -477,6 +762,8 @@ TEST_F(InputTests, MatPowerDcLineScheduledFlowAndReactiveLimits)
     ASSERT_NE(disabled, nullptr);
     ASSERT_NE(forward, nullptr);
     ASSERT_NE(reverse, nullptr);
+    EXPECT_EQ(forward->getReactiveLimits(2).first, -std::numeric_limits<double>::infinity());
+    EXPECT_EQ(forward->getReactiveLimits(2).second, std::numeric_limits<double>::infinity());
     EXPECT_FALSE(disabled->isEnabled());
     EXPECT_FALSE(disabled->isConnected());
 
@@ -492,6 +779,30 @@ TEST_F(InputTests, MatPowerDcLineScheduledFlowAndReactiveLimits)
     EXPECT_NEAR(reverse->getRealPower(2), 11.5 / 50.0, 1e-10);
     EXPECT_NEAR(reverse->getReactivePower(2), -5.0 / 50.0, 1e-8);
     EXPECT_LT(reverse->getBus(2)->getVoltage(), 1.15);
+
+    const TemporaryCaseFile exported{std::filesystem::temp_directory_path() /
+                                     "griddyn_scheduled_dc_roundtrip.m"};
+    stringVec warnings;
+    ASSERT_TRUE(saveMatPowerCase(gds.get(), exported.path.string(), &warnings));
+    EXPECT_TRUE(warnings.empty());
+    auto imported = std::make_unique<GridDynSimulation>();
+    loadFile(imported, exported.path.string());
+    ASSERT_EQ(imported->powerflow(), 0);
+    for (const auto* original : {disabled, forward, reverse}) {
+        const auto* saved =
+            dynamic_cast<const links::RawDcLine*>(imported->find(original->getName()));
+        ASSERT_NE(saved, nullptr);
+        EXPECT_EQ(saved->isConnected(), original->isConnected());
+        EXPECT_EQ(saved->getActiveLimits(), original->getActiveLimits());
+        EXPECT_NEAR(saved->getLoss(), original->getLoss(), 1e-9);
+        for (const index_t terminal : {1, 2}) {
+            EXPECT_NEAR(saved->getRealPower(terminal), original->getRealPower(terminal), 1e-9);
+            EXPECT_NEAR(saved->getReactivePower(terminal),
+                        original->getReactivePower(terminal),
+                        1e-9);
+            EXPECT_EQ(saved->getReactiveLimits(terminal), original->getReactiveLimits(terminal));
+        }
+    }
 }
 
 TEST_F(InputTests, PssERawBranchTerminalShunts)
@@ -621,6 +932,50 @@ TEST_F(InputTests, PssERawWarnsForLargeMbaseMismatch)
         loadFile(gds, std::string(INPUT_TEST_DIRECTORY) + "raw_generator_mbase_warning.raw"));
 
     EXPECT_EQ(gds->getInt("warncount"), 1);
+}
+
+TEST_F(InputTests, PssERawFixedReactiveGeneratorsDoNotHoldBusVoltage)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    ReaderInfo info;
+    addFlags(info, "use_generator_voltage_targets");
+    ASSERT_NO_THROW(loadFile(gds, INPUT_TEST_DIRECTORY "raw_fixed_q_generators.raw", &info));
+
+    const auto* fixed = dynamic_cast<AcBus*>(gds->findByUserID("bus", 2));
+    const auto* mixed = dynamic_cast<AcBus*>(gds->findByUserID("bus", 3));
+    const auto* terminal = dynamic_cast<AcBus*>(gds->findByUserID("bus", 4));
+    ASSERT_NE(fixed, nullptr);
+    ASSERT_NE(mixed, nullptr);
+    ASSERT_NE(terminal, nullptr);
+    ASSERT_NE(fixed->getGen(), nullptr);
+    ASSERT_NE(mixed->getGen(0), nullptr);
+    ASSERT_NE(mixed->getGen(1), nullptr);
+    const auto* internal = dynamic_cast<GridBus*>(gds->find("TRANSFORMER_Gen_1_TXBUS"));
+    ASSERT_NE(internal, nullptr);
+    ASSERT_NE(internal->getGen(), nullptr);
+    EXPECT_FALSE(internal->getGen()->checkFlag(REMOTE_VOLTAGE_CONTROL));
+    EXPECT_FALSE(internal->getGen()->checkFlag(LOCAL_VOLTAGE_CONTROL));
+
+    ASSERT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
+    EXPECT_EQ(fixed->getType(), GridBus::BusType::PQ);
+    EXPECT_EQ(fixed->voltageControlCount(), 0);
+    EXPECT_DOUBLE_EQ(fixed->getGen()->get("qmin", units::MVAR), 0.0);
+    EXPECT_DOUBLE_EQ(fixed->getGen()->get("qmax", units::MVAR), 0.0);
+    EXPECT_DOUBLE_EQ(fixed->getGen()->getReactivePower(), 0.0);
+    EXPECT_LT(fixed->getVoltage(), 1.0);
+
+    EXPECT_EQ(mixed->getType(), GridBus::BusType::PV);
+    EXPECT_EQ(mixed->voltageControlCount(), 1);
+    EXPECT_NEAR(mixed->getVoltage(), 1.01, 1e-8);
+    EXPECT_NEAR(-mixed->getGen(0)->getReactivePower() * 100.0, 3.0, 1e-9);
+    EXPECT_NEAR(mixed->getGen(1)->get("qmax", units::MVAR), 9999.0, 1e-9);
+    EXPECT_DOUBLE_EQ(mixed->getGen(1)->get("qmin", units::MVAR), 0.0);
+    EXPECT_EQ(terminal->getType(), GridBus::BusType::PQ);
+    for (const auto* bus : {fixed, mixed, terminal}) {
+        EXPECT_NEAR(bus->getGenerationReactive() + bus->getLoadReactive() + bus->getLinkReactive(),
+                    0.0,
+                    1e-7);
+    }
 }
 
 TEST_F(InputTests, PssERawSingleRemoteVoltageControl)
@@ -776,6 +1131,177 @@ TEST_F(InputTests, PssERawRemoteSwitchedShuntGroupsAreUnsupported)
     }
 }
 
+TEST_F(InputTests, RawContinuousShuntTakesOverAtGeneratorReactiveLimit)
+{
+    const TemporaryCaseFile rawFile{std::filesystem::temp_directory_path() /
+                                    "griddyn_raw_continuous_shunt.raw"};
+    {
+        std::ofstream output(rawFile.path);
+        ASSERT_TRUE(output.is_open());
+        output << R"(0,100.0,33,0,1,60.0
+Continuous shunt at a generator bus
+Inductive and capacitive blocks
+1,'SOURCE',230.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+2,'REGULATED',230.0,2,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+0 / END OF BUS DATA, BEGIN LOAD DATA
+2,'1',1,1,1,0.0,10.0,0.0,0.0,0.0,0.0,1,1
+0 / END OF LOAD DATA, BEGIN FIXED SHUNT DATA
+0 / END OF FIXED SHUNT DATA, BEGIN GENERATOR DATA
+1,'1',0,0,10000,-10000,1,0,100,0,0.1,0,0,1,1,100,100,0
+2,'1',0,0,25,-20,1,0,100,0,0.1,0,0,1,1,100,100,0
+0 / END OF GENERATOR DATA, BEGIN BRANCH DATA
+1,2,'1',0,0.5,0,100,100,100,0,0,0,0,1,1,0,1,1
+0 / END OF BRANCH DATA, BEGIN TRANSFORMER DATA
+0 / END OF TRANSFORMER DATA, BEGIN SWITCHED SHUNT DATA
+1,1,0,1,0,0,0,100,' ',10,1,10
+2,2,0,1,0.99,0.99,0,100,' ',2,1,-30,1,30
+0 / END OF SWITCHED SHUNT DATA
+Q
+)";
+    }
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, rawFile.path.string()));
+    const auto* source = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1));
+    ASSERT_NE(source, nullptr);
+    const auto* fixedShunt = source->getLoad();
+    ASSERT_NE(fixedShunt, nullptr);
+    auto* bus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+    ASSERT_NE(bus, nullptr);
+    auto* demand = bus->getLoad();
+    auto* generator = bus->getGen();
+    ASSERT_NE(demand, nullptr);
+    ASSERT_NE(generator, nullptr);
+    auto* shunt = dynamic_cast<loads::Svd*>(bus->getLoad(1));
+    ASSERT_NE(shunt, nullptr);
+
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_EQ(bus->getType(), GridBus::BusType::PV);
+    EXPECT_NEAR(bus->getVoltage(), 1.0, 1e-8);
+    EXPECT_NEAR(shunt->get("yq"), -0.02, 1e-8);
+    EXPECT_NEAR(fixedShunt->get("yq"), -0.1, 1e-8);
+
+    demand->set("q", 0.5);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_EQ(bus->getType(), GridBus::BusType::PQ);
+    EXPECT_NEAR(bus->getVoltage(), 0.99, 1e-8);
+    EXPECT_NEAR(generator->getReactivePower(), -0.25, 1e-8);
+    const auto lineDemand = 0.99 * (0.99 - 1.0) / 0.5;
+    EXPECT_NEAR(shunt->get("yq"), (0.25 - 0.5 - lineDemand) / (0.99 * 0.99), 1e-8);
+}
+
+TEST_F(InputTests, EpcParallelContinuousShuntsHoldVoltageAndRespectCombinedLimit)
+{
+    const TemporaryCaseFile epcFile{std::filesystem::temp_directory_path() /
+                                    "griddyn_epc_parallel_continuous_shunts.epc"};
+    {
+        std::ofstream output(epcFile.path);
+        ASSERT_TRUE(output.is_open());
+        output << R"(title
+Parallel continuous shunts
+!
+solution parameters
+sbase 100.0
+!
+bus data [2]
+1 "Source" 230 : 0 1.0 1.0 0 1 1 1.2 0.8
+2 "Regulated" 230 : 1 1.03 1.0 0 1 1 1.2 0.8
+branch data [1]
+1 "Source" 230 2 "Regulated" 230 "1" 1 "Line" : 1 0.0 0.1 0 0 0 0 0 0 1
+svd data [3]
+2 "Regulated" 230 "1" "Bank A" : 1 2 2 "Regulated" 230 1 1 0 0.1 0 0 0.0025 -0.1 0.12
+2 "Regulated" 230 "2" "Bank B" : 1 2 2 "Regulated" 230 1 1 0 0.07 0 0 0.0025 -0.1 0.23
+2 "Regulated" 230 "3" "Offline" : 0 2 2 "Regulated" 230 1 1 0 0.7 0 0 0.0025 -1.0 1.0
+end
+)";
+    }
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, epcFile.path.string()));
+    auto* source = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1));
+    ASSERT_NE(source, nullptr);
+    source->add(new Generator("supply"));
+    auto* bus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+    ASSERT_NE(bus, nullptr);
+    auto* shunt = dynamic_cast<loads::Svd*>(bus->getLoad());
+    ASSERT_NE(shunt, nullptr);
+    EXPECT_EQ(bus->getInt("loadcount"), 2);
+    EXPECT_NEAR(shunt->get("yq"), -0.17, 1e-12);
+
+    auto* demand = new ZipLoad("demand");
+    bus->add(demand);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_NEAR(bus->getVoltage(), 1.03, 1e-8);
+    EXPECT_NEAR(shunt->get("yq"), (1.0 - 1.03) / (0.1 * 1.03), 1e-8);
+
+    demand->set("q", 0.3);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_LT(bus->getVoltage(), 1.03);
+    EXPECT_NEAR(shunt->get("yq"), -0.35, 1e-8);
+
+    demand->set("q", 0.0);
+    ASSERT_EQ(gds->powerflow(), 0);
+    EXPECT_NEAR(bus->getVoltage(), 1.03, 1e-8);
+}
+
+TEST_F(InputTests, RawContinuousBanksRespectDifferentVoltageTargetsAtOneBus)
+{
+    const TemporaryCaseFile rawFile{std::filesystem::temp_directory_path() /
+                                    "griddyn_raw_parallel_continuous_banks.raw"};
+    {
+        std::ofstream output(rawFile.path);
+        ASSERT_TRUE(output.is_open());
+        output << R"(0,100.0,33,0,1,60.0
+Co-located continuous banks
+Each bank supplies a distinct part of the combined voltage response.
+1,'SOURCE',230.0,3,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+2,'REGULATED',230.0,1,1,1,1,1.0,0.0,1.1,0.9,1.1,0.9
+0 / END OF BUS DATA, BEGIN LOAD DATA
+2,'1',1,1,1,0.0,3.0,0.0,0.0,0.0,0.0,1,1
+0 / END OF LOAD DATA, BEGIN FIXED SHUNT DATA
+0 / END OF FIXED SHUNT DATA, BEGIN GENERATOR DATA
+1,'1',0,0,100,-100,1,0,100,0,0.1,0,0,1,1,100,100,0
+0 / END OF GENERATOR DATA, BEGIN BRANCH DATA
+1,2,'1',0,0.5,0,100,100,100,0,0,0,0,1,1,0,1,1
+0 / END OF BRANCH DATA, BEGIN TRANSFORMER DATA
+0 / END OF TRANSFORMER DATA, BEGIN SWITCHED SHUNT DATA
+2,2,0,1,0.99,0.99,0,100,' ',1,1,3
+2,2,0,1,1.01,1.01,0,100,' ',2,1,7
+0 / END OF SWITCHED SHUNT DATA
+Q
+)";
+    }
+    gds = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(gds, rawFile.path.string()));
+    gds->setFlag("no_powerflow_error_recovery");
+    auto* bus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+    ASSERT_NE(bus, nullptr);
+    ASSERT_EQ(bus->getInt("loadcount"), 2);
+    auto* demand = bus->getLoad();
+    const auto* shunt = dynamic_cast<loads::Svd*>(bus->getLoad(1));
+    ASSERT_NE(demand, nullptr);
+    ASSERT_NE(shunt, nullptr);
+    EXPECT_NEAR(shunt->get("yq"), -0.03, 1e-12);
+
+    struct OperatingPoint {
+        double demand;
+        double voltage;
+        double susceptance;
+    };
+    const std::array points{
+        OperatingPoint{0.03, 1.01, -(0.03 + 1.01 * 0.01 / 0.5) / (1.01 * 1.01)},
+        OperatingPoint{0.07, 1.0, -0.07},
+        OperatingPoint{0.10, 0.99, -(0.10 - 0.99 * 0.01 / 0.5) / (0.99 * 0.99)},
+        OperatingPoint{0.20, (2.0 + std::sqrt(4.0 - 4.0 * 1.9 * 0.20)) / 3.8, -0.10},
+    };
+    for (const auto& point : points) {
+        SCOPED_TRACE(point.demand);
+        demand->set("q", point.demand);
+        ASSERT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
+        EXPECT_NEAR(bus->getVoltage(), point.voltage, 1e-7);
+        EXPECT_NEAR(shunt->get("yq"), point.susceptance, 1e-7);
+        EXPECT_NEAR(bus->getLoadReactive() + bus->getLinkReactive(), 0.0, 1e-7);
+    }
+}
+
 TEST_F(InputTests, PssERawTransformerMagnetizingAdmittance)
 {
     gds = std::make_unique<GridDynSimulation>();
@@ -918,11 +1444,13 @@ TEST_F(InputTests, CompareCases)
 struct ExecutionCase {
     std::string_view fileName;
     std::array<int, 4> expectedValues;
+    bool swingLimitViolation = false;
 };
 
 static constexpr std::array<ExecutionCase, 3> EXECUTION_CASES{{
     {.fileName = GRIDDYN_TEST_DIRECTORY "/validation_tests/case4gs.m",
-     .expectedValues = {{0, 4, 4, 0}}},
+     .expectedValues = {{0, 4, 4, 0}},
+     .swingLimitViolation = true},
     // { std::string(MATLAB_TEST_DIRECTORY "d_003.m"), { { 0, 3, 3, 0 } } },
     // { std::string(INPUT_TEST_DIRECTORY "test_mat_dyn.xml"), { { 1, 9, 9, 2 } } },
     {.fileName = INPUT_TEST_DIRECTORY "test_2m4bDyn_inputchange.xml",
@@ -957,7 +1485,13 @@ TEST_F(InputTests, InputExecTest)
             EXPECT_EQ(count, executionCase.expectedValues[3]);
         }
         if (executionCase.expectedValues[0] == 0) {
-            gds->powerflow();
+            if (executionCase.swingLimitViolation) {
+                // case4gs gives the swing generator a 0 MW maximum. Also exercise the
+                // unconstrained power flow used for MATPOWER solution comparisons.
+                EXPECT_EQ(gds->powerflow(), FUNCTION_EXECUTION_FAILURE);
+                gds->setFlag("ignore_bus_limits");
+            }
+            EXPECT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
             requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
         } else if (executionCase.expectedValues[0] == 1) {
             gds->run();

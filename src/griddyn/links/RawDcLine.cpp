@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 
 namespace griddyn::links {
 using units::convert;
@@ -60,6 +61,7 @@ CoreObject* RawDcLine::clone(CoreObject* obj) const
     line->toReactivePower = toReactivePower;
     line->constantLossMW = constantLossMW;
     line->reactiveLimits = reactiveLimits;
+    line->activeLimits = activeLimits;
     line->controlFromVoltage = controlFromVoltage;
     line->controlToVoltage = controlToVoltage;
     return line;
@@ -71,6 +73,18 @@ void RawDcLine::setReactiveLimits(index_t terminal, double minimum, double maxim
         throw InvalidParameterValue("invalid DC line terminal reactive limits");
     }
     reactiveLimits[terminal - 1] = {minimum, maximum};
+}
+
+std::pair<double, double> RawDcLine::getReactiveLimits(index_t terminal) const
+{
+    return reactiveLimits.at(terminal - 1);
+}
+
+void RawDcLine::setActiveLimits(double minimum, double maximum)
+{
+    if (minimum <= maximum) {
+        activeLimits = {minimum, maximum};
+    }
 }
 
 index_t RawDcLine::fromReactiveOffset(const SolverMode& sMode) const

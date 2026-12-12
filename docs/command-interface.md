@@ -162,6 +162,14 @@ the validation and restart boundaries.
 
 ## Power-flow study commands
 
+`--param=swingpallowance=0` enforces the stated swing-bus active-power limits
+in power flow. The default is `1`, which permits a deviation of up to 1% of
+the magnitude of the violated MW limit on an AC `SLK` or `AFIX` bus. GridDyn
+warns when a solved swing output uses this allowance and rejects dispatches
+beyond it. A zero MW bound has zero allowance. The check runs after voltage
+controls and any enabled generation redistribution have settled. Numerical
+roundoff within `1e-5` per unit is accepted in both modes.
+
 ### Contingency analysis
 
 Use `contingency [simplified] <mode> [file [count]]` to run all scenarios or

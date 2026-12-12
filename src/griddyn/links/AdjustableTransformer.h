@@ -7,6 +7,8 @@
 #pragma once
 
 #include "AcLine.h"
+#include <array>
+#include <optional>
 #include <queue>
 #include <string>
 #include <vector>
@@ -114,6 +116,20 @@ which cases the parent of the link is searched for the bus*/
 
     ChangeCode
         powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, CheckLevel level) override;
+    struct VoltageStep {
+        AdjustableTransformer* transformer;
+        const GridBus* controlledBus;
+        double previous;
+        double next;
+        double voltage;
+
+        void apply() const;
+        void restore() const;
+        double voltageDeviation(double value) const;
+        std::array<double, 4> terminalMismatchChange() const;
+    };
+    /** Propose a bounded discrete tap move for an active voltage controller. */
+    std::optional<VoltageStep> proposeVoltageStep();
     void reset(ResetLevels level) override;
 
     void updateLocalCache() override;

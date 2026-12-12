@@ -23,6 +23,7 @@
 #include <cmath>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <queue>
 #include <string>
 #include <vector>
@@ -1304,6 +1305,57 @@ Q1 += tvb * cosTheta1;
     temp = (-2.0 * (b + shuntB2()) * voltage2) - ((g * voltage1 / tap) * sinTheta2) +
         ((b * voltage1 / tap) * cosTheta2);
     matrixDataRef.assignCheckCol(offset, bus2VoltageOffset, temp);
+}
+
+std::optional<AdjustableTransformer::VoltageStep> AdjustableTransformer::proposeVoltageStep()
+{
+    if (cMode != ControlMode::VOLTAGE_CONTROL || opFlags[CONTINUOUS_FLAG] ||
+        opFlags[NO_PFLOW_ADJUSTMENTS] || !isEnabled() || !isConnected() || controlBus == nullptr ||
+        stepSize <= 0.0) {
+        return std::nullopt;
+    }
+    const double voltage = controlBus->getVoltage();
+    const bool targetMode = opFlags[USE_TARGET_MODE];
+    const double low = targetMode ? Vtarget - stepSize / 2.0 : Vmin;
+    const double high = targetMode ? Vtarget + stepSize / 2.0 : Vmax;
+    if (voltage >= low && voltage <= high) {
+        return std::nullopt;
+    }
+    const double next = tap + direction * stepSize * (voltage > high ? 1.0 : -1.0);
+    if (next < minTap - 1e-10 || next > maxTap + 1e-10) {
+        return std::nullopt;
+    }
+    return VoltageStep{this, controlBus, tap, std::clamp(next, minTap, maxTap), voltage};
+}
+
+void AdjustableTransformer::VoltageStep::apply() const
+{
+    transformer->tap = next;
+    transformer->updateLocalCache();
+}
+
+void AdjustableTransformer::VoltageStep::restore() const
+{
+    transformer->tap = previous;
+    transformer->updateLocalCache();
+}
+
+double AdjustableTransformer::VoltageStep::voltageDeviation(double value) const
+{
+    const auto& device = *transformer;
+    if (device.opFlags[USE_TARGET_MODE]) {
+        return (std::max)(std::abs(value - device.Vtarget) - device.stepSize / 2.0, 0.0);
+    }
+    return (std::max)({device.Vmin - value, value - device.Vmax, 0.0});
+}
+
+std::array<double, 4> AdjustableTransformer::VoltageStep::terminalMismatchChange() const
+{
+    const auto before = transformer->linkFlows;
+    apply();
+    const auto after = transformer->linkFlows;
+    restore();
+    return {after.P1 - before.P1, after.Q1 - before.Q1, after.P2 - before.P2, after.Q2 - before.Q2};
 }
 
 ChangeCode AdjustableTransformer::voltageControlAdjust()

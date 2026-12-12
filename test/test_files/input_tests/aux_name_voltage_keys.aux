@@ -1,0 +1,48 @@
+DATA (Bus, [BusName_NomVolt, BusNum, BusName, BusNomVolt, BusPUVolt, BusSlack])
+{
+  "YARD_230.0" 10 "YARD" 230 1.0 YES
+  "YARD_115.0" 20 "YARD" 115 1.0 NO
+}
+
+DATA (Gen, [BusName_NomVolt, GenID, GenStatus, GenMW, GenMVR, GenMVRMin, GenMVRMax])
+{
+  "YARD_230.0" "1" Closed 30 10 -100 100
+}
+
+DATA (Load, [BusName_NomVolt, LoadID, LoadStatus, LoadSMW, LoadSMVR])
+{
+  "YARD_115.0" "1" Closed 30 10
+}
+
+DATA (Shunt, [BusName_NomVolt, ShuntID, SSStatus, SSCMode, SSNMVR,
+             SSVLow, SSVHigh, DesiredVoltage, AutoControl, SSBlockNumSteps, SSBlockMVarPerStep])
+{
+  "YARD_115.0" "1" Closed Continuous 5 0.99 1.05 1.00 YES 1 50
+}
+
+DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineStatus, BranchDeviceType, LineR, LineX])
+{
+  "YARD_230.0" "YARD_115.0" "1" Closed Transformer 0.01 0.10
+}
+
+DATA (Transformer, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineTap])
+{
+  "YARD_230.0" "YARD_115.0" "1" 0.99
+}
+
+DATA (Load, [BusName_NomVolt, LoadID, GenAGCAble, GenFixedCost, GenMWMax, GenMWMin])
+{
+  "YARD_115.0" "1" YES 0 0 0
+}
+
+DATA (Bus, [BusName_NomVolt, BusMCMW])
+{
+  "YARD_230.0" 40
+  "YARD_115.0" 45
+}
+
+DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineMCMVA, LPOPFConstraint])
+{
+  "YARD_230.0" "YARD_115.0" "1" 0 NO
+  "YARD_230.0" "YARD_115.0" "2" 0 NO
+}

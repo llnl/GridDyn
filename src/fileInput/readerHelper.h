@@ -30,6 +30,7 @@ class GridParameter;
 class ReaderInfo;
 class CoreObject;
 class BasicReaderInfo;
+class GridBus;
 class Link;
 
 void validateInputFile(const std::string& fileName);
@@ -44,6 +45,11 @@ void processParamString(GridParameter& param, ReaderInfo& readerInformation);
  *         that area is within parentObject; otherwise parentObject.
  */
 CoreObject* getReaderLinkParent(CoreObject* parentObject, const Link* link);
+
+/** Collect case objects in user ID order, including sparse IDs and nested areas. */
+void getCaseExportObjects(const CoreObject* network,
+                          std::vector<GridBus*>& buses,
+                          std::vector<Link*>& links);
 
 double convertBV(std::string& baseVoltageCode);
 

@@ -7,10 +7,15 @@
 #include "griddyn/Generator.h"
 #include "griddyn/GridArea.h"
 #include "griddyn/GridBus.h"
+#include "griddyn/GridDynSimulation.h"
 #include "griddyn/Link.h"
 #include "griddyn/MatPowerCostCurve.h"
 #include "griddyn/links/AcLine.h"
+#include "griddyn/links/LccDcLine.h"
+#include "griddyn/links/RawDcLine.h"
 #include "griddyn/loads/ZipLoad.h"
+#include "griddyn/primary/DcBus.h"
+#include "readerHelper.h"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -23,6 +28,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace griddyn {
@@ -87,15 +93,15 @@ namespace {
                 return value;
             };
 
-        const auto busCount = static_cast<index_t>(parentObject->get("totalbuscount"));
+        std::vector<GridBus*> caseBuses;
+        std::vector<Link*> caseLinks;
+        getCaseExportObjects(parentObject, caseBuses, caseLinks);
         std::vector<const GridBus*> buses;
         std::unordered_map<const GridBus*, index_t> busNumbers;
         std::unordered_set<index_t> usedBusNumbers;
-        for (index_t index = 1; index <= busCount; ++index) {
-            const auto* bus =
-                dynamic_cast<const GridBus*>(parentObject->findByUserID("bus", index));
-            if (bus == nullptr) {
-                warning("bus slot " + std::to_string(index) + " is not an AC bus and was omitted");
+        for (const auto* bus : caseBuses) {
+            if (dynamic_cast<const DcBus*>(bus) != nullptr) {
+                warning(bus->getName() + " is a standalone DC bus and was omitted");
                 continue;
             }
             index_t busNumber = bus->getUserID();
@@ -371,16 +377,18 @@ namespace {
             output << ((format == CaseFormat::PYPOWER) ? "    ])\n    ppc[\"branch\"] = array([\n" :
                                                          "];\n\nmpc.branch = [\n");
         }
-        const auto linkCount = static_cast<index_t>(parentObject->get("totallinkcount"));
-        for (index_t linkIndex = 1; linkIndex <= linkCount; ++linkIndex) {
-            const auto* link =
-                dynamic_cast<const Link*>(parentObject->findByUserID("link", linkIndex));
-            if (link == nullptr) {
-                continue;
-            }
+        std::vector<const Link*> dcLinks;
+        for (const auto* link : caseLinks) {
             const auto* acLine = dynamic_cast<const AcLine*>(link);
             auto* const bus1 = link->getBus(1);
             auto* const bus2 = link->getBus(2);
+            if (format == CaseFormat::MATPOWER && busNumbers.contains(bus1) &&
+                busNumbers.contains(bus2) &&
+                (dynamic_cast<const links::RawDcLine*>(link) != nullptr ||
+                 dynamic_cast<const links::LccDcLine*>(link) != nullptr)) {
+                dcLinks.push_back(link);
+                continue;
+            }
             if (acLine == nullptr || bus1 == nullptr || bus2 == nullptr ||
                 !busNumbers.contains(bus1) || !busNumbers.contains(bus2)) {
                 warning(link->getName() +
@@ -419,6 +427,100 @@ namespace {
                  maxAngle});
         }
         output << ((format == CaseFormat::PYPOWER) ? "    ])\n    return ppc\n" : "];\n");
+        bool dcHeaderWritten = false;
+        for (const auto* link : dcLinks) {
+            const auto* bus1 = link->getBus(1);
+            const auto* bus2 = link->getBus(2);
+            const auto fromBus = static_cast<double>(busNumbers.at(bus1));
+            const auto toBus = static_cast<double>(busNumbers.at(bus2));
+            const bool inService =
+                link->isEnabled() && link->isConnected() && bus1->isEnabled() && bus2->isEnabled();
+            std::vector<double> values;
+            if (const auto* scheduled = dynamic_cast<const links::RawDcLine*>(link)) {
+                const auto active = scheduled->get("pset", units::MW);
+                const auto loss0 = scheduled->get("loss0", units::MW);
+                const auto loss1 = scheduled->get("lossfraction");
+                const auto fromQ = -scheduled->get("from_q", units::MVAR);
+                const auto toQ = -scheduled->get("to_q", units::MVAR);
+                const auto reactiveBounds = [&](index_t terminal,
+                                                const GridBus* bus,
+                                                double reactive) {
+                    const auto field =
+                        terminal == 1 ? "from_voltage_control" : "to_voltage_control";
+                    if (inService && bus->getBusType() == static_cast<int>(GridBus::BusType::PQ) &&
+                        scheduled->get(field) == 0.0) {
+                        return std::pair{reactive, reactive};
+                    }
+                    const auto [minimum, maximum] = scheduled->getReactiveLimits(terminal);
+                    return std::pair{-maximum * scheduled->basePower(),
+                                     -minimum * scheduled->basePower()};
+                };
+                const auto [minFromQ, maxFromQ] = reactiveBounds(1, bus1, fromQ);
+                const auto [minToQ, maxToQ] = reactiveBounds(2, bus2, toQ);
+                const auto [minP, maxP] = scheduled->getActiveLimits();
+                values = {fromBus,
+                          toBus,
+                          inService ? 1.0 : 0.0,
+                          active,
+                          (active * (1.0 - loss1)) - loss0,
+                          fromQ,
+                          toQ,
+                          scheduled->get("from_vtarget"),
+                          scheduled->get("to_vtarget"),
+                          minP,
+                          maxP,
+                          minFromQ,
+                          maxFromQ,
+                          minToQ,
+                          maxToQ,
+                          loss0,
+                          loss1};
+            } else {
+                const auto* simulation =
+                    dynamic_cast<const GridDynSimulation*>(parentObject->getRoot());
+                if (inService &&
+                    (simulation == nullptr ||
+                     simulation->currentProcessState() <
+                         GridDynSimulation::GridState::POWERFLOW_COMPLETE)) {
+                    warning(link->getName() +
+                            " needs a solved operating point for MATPOWER export");
+                    continue;
+                }
+                const auto rectifier = inService ? link->get("rectifier_mw", units::MW) : 0.0;
+                const auto inverter = inService ? link->get("inverter_mw", units::MW) : 0.0;
+                const auto fromQ = inService ? -link->get("rectifier_mvar", units::MVAR) : 0.0;
+                const auto toQ = inService ? -link->get("inverter_mvar", units::MVAR) : 0.0;
+                const bool conducting = inService && link->get("dc_current", units::A) > 0.0;
+                values = {fromBus,
+                          toBus,
+                          conducting ? 1.0 : 0.0,
+                          rectifier,
+                          inverter,
+                          fromQ,
+                          toQ,
+                          bus1->getVoltage(),
+                          bus2->getVoltage(),
+                          rectifier,
+                          rectifier,
+                          fromQ,
+                          fromQ,
+                          toQ,
+                          toQ,
+                          rectifier - inverter,
+                          0.0};
+                warning(
+                    link->getName() +
+                    " exported as a fixed MATPOWER DC operating point with fixed terminal MVAr");
+            }
+            if (!dcHeaderWritten) {
+                output << "\nmpc.dcline = [\n";
+                dcHeaderWritten = true;
+            }
+            row(values);
+        }
+        if (dcHeaderWritten) {
+            output << "];\n";
+        }
         output.flush();
         if (!output.good()) {
             warning("failed while writing '" + fileName + "'");

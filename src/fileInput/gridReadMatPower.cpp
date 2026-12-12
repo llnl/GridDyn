@@ -630,6 +630,7 @@ namespace {
             configureTerminal(1, fromBus, data[QF], data[VF], data[QMINF], data[QMAXF]);
             configureTerminal(2, toBus, data[QT], data[VT], data[QMINT], data[QMAXT]);
             line->set("pset", data[PF], MW);
+            line->setActiveLimits(data[PMIN], data[PMAX]);
             line->set("loss0", data[LOSS0], MW);
             line->set("lossfraction", data[LOSS1]);
             if (!inService) {

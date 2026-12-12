@@ -40,6 +40,20 @@ int kinsolJac(N_Vector state,
               N_Vector tmp1,
               N_Vector tmp2);
 
+#ifdef GRIDDYN_ENABLE_KLU
+static int setupKluWithPivotRetry(SUNLinearSolver solver, SUNMatrix matrix)
+{
+    const int result = SUNLinSolSetup_KLU(solver, matrix);
+    if (result != SUNLS_PACKAGE_FAIL_REC) {
+        return result;
+    }
+    // A controller can switch from an interior equation to a limit without
+    // changing sparsity. The old pivots can fail on a nonsingular matrix.
+    const int reset = SUNLinSol_KLUReInit(solver, matrix, 0, SUNKLU_REINIT_PARTIAL);
+    return reset == SUN_SUCCESS ? SUNLinSolSetup_KLU(solver, matrix) : reset;
+}
+#endif
+
 // int kinsolAlgFunc (N_Vector u, N_Vector f, void *user_data);
 // int kinsolAlgJacDense (long int N, N_Vector u, N_Vector f, DlsMat J, void *user_data,
 // N_Vector tmp1, N_Vector tmp2);
@@ -204,6 +218,7 @@ void KinsolInterface::initialize(CoreTime /*t0*/)
             /* Create KLU solver object */
             LS = SUNLinSol_KLU(state, J, sunctx);
             checkFlag(LS, "SUNLinSol_KLU", 0);
+            LS->ops->setup = setupKluWithPivotRetry;
 
             retval = SUNLinSol_KLUSetOrdering(LS, 0);
             checkFlag(&retval, "SUNLinSol_KLUSetOrdering", 1);
@@ -368,6 +383,16 @@ double KinsolInterface::get(std::string_view param) const
 // #define KIN_FP         3
 int KinsolInterface::solve(CoreTime tStop, CoreTime& tReturn, StepMode /*mode*/)
 {
+    return solveWithStrategy(tStop, tReturn, KIN_NONE);
+}
+
+int KinsolInterface::solveWithLineSearch(CoreTime tStop, CoreTime& tReturn)
+{
+    return solveWithStrategy(tStop, tReturn, KIN_LINESEARCH);
+}
+
+int KinsolInterface::solveWithStrategy(CoreTime tStop, CoreTime& tReturn, int strategy)
+{
     // check if the multiple data sets are in use and if we should toggle the data to use
     solveTime = tStop;
     const auto jacobianCallsBefore = jacCallCount;
@@ -386,7 +411,7 @@ int KinsolInterface::solve(CoreTime tStop, CoreTime& tReturn, StepMode /*mode*/)
 #if MEASURE_TIMINGS > 0
     auto start_t = std::chrono::high_resolution_clock::now();
 
-    int retval = KINSol(solverMem, state, KIN_NONE, scale, scale);
+    int retval = KINSol(solverMem, state, strategy, scale, scale);
     auto stop_t = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> elapsed_t = stop_t - start_t;
     kinTime += elapsed_t.count();
@@ -395,7 +420,7 @@ int KinsolInterface::solve(CoreTime tStop, CoreTime& tReturn, StepMode /*mode*/)
                  residTime / kinTime * 100.0,
                  jacTime / kinTime * 100);
 #else
-    int retval = KINSol(solverMem, state, KIN_NONE, scale, scale);
+    int retval = KINSol(solverMem, state, strategy, scale, scale);
 #endif
     if ((retval == KIN_MXNEWT_5X_EXCEEDED) || (retval == KIN_MAXITER_REACHED) ||
         (retval == KIN_STEP_LT_STPTOL) || (retval == KIN_LSETUP_FAIL) ||
@@ -414,7 +439,7 @@ int KinsolInterface::solve(CoreTime tStop, CoreTime& tReturn, StepMode /*mode*/)
             kluReInit(SparseReinitMode::REFACTOR, false);
             setupFlag = KINSetNoInitSetup(solverMem, SUNFALSE);
             checkFlag(&setupFlag, "KINSetNoInitSetup", 1);
-            retval = KINSol(solverMem, state, KIN_NONE, scale, scale);
+            retval = KINSol(solverMem, state, strategy, scale, scale);
         }
     }
     if (performance) {

@@ -8,6 +8,7 @@
 
 #include "RampLoad.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,7 +25,6 @@ class Svd: public RampLoad {
         REVERSE_CONTROL_FLAG = OBJECT_FLAG9,
         REVERSE_TOGGLED_FLAG = OBJECT_FLAG10,  // indicator that the reverse flag has been
                                                // toggled so don't try it again
-        AT_LIMIT_FLAG = OBJECT_FLAG11,
     };
 
   protected:
@@ -36,6 +36,7 @@ class Svd: public RampLoad {
 
     model_parameter Qlow = 0.0;  //!<[puMVA] the lowest available Q block level
     model_parameter Qhigh = kBigNum;  //!<[puMVA] the maximum reactive power block level
+    double acceptedSusceptance = 0.0;  //!< Power-flow value held while voltage is fixed externally
     int currentStep = 0;  //!< the current step level
     int stepCount = 0;  //!< the total number of steps available
     std::vector<std::pair<int, double>>
@@ -135,6 +136,42 @@ class Svd: public RampLoad {
      */
     void setInitialReactivePower(double level, units::unit unitType = units::defunit);
 
+    struct VoltageStep {
+        Svd* bank;
+        std::vector<int> previous;
+        std::vector<int> next;
+        std::vector<int> singleStep;
+        double voltage;
+        double susceptance;
+        double predictedInteraction = 0.0;
+
+        void apply() const;
+        void restore() const;
+        bool improvesVoltage() const;
+        double voltageDeviation(double value) const;
+        double susceptanceChange() const;
+        bool crossesBand(double value) const;
+        void holdPreviousSetting() const;
+        void holdAfterCrossing() const;
+        bool reduceToSingleStep();
+        double measuredSensitivity() const;
+    };
+
+    /** Propose one physical step for a local discrete bank. */
+    std::optional<VoltageStep> proposeVoltageStep(const IOdata& inputs,
+                                                  const SolverMode& mode,
+                                                  double sensitivity);
+
+    struct ContinuousBank {
+        double voltageTarget;
+        double minimum;
+        double maximum;
+    };
+
+    /** Configure the combined voltage response of co-located continuous banks. */
+    void configureContinuousBanks(std::vector<ContinuousBank> banks,
+                                  units::unit unitType = units::defunit);
+
     /** Configure an ANDES ShuntSw block bank using system-base admittances. */
     void configureAndesShunt(const std::vector<double>& conductanceSteps,
                              const std::vector<double>& susceptanceSteps,
@@ -191,8 +228,13 @@ class Svd: public RampLoad {
     std::vector<int> blockStepsForLevel(double level) const;
     int nearestStep(double level) const;
     std::vector<int> voltageControlSteps(double voltage) const;
+    std::vector<int> voltageControlSteps(double voltage, const std::vector<int>& activeSteps) const;
     void updateBlockSetting(std::vector<int> blockSteps);
     bool powerFlowAdjustmentAllowed(const IOdata& inputs) const;
+    bool hasContinuousPowerFlowState(const SolverMode& sMode) const;
+    bool canRegulateVoltage(const SolverMode& sMode) const;
+    double voltageControlTarget() const;
+    double boundedSusceptance(double command) const;
 
     int andesMaxStep() const;
     int andesInitialStep() const;
@@ -209,5 +251,17 @@ class Svd: public RampLoad {
 @param step the step number for the update
 */
     virtual void updateSetting(int step);
+
+  private:
+    struct ContinuousStage {
+        double upper;
+        double voltageTarget;
+    };
+    struct SusceptanceCommand {
+        double value;
+        bool atLimit;
+    };
+    std::vector<ContinuousStage> continuousStages;
+    SusceptanceCommand continuousCommand(double susceptance, double voltage) const;
 };
 }  // namespace griddyn::loads

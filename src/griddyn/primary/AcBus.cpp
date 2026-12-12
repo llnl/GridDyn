@@ -2999,7 +2999,7 @@ busPowers AcBus::uncontrolledPower() const
     const auto cid = getID();
     busPowers powers;
 
-    for (auto& link : attachedLinks) {
+    for (const auto& link : attachedLinks) {
         if ((link->isConnected()) && (link->isEnabled()) &&
             (!busController.hasVoltageAdjustments(link->getID()))) {
             powers.linkQ += link->getReactivePower(cid);
@@ -3009,7 +3009,7 @@ busPowers AcBus::uncontrolledPower() const
             powers.linkP += link->getRealPower(cid);
         }
     }
-    for (auto& load : attachedLoads) {
+    for (const auto& load : attachedLoads) {
         if ((load->isConnected()) && (load->isEnabled()) &&
             (!busController.hasVoltageAdjustments(load->getID()))) {
             powers.loadQ += load->getReactivePower(voltage);
@@ -3019,7 +3019,7 @@ busPowers AcBus::uncontrolledPower() const
             powers.loadP += load->getRealPower(voltage);
         }
     }
-    for (auto& gen : attachedGens) {
+    for (const auto& gen : attachedGens) {
         if ((gen->isConnected()) && (gen->isEnabled()) &&
             (!busController.hasVoltageAdjustments(gen->getID()))) {
             powers.genQ += gen->getReactivePower();

@@ -52,7 +52,7 @@ static count_t searchForGridlabDobject(const CoreObject* obj);
 
 static double voltageToleranceBase(const GridDynSimulation& simulation)
 {
-    const double configuredBase = simulation.get("basevoltage", units::V);
+    const double configuredBase = simulation.baseVoltage();
     return configuredBase > 0.0 ? configuredBase : 120000.0;
 }
 

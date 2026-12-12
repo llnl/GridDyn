@@ -49,7 +49,11 @@ namespace {
             if (bus == nullptr || !bus->isEnabled() || !bus->isConnected()) {
                 continue;
             }
-            for (index_t index = 0; auto* load = bus->getLoad(index); ++index) {
+            for (index_t index = 0;; ++index) {
+                auto* load = bus->getLoad(index);
+                if (load == nullptr) {
+                    break;
+                }
                 auto* bank = dynamic_cast<loads::Svd*>(load);
                 if (bank == nullptr || rejectedBanks.contains(bank)) {
                     continue;
@@ -87,10 +91,10 @@ namespace {
     }
 
     struct VoltageControlMoves {
-        std::vector<ShuntStep> shunts;
-        std::vector<TapStep> taps;
-        std::vector<double> stateChange;
-        bool usedJacobian = false;
+        std::vector<ShuntStep> mShunts;
+        std::vector<TapStep> mTaps;
+        std::vector<double> mStateChange;
+        bool mUsedJacobian = false;
     };
 
     VoltageControlMoves selectVoltageControlMoves(GridDynSimulation& simulation,
@@ -157,11 +161,12 @@ namespace {
                     }
                     const auto angle = bus->getOutputLoc(mode, ANGLE_IN_LOCATION);
                     const auto voltage = bus->getOutputLoc(mode, VOLTAGE_IN_LOCATION);
+                    const auto terminalOffset = static_cast<std::size_t>(terminal - 1) * 2U;
                     if (bus->useAngle(mode) && angle < dimension) {
-                        rhs[angle] -= change[2 * (terminal - 1)];
+                        rhs[angle] -= change[terminalOffset];
                     }
                     if (bus->useVoltage(mode) && voltage < dimension) {
-                        rhs[voltage] -= change[2 * (terminal - 1) + 1];
+                        rhs[voltage] -= change[terminalOffset + 1U];
                     }
                 }
             }
@@ -196,8 +201,8 @@ namespace {
 
         std::vector<bool> selected(count, false);
         VoltageControlMoves moves;
-        moves.usedJacobian = true;
-        moves.stateChange.resize(dimension);
+        moves.mUsedJacobian = true;
+        moves.mStateChange.resize(dimension);
         for (;;) {
             size_t best = count;
             double bestGain = 1e-7;
@@ -221,8 +226,8 @@ namespace {
                 break;
             }
             selected[best] = true;
-            for (size_t slot = 0; slot < dimension; ++slot) {
-                moves.stateChange[slot] += responses[best][slot];
+            for (index_t slot = 0; slot < dimension; ++slot) {
+                moves.mStateChange[slot] += responses[best][slot];
             }
             for (size_t bus = 0; bus < count; ++bus) {
                 voltages[bus] += effects[best][bus];
@@ -233,7 +238,7 @@ namespace {
             if (selected[candidate]) {
                 step.predictedInteraction =
                     voltages[candidate] - step.voltage - effects[candidate][candidate];
-                moves.shunts.push_back(std::move(step));
+                moves.mShunts.push_back(std::move(step));
                 continue;
             }
             // Only hold a predicted overshoot when it is clearly worse than
@@ -244,7 +249,7 @@ namespace {
         }
         for (size_t candidate = 0; candidate < taps.size(); ++candidate) {
             if (selected[shunts.size() + candidate]) {
-                moves.taps.push_back(taps[candidate]);
+                moves.mTaps.push_back(taps[candidate]);
             }
         }
         return moves;
@@ -253,8 +258,8 @@ namespace {
     bool redispatchIsland(const std::vector<GridBus*>& buses, const AcBus& swing, double adjustment)
     {
         struct Reserve {
-            Generator* generator;
-            double capacity;
+            Generator* mGenerator;
+            double mCapacity;
         };
         std::vector<Reserve> reserves;
         double available = 0.0;
@@ -263,7 +268,11 @@ namespace {
                 !bus->isEnabled() || !bus->isConnected()) {
                 continue;
             }
-            for (index_t index = 0; auto* gen = bus->getGen(index); ++index) {
+            for (index_t index = 0;; ++index) {
+                auto* gen = bus->getGen(index);
+                if (gen == nullptr) {
+                    break;
+                }
                 if (!gen->isEnabled() || !gen->isConnected() || !gen->checkFlag(ADJUSTABLE_P) ||
                     !gen->checkFlag(LOCAL_POWER_CONTROL)) {
                     continue;
@@ -272,7 +281,7 @@ namespace {
                                                           gen->getAdjustableCapacityDown();
                 const auto capacity = (std::min)(reserve, std::abs(adjustment));
                 if (capacity > 0.0) {
-                    reserves.push_back({gen, capacity});
+                    reserves.push_back({.mGenerator = gen, .mCapacity = capacity});
                     available += capacity;
                 }
             }
@@ -281,7 +290,7 @@ namespace {
             return false;
         }
         for (const auto& reserve : reserves) {
-            reserve.generator->generationAdjust(adjustment * (reserve.capacity / available));
+            reserve.mGenerator->generationAdjust(adjustment * (reserve.mCapacity / available));
         }
         return true;
     }
@@ -334,7 +343,10 @@ namespace {
 
 // --------------- power flow program ---------------
 
-// power flow solver
+// The control loop coordinates voltage controls, redispatch, and solver retries through shared
+// state.
+//
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 int GridDynSimulation::powerflow()
 {
     const SolverMode& solverModeRef = *defPowerFlowMode;
@@ -659,16 +671,16 @@ int GridDynSimulation::powerflow()
                                                                            steps,
                                                                            taps,
                                                                            jacobianCoordination);
-                                    jacobianTrial = moves.usedJacobian;
+                                    jacobianTrial = moves.mUsedJacobian;
                                     jacobianCoordination = jacobianCoordination || jacobianTrial;
-                                    shuntTrial = std::move(moves.shunts);
-                                    tapTrial = std::move(moves.taps);
+                                    shuntTrial = std::move(moves.mShunts);
+                                    tapTrial = std::move(moves.mTaps);
                                     constexpr double maxPredictorChange = 0.5;
                                     if (hasTrial() &&
-                                        std::ranges::all_of(moves.stateChange, [](double change) {
+                                        std::ranges::all_of(moves.mStateChange, [](double change) {
                                             return std::abs(change) <= maxPredictorChange;
                                         })) {
-                                        trialStateChange = std::move(moves.stateChange);
+                                        trialStateChange = std::move(moves.mStateChange);
                                     }
                                 }
                                 if (!jacobianCoordination &&

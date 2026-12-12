@@ -67,9 +67,9 @@ namespace {
     };
 
     struct RawContinuousShuntBank {
-        loads::Svd* shunt;
-        double initial;
-        std::vector<loads::Svd::ContinuousBank> banks;
+        loads::Svd* mShunt;
+        double mInitial;
+        std::vector<loads::Svd::ContinuousBank> mBanks;
     };
 
     using RawContinuousShuntBanks = std::unordered_map<int, RawContinuousShuntBank>;
@@ -3172,21 +3172,24 @@ static bool rawReadSwitchedShunt(CoreObject* parentObject,
         if (localContinuous) {
             const auto [position, inserted] =
                 continuousBanks.try_emplace(index,
-                                            RawContinuousShuntBank{loadObject, initialShunt, {}});
+                                            RawContinuousShuntBank{.mShunt = loadObject,
+                                                                   .mInitial = initialShunt,
+                                                                   .mBanks = {}});
             auto& combined = position->second;
             const auto target = (high >= low) ? (high + low) / 2.0 : 1.0;
-            combined.banks.push_back({target, minimumShunt, maximumShunt});
+            combined.mBanks.push_back(
+                {.voltageTarget = target, .minimum = minimumShunt, .maximum = maximumShunt});
             if (!inserted) {
                 // The bus balance determines the total susceptance. Model it
                 // with one equation that retains each bank's voltage target.
-                auto* bank = combined.shunt;
+                auto* bank = combined.mShunt;
                 for (const auto& [count, susceptance] : continuousBlocks) {
                     bank->addBlock(count, susceptance, MVAR);
                 }
-                combined.initial += initialShunt;
-                bank->configureContinuousBanks(combined.banks, MVAR);
-                bank->ZipLoad::set("yq", combined.initial, MVAR);
-                bank->setInitialReactivePower(combined.initial, MVAR);
+                combined.mInitial += initialShunt;
+                bank->configureContinuousBanks(combined.mBanks, MVAR);
+                bank->ZipLoad::set("yq", combined.mInitial, MVAR);
+                bank->setInitialReactivePower(combined.mInitial, MVAR);
                 busList[index]->remove(loadObject);
                 return omittedBand;
             }

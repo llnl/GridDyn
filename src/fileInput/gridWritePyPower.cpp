@@ -40,6 +40,9 @@ namespace {
         return (format == CaseFormat::PYPOWER) ? "PYPOWER" : "MATPOWER";
     }
 
+    // Keep format field order and unsupported-element warnings alongside emitted rows.
+    //
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity)
     bool savePowerFlowCase(const CoreObject* parentObject,
                            const std::string& fileName,
                            stringVec* warnings,
@@ -445,7 +448,7 @@ namespace {
                 const auto reactiveBounds = [&](index_t terminal,
                                                 const GridBus* bus,
                                                 double reactive) {
-                    const auto field =
+                    const auto* const field =
                         terminal == 1 ? "from_voltage_control" : "to_voltage_control";
                     if (inService && bus->getBusType() == static_cast<int>(GridBus::BusType::PQ) &&
                         scheduled->get(field) == 0.0) {

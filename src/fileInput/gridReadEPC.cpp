@@ -65,10 +65,10 @@ namespace {
     using ImpedanceCorrectionTables = std::unordered_map<int, ImpedanceCorrectionTable>;
 
     struct EpcContinuousShuntBank {
-        loads::Svd* shunt;
-        double voltageBand;
-        double minimum;
-        double maximum;
+        loads::Svd* mShunt;
+        double mVoltageBand;
+        double mMinimum;
+        double mMaximum;
     };
     using EpcContinuousShuntBanks =
         std::unordered_map<GridBus*, std::vector<EpcContinuousShuntBank>>;
@@ -1054,9 +1054,10 @@ namespace {
         // skip the area and zone information for now
 
         const auto cbus = numeric_conversion<int>(strvec[offset + 3], -1);
-        auto* rbus = cbus <= 0 ?
-            terminal :
-            (std::cmp_less_equal(cbus, busList.size()) ? busList[cbus - 1] : nullptr);
+        auto* rbus = terminal;
+        if (cbus > 0) {
+            rbus = std::cmp_less_equal(cbus, busList.size()) ? busList[cbus - 1] : nullptr;
+        }
         const int mode = toIntSimple(strvec[offset + 2]);
         double high;
         double low;
@@ -1160,20 +1161,23 @@ namespace {
                     auto& localBanks = banks[terminal];
                     const auto existing = std::ranges::find(localBanks,
                                                             voltageBand,
-                                                            &EpcContinuousShuntBank::voltageBand);
+                                                            &EpcContinuousShuntBank::mVoltageBand);
                     if (existing != localBanks.end()) {
                         // Co-located continuous shunts with the same voltage band
                         // supply a single adjustable susceptance to the bus.
-                        auto* bank = existing->shunt;
-                        existing->minimum -= bmax;
-                        existing->maximum -= bmin;
-                        bank->set("qlow", existing->minimum, pu);
-                        bank->set("qhigh", existing->maximum, pu);
+                        auto* bank = existing->mShunt;
+                        existing->mMinimum -= bmax;
+                        existing->mMaximum -= bmin;
+                        bank->set("qlow", existing->mMinimum, pu);
+                        bank->set("qhigh", existing->mMaximum, pu);
                         bank->ZipLoad::set("yq", bank->get("yq", pu) - initVal, pu);
                         bank->ZipLoad::set("yp", bank->get("yp", pu) + conductance, pu);
                         return;
                     }
-                    localBanks.push_back({load.get(), voltageBand, -bmax, -bmin});
+                    localBanks.push_back({.mShunt = load.get(),
+                                          .mVoltageBand = voltageBand,
+                                          .mMinimum = -bmax,
+                                          .mMaximum = -bmin});
                 }
             }
         }

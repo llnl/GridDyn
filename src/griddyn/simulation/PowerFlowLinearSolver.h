@@ -72,7 +72,7 @@ class PowerFlowLinearSolver {
 
     bool solve(std::vector<double>& values)
     {
-        if (!mFactored || values.size() != mDimension) {
+        if (!mFactored || values.size() != static_cast<std::size_t>(mDimension)) {
             return false;
         }
         std::copy(values.begin(), values.end(), N_VGetArrayPointer(mRhs));

@@ -234,7 +234,7 @@ int Svd::checkSetting(double level)
 void Svd::updateSetting(int step)
 {
     currentBlockSteps.assign(Cblocks.size(), 0);
-    int remaining = (std::clamp)(step, 0, stepCount);
+    int remaining = std::clamp(step, 0, stepCount);
     if (opFlags[REVERSE_CONTROL_FLAG]) {
         for (size_t kk = Cblocks.size(); kk > 0 && remaining > 0; --kk) {
             const auto selected = (std::min)(remaining, Cblocks[kk - 1].first);
@@ -248,7 +248,7 @@ void Svd::updateSetting(int step)
             remaining -= selected;
         }
     }
-    currentStep = (std::clamp)(step, 0, stepCount);
+    currentStep = std::clamp(step, 0, stepCount);
     setYq(levelForBlockSteps(currentBlockSteps));
     hasLastDiscreteAdjustment = false;
     hasOvershootHold = false;
@@ -404,7 +404,7 @@ Svd::SusceptanceCommand Svd::continuousCommand(double susceptance, double voltag
     if (continuousStages.empty()) {
         const auto command = susceptance + (voltage - voltageControlTarget());
         const auto bounded = boundedSusceptance(command);
-        return {bounded, bounded != command};
+        return {.value = bounded, .atLimit = bounded != command};
     }
 
     // As voltage rises through the ordered setpoints, each bank moves from
@@ -414,14 +414,14 @@ Svd::SusceptanceCommand Svd::continuousCommand(double susceptance, double voltag
     for (const auto& stage : continuousStages) {
         const auto command = susceptance + (voltage - stage.voltageTarget);
         if (command < lower) {
-            return {lower, true};
+            return {.value = lower, .atLimit = true};
         }
         if (command <= stage.upper) {
-            return {command, false};
+            return {.value = command, .atLimit = false};
         }
         lower = stage.upper;
     }
-    return {lower, true};
+    return {.value = lower, .atLimit = true};
 }
 
 bool Svd::hasContinuousPowerFlowState(const SolverMode& sMode) const
@@ -464,7 +464,12 @@ std::optional<Svd::VoltageStep>
     if (next == currentBlockSteps) {
         return std::nullopt;
     }
-    VoltageStep step{this, currentBlockSteps, next, {}, voltage, getYq()};
+    VoltageStep step{.bank = this,
+                     .previous = currentBlockSteps,
+                     .next = next,
+                     .singleStep = {},
+                     .voltage = voltage,
+                     .susceptance = getYq()};
     if (sensitivity >= 0.0 || !std::isfinite(sensitivity)) {
         return step;
     }
@@ -473,7 +478,7 @@ std::optional<Svd::VoltageStep>
     // before accepting the result, since the other banks also affect voltage.
     const bool wasLow = voltage < Vmin;
     const auto predictVoltage = [&](const std::vector<int>& steps) {
-        return voltage + 1.25 * sensitivity * (levelForBlockSteps(steps) - step.susceptance);
+        return voltage + (1.25 * sensitivity * (levelForBlockSteps(steps) - step.susceptance));
     };
     constexpr int maxSteps = 3;
     for (int moves = 1; moves < maxSteps; ++moves) {
@@ -914,8 +919,8 @@ double Svd::levelForBlockSteps(const std::vector<int>& blockSteps) const
     double qlevel = Qlow;
     const auto blockCount = (std::min)(Cblocks.size(), blockSteps.size());
     for (size_t kk = 0; kk < blockCount; ++kk) {
-        const int selected = (std::clamp)(blockSteps[kk], 0, Cblocks[kk].first);
-        qlevel += selected * Cblocks[kk].second;
+        const int selected = std::clamp(blockSteps[kk], 0, Cblocks[kk].first);
+        qlevel += (selected * Cblocks[kk].second);
     }
     return qlevel;
 }
@@ -937,7 +942,7 @@ std::vector<int> Svd::blockStepsForLevel(double level) const
         }
         const double rawSteps = std::abs(remaining / stepSize);
         const int selected =
-            (std::clamp)(static_cast<int>(std::floor(rawSteps + 1.0e-9)), 0, blockCount);
+            std::clamp(static_cast<int>(std::floor(rawSteps + 1.0e-9)), 0, blockCount);
         blockSteps[kk] = selected;
         remaining -= selected * stepSize;
     }
@@ -1007,7 +1012,7 @@ void Svd::configureContinuousBanks(std::vector<ContinuousBank> banks, units::uni
     continuousStages.reserve(banks.size());
     for (const auto& bank : banks) {
         Qhigh += convert(bank.maximum - bank.minimum, unitType, puMW, systemBasePower);
-        continuousStages.push_back({Qhigh, bank.voltageTarget});
+        continuousStages.push_back({.upper = Qhigh, .voltageTarget = bank.voltageTarget});
     }
 }
 
@@ -1084,7 +1089,7 @@ void Svd::updateBlockSetting(std::vector<int> blockSteps)
     blockSteps.resize(Cblocks.size(), 0);
     currentStep = 0;
     for (size_t kk = 0; kk < blockSteps.size(); ++kk) {
-        blockSteps[kk] = (std::clamp)(blockSteps[kk], 0, Cblocks[kk].first);
+        blockSteps[kk] = std::clamp(blockSteps[kk], 0, Cblocks[kk].first);
         currentStep += blockSteps[kk];
     }
     currentBlockSteps = std::move(blockSteps);

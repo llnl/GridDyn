@@ -1316,16 +1316,20 @@ std::optional<AdjustableTransformer::VoltageStep> AdjustableTransformer::propose
     }
     const double voltage = controlBus->getVoltage();
     const bool targetMode = opFlags[USE_TARGET_MODE];
-    const double low = targetMode ? Vtarget - stepSize / 2.0 : Vmin;
-    const double high = targetMode ? Vtarget + stepSize / 2.0 : Vmax;
+    const double low = targetMode ? Vtarget - (stepSize / 2.0) : Vmin;
+    const double high = targetMode ? Vtarget + (stepSize / 2.0) : Vmax;
     if (voltage >= low && voltage <= high) {
         return std::nullopt;
     }
-    const double next = tap + direction * stepSize * (voltage > high ? 1.0 : -1.0);
+    const double next = tap + (direction * stepSize * (voltage > high ? 1.0 : -1.0));
     if (next < minTap - 1e-10 || next > maxTap + 1e-10) {
         return std::nullopt;
     }
-    return VoltageStep{this, controlBus, tap, std::clamp(next, minTap, maxTap), voltage};
+    return VoltageStep{.transformer = this,
+                       .controlledBus = controlBus,
+                       .previous = tap,
+                       .next = std::clamp(next, minTap, maxTap),
+                       .voltage = voltage};
 }
 
 void AdjustableTransformer::VoltageStep::apply() const
@@ -1344,7 +1348,7 @@ double AdjustableTransformer::VoltageStep::voltageDeviation(double value) const
 {
     const auto& device = *transformer;
     if (device.opFlags[USE_TARGET_MODE]) {
-        return (std::max)(std::abs(value - device.Vtarget) - device.stepSize / 2.0, 0.0);
+        return (std::max)(std::abs(value - device.Vtarget) - (device.stepSize / 2.0), 0.0);
     }
     return (std::max)({device.Vmin - value, value - device.Vmax, 0.0});
 }

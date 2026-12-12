@@ -1289,10 +1289,16 @@ Q
         double susceptance;
     };
     const std::array points{
-        OperatingPoint{0.03, 1.01, -(0.03 + 1.01 * 0.01 / 0.5) / (1.01 * 1.01)},
-        OperatingPoint{0.07, 1.0, -0.07},
-        OperatingPoint{0.10, 0.99, -(0.10 - 0.99 * 0.01 / 0.5) / (0.99 * 0.99)},
-        OperatingPoint{0.20, (2.0 + std::sqrt(4.0 - 4.0 * 1.9 * 0.20)) / 3.8, -0.10},
+        OperatingPoint{.demand = 0.03,
+                       .voltage = 1.01,
+                       .susceptance = -(0.03 + (1.01 * 0.01 / 0.5)) / (1.01 * 1.01)},
+        OperatingPoint{.demand = 0.07, .voltage = 1.0, .susceptance = -0.07},
+        OperatingPoint{.demand = 0.10,
+                       .voltage = 0.99,
+                       .susceptance = -(0.10 - (0.99 * 0.01 / 0.5)) / (0.99 * 0.99)},
+        OperatingPoint{.demand = 0.20,
+                       .voltage = (2.0 + std::sqrt(4.0 - (4.0 * 1.9 * 0.20))) / 3.8,
+                       .susceptance = -0.10},
     };
     for (const auto& point : points) {
         SCOPED_TRACE(point.demand);

@@ -337,6 +337,10 @@ namespace {
         std::unordered_map<const GridBus*, const RawBus*> busLookup;
         std::unordered_set<index_t> usedBusNumbers;
         for (const auto* bus : caseBuses) {
+            if (bus == nullptr) {
+                warning("a null bus entry was omitted");
+                continue;
+            }
             if (dynamic_cast<const DcBus*>(bus) != nullptr) {
                 warning(bus->getName() + " is a standalone DC bus and was omitted");
                 continue;

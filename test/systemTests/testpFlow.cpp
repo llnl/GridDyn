@@ -561,13 +561,20 @@ TEST_F(PowerflowSystemTests, SwingMwAllowanceAppliesToSlackAndFixedAngleBuses)
         bool warns;
     };
     const std::array cases{
-        DispatchCase{0.0, 0.199, false, true, true},
-        DispatchCase{0.0, 0.199, true, false, false},
-        DispatchCase{0.0, 0.198, false, false, false},
-        DispatchCase{0.201, 0.3, false, true, true},
-        DispatchCase{0.201, 0.3, true, false, false},
-        DispatchCase{0.0, 0.2, true, true, false},
-        DispatchCase{0.0, 0.0, false, false, false},
+        DispatchCase{
+            .minimum = 0.0, .maximum = 0.199, .strict = false, .succeeds = true, .warns = true},
+        DispatchCase{
+            .minimum = 0.0, .maximum = 0.199, .strict = true, .succeeds = false, .warns = false},
+        DispatchCase{
+            .minimum = 0.0, .maximum = 0.198, .strict = false, .succeeds = false, .warns = false},
+        DispatchCase{
+            .minimum = 0.201, .maximum = 0.3, .strict = false, .succeeds = true, .warns = true},
+        DispatchCase{
+            .minimum = 0.201, .maximum = 0.3, .strict = true, .succeeds = false, .warns = false},
+        DispatchCase{
+            .minimum = 0.0, .maximum = 0.2, .strict = true, .succeeds = true, .warns = false},
+        DispatchCase{
+            .minimum = 0.0, .maximum = 0.0, .strict = false, .succeeds = false, .warns = false},
     };
     for (const auto* busType : {"slk", "afix"}) {
         for (const auto& test : cases) {
@@ -593,7 +600,7 @@ TEST_F(PowerflowSystemTests, SwingMwAllowanceAppliesToSlackAndFixedAngleBuses)
             demand->add(new Generator("voltage_support"));
 
             simulation->setLogger([&messages](int level, const std::string& message) {
-                if (message.find("Swing bus") != std::string::npos) {
+                if (message.contains("Swing bus")) {
                     messages.emplace_back(level, message);
                 }
             });
@@ -731,11 +738,11 @@ TEST_F(PowerflowSystemTests, AcJacobianCoordinatesShuntAndVoltageTapOnCoupledBus
         demand->set("q", 0.25);
         bus->add(demand);
     }
-    for (const auto& [from, to, reactance] :
+    for (const auto& [from, destination, reactance] :
          {std::tuple{source, shuntBus, 0.2}, std::tuple{shuntBus, tapBus, 1.0}}) {
         auto* line = new AcLine(0.0, reactance);
         line->updateBus(from, 1);
-        line->updateBus(to, 2);
+        line->updateBus(destination, 2);
         simulation.add(line);
     }
     auto* shunt = new loads::Svd("bank");
@@ -759,7 +766,7 @@ TEST_F(PowerflowSystemTests, AcJacobianCoordinatesShuntAndVoltageTapOnCoupledBus
     simulation.add(tap);
     std::string coordinated;
     simulation.setLogger([&](int, const std::string& message) {
-        if (message.find("AC Jacobian coordinated") != std::string::npos) {
+        if (message.contains("AC Jacobian coordinated")) {
             coordinated += message;
         }
     });

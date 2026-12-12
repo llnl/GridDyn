@@ -900,10 +900,10 @@ std::optional<AcBus::SwingPowerViolation> AcBus::swingPowerViolation() const
     }
     const double requiredPower = uncontrolledPower().sumP();
     if (requiredPower < busController.Pmin - swingPowerRoundoffTolerance) {
-        return SwingPowerViolation{requiredPower, busController.Pmin};
+        return SwingPowerViolation{.required = requiredPower, .limit = busController.Pmin};
     }
     if (requiredPower > busController.Pmax + swingPowerRoundoffTolerance) {
-        return SwingPowerViolation{requiredPower, busController.Pmax};
+        return SwingPowerViolation{.required = requiredPower, .limit = busController.Pmax};
     }
     return std::nullopt;
 }
@@ -911,7 +911,7 @@ std::optional<AcBus::SwingPowerViolation> AcBus::swingPowerViolation() const
 bool AcBus::SwingPowerViolation::exceedsAllowance(double percent) const
 {
     return std::abs(required - limit) >
-        std::abs(limit) * (percent / 100.0) + swingPowerRoundoffTolerance;
+        (std::abs(limit) * (percent / 100.0)) + swingPowerRoundoffTolerance;
 }
 
 double AcBus::swingPowerRedispatch(double allowancePercent) const
@@ -2023,7 +2023,7 @@ void AcBus::jacobianElements(const IOdata& inputs,
         }
     }
     auto gid = getID();
-    for (auto& link : attachedLinks) {
+    for (const auto& link : attachedLinks) {
         link->outputPartialDerivatives(gid, stateDataValue, of, sMode);
     }
 }
@@ -2655,7 +2655,7 @@ void AcBus::setRootOffset(index_t roffset, const SolverMode& sMode)
         gen->setRootOffset(roffset + rootCount, sMode);
         rootCount += gen->rootSize(sMode);
     }
-    for (auto& load : attachedLoads) {
+    for (const auto& load : attachedLoads) {
         load->setRootOffset(roffset + rootCount, sMode);
         rootCount += load->rootSize(sMode);
     }
@@ -2828,7 +2828,7 @@ void AcBus::updateFlags(bool /*dynOnly*/)
 
     busController.Qmin = 0;
     busController.Qmax = 0;
-    for (auto& gen : attachedGens) {
+    for (const auto& gen : attachedGens) {
         if (gen->isEnabled()) {
             opFlags |= gen->cascadingFlags();
             busController.Qmin += gen->getQmin();

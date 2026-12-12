@@ -24,6 +24,7 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -330,6 +331,54 @@ namespace {
 
         EXPECT_EQ(gds->powerflow(), 0);
         EXPECT_EQ(gds->currentProcessState(), GridDynSimulation::GridState::POWERFLOW_COMPLETE);
+    }
+
+    TEST_F(SolverReaderTests, AuxResolvesNameAndVoltageKeysAndSkipsOpfResults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        loadFile(gds, std::string{inputTestDirectory} + "aux_name_voltage_keys.aux");
+        EXPECT_EQ(gds->getInt("totalbuscount"), 2);
+        ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+        const auto* source = dynamic_cast<const GridBus*>(gds->findByUserID("bus", 10));
+        const auto* terminal = dynamic_cast<const GridBus*>(gds->findByUserID("bus", 20));
+        ASSERT_NE(source, nullptr);
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_NE(source->getGen(), nullptr);
+        EXPECT_EQ(terminal->getInt("loadcount"), 2);
+        auto* link = gds->getLink(0);
+        ASSERT_NE(link, nullptr);
+        EXPECT_EQ(link->getBus(1), source);
+        EXPECT_EQ(link->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(link->get("tap"), 0.99);
+        EXPECT_DOUBLE_EQ(link->get("x"), 0.10);
+        ASSERT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
+        EXPECT_NEAR(terminal->getLoadReal(), 0.30, 1.0e-8);
+        EXPECT_NEAR(terminal->getVoltage(), 1.0, 1.0e-6);
+        EXPECT_NEAR(terminal->getLoadReactive() + terminal->getLinkReactive(), 0.0, 1.0e-7);
+    }
+
+    TEST_F(SolverReaderTests, AuxRejectsAmbiguousNameAndVoltageKeys)
+    {
+        const auto path =
+            std::filesystem::temp_directory_path() / "griddyn_aux_ambiguous_bus_key.aux";
+        {
+            std::ofstream file(path);
+            ASSERT_TRUE(file.is_open());
+            file << R"(DATA (Bus, [BusName_NomVolt, BusNum, BusName, BusNomVolt])
+{
+  "YARD_230.0" 10 "YARD" 230
+  "YARD_230.0" 11 "YARD" 230
+  "YARD_115.0" 20 "YARD" 115
+}
+DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineR, LineX])
+{
+  "YARD_230.0" "YARD_115.0" "1" 0.01 0.10
+}
+)";
+        }
+        gds = std::make_unique<GridDynSimulation>();
+        EXPECT_THROW(loadFile(gds, path.string()), std::runtime_error);
+        std::filesystem::remove(path);
     }
 
     TEST_F(SolverReaderTests, AuxExplicitUppercaseFormatUsesReader)

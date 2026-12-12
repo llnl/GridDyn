@@ -12,6 +12,7 @@
 #include "core/CoreOwningPtr.hpp"
 #include "utilities/MatrixDataCompact.hpp"
 #include "utilities/MatrixDataTranslate.hpp"
+#include <optional>
 #include <span>
 #include <string>
 
@@ -50,8 +51,10 @@ class AcBus: public GridBus {
     };
 
   protected:
+    enum class ReactiveLimit { NONE, LOWER, UPPER };
     count_t oCount = 0;  //!< counter for updates
     BusType prevType = BusType::PQ;  //!< previous type container if the type automatically changes
+    ReactiveLimit pvReactiveLimit = ReactiveLimit::NONE;
     DynBusType prevDynType =
         DynBusType::NORMAL;  //!< previous type container if the type automatically changes
     MatrixDataCompact<2, 3> partDeriv;  //!< structure containing the partial derivatives
@@ -132,6 +135,10 @@ class AcBus: public GridBus {
     @param[in] adjustment the amount of the adjustment requested*/
     virtual void generationAdjust(double adjustment) override;
     virtual void pFlowCheck(std::vector<Violation>& violations) override;
+    /** Validate and report the solved swing dispatch against controller MW limits. */
+    bool checkSwingPowerLimit(double allowancePercent);
+    /** MW adjustment in per unit that other generators need to return this swing to its limit. */
+    double swingPowerRedispatch(double allowancePercent) const;
     virtual void reset(ResetLevels level = ResetLevels::MINIMAL) override;
     // dynInitializeB dynamics
   protected:
@@ -417,6 +424,13 @@ class AcBus: public GridBus {
     virtual double computeError(const StateData& stateDataValue, const SolverMode& sMode) override;
 
   private:
+    busPowers uncontrolledPower() const;
+    struct SwingPowerViolation {
+        double required;
+        double limit;
+        bool exceedsAllowance(double percent) const;
+    };
+    std::optional<SwingPowerViolation> swingPowerViolation() const;
     void convergeHighErrorOnly(const StateData& stateDataValue,
                                double state[],
                                const SolverMode& sMode,

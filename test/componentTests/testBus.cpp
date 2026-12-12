@@ -548,7 +548,44 @@ TEST(AcBusTests, ReactiveLimitBypassPreservesBoundsAndDispatchesBeyondThem)
     }
 }
 
-TEST(AcBusTests, ReactiveLimitBypassStillEnforcesRealPowerLimits)
+TEST(AcBusTests, PvRecoveryUsesTheAppliedReactiveLimit)
+{
+    for (const double requiredQ : {-0.3, 0.3}) {
+        SCOPED_TRACE(requiredQ);
+        AcBus bus;
+        bus.set("type", "pv");
+        bus.set("vtol", 1e-6);
+        bus.set("atol", 1e-6);
+        auto* generator = new Generator;
+        generator->set("qmin", -0.1);
+        generator->set("qmax", 0.1);
+        bus.add(generator);
+        bus.add(new ZipLoad(0.0, requiredQ));
+        bus.pFlowInitializeA(0.0, 0);
+        bus.pFlowInitializeB();
+
+        EXPECT_EQ(bus.powerFlowAdjust(noInputs, 0, CheckLevel::FULL_CHECK),
+                  ChangeCode::JACOBIAN_CHANGE);
+        ASSERT_EQ(bus.getType(), GridBus::BusType::PQ);
+        const double bound = std::copysign(0.1, requiredQ);
+        EXPECT_DOUBLE_EQ(-generator->getReactivePower(), bound);
+
+        // The estimated Q requirement differs from the actual fixed generator Q.
+        const double voltageDeviation = std::copysign(0.01, requiredQ);
+        bus.set("voltage", 1.0 - voltageDeviation);
+        EXPECT_EQ(bus.powerFlowAdjust(noInputs, 0, CheckLevel::FULL_CHECK), ChangeCode::NO_CHANGE);
+        EXPECT_EQ(bus.getType(), GridBus::BusType::PQ);
+        EXPECT_DOUBLE_EQ(-generator->getReactivePower(), bound);
+
+        bus.set("voltage", 1.0 + voltageDeviation);
+        EXPECT_EQ(bus.powerFlowAdjust(noInputs, 0, CheckLevel::FULL_CHECK),
+                  ChangeCode::JACOBIAN_CHANGE);
+        EXPECT_EQ(bus.getType(), GridBus::BusType::PV);
+        EXPECT_DOUBLE_EQ(bus.getVoltage(), 1.0);
+    }
+}
+
+TEST(AcBusTests, SwingLimitChecksUseTheMagnitudeOfTheViolatedBound)
 {
     AcBus bus;
     bus.set("type", "afix");
@@ -558,13 +595,14 @@ TEST(AcBusTests, ReactiveLimitBypassStillEnforcesRealPowerLimits)
     generator->set("pmin", -0.1);
     generator->set("pmax", 0.1);
     bus.add(generator);
-    bus.add(new ZipLoad(0.3, 0.0));
-    const auto flags = 1U << IGNORE_REACTIVE_POWER_LIMITS;
-    bus.pFlowInitializeA(0.0, flags);
+    bus.add(new ZipLoad(-0.1009, 0.0));
+    bus.pFlowInitializeA(0.0, 0);
     bus.pFlowInitializeB();
-    bus.powerFlowAdjust(noInputs, flags, CheckLevel::FULL_CHECK);
-    EXPECT_EQ(bus.getType(), GridBus::BusType::PQ);
-    EXPECT_DOUBLE_EQ(-generator->getRealPower(), 0.1);
+    EXPECT_TRUE(bus.checkSwingPowerLimit(1.0));
+    EXPECT_FALSE(bus.checkSwingPowerLimit(0.0));
+    EXPECT_EQ(bus.getType(), GridBus::BusType::AFIX);
+    EXPECT_DOUBLE_EQ(generator->getPmin(), -0.1);
+    EXPECT_DOUBLE_EQ(generator->getPmax(), 0.1);
 }
 
 TEST(AcBusTests, ClonePreservesTargetsAndBusTypes)

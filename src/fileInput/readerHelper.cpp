@@ -10,11 +10,11 @@
 #include "griddyn/GridArea.h"
 #include "griddyn/GridBus.h"
 #include "griddyn/Link.h"
-#include <filesystem>
-
-// library for printf debug statements
-
+#include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <vector>
+
 namespace griddyn {
 
 CoreObject* getReaderLinkParent(CoreObject* parentObject, const Link* link)
@@ -38,6 +38,25 @@ CoreObject* getReaderLinkParent(CoreObject* parentObject, const Link* link)
         }
     }
     return parentObject;
+}
+
+void getCaseExportObjects(const CoreObject* network,
+                          std::vector<GridBus*>& buses,
+                          std::vector<Link*>& links)
+{
+    const auto* area = dynamic_cast<const GridArea*>(network);
+    if (area == nullptr) {
+        return;
+    }
+    area->getBusVector(buses);
+    area->getLinkVector(links);
+    std::erase(buses, nullptr);
+    std::erase(links, nullptr);
+    const auto byUserId = [](const auto* lhs, const auto* rhs) {
+        return lhs->getUserID() < rhs->getUserID();
+    };
+    std::stable_sort(buses.begin(), buses.end(), byUserId);
+    std::stable_sort(links.begin(), links.end(), byUserId);
 }
 
 void processParamString(GridParameter& param, ReaderInfo& readerInformation)

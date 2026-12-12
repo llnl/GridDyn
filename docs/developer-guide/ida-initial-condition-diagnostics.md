@@ -127,6 +127,52 @@ the same integration path.
   partitioned run should be diagnosed in the partitioned algebraic/integrator path rather than
   treated as evidence of physical instability.
 
+#### ACTIVSg500 partitioned no-disturbance drift (2026-12-12)
+
+The 30-second [CVODE/KINSOL stability fixture](../../test/test_files/texas_am/ACTIVSg500/activsg500_cvode_kinsol_stability.xml)
+loads the ACTIVSg500 RAW and DYR files, initializes the dynamic case, and compares its state
+with the post-initialization state after a no-event run. Linux CI exceeded the original
+`2.5e-4 pu` algebraic-state tolerance at one GENROU current state:
+
+| State                                                           |                 Initial |                    Final |           Change |
+| --------------------------------------------------------------- | ----------------------: | -----------------------: | ---------------: |
+| `SouthCarolin::CHESNEE 2 5::CHESNEE 2 5_Gen_1::genrou_11552:iq` | `0.5247807309550272 pu` | `0.52507931430238552 pu` | `+2.98583e-4 pu` |
+
+The reported test failure was a small algebraic-state difference after reaching `t = 30 s`, not
+a solver abort. Bus voltage and angle checks use `1e-4 pu`/`rad`; the algebraic-state test bound
+is now `3.5e-4 pu`, while differential states retain their separate `1.1e-4` bound. The source
+test is [testActivsG500.cpp](../../test/systemTests/testActivsG500.cpp). Treat this as a
+case-specific numerical stability tolerance, not a change to GridDyn's solver tolerances or a
+general claim that every algebraic-state drift of this size is physically acceptable.
+
+The investigation narrowed possible causes without identifying the exact source of the larger
+Linux result:
+
+- Voltage-control adjustment is not active in this RAW case: all 131 transformer `COD` fields
+  and all 15 switched-shunt `MODSW` fields are zero. The AC-Jacobian tap/shunt coordinator has
+  no automatic tap or shunt moves to make here. See the control-field mapping in
+  [gridDynReadRAW.cpp](../../src/fileInput/gridDynReadRAW.cpp).
+- A Windows run with strict swing real-power enforcement (`swingpallowance=0`) retained a
+  maximum algebraic drift of about `5.225e-5 pu` at CHESNEE, matching the default-allowance
+  result. This makes the swing allowance an unlikely cause of the Linux-only excess.
+- A Windows KINSOL setup-reuse A/B changed the CHESNEE `iq` change from about `+4.82e-5 pu`
+  with reuse to `-3.02e-5 pu` without reuse. The maximum vector drift changed from about
+  `5.225e-5` to `4.673e-5 pu` (the maximum state was different); runtime increased from about
+  2.8 s to 10 s. Thus setup reuse affects the local numerical trajectory, but this A/B does not
+  reproduce or explain the Linux CI value. The relevant logic is in
+  [KinsolInterface.cpp](../../src/griddyn/solvers/KinsolInterface.cpp).
+- Enabling `dae_initialization_for_partitioned` in a temporary Windows probe changed the target
+  current drift to about `+2.005e-4 pu`. That setting is not the fixture's default; it is further
+  evidence that the result is sensitive to initialization and algebraic projection choices.
+
+Current interpretation: the evidence points to platform/solver-path sensitivity in the
+partitioned algebraic projection, rather than a newly introduced voltage-control move or swing
+limit policy. It does not yet establish why Linux reaches roughly six times the local Windows
+`iq` change. To isolate that difference, repeat the same fixture on Linux with only KINSOL
+previous-setup reuse disabled, and report both the named `iq` delta and the maximum algebraic
+state delta. Keep that as a separate A/B from initialization-mode changes so the effects remain
+distinguishable.
+
 #### GGOV1 inactive-temperature branch
 
 - ACTIVSg2000 contains 288 in-service GGOV1 records with an active load limiter. The previous

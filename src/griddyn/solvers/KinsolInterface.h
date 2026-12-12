@@ -35,6 +35,8 @@ class KinsolInterface: public SundialsInterface {
     virtual void sparseReInit(SparseReinitMode sparseReinitMode) override;
     virtual void kluReInit(SparseReinitMode sparseReinitMode, bool resetJacobian = true) override;
     int solve(CoreTime tStop, CoreTime& tReturn, StepMode stepMode = StepMode::NORMAL) override;
+    /** Solve the same nonlinear equations with a line search on Newton steps. */
+    int solveWithLineSearch(CoreTime tStop, CoreTime& tReturn);
     void setConstraints() override;
 
     void logSolverStats(PrintLevel logLevel, bool iconly = false) const override;
@@ -52,6 +54,7 @@ class KinsolInterface: public SundialsInterface {
                          N_Vector tmp2);
 
   private:
+    int solveWithStrategy(CoreTime tStop, CoreTime& tReturn, int strategy);
     void applyIterationLimit();
     void pairedModeChanged();
 

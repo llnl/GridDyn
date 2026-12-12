@@ -203,6 +203,7 @@ class GridDynSimulation: public GridSimulation {
     count_t networkCount{0};  //!< number of islanded networks in the simulation
     CoreTime probeStepTime = CoreTime(1e-3);  //!< initial step size
     double powerAdjustThreshold = 0.01;  //!< tolerance on the power adjust step
+    double swingPowerAllowancePercent = 1.0;  //!< allowed MW deviation from a swing bus limit
     CoreTime powerFlowStartTime =
         negTime;  //!< power flow start time  if negTime then it computes based on start time;
     struct tolerances tols;  //!< structure of the tolerances

@@ -112,6 +112,12 @@ class GridArea: public GridPrimary {
     /** Claim the root network's single switched-shunt action for this PF adjustment pass. */
     bool claimSwitchedShuntAdjustment(GridComponent* shunt);
 
+    /** Respect any explicit adjustment cap and outstanding serial shunt move. */
+    bool canCoordinateSwitchedShunts() const
+    {
+        return maxPowerFlowAdjustmentsPerPass == 0 && pendingSwitchedShuntAdjustment == nullptr;
+    }
+
     /** Set an external area identifier and keep future generated IDs unique. */
     void setUserID(index_t newUserID);
 

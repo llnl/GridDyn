@@ -14,6 +14,8 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <tuple>
+#include <utility>
 
 namespace griddyn::links {
 namespace {
@@ -62,12 +64,19 @@ namespace {
             const auto valveAc = mEmf / (bridgeVoltage * mSettings.bridges * tap);
             const auto cosineDrop =
                 std::numbers::sqrt2 * mSettings.reactanceOhm * current / valveAc;
-            const auto endAngle = std::acos(std::clamp(cosine - cosineDrop, -1.0, 1.0));
+            const auto endCosine = cosine - cosineDrop;
+            if (endCosine <= -1.0) {
+                return std::numeric_limits<double>::quiet_NaN();
+            }
+            const auto endAngle = std::acos(std::min(endCosine, 1.0));
             const auto overlap = endAngle - angle;
             if (overlap < 1e-7) {
                 return std::tan(angle);
             }
             const auto sum = endAngle + angle;
+            if (sum >= kPI) {
+                return std::numeric_limits<double>::quiet_NaN();
+            }
             // Stable form of the fundamental-frequency overlap integral.
             return ((overlap / std::sin(overlap)) - std::cos(sum)) / std::sin(sum);
         }
@@ -97,7 +106,10 @@ bool LccDcLine::Data::valid() const
            });
 }
 
-LccDcLine::LccDcLine(const std::string& name, const Data& lineData): Link(name), data(lineData) {}
+LccDcLine::LccDcLine(const std::string& name, const Data& lineData):
+    Link(name), data(lineData), validData(data.valid())
+{
+}
 
 const ModelDescription& LccDcLine::getModelDescription() const
 {
@@ -115,6 +127,7 @@ CoreObject* LccDcLine::clone(CoreObject* obj) const
     if (link != nullptr) {
         Link::clone(link);
         link->data = data;
+        link->validData = validData;
         link->point = point;
     }
     return obj;
@@ -122,8 +135,37 @@ CoreObject* LccDcLine::clone(CoreObject* obj) const
 
 bool LccDcLine::active() const
 {
-    return isEnabled() && isConnected() && B1 != nullptr && B2 != nullptr &&
+    return validData && isEnabled() && isConnected() && B1 != nullptr && B2 != nullptr &&
         data.control != Control::Blocked && data.order > 0.0;
+}
+
+bool LccDcLine::powerOrdered() const
+{
+    return data.control == Control::RectifierPower || data.control == Control::InverterPower;
+}
+
+double LccDcLine::powerDiscriminant() const
+{
+    const auto resistance =
+        (data.control == Control::RectifierPower ? data.resistanceOhm : 0.0) - data.compoundingOhm;
+    return (data.scheduledVoltageKv * data.scheduledVoltageKv) + (4.0 * resistance * data.order);
+}
+
+double LccDcLine::requestedCurrent() const
+{
+    if (data.control == Control::Current) {
+        return data.order;
+    }
+    if (!powerOrdered() || data.scheduledVoltageKv <= 0.0) {
+        return 0.0;
+    }
+    const auto discriminant = powerDiscriminant();
+    if (discriminant < 0.0) {
+        // An inverter MW order beyond the nose has no root on the voltage schedule.
+        // Use the current at maximum transferable power on that characteristic.
+        return data.scheduledVoltageKv / (2.0 * data.compoundingOhm);
+    }
+    return (2.0 * data.order) / (data.scheduledVoltageKv + std::sqrt(discriminant));
 }
 
 size_t LccDcLine::terminal(id_type_t bus) const
@@ -134,6 +176,7 @@ size_t LccDcLine::terminal(id_type_t bus) const
 LccDcLine::OperatingPoint LccDcLine::solve(const std::array<double, 2>& acVoltage) const
 {
     OperatingPoint result;
+    result.status = Status::Infeasible;
     if (std::min(acVoltage[0], acVoltage[1]) <= 0.0) {
         return result;
     }
@@ -146,15 +189,6 @@ LccDcLine::OperatingPoint LccDcLine::solve(const std::array<double, 2>& acVoltag
     const auto rectSlope = rectifier.mCommutationDrop + rectifier.mLossSlope + data.resistanceOhm;
     const auto invSlope = inverter.mCommutationDrop - inverter.mLossSlope;
     const auto voltage = data.scheduledVoltageKv;
-    const auto resistanceAtOrderedEnd = (data.control == Control::RectifierPower) ?
-        (data.resistanceOhm - data.compoundingOhm) :
-        -data.compoundingOhm;
-    // On the scheduled-voltage characteristic the measured power is I*(V + R*I).
-    const auto discriminant = (voltage * voltage) + (4.0 * resistanceAtOrderedEnd * data.order);
-    const auto scheduledCurrent = (data.control == Control::Current) ?
-        data.order :
-        (2.0 * data.order / (voltage + std::sqrt(std::max(0.0, discriminant))));
-
     const auto maxCurrentAtSchedule = [&](double intercept, double slope) {
         const auto netSlope = slope - data.compoundingOhm;
         return netSlope > 0.0 ? (intercept - voltage) / netSlope :
@@ -165,43 +199,64 @@ LccDcLine::OperatingPoint LccDcLine::solve(const std::array<double, 2>& acVoltag
                                           maxCurrentAtSchedule(invIntercept, invSlope));
         return std::clamp(holdVoltage, current * (1.0 - data.currentMargin), current);
     };
-    const auto limitedInverterVoltage = [&](double current) {
-        return std::min({voltage - (data.compoundingOhm * current),
-                         rectIntercept - (rectSlope * current),
-                         invIntercept - (invSlope * current)});
+    const auto selectVoltage = [&](double current) {
+        const auto schedule = voltage - (data.compoundingOhm * current);
+        const auto rectifierLimit = rectIntercept - (rectSlope * current);
+        const auto inverterLimit = invIntercept - (invSlope * current);
+        if (schedule <= std::min(rectifierLimit, inverterLimit) + 1e-9) {
+            return std::pair{std::min({schedule, rectifierLimit, inverterLimit}),
+                             VoltageLimit::Schedule};
+        }
+        if (rectifierLimit <= inverterLimit) {
+            return std::pair{rectifierLimit, VoltageLimit::Rectifier};
+        }
+        return std::pair{inverterLimit, VoltageLimit::Inverter};
     };
-    auto current = operatingCurrent(scheduledCurrent);
-    auto inverterVoltage = limitedInverterVoltage(current);
-    if (data.control != Control::Current && data.switchVoltageKv > 0.0 &&
-        inverterVoltage < data.switchVoltageKv) {
-        current = operatingCurrent(data.order / voltage);
-        inverterVoltage = limitedInverterVoltage(current);
+    auto control = data.control;
+    auto currentOrder = requestedCurrent();
+    auto current = operatingCurrent(currentOrder);
+    auto [inverterVoltage, voltageLimit] = selectVoltage(current);
+    if (powerOrdered() && data.switchVoltageKv > 0.0 && inverterVoltage < data.switchVoltageKv) {
+        control = Control::Current;
+        currentOrder = data.order / voltage;
+        current = operatingCurrent(currentOrder);
+        std::tie(inverterVoltage, voltageLimit) = selectVoltage(current);
     }
+    result.currentOrder = currentOrder;
     if (current <= 0.0 || inverterVoltage <= 0.0) {
         return result;
     }
 
-    result.current = current;
-    result.voltage = {inverterVoltage + (data.resistanceOhm * current), inverterVoltage};
+    auto solved = result;
+    solved.current = current;
+    solved.voltage = {inverterVoltage + (data.resistanceOhm * current), inverterVoltage};
     const std::array<Bridge, 2> bridges{rectifier, inverter};
     for (size_t index = 0; index < bridges.size(); ++index) {
         const auto& bridge = bridges[index];
         const auto direction = index == 0 ? 1.0 : -1.0;
         const auto lossDrop = (bridge.mLossSlope * current) + bridge.mLossOffset;
         const auto idealVoltage =
-            result.voltage[index] + (bridge.mCommutationDrop * current) + (direction * lossDrop);
+            solved.voltage[index] + (bridge.mCommutationDrop * current) + (direction * lossDrop);
         if (idealVoltage <= 0.0) {
-            return {};
+            return result;
         }
         const auto tap = bridge.tapForVoltage(idealVoltage);
         const auto angle = std::acos(std::clamp(idealVoltage * tap / bridge.mEmf, 0.0, 1.0));
-        result.tap[index] = tap;
-        result.angle[index] = angle;
-        result.power[index] = ((direction * result.voltage[index]) + lossDrop) * current;
-        result.reactive[index] =
-            std::abs(result.power[index]) * bridge.reactiveFactor(angle, tap, current);
+        solved.tap[index] = tap;
+        solved.angle[index] = angle;
+        solved.power[index] = ((direction * solved.voltage[index]) + lossDrop) * current;
+        solved.reactive[index] =
+            std::abs(solved.power[index]) * bridge.reactiveFactor(angle, tap, current);
+        if (!std::isfinite(solved.reactive[index]) || !std::isfinite(solved.power[index])) {
+            return result;
+        }
     }
-    return result;
+    solved.control = control;
+    solved.status = Status::Operating;
+    solved.voltageLimit = voltageLimit;
+    solved.powerCeiling =
+        powerOrdered() && control != Control::Current && powerDiscriminant() < 0.0;
+    return solved;
 }
 
 double LccDcLine::get(std::string_view param, units::unit unitType) const
@@ -211,6 +266,28 @@ double LccDcLine::get(std::string_view param, units::unit unitType) const
     };
     if (param == "dc_current") {
         return convert(point.current * 1000.0, units::A);
+    }
+    if (param == "dc_requested_mw") {
+        return convert(powerOrdered() ? data.order : 0.0, units::MW);
+    }
+    if (param == "dc_achieved_mw") {
+        const auto orderedEnd = data.control == Control::InverterPower ? 1U : 0U;
+        return convert(point.voltage[orderedEnd] * point.current, units::MW);
+    }
+    if (param == "dc_requested_current") {
+        return convert(requestedCurrent() * 1000.0, units::A);
+    }
+    if (param == "dc_current_order") {
+        return convert(point.currentOrder * 1000.0, units::A);
+    }
+    if (param == "dc_requested_voltage") {
+        return convert(data.scheduledVoltageKv, units::kV);
+    }
+    if (param == "dc_achieved_voltage") {
+        const auto voltage = point.status == Status::Operating ?
+            point.voltage[1] + (data.compoundingOhm * point.current) :
+            0.0;
+        return convert(voltage, units::kV);
     }
     if (param == "rectifier_dc_voltage") {
         return convert(point.voltage[0], units::kV);
@@ -248,9 +325,96 @@ double LccDcLine::get(std::string_view param, units::unit unitType) const
     return Link::get(param, unitType);
 }
 
+std::string LccDcLine::limitingCondition() const
+{
+    switch (point.status) {
+        case Status::OutOfService:
+            return "out_of_service";
+        case Status::Blocked:
+            return "blocked";
+        case Status::InvalidData:
+            return "invalid_data";
+        case Status::Infeasible:
+            return "infeasible";
+        case Status::ZeroOrder:
+            return "zero_order";
+        case Status::Operating:
+            break;
+    }
+    std::string limits;
+    const auto append = [&limits](std::string_view limit) {
+        if (!limits.empty()) {
+            limits += ", ";
+        }
+        limits += limit;
+    };
+    if (point.voltageLimit == VoltageLimit::Rectifier) {
+        append("rectifier_voltage");
+    } else if (point.voltageLimit == VoltageLimit::Inverter) {
+        append("inverter_voltage");
+    }
+    if (point.current < point.currentOrder - 1e-9) {
+        append("current_reduced");
+    }
+    if (point.control == Control::Current && powerOrdered()) {
+        append("low_voltage_switch");
+    }
+    if (point.powerCeiling) {
+        append("power_ceiling");
+    }
+    for (size_t index = 0; index < data.converters.size(); ++index) {
+        const auto& settings = data.converters[index];
+        const auto angle = point.angle[index] / radians;
+        if (point.tap[index] <= settings.minTap + 1e-9) {
+            append(index == 0 ? "rectifier_min_tap" : "inverter_min_tap");
+        }
+        if (point.tap[index] >= settings.maxTap - 1e-9) {
+            append(index == 0 ? "rectifier_max_tap" : "inverter_max_tap");
+        }
+        if (angle <= settings.minAngleDeg + 1e-7) {
+            append(index == 0 ? "rectifier_min_angle" : "inverter_min_angle");
+        }
+        if (angle > settings.nominalMaxAngleDeg + 1e-7) {
+            append(index == 0 ? "rectifier_above_nominal_angle" : "inverter_above_nominal_angle");
+        }
+    }
+    return limits.empty() ? "none" : limits;
+}
+
+std::string LccDcLine::getString(std::string_view param) const
+{
+    if (param == "dc_limiting_condition") {
+        return limitingCondition();
+    }
+    if (param == "dc_control_mode" || param == "dc_requested_mode") {
+        switch (param == "dc_control_mode" ? point.control : data.control) {
+            case Control::Blocked:
+                return "blocked";
+            case Control::RectifierPower:
+                return "rectifier_power";
+            case Control::InverterPower:
+                return "inverter_power";
+            case Control::Current:
+                return "current";
+        }
+    }
+    return Link::getString(param);
+}
+
 void LccDcLine::storePoint()
 {
-    point = active() ? solve({linkInfo.v1, linkInfo.v2}) : OperatingPoint{};
+    if (active()) {
+        point = solve({linkInfo.v1, linkInfo.v2});
+    } else {
+        point = {};
+        if (!validData) {
+            point.status = Status::InvalidData;
+        } else if (data.control == Control::Blocked) {
+            point.status = Status::Blocked;
+        } else if (isEnabled() && isConnected() && B1 != nullptr && B2 != nullptr) {
+            point.status = Status::ZeroOrder;
+        }
+    }
     linkFlows.P1 = point.power[0] / systemBasePower;
     linkFlows.P2 = point.power[1] / systemBasePower;
     linkFlows.Q1 = point.reactive[0] / systemBasePower;

@@ -34,6 +34,7 @@ class RawDcLine final: public Link {
     static constexpr double unbounded = std::numeric_limits<double>::infinity();
     std::array<ReactiveLimits, 2> reactiveLimits{
         {{-unbounded, unbounded}, {-unbounded, unbounded}}};
+    std::pair<double, double> activeLimits{-unbounded, unbounded};
     bool controlFromVoltage = false;
     bool controlToVoltage = false;
 
@@ -48,6 +49,11 @@ class RawDcLine final: public Link {
 
     /** Set bounds on reactive power drawn from an AC terminal in system per unit. */
     void setReactiveLimits(index_t terminal, double minimum, double maximum);
+    std::pair<double, double> getReactiveLimits(index_t terminal) const;
+
+    /** Retain the MATPOWER active power bounds in MW for case export. */
+    void setActiveLimits(double minimum, double maximum);
+    std::pair<double, double> getActiveLimits() const { return activeLimits; }
 
     using Link::set;
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;

@@ -9,6 +9,7 @@
 #include "../Link.h"
 #include <array>
 #include <string>
+#include <string_view>
 
 namespace griddyn::links {
 
@@ -46,6 +47,7 @@ class LccDcLine final: public Link {
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
+    std::string getString(std::string_view param) const override;
     const Data& getData() const { return data; }
 
     void updateLocalCache() override;
@@ -67,6 +69,8 @@ class LccDcLine final: public Link {
     count_t outputDependencyCount(index_t num, const SolverMode& mode) const override;
 
   private:
+    enum class Status { Operating, Blocked, OutOfService, InvalidData, ZeroOrder, Infeasible };
+    enum class VoltageLimit { Schedule, Rectifier, Inverter };
     struct OperatingPoint {
         double current = 0.0;  //!< kA
         std::array<double, 2> voltage{};  //!< kV
@@ -74,11 +78,21 @@ class LccDcLine final: public Link {
         std::array<double, 2> reactive{};  //!< MVAr drawn from the AC buses
         std::array<double, 2> angle{};  //!< radians
         std::array<double, 2> tap{};
+        Control control = Control::Blocked;
+        Status status = Status::OutOfService;
+        VoltageLimit voltageLimit = VoltageLimit::Schedule;
+        double currentOrder = 0.0;  //!< kA after control-mode selection, before curtailment
+        bool powerCeiling = false;
     };
 
     Data data;
+    bool validData;
     OperatingPoint point;
     bool active() const;
+    bool powerOrdered() const;
+    double powerDiscriminant() const;
+    double requestedCurrent() const;
+    std::string limitingCondition() const;
     size_t terminal(id_type_t bus) const;
     OperatingPoint solve(const std::array<double, 2>& acVoltage) const;
     void storePoint();

@@ -12,9 +12,11 @@
 #include "core/ModelParameter.hpp"
 #include "core/ObjectFactoryTemplates.hpp"
 #include "gmlc/utilities/stringConversion.h"
+#include "griddyn/primary/AcBus.h"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -62,10 +64,8 @@ const ModelDescription& Svd::getModelDescription() const
              {"susceptance"},
              units::one,
              [](const auto& model, const auto& mode) {
-                 return !isDynamic(mode) && model.opFlags[CONTINUOUS_FLAG] &&
-                         !model.opFlags[LOCKED_FLAG] ?
-                     model.offsets.getAlgOffset(mode) :
-                     kInvalidLocation;
+                 return model.hasContinuousPowerFlowState(mode) ? model.getOffsets(mode).algOffset :
+                                                                  kInvalidLocation;
              },
              "Solver variable susceptance")});
     return description;
@@ -93,6 +93,8 @@ CoreObject* Svd::clone(CoreObject* obj) const
 
     load->Qlow = Qlow;
     load->Qhigh = Qhigh;
+    load->continuousStages = continuousStages;
+    load->acceptedSusceptance = acceptedSusceptance;
     load->currentStep = currentStep;
     load->stepCount = stepCount;
     load->Cblocks = Cblocks;
@@ -232,7 +234,7 @@ int Svd::checkSetting(double level)
 void Svd::updateSetting(int step)
 {
     currentBlockSteps.assign(Cblocks.size(), 0);
-    int remaining = (std::clamp)(step, 0, stepCount);
+    int remaining = std::clamp(step, 0, stepCount);
     if (opFlags[REVERSE_CONTROL_FLAG]) {
         for (size_t kk = Cblocks.size(); kk > 0 && remaining > 0; --kk) {
             const auto selected = (std::min)(remaining, Cblocks[kk - 1].first);
@@ -246,7 +248,7 @@ void Svd::updateSetting(int step)
             remaining -= selected;
         }
     }
-    currentStep = (std::clamp)(step, 0, stepCount);
+    currentStep = std::clamp(step, 0, stepCount);
     setYq(levelForBlockSteps(currentBlockSteps));
     hasLastDiscreteAdjustment = false;
     hasOvershootHold = false;
@@ -254,10 +256,10 @@ void Svd::updateSetting(int step)
 
 void Svd::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
+    acceptedSusceptance = getYq();
     if (opFlags[CONTINUOUS_FLAG]) {
         if (!opFlags[LOCKED_FLAG]) {
             opFlags.set(HAS_PFLOW_STATES);
-            opFlags.set(HAS_POWERFLOW_ADJUSTMENTS);
         }
     } else {
         if (!opFlags[LOCKED_FLAG]) {
@@ -270,7 +272,7 @@ void Svd::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)
 StateSizes Svd::localStateSizes(const SolverMode& sMode) const
 {
     StateSizes sizes;
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG]) {
+    if (hasContinuousPowerFlowState(sMode)) {
         sizes.algSize = 1;
     }
     return sizes;
@@ -278,10 +280,10 @@ StateSizes Svd::localStateSizes(const SolverMode& sMode) const
 
 count_t Svd::localJacobianCount(const SolverMode& sMode) const
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG]) {
-        // The first entry is the state equation's own derivative.  The second
-        // is the controlled-bus voltage column (which may be remote).
-        return 2;
+    if (hasContinuousPowerFlowState(sMode)) {
+        // Two entries keep the control row's pattern fixed at a limit. The
+        // third couples susceptance into the terminal's reactive balance.
+        return 3;
     }
     return 0;
 }
@@ -305,11 +307,11 @@ void Svd::setState(CoreTime time,
                    const double dstateDt[],
                    const SolverMode& sMode)
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG] &&
-        state != nullptr) {
-        const auto offset = offsets.getAlgOffset(sMode);
+    if (hasContinuousPowerFlowState(sMode) && state != nullptr) {
+        const auto offset = getOffsets(sMode).algOffset;
         if (offset != kNullLocation) {
-            setYq(state[offset]);
+            acceptedSusceptance = state[offset];
+            setYq(acceptedSusceptance);
         }
     }
     ZipLoad::setState(time, state, dstateDt, sMode);
@@ -320,8 +322,8 @@ void Svd::guessState(CoreTime /*time*/,
                      double /*dstate_dt*/[],
                      const SolverMode& sMode)
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG]) {
-        const auto offset = offsets.getAlgOffset(sMode);
+    if (hasContinuousPowerFlowState(sMode)) {
+        const auto offset = getOffsets(sMode).algOffset;
         if (offset != kNullLocation) {
             state[offset] = getYq();
         }
@@ -332,9 +334,8 @@ void Svd::updateLocalCache(const IOdata& inputs,
                            const StateData& stateData,
                            const SolverMode& sMode)
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG] &&
-        stateData.state != nullptr) {
-        const auto offset = offsets.getAlgOffset(sMode);
+    if (hasContinuousPowerFlowState(sMode) && stateData.state != nullptr) {
+        const auto offset = getOffsets(sMode).algOffset;
         if (offset != kNullLocation) {
             setYq(stateData.state[offset]);
         }
@@ -347,8 +348,8 @@ void Svd::outputPartialDerivatives(const IOdata& inputs,
                                    MatrixData<double>& matrixData,
                                    const SolverMode& sMode)
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG]) {
-        const auto offset = offsets.getAlgOffset(sMode);
+    if (hasContinuousPowerFlowState(sMode)) {
+        const auto offset = getOffsets(sMode).algOffset;
         if (offset != kNullLocation) {
             const auto voltage =
                 inputs.empty() ? bus->getVoltage(stateData, sMode) : inputs[VOLTAGE_IN_LOCATION];
@@ -359,30 +360,84 @@ void Svd::outputPartialDerivatives(const IOdata& inputs,
 }
 
 void Svd::jacobianElements(const IOdata& /*inputs*/,
-                           const StateData& /*stateData*/,
+                           const StateData& stateData,
                            MatrixData<double>& matrixData,
                            const IOlocs& /*inputLocs*/,
                            const SolverMode& sMode)
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG]) {
-        const auto offset = offsets.getAlgOffset(sMode);
+    if (hasContinuousPowerFlowState(sMode)) {
+        const auto offset = getOffsets(sMode).algOffset;
         if (offset == kNullLocation) {
             return;
         }
-        if (!opFlags[AT_LIMIT_FLAG]) {
-            auto* voltageBus = (controlBus != nullptr) ? controlBus : bus;
-            if (voltageBus != nullptr) {
-                matrixData.assignCheckCol(offset,
-                                          voltageBus->getOutputLoc(sMode, VOLTAGE_IN_LOCATION),
-                                          1.0);
-            }
-        } else {
-            // At a reactive limit the voltage equation is replaced by the
-            // algebraic bound on the shunt susceptance.  Away from a limit,
-            // the row is only voltage-target, so it has no self derivative.
+        if (!canRegulateVoltage(sMode)) {
             matrixData.assign(offset, offset, 1.0);
+        } else {
+            const auto* voltageBus = (controlBus != nullptr) ? controlBus : bus;
+            const auto command = continuousCommand(stateData.state[offset],
+                                                   voltageBus->getVoltage(stateData, sMode));
+            // Keep the sparse pattern when the shunt switches equations.
+            matrixData.assign(offset, offset, command.atLimit ? 1.0 : 0.0);
+            matrixData.assignCheckCol(offset,
+                                      voltageBus->getOutputLoc(sMode, VOLTAGE_IN_LOCATION),
+                                      command.atLimit ? 0.0 : -1.0);
         }
     }
+}
+
+double Svd::voltageControlTarget() const
+{
+    return (Vmax >= Vmin) ? (Vmin + Vmax) / 2.0 : 1.0;
+}
+
+double Svd::boundedSusceptance(double command) const
+{
+    if (Cblocks.empty() && Qlow == 0.0 && Qhigh == kBigNum) {
+        return command;
+    }
+    const auto [minimum, maximum] = std::minmax(Qlow, Qhigh);
+    return std::clamp(command, minimum, maximum);
+}
+
+Svd::SusceptanceCommand Svd::continuousCommand(double susceptance, double voltage) const
+{
+    if (continuousStages.empty()) {
+        const auto command = susceptance + (voltage - voltageControlTarget());
+        const auto bounded = boundedSusceptance(command);
+        return {.value = bounded, .atLimit = bounded != command};
+    }
+
+    // As voltage rises through the ordered setpoints, each bank moves from
+    // its minimum susceptance to its maximum. Between adjacent setpoints
+    // the total is fixed at the sum of the individual banks' limits.
+    double lower = Qlow;
+    for (const auto& stage : continuousStages) {
+        const auto command = susceptance + (voltage - stage.voltageTarget);
+        if (command < lower) {
+            return {.value = lower, .atLimit = true};
+        }
+        if (command <= stage.upper) {
+            return {.value = command, .atLimit = false};
+        }
+        lower = stage.upper;
+    }
+    return {.value = lower, .atLimit = true};
+}
+
+bool Svd::hasContinuousPowerFlowState(const SolverMode& sMode) const
+{
+    return isEnabled() && !isDynamic(sMode) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG];
+}
+
+bool Svd::canRegulateVoltage(const SolverMode& sMode) const
+{
+    const auto* terminal = dynamic_cast<const AcBus*>(bus);
+    const auto* target =
+        (controlBus != nullptr) ? dynamic_cast<const AcBus*>(controlBus) : terminal;
+    // A PV or slack equation fixes voltage. A shunt on such a terminal also
+    // needs its own Q-balance equation before it can regulate a remote bus.
+    return terminal != nullptr && terminal->useVoltage(sMode) && target != nullptr &&
+        target->useVoltage(sMode);
 }
 
 bool Svd::powerFlowAdjustmentAllowed(const IOdata& inputs) const
@@ -395,10 +450,134 @@ bool Svd::powerFlowAdjustmentAllowed(const IOdata& inputs) const
         (inputs[PFLOW_ERROR_LOCATION] <= errTol);
 }
 
+std::optional<Svd::VoltageStep>
+    Svd::proposeVoltageStep(const IOdata& inputs, const SolverMode& mode, double sensitivity)
+{
+    if (!isEnabled() || !isConnected() || controlBus != nullptr || andesBankMode ||
+        opFlags[LOCKED_FLAG] || opFlags[CONTINUOUS_FLAG] || opFlags[REACTIVE_CONTROL_FLAG] ||
+        hasOvershootHold || hasLastDiscreteAdjustment || Cblocks.empty() ||
+        !canRegulateVoltage(mode) || !powerFlowAdjustmentAllowed(inputs)) {
+        return std::nullopt;
+    }
+    const auto voltage = bus->getVoltage();
+    auto next = voltageControlSteps(voltage);
+    if (next == currentBlockSteps) {
+        return std::nullopt;
+    }
+    VoltageStep step{.bank = this,
+                     .previous = currentBlockSteps,
+                     .next = next,
+                     .singleStep = {},
+                     .voltage = voltage,
+                     .susceptance = getYq()};
+    if (sensitivity >= 0.0 || !std::isfinite(sensitivity)) {
+        return step;
+    }
+    // Use the response measured in the last accepted batch to estimate how
+    // far this bank can move before reaching its band. Re-solve the AC system
+    // before accepting the result, since the other banks also affect voltage.
+    const bool wasLow = voltage < Vmin;
+    const auto predictVoltage = [&](const std::vector<int>& steps) {
+        return voltage + (1.25 * sensitivity * (levelForBlockSteps(steps) - step.susceptance));
+    };
+    constexpr int maxSteps = 3;
+    for (int moves = 1; moves < maxSteps; ++moves) {
+        const auto predicted = predictVoltage(step.next);
+        if (wasLow ? predicted >= Vmin : predicted <= Vmax) {
+            break;
+        }
+        auto candidate = voltageControlSteps(predicted, step.next);
+        const auto newPrediction = predictVoltage(candidate);
+        if (candidate == step.next || (wasLow ? newPrediction > Vmax : newPrediction < Vmin)) {
+            break;
+        }
+        step.next = std::move(candidate);
+    }
+    if (step.next != next) {
+        step.singleStep = std::move(next);
+    }
+    return step;
+}
+
+void Svd::VoltageStep::apply() const
+{
+    bank->updateBlockSetting(next);
+}
+
+void Svd::VoltageStep::restore() const
+{
+    bank->updateBlockSetting(previous);
+    bank->setYq(susceptance);
+}
+
+bool Svd::VoltageStep::improvesVoltage() const
+{
+    constexpr double voltageTolerance = 1.0e-7;
+    const double solvedVoltage = bank->bus->getVoltage();
+    if (voltage < bank->Vmin) {
+        return solvedVoltage > voltage + voltageTolerance && solvedVoltage <= bank->Vmax;
+    }
+    return solvedVoltage < voltage - voltageTolerance && solvedVoltage >= bank->Vmin;
+}
+
+double Svd::VoltageStep::voltageDeviation(double value) const
+{
+    return (std::max)({bank->Vmin - value, value - bank->Vmax, 0.0});
+}
+
+double Svd::VoltageStep::susceptanceChange() const
+{
+    return bank->levelForBlockSteps(next) - susceptance;
+}
+
+void Svd::VoltageStep::holdPreviousSetting() const
+{
+    bank->hasOvershootHold = true;
+    bank->overshootHeldSteps = previous;
+    bank->overshootBlockedSteps = next;
+    bank->overshootHeldOnHighSide = voltage > bank->Vmax;
+    bank->overshootHoldVoltage = voltage;
+}
+
+bool Svd::VoltageStep::crossesBand(double value) const
+{
+    return (voltage > bank->Vmax && value < bank->Vmin) ||
+        (voltage < bank->Vmin && value > bank->Vmax);
+}
+
+void Svd::VoltageStep::holdAfterCrossing() const
+{
+    const double solvedVoltage = bank->bus->getVoltage();
+    if (crossesBand(solvedVoltage)) {
+        bank->hasOvershootHold = true;
+        bank->overshootHeldSteps = next;
+        bank->overshootBlockedSteps = previous;
+        bank->overshootHeldOnHighSide = solvedVoltage > bank->Vmax;
+        bank->overshootHoldVoltage = solvedVoltage;
+    }
+}
+
+bool Svd::VoltageStep::reduceToSingleStep()
+{
+    if (singleStep.empty()) {
+        return false;
+    }
+    next.swap(singleStep);
+    singleStep.clear();
+    apply();
+    return true;
+}
+
+double Svd::VoltageStep::measuredSensitivity() const
+{
+    const double change = bank->getYq() - susceptance;
+    return change != 0.0 ? (bank->bus->getVoltage() - voltage) / change : 0.0;
+}
+
 ChangeCode Svd::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, CheckLevel /*level*/)
 {
     if (CHECK_CONTROLFLAG(flags, DISABLE_SHUNT_ADJUSTMENTS) || opFlags[LOCKED_FLAG] ||
-        !isConnected() || !powerFlowAdjustmentAllowed(inputs)) {
+        opFlags[CONTINUOUS_FLAG] || !isConnected() || !powerFlowAdjustmentAllowed(inputs)) {
         return ChangeCode::NO_CHANGE;
     }
 
@@ -435,32 +614,6 @@ ChangeCode Svd::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Check
         auto* area = (bus != nullptr) ? dynamic_cast<GridArea*>(bus->getParent()) : nullptr;
         return (area == nullptr) || area->claimSwitchedShuntAdjustment(this);
     };
-
-    if (opFlags[CONTINUOUS_FLAG]) {
-        const auto qMin = (std::min)(Qlow, Qhigh);
-        const auto qMax = (std::max)(Qlow, Qhigh);
-        const auto qValue = getYq();
-        if (opFlags[AT_LIMIT_FLAG]) {
-            if (((qValue <= qMin) && (voltage > Vmin)) || ((qValue >= qMax) && (voltage < Vmax))) {
-                opFlags.reset(AT_LIMIT_FLAG);
-                return ChangeCode::JACOBIAN_CHANGE;
-            }
-            return ChangeCode::NO_CHANGE;
-        }
-        if (qValue < qMin) {
-            setYq(qMin);
-            opFlags.set(AT_LIMIT_FLAG);
-            alert(this, JAC_COUNT_DECREASE);
-            return ChangeCode::JACOBIAN_CHANGE;
-        }
-        if (qValue > qMax) {
-            setYq(qMax);
-            opFlags.set(AT_LIMIT_FLAG);
-            alert(this, JAC_COUNT_DECREASE);
-            return ChangeCode::JACOBIAN_CHANGE;
-        }
-        return ChangeCode::NO_CHANGE;
-    }
 
     // Reactive-power-controlled MODSW variants need a coordinated bus-flow
     // measurement and are intentionally not guessed here.  The AESO corpus
@@ -580,10 +733,12 @@ ChangeCode Svd::powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, Check
     return ChangeCode::PARAMETER_CHANGE;
 }
 
-void Svd::reset(ResetLevels /*level*/)
+void Svd::reset(ResetLevels level)
 {
     hasLastDiscreteAdjustment = false;
-    hasOvershootHold = false;
+    if (level != ResetLevels::MINIMAL) {
+        hasOvershootHold = false;
+    }
     if (andesBankMode) {
         andesStep = andesInitialStep();
         andesLastSwitchTime = negTime;
@@ -648,8 +803,10 @@ void Svd::set(std::string_view param, double val, unit unitType)
         Qmax = convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
     } else if (param == "vmax") {
         Vmax = convert(val, unitType, puV, get("basevoltage", units::V));
+        hasOvershootHold = false;
     } else if (param == "vmin") {
         Vmin = convert(val, unitType, puV, get("basevoltage", units::V));
+        hasOvershootHold = false;
     } else if (param == "yq") {
         const double convertedValue =
             convert(val, unitType, puMW, systemBasePower, localBaseVoltage);
@@ -762,8 +919,8 @@ double Svd::levelForBlockSteps(const std::vector<int>& blockSteps) const
     double qlevel = Qlow;
     const auto blockCount = (std::min)(Cblocks.size(), blockSteps.size());
     for (size_t kk = 0; kk < blockCount; ++kk) {
-        const int selected = (std::clamp)(blockSteps[kk], 0, Cblocks[kk].first);
-        qlevel += selected * Cblocks[kk].second;
+        const int selected = std::clamp(blockSteps[kk], 0, Cblocks[kk].first);
+        qlevel += (selected * Cblocks[kk].second);
     }
     return qlevel;
 }
@@ -785,7 +942,7 @@ std::vector<int> Svd::blockStepsForLevel(double level) const
         }
         const double rawSteps = std::abs(remaining / stepSize);
         const int selected =
-            (std::clamp)(static_cast<int>(std::floor(rawSteps + 1.0e-9)), 0, blockCount);
+            std::clamp(static_cast<int>(std::floor(rawSteps + 1.0e-9)), 0, blockCount);
         blockSteps[kk] = selected;
         remaining -= selected * stepSize;
     }
@@ -843,14 +1000,32 @@ void Svd::setInitialReactivePower(double level, units::unit unitType)
     hasOvershootHold = false;
 }
 
+void Svd::configureContinuousBanks(std::vector<ContinuousBank> banks, units::unit unitType)
+{
+    std::ranges::sort(banks, {}, &ContinuousBank::voltageTarget);
+    Qlow = 0.0;
+    for (const auto& bank : banks) {
+        Qlow += convert(bank.minimum, unitType, puMW, systemBasePower);
+    }
+    Qhigh = Qlow;
+    continuousStages.clear();
+    continuousStages.reserve(banks.size());
+    for (const auto& bank : banks) {
+        Qhigh += convert(bank.maximum - bank.minimum, unitType, puMW, systemBasePower);
+        continuousStages.push_back({.upper = Qhigh, .voltageTarget = bank.voltageTarget});
+    }
+}
+
 std::vector<int> Svd::voltageControlSteps(double voltage) const
 {
-    if (stepCount <= 0) {
-        return currentBlockSteps;
-    }
     const auto activeSteps = (currentBlockSteps.size() == Cblocks.size()) ?
         currentBlockSteps :
         blockStepsForLevel(getYq());
+    return voltageControlSteps(voltage, activeSteps);
+}
+
+std::vector<int> Svd::voltageControlSteps(double voltage, const std::vector<int>& activeSteps) const
+{
     const double currentLevel = levelForBlockSteps(activeSteps);
     const bool needMoreInjection = voltage < Vmin;
     const bool needLessInjection = voltage > Vmax;
@@ -914,7 +1089,7 @@ void Svd::updateBlockSetting(std::vector<int> blockSteps)
     blockSteps.resize(Cblocks.size(), 0);
     currentStep = 0;
     for (size_t kk = 0; kk < blockSteps.size(); ++kk) {
-        blockSteps[kk] = (std::clamp)(blockSteps[kk], 0, Cblocks[kk].first);
+        blockSteps[kk] = std::clamp(blockSteps[kk], 0, Cblocks[kk].first);
         currentStep += blockSteps[kk];
     }
     currentBlockSteps = std::move(blockSteps);
@@ -1009,23 +1184,23 @@ void Svd::residual(const IOdata& /*inputs*/,
                    double resid[],
                    const SolverMode& sMode)
 {
-    if ((!isDynamic(sMode)) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG]) {
-        const auto offset = offsets.getAlgOffset(sMode);
+    if (hasContinuousPowerFlowState(sMode)) {
+        const auto offset = getOffsets(sMode).algOffset;
         if (offset == kNullLocation) {
             return;
         }
-        if (opFlags[AT_LIMIT_FLAG]) {
-            const auto qMin = (std::min)(Qlow, Qhigh);
-            const auto qMax = (std::max)(Qlow, Qhigh);
-            const auto qValue = stateData.state[offset];
-            resid[offset] = qValue - ((qValue <= qMin) ? qMin : qMax);
-        } else {
-            const auto* voltageBus = (controlBus != nullptr) ? controlBus : bus;
-            const auto voltage =
-                (voltageBus != nullptr) ? voltageBus->getVoltage(stateData, sMode) : 1.0;
-            const auto target = (Vmax >= Vmin) ? ((Vmin + Vmax) / 2.0) : 1.0;
-            resid[offset] = voltage - target;
+        const auto susceptance = stateData.state[offset];
+        if (!canRegulateVoltage(sMode)) {
+            resid[offset] = susceptance - acceptedSusceptance;
+            return;
         }
+        const auto* voltageBus = (controlBus != nullptr) ? controlBus : bus;
+        // Increasing shunt susceptance in the load convention lowers voltage.
+        // Limit the requested change so a saturated shunt contributes a fixed
+        // susceptance and releases as the voltage error changes direction.
+        const auto command =
+            continuousCommand(susceptance, voltageBus->getVoltage(stateData, sMode));
+        resid[offset] = susceptance - command.value;
     }
 }
 

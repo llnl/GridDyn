@@ -52,7 +52,7 @@ static count_t searchForGridlabDobject(const CoreObject* obj);
 
 static double voltageToleranceBase(const GridDynSimulation& simulation)
 {
-    const double configuredBase = simulation.get("basevoltage", units::V);
+    const double configuredBase = simulation.baseVoltage();
     return configuredBase > 0.0 ? configuredBase : 120000.0;
 }
 
@@ -137,6 +137,9 @@ const ModelDescription& GridDynSimulation::getModelDescription() const
                    units::second,
                    "Time tolerance"),
          command({"poweradjustthreshold"}, units::defunit, "Poweradjustthreshold"),
+         command({"swingpallowance"},
+                 units::defunit,
+                 "Allowed swing-bus MW limit violation in percent (0 for strict limits)"),
          parameter({"maxpoweradjustiterations"},
                    &GridDynSimulation::max_Padjust_iterations,
                    units::defunit,
@@ -336,6 +339,7 @@ CoreObject* GridDynSimulation::clone(CoreObject* obj) const
 
     sim->probeStepTime = probeStepTime;
     sim->powerAdjustThreshold = powerAdjustThreshold;
+    sim->swingPowerAllowancePercent = swingPowerAllowancePercent;
     sim->powerFlowStartTime = powerFlowStartTime;
     sim->tols = tols;
 
@@ -1017,6 +1021,11 @@ void GridDynSimulation::set(std::string_view param, double val, units::unit unit
             units::convert(val, unitType, units::puV, voltageToleranceBase(*this));
     } else if (param == "poweradjustthreshold") {
         powerAdjustThreshold = units::convert(val, unitType, units::puMW, systemBasePower);
+    } else if (param == "swingpallowance") {
+        if (!std::isfinite(val) || val < 0.0) {
+            throw InvalidParameterValue("swingpallowance must be a finite, nonnegative percent");
+        }
+        swingPowerAllowancePercent = val;
     } else if (param == "defpowerflow") {
         setDefaultMode(SolutionModes::POWERFLOW_MODE, getSolverMode(static_cast<index_t>(val)));
     } else if (param == "defdae") {
@@ -1147,6 +1156,8 @@ double GridDynSimulation::get(std::string_view param, units::unit unitType) cons
                               voltageToleranceBase(*this));
     } else if (param == "poweradjustthreshold") {
         fval = units::convert(powerAdjustThreshold, units::puMW, unitType, systemBasePower);
+    } else if (param == "swingpallowance") {
+        fval = swingPowerAllowancePercent;
     } else {
         fval = GridSimulation::get(param, unitType);
     }

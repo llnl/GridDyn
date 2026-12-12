@@ -25,7 +25,7 @@ inline links::LccDcLine* addLccDcLine(CoreObject* parent,
     line->set("basepower", basePower, units::MW);
     line->updateBus(rectifier, 1);
     line->updateBus(inverter, 2);
-    if (data.control == links::LccDcLine::Control::Blocked) {
+    if (data.control == links::LccDcLine::Control::Blocked || !data.valid()) {
         line->switchMode(1, true);
         line->switchMode(2, true);
     }

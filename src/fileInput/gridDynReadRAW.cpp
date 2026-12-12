@@ -65,6 +65,14 @@ namespace {
         ImpedanceCorrectionTables mImpedanceCorrectionTables;
         std::unordered_map<int, GridArea*> mAreas;
     };
+
+    struct RawContinuousShuntBank {
+        loads::Svd* mShunt;
+        double mInitial;
+        std::vector<loads::Svd::ContinuousBank> mBanks;
+    };
+
+    using RawContinuousShuntBanks = std::unordered_map<int, RawContinuousShuntBank>;
 }  // namespace
 
 static double correctionFactor(const ImpedanceCorrectionTables& tables, int tableId, double tap)
@@ -525,11 +533,12 @@ static int rawReadTxV33(CoreObject* parentObject,
                         BasicReaderInfo& opt,
                         const ImpedanceCorrectionTables& correctionTables);
 
-static void rawReadSwitchedShunt(CoreObject* parentObject,
+static bool rawReadSwitchedShunt(CoreObject* parentObject,
                                  const std::string& line,
                                  std::vector<GridBus*>& busList,
                                  BasicReaderInfo& opt,
-                                 std::unordered_map<int, loads::Svd*>& remoteControllers);
+                                 std::unordered_map<int, loads::Svd*>& remoteControllers,
+                                 RawContinuousShuntBanks& continuousBanks);
 static void rawReadTXadj(CoreObject* parentObject,
                          const std::string& line,
                          std::vector<GridBus*>& busList,
@@ -789,7 +798,9 @@ void loadRaw(CoreObject* parentObject,
     std::unordered_map<int, std::vector<Generator*>> generatorsByTerminalBus;
     std::unordered_set<int> remoteTerminalBuses;
     std::unordered_map<int, loads::Svd*> remoteSwitchedShunts;
+    RawContinuousShuntBanks continuousShuntBanks;
     std::vector<std::pair<std::string, std::size_t>> ignoredRawSections;
+    std::size_t shuntsWithoutVoltageBand = 0;
     BasicReaderInfo readerOptionsCopy(readerOptions);
     auto& opt = readerOptionsCopy;
     Generator* gen;
@@ -990,8 +1001,14 @@ void loadRaw(CoreObject* parentObject,
             case SectionType::SWITCHED_SHUNT:
                 while (moreData) {
                     if (checkNextLine(file, line)) {
-                        rawReadSwitchedShunt(
-                            parentObject, line, busList, opt, remoteSwitchedShunts);
+                        if (rawReadSwitchedShunt(parentObject,
+                                                 line,
+                                                 busList,
+                                                 opt,
+                                                 remoteSwitchedShunts,
+                                                 continuousShuntBanks)) {
+                            ++shuntsWithoutVoltageBand;
+                        }
                     } else {
                         moreData = false;
                     }
@@ -1214,6 +1231,13 @@ void loadRaw(CoreObject* parentObject,
             " non-comment data line that the RAW reader does not import." :
             " non-comment data lines that the RAW reader does not import.";
     }
+    if (shuntsWithoutVoltageBand > 0) {
+        if (diagnostics.empty()) {
+            diagnostics = fileName + ": RAW import diagnostic:";
+        }
+        diagnostics += "\n  Held BINIT for " + std::to_string(shuntsWithoutVoltageBand) +
+            " voltage-controlled shunt records with both voltage limits set to zero.";
+    }
     if (!diagnostics.empty()) {
         parentObject->log(parentObject, PrintLevel::WARNING, diagnostics);
     }
@@ -1351,20 +1375,19 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
     } else if (mdc == 2) {
         control = Lcc::Control::Current;
     }
-    Lcc::Data data{.converters = {readConverter(rectifier), readConverter(inverter)},
-                   .control = control,
-                   .resistanceOhm = rawDcField(header, 2),
-                   .order = std::abs(setvl) * (mdc == 2 ? 0.001 : 1.0),
-                   .scheduledVoltageKv = vschd,
-                   .compoundingOhm = rawDcField(header, 6),
-                   .currentMargin = rawDcField(header, 7),
-                   .switchVoltageKv = rawDcField(header, 5)};
+    const Lcc::Data data{.converters = {readConverter(rectifier), readConverter(inverter)},
+                         .control = control,
+                         .resistanceOhm = rawDcField(header, 2),
+                         .order = std::abs(setvl) * (mdc == 2 ? 0.001 : 1.0),
+                         .scheduledVoltageKv = vschd,
+                         .compoundingOhm = rawDcField(header, 6),
+                         .currentMargin = rawDcField(header, 7),
+                         .switchVoltageKv = rawDcField(header, 5)};
     if (!data.valid()) {
         std::cerr << "RAW LCC '" << name << "' (" << fromBusNumber << " to " << toBusNumber
                   << ") blocked: invalid converter or line data"
                   << " (minimum alpha " << data.converters[0].minAngleDeg << ", minimum gamma "
                   << data.converters[1].minAngleDeg << ")\n";
-        data.control = Lcc::Control::Blocked;
     }
     auto* link = addLccDcLine(parentObject,
                               fromBus,
@@ -1776,14 +1799,34 @@ static void rawReadGen(Generator* gen,
     auto machineBase = numeric_conversion<double>(strvec[8 + generatorFieldOffset], 0.0);
     gen->set("mbase", machineBase);
 
-    // get the power generation
-    auto realPower = numeric_conversion<double>(strvec[2], 0.0);
-    auto reactivePower = numeric_conversion<double>(strvec[3], 0.0);
+    // Blank QT and QB use the RAW defaults. Equal limits explicitly
+    // specify fixed reactive output, including when both are zero.
+    const auto qmax = numeric_conversion<double>(strvec[4], 9999.0);
+    const auto qmin = numeric_conversion<double>(strvec[5], -9999.0);
+    const bool fixedReactivePower = qmax == qmin;
+    const auto realPower = numeric_conversion<double>(strvec[2], 0.0);
+    const auto scheduledReactivePower =
+        numeric_conversion<double>(strvec[3], fixedReactivePower ? qmin : 0.0);
+    const auto reactivePower = fixedReactivePower ? qmin : scheduledReactivePower;
     if (realPower != 0.0) {
         gen->set("p", realPower, MW);
     }
     if (reactivePower != 0.0) {
         gen->set("q", reactivePower, MVAR);
+    }
+    gen->set("qmax", qmax, MVAR);
+    gen->set("qmin", qmin, MVAR);
+    if (fixedReactivePower) {
+        if (gen->isEnabled() && std::abs(scheduledReactivePower - reactivePower) > 1e-6) {
+            logging::warning(gen,
+                             "RAW generator QG of {} MVAr conflicts with fixed QT and QB of {} "
+                             "MVAr; using the specified fixed output",
+                             scheduledReactivePower,
+                             reactivePower);
+        }
+        gen->setFlag("local_voltage_control", false);
+        gen->setFlag("remote_voltage_control", false);
+        gen->setFlag("adjustable_q", false);
     }
     // PT and PB are the generator's real-power capability limits.  EPC
     // imports the corresponding fields; leaving them at +/-infinity in RAW
@@ -1820,19 +1863,9 @@ static void rawReadGen(Generator* gen,
     }
 
     const auto rbus = numeric_conversion<int>(strvec[7], 0);
-
-    // get the Qmax and Qmin
-    auto qmax = numeric_conversion<double>(strvec[4], 0.0);
-    auto qmin = numeric_conversion<double>(strvec[5], 0.0);
-    // Preserve one-sided zero limits, but treat a zero/zero pair as omitted
-    // limits for local generators. A remote controller with a zero-width range
-    // has no reactive capability and must remain fixed at QG.
-    if ((qmax != 0.0) || (qmin != 0.0) || (rbus != 0)) {
-        gen->set("qmax", qmax, MVAR);
-        gen->set("qmin", qmin, MVAR);
-    }
     const auto voltageTarget = numeric_conversion<double>(strvec[6], 1.0);
-    if (rbus == 0 && gen->isEnabled() && opt.checkFlag(USE_GENERATOR_VOLTAGE_TARGETS) &&
+    const bool regulatesVoltage = gen->isEnabled() && !fixedReactivePower;
+    if (rbus == 0 && regulatesVoltage && opt.checkFlag(USE_GENERATOR_VOLTAGE_TARGETS) &&
         !opt.checkFlag(USE_BUS_VOLTAGE_TARGETS)) {
         auto* terminalBus = dynamic_cast<GridBus*>(gen->getParent());
         if (terminalBus != nullptr && terminalBus->isEnabled() &&
@@ -1856,7 +1889,7 @@ static void rawReadGen(Generator* gen,
     GridBus* remoteControlBus = nullptr;
     const auto remoteParticipation =
         numeric_conversion<double>(strvec[15 + generatorFieldOffset], 100.0);
-    if (rbus != 0 && gen->isEnabled()) {
+    if (rbus != 0 && regulatesVoltage) {
         if (rbus < 0) {
             const auto message = "unsupported negative IREG " + std::to_string(rbus) +
                 " for generator on bus " + std::to_string(gen->getParent()->getUserID());
@@ -1879,21 +1912,18 @@ static void rawReadGen(Generator* gen,
             throw std::runtime_error(message);
         }
 
-        if (qmax != qmin) {
-            if (const auto existing = remoteControllers.find(rbus);
-                existing != remoteControllers.end()) {
-                constexpr double remoteVoltageTargetTolerance = 1.0e-6;
-                const auto existingTarget = existing->second->get("vtarget");
-                if (std::abs(existingTarget - voltageTarget) > remoteVoltageTargetTolerance) {
-                    const auto message =
-                        "inconsistent VS targets in PSS/E RMPCT group on remote bus " +
-                        std::to_string(rbus) + ": generators on buses " +
-                        std::to_string(existing->second->getParent()->getUserID()) + " and " +
-                        std::to_string(gen->getParent()->getUserID()) + " specify " +
-                        std::to_string(existingTarget) + " and " + std::to_string(voltageTarget);
-                    gen->log(gen, PrintLevel::ERROR, message);
-                    throw std::runtime_error(message);
-                }
+        if (const auto existing = remoteControllers.find(rbus);
+            existing != remoteControllers.end()) {
+            constexpr double remoteVoltageTargetTolerance = 1.0e-6;
+            const auto existingTarget = existing->second->get("vtarget");
+            if (std::abs(existingTarget - voltageTarget) > remoteVoltageTargetTolerance) {
+                const auto message = "inconsistent VS targets in PSS/E RMPCT group on remote bus " +
+                    std::to_string(rbus) + ": generators on buses " +
+                    std::to_string(existing->second->getParent()->getUserID()) + " and " +
+                    std::to_string(gen->getParent()->getUserID()) + " specify " +
+                    std::to_string(existingTarget) + " and " + std::to_string(voltageTarget);
+                gen->log(gen, PrintLevel::ERROR, message);
+                throw std::runtime_error(message);
             }
         }
 
@@ -1907,23 +1937,15 @@ static void rawReadGen(Generator* gen,
             throw std::runtime_error(message);
         }
 
-        if (qmax == qmin) {
-            // A zero-width Q range has no ability to regulate IREG. Keep this
-            // unit fixed at its terminal bus and leave it out of the group.
-            gen->setFlag("local_voltage_control", false);
-            gen->setFlag("remote_voltage_control", false);
-            gen->setFlag("adjustable_q", false);
-        } else {
-            // Keep the generator's remote target separate from its terminal
-            // voltage and preserve its RAW QG as the group sharing bias.
-            gen->set("vtarget", voltageTarget);
-            gen->set("qbias", reactivePower, MVAR);
-            gen->set("vcontrolfrac", remoteParticipation / 100.0);
-            remoteControlBus->set("vtarget", voltageTarget);
-            gen->add(remoteControlBus);
-            remoteControllers.try_emplace(rbus, gen);
-            remoteControllerGroups[rbus].push_back(gen);
-        }
+        // Keep the generator's remote target separate from its terminal
+        // voltage and preserve its RAW QG as the group sharing bias.
+        gen->set("vtarget", voltageTarget);
+        gen->set("qbias", reactivePower, MVAR);
+        gen->set("vcontrolfrac", remoteParticipation / 100.0);
+        remoteControlBus->set("vtarget", voltageTarget);
+        gen->add(remoteControlBus);
+        remoteControllers.try_emplace(rbus, gen);
+        remoteControllerGroups[rbus].push_back(gen);
     }
 
     auto resistance = numeric_conversion<double>(strvec[9 + generatorFieldOffset], 0.0);
@@ -1985,17 +2007,14 @@ static void rawReadGen(Generator* gen,
             lnk->set("tap", tapRatio);
             // match the voltage and angle of the other bus
             nBus->setVoltageAngle(oBus->getVoltage() * tapRatio, oBus->getAngle());
-            gen->add(oBus);
-            // Moving a generator through its step-up transformer temporarily
-            // attaches it to the original terminal bus.  Restore the RAW
-            // IREG association afterward; otherwise the final add above
-            // silently replaces the remote controller with the terminal bus.
-            if (remoteControlBus != nullptr) {
-                gen->add(remoteControlBus);
+            // A regulating generator controls its original terminal or IREG
+            // across the transformer. A fixed-Q unit has no voltage target.
+            if (!fixedReactivePower) {
+                gen->add(oBus);
+                if (remoteControlBus != nullptr) {
+                    gen->add(remoteControlBus);
+                }
             }
-            // get the power again for the generator
-            realPower = numeric_conversion<double>(strvec[2], 0.0);
-            reactivePower = numeric_conversion<double>(strvec[3], 0.0);
             // now adjust the newBus angle and Voltage to match the power flows
             lnk->fixPower(-realPower, -reactivePower, 1, 1, MVAR);
             if (!gen->isEnabled()) {
@@ -2945,11 +2964,12 @@ static int rawReadTX(CoreObject* parentObject,
 //     return 0;
 // }
 
-static void rawReadSwitchedShunt(CoreObject* parentObject,
+static bool rawReadSwitchedShunt(CoreObject* parentObject,
                                  const std::string& line,
                                  std::vector<GridBus*>& busList,
                                  BasicReaderInfo& opt,
-                                 std::unordered_map<int, loads::Svd*>& remoteControllers)
+                                 std::unordered_map<int, loads::Svd*>& remoteControllers,
+                                 RawContinuousShuntBanks& continuousBanks)
 {
     auto strvec = splitline(line);
 
@@ -2996,6 +3016,10 @@ static void rawReadSwitchedShunt(CoreObject* parentObject,
     }
     auto high = numeric_conversion<double>(strvec[2 + shift], 0.0);
     auto low = numeric_conversion<double>(strvec[3 + shift], 0.0);
+    const bool omittedBand = inService && (mode == 1 || mode == 2) && high == 0.0 && low == 0.0;
+    if (omittedBand) {
+        mode = 0;
+    }
     // get the controlled bus
     auto cbus = numeric_conversion<int>(strvec[4 + shift], -1);
     const auto remoteParticipation =
@@ -3102,6 +3126,19 @@ static void rawReadSwitchedShunt(CoreObject* parentObject,
         blockStart = 9;
     }
     const size_t ksize = strvec.size();
+    const bool localContinuous = mode == 2 && inService && std::cmp_equal(cbus, index);
+    std::vector<std::pair<int, double>> continuousBlocks;
+    double minimumShunt = 0.0;
+    double maximumShunt = 0.0;
+    const auto addBlock = [&](int count, double susceptance) {
+        loadObject->addBlock(count, -susceptance, MVAR);
+        if (localContinuous) {
+            continuousBlocks.emplace_back(count, -susceptance);
+        }
+        const auto blockRange = -count * susceptance;
+        minimumShunt += (std::min)(0.0, blockRange);
+        maximumShunt += (std::max)(0.0, blockRange);
+    };
     if (hasV35ShuntFields) {
         // PSS/E v35 adds an initial status field (S_i) before each block's
         // step count and step susceptance: S_i, N_i, B_i.  The case's field
@@ -3110,7 +3147,7 @@ static void rawReadSwitchedShunt(CoreObject* parentObject,
             const auto cnt = numeric_conversion<int>(strvec[kk + 1], 0);
             const auto block = numeric_conversion<double>(strvec[kk + 2], 0.0);
             if ((cnt > 0) && (block != 0.0)) {
-                loadObject->addBlock(cnt, -block, MVAR);
+                addBlock(cnt, block);
             } else {
                 break;
             }
@@ -3120,23 +3157,54 @@ static void rawReadSwitchedShunt(CoreObject* parentObject,
             const auto cnt = numeric_conversion<int>(strvec[kk], 0);
             const auto block = numeric_conversion<double>(strvec[kk + 1], 0.0);
             if ((cnt > 0) && (block != 0.0)) {
-                loadObject->addBlock(cnt, -block, MVAR);
+                addBlock(cnt, block);
             } else {
                 break;
             }
         }
     }
-    // set the initial value
-    auto initVal = numeric_conversion<double>(strvec[blockStart], 0.0);
+    const double initialShunt = -numeric_conversion<double>(strvec[blockStart], 0.0);
+    if (mode == 2 && minimumShunt < maximumShunt) {
+        // A continuous shunt can use the inductive and capacitive blocks
+        // independently. The sum of their signed sizes is not a limit.
+        loadObject->set("qlow", minimumShunt, MVAR);
+        loadObject->set("qhigh", maximumShunt, MVAR);
+        if (localContinuous) {
+            const auto [position, inserted] =
+                continuousBanks.try_emplace(index,
+                                            RawContinuousShuntBank{.mShunt = loadObject,
+                                                                   .mInitial = initialShunt,
+                                                                   .mBanks = {}});
+            auto& combined = position->second;
+            const auto target = (high >= low) ? (high + low) / 2.0 : 1.0;
+            combined.mBanks.push_back(
+                {.voltageTarget = target, .minimum = minimumShunt, .maximum = maximumShunt});
+            if (!inserted) {
+                // The bus balance determines the total susceptance. Model it
+                // with one equation that retains each bank's voltage target.
+                auto* bank = combined.mShunt;
+                for (const auto& [count, susceptance] : continuousBlocks) {
+                    bank->addBlock(count, susceptance, MVAR);
+                }
+                combined.mInitial += initialShunt;
+                bank->configureContinuousBanks(combined.mBanks, MVAR);
+                bank->ZipLoad::set("yq", combined.mInitial, MVAR);
+                bank->setInitialReactivePower(combined.mInitial, MVAR);
+                busList[index]->remove(loadObject);
+                return omittedBand;
+            }
+        }
+    }
 
     // BINIT is the present shunt susceptance, not a request to change the
     // discrete/continuous SVD setting.  Set it directly so voltage-controlled
     // records retain their PowerWorld/PSS/E initial reactive injection.
-    loadObject->ZipLoad::set("yq", -initVal, MVAR);
-    loadObject->setInitialReactivePower(-initVal, MVAR);
+    loadObject->ZipLoad::set("yq", initialShunt, MVAR);
+    loadObject->setInitialReactivePower(initialShunt, MVAR);
     if (!inService) {
         loadObject->disable();
     }
+    return omittedBand;
 }
 
 }  // namespace griddyn

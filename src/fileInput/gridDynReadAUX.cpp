@@ -380,6 +380,7 @@ namespace {
         const BasicReaderInfo& mOptions;
         std::unordered_map<int, GridArea*> mAreas;
         std::unordered_map<int, GridBus*> mBuses;
+        std::unordered_map<std::string, int> mBusNumbersByNameAndVoltage;
         std::unordered_map<std::string, Link*> mBranches;
         std::unordered_map<int, std::vector<Generator*>> mGeneratorsByBus;
         std::unordered_map<int, std::vector<Generator*>> mRemoteGroups;
@@ -394,6 +395,29 @@ namespace {
             name.insert(0, network.mOptions.prefix + '_');
         }
         return name;
+    }
+
+    int equipmentBusNumber(const AuxNetwork& network,
+                           const AuxRow& row,
+                           std::initializer_list<std::string_view> numberFields,
+                           std::string_view nameField = "busnamenomvolt")
+    {
+        if (row.has(numberFields)) {
+            return row.integer(numberFields);
+        }
+        const auto key = trimAux(row.value({nameField}));
+        if (key.empty()) {
+            return 0;
+        }
+        const auto found = network.mBusNumbersByNameAndVoltage.find(key);
+        if (found == network.mBusNumbersByNameAndVoltage.end()) {
+            throw std::runtime_error("unknown AUX bus key: " + key);
+        }
+        if (found->second == 0) {
+            throw std::runtime_error("ambiguous AUX bus key: " + key +
+                                     "; use bus numbers to identify these terminals");
+        }
+        return found->second;
     }
 
     GridBus* findAuxBus(AuxNetwork& network, int number)
@@ -473,9 +497,20 @@ namespace {
 
     void readAuxBus(AuxNetwork& network, const AuxRow& row)
     {
+        // OPF result tables can use BusName_NomVolt alone to identify an existing bus.
+        if (!row.has({"busnum", "number"}) && row.has({"busnamenomvolt"})) {
+            return;
+        }
         const int number = row.integer({"busnum", "number"});
         if (number <= 0) {
             throw std::runtime_error("AUX bus number must be positive");
+        }
+        if (auto key = trimAux(row.value({"busnamenomvolt"})); !key.empty()) {
+            auto [entry, inserted] =
+                network.mBusNumbersByNameAndVoltage.try_emplace(std::move(key), number);
+            if (!inserted && entry->second != number) {
+                entry->second = 0;
+            }
         }
         auto* bus = findAuxBus(network, number);
         if (bus == nullptr) {
@@ -542,7 +577,7 @@ namespace {
 
     void readAuxGenerator(AuxNetwork& network, const AuxRow& row)
     {
-        const int busNumber = row.integer({"busnum"});
+        const int busNumber = equipmentBusNumber(network, row, {"busnum"});
         auto* bus = requireAuxBus(network, busNumber, row);
         auto identifier = trimAux(row.value({"genid", "id"}));
         if (identifier.empty()) {
@@ -683,7 +718,24 @@ namespace {
 
     void readAuxLoad(AuxNetwork& network, const AuxRow& row)
     {
-        auto* bus = requireAuxBus(network, row.integer({"busnum"}), row);
+        if (!row.has({"busnum"}) && row.has({"busnamenomvolt"}) &&
+            !row.has({"loadstatus",
+                      "status",
+                      "loadsmw",
+                      "smw",
+                      "loadsmvr",
+                      "smvar",
+                      "loadimw",
+                      "imw",
+                      "loadimvr",
+                      "imvar",
+                      "loadzmw",
+                      "zmw",
+                      "loadzmvr",
+                      "zmvar"})) {
+            return;
+        }
+        auto* bus = requireAuxBus(network, equipmentBusNumber(network, row, {"busnum"}), row);
         auto identifier = trimAux(row.value({"loadid", "id"}));
         if (identifier.empty()) {
             identifier = "1";
@@ -726,7 +778,7 @@ namespace {
 
     void readAuxShunt(AuxNetwork& network, const AuxRow& row)
     {
-        auto* bus = requireAuxBus(network, row.integer({"busnum"}), row);
+        auto* bus = requireAuxBus(network, equipmentBusNumber(network, row, {"busnum"}), row);
         auto identifier = trimAux(row.value({"shuntid", "id"}));
         if (identifier.empty()) {
             identifier = "1";
@@ -736,39 +788,52 @@ namespace {
             return;
         }
         const auto mode = lowerAux(trimAux(row.value({"sscmode", "shuntmode"})));
-        bool hasBlocks = false;
+        std::vector<std::pair<int, double>> blocks;
         for (int block = 1; block <= 10; ++block) {
-            if (row.integer({"blocknumberstep" + std::to_string(block)}) > 0) {
-                hasBlocks = true;
-                break;
+            const auto legacySuffix = std::to_string(block);
+            const auto suffix = (block == 1) ? std::string{} : ':' + std::to_string(block - 1);
+            const auto steps =
+                row.integer({"ssblocknumsteps" + suffix, "blocknumberstep" + legacySuffix});
+            const auto value =
+                row.number({"ssblockmvarperstep" + suffix, "blockmvarperstep" + legacySuffix});
+            if (steps > 0 && value != 0.0) {
+                blocks.emplace_back(steps, -value);
             }
         }
         const double megawatts = row.number({"ssnmw", "mwnom"});
         const double mvar = row.number({"ssnmvr", "mvarnom"});
+        const auto automatic = lowerAux(trimAux(row.value({"autocontrol"})));
+        const auto regulation = lowerAux(trimAux(row.value({"ssregulates"})));
+        const bool regulatesVoltage =
+            regulation.empty() || regulation == "volt" || regulation == "voltage";
         GridLoad* shunt = nullptr;
-        if ((mode == "continuous" || mode == "discrete") && hasBlocks) {
+        if ((mode == "continuous" || mode == "discrete") && !blocks.empty() && regulatesVoltage &&
+            (automatic.empty() || automatic == "force" || auxYes(automatic))) {
             auto* svd = new loads::Svd(name);
+            svd->set("basepower", network.mBase, units::MW);
             svd->set("mode", mode == "continuous" ? "cont" : "stepped");
-            const double high = row.number({"reghigh"});
-            const double low = row.number({"reglow"});
+            double high = row.number({"ssvhigh", "reghigh"});
+            double low = row.number({"ssvlow", "reglow"});
+            const double target = row.number({"desiredvoltage"});
+            // A continuous shunt with one explicit setpoint regulates to that
+            // value inside its allowed susceptance range.
+            if (mode == "continuous" && target > 0.0 && !auxYes(row.value({"usevdesiredhigh"}))) {
+                high = low = target;
+            }
             if (high > 0.0) {
                 svd->set("vmax", high);
             }
             if (low > 0.0) {
                 svd->set("vmin", low);
             }
-            const int controlBusNumber = row.integer({"regbusnum"});
+            const int controlBusNumber = row.integer({"ssregnum", "regbusnum"});
             if (controlBusNumber > 0 && controlBusNumber != bus->getUserID()) {
                 svd->setControlBus(requireAuxBus(network, controlBusNumber, row));
             }
-            for (int block = 1; block <= 10; ++block) {
-                const auto suffix = std::to_string(block);
-                const int steps = row.integer({"blocknumberstep" + suffix});
-                const double value = row.number({"blockmvarperstep" + suffix});
-                if (steps > 0 && value != 0.0) {
-                    svd->addBlock(steps, -value, units::MVAR);
-                }
+            for (const auto& [steps, value] : blocks) {
+                svd->addBlock(steps, value, units::MVAR);
             }
+            svd->set("yp", megawatts, units::MW);
             svd->ZipLoad::set("yq", -mvar, units::MVAR);
             svd->setInitialReactivePower(-mvar, units::MVAR);
             shunt = svd;
@@ -849,7 +914,6 @@ namespace {
                       << " blocked: invalid converter, line data, or mode"
                       << " (minimum alpha " << data.converters[0].minAngleDeg << ", minimum gamma "
                       << data.converters[1].minAngleDeg << ")\n";
-            data.control = Lcc::Control::Blocked;
         }
         if (row.has({"dclstatus", "status"}) && !auxClosed(row.value({"dclstatus", "status"}))) {
             data.control = Lcc::Control::Blocked;
@@ -863,8 +927,25 @@ namespace {
 
     void readAuxBranch(AuxNetwork& network, const AuxRow& row)
     {
-        const int fromNumber = row.integer({"busnum", "busnumfrom"});
-        const int toNumber = row.integer({"busnum:1", "busnumto"});
+        if (!row.has({"busnum", "busnumfrom"}) && row.has({"busnamenomvolt"}) &&
+            !row.has({"linestatus",
+                      "status",
+                      "liner",
+                      "r",
+                      "linex",
+                      "x",
+                      "liner:1",
+                      "rxfbase",
+                      "linex:1",
+                      "xxfbase",
+                      "linetap",
+                      "linetap:1",
+                      "tapxfbase"})) {
+            return;
+        }
+        const int fromNumber = equipmentBusNumber(network, row, {"busnum", "busnumfrom"});
+        const int toNumber =
+            equipmentBusNumber(network, row, {"busnum:1", "busnumto"}, "busnamenomvolt:1");
         auto* fromBus = requireAuxBus(network, fromNumber, row);
         auto* toBus = requireAuxBus(network, toNumber, row);
         const auto circuit = trimAux(row.value({"linecircuit", "circuit"}));
@@ -980,9 +1061,13 @@ namespace {
             }
             if (row.has({"liner:1", "rxfbase"})) {
                 link->set("r", row.number({"liner:1", "rxfbase"}) * scale);
+            } else if (row.has({"liner", "r"})) {
+                link->set("r", row.number({"liner", "r"}));
             }
             if (row.has({"linex:1", "xxfbase"})) {
                 link->set("x", row.number({"linex:1", "xxfbase"}) * scale);
+            } else if (row.has({"linex", "x"})) {
+                link->set("x", row.number({"linex", "x"}));
             }
             if (nominalFrom > 0.0 && nominalTo > 0.0) {
                 const auto fromBase = fromBus->get("basevoltage", units::kV);
@@ -1133,19 +1218,20 @@ namespace {
 
     void readAuxTransformerSettings(AuxNetwork& network, const AuxRow& row)
     {
-        const auto from = row.integer({"busnum"});
-        const auto toBus = row.integer({"busnum:1"});
+        if (!row.has({"linetap"})) {
+            return;
+        }
+        const auto from = equipmentBusNumber(network, row, {"busnum"});
+        const auto toBus = equipmentBusNumber(network, row, {"busnum:1"}, "busnamenomvolt:1");
         const auto circuit = trimAux(row.value({"linecircuit"}));
         const auto found = network.mBranches.find(auxBranchKey(from, toBus, circuit));
         if (found == network.mBranches.end()) {
             return;
         }
         auto* link = found->second;
-        if (row.has({"linetap"})) {
-            const auto tap = row.number({"linetap"});
-            if (tap > 0.0) {
-                link->set("tap", tap);
-            }
+        const auto tap = row.number({"linetap"});
+        if (tap > 0.0) {
+            link->set("tap", tap);
         }
     }
 
@@ -1328,6 +1414,7 @@ void loadAux(CoreObject* parentObject,
                        .mOptions = readerOptions,
                        .mAreas = {},
                        .mBuses = {},
+                       .mBusNumbersByNameAndVoltage = {},
                        .mBranches = {},
                        .mGeneratorsByBus = {},
                        .mRemoteGroups = {},

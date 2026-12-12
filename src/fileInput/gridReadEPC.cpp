@@ -24,14 +24,17 @@
 #include "readerHelper.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <compare>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -61,6 +64,15 @@ namespace {
     using ImpedanceCorrectionTable = std::vector<std::pair<double, double>>;
     using ImpedanceCorrectionTables = std::unordered_map<int, ImpedanceCorrectionTable>;
 
+    struct EpcContinuousShuntBank {
+        loads::Svd* mShunt;
+        double mVoltageBand;
+        double mMinimum;
+        double mMaximum;
+    };
+    using EpcContinuousShuntBanks =
+        std::unordered_map<GridBus*, std::vector<EpcContinuousShuntBank>>;
+
     double correctionFactor(const ImpedanceCorrectionTables& tables, int tableId, double tap)
     {
         const auto table = tables.find(tableId);
@@ -88,7 +100,9 @@ namespace {
     void epcReadDCBus(DcBus* bus, string_view line, double base, const BasicReaderInfo& bri);
     void epcReadLoad(ZipLoad* load, string_view line, double base);
     void epcReadFixedShunt(ZipLoad* load, string_view line, double base);
-    void epcReadSwitchShunt(loads::Svd* load, string_view line, double /* base */);
+    void epcReadSwitchShunt(string_view line,
+                            const std::vector<GridBus*>& busList,
+                            EpcContinuousShuntBanks& banks);
     void epcReadGen(Generator* gen, string_view line, double base);
     void epcReadBranch(CoreObject* parentObject,
                        string_view line,
@@ -626,10 +640,10 @@ void loadEpc(CoreObject* parentObject,
                     epcReadFixedShunt(load, config, base);
                 });
         } else if (tokens[0] == "svd") {
-            processSectionObject<loads::Svd>(
-                line, file, "svd", busList, [base](loads::Svd* load, string_view config) {
-                    epcReadSwitchShunt(load, config, base);
-                });
+            EpcContinuousShuntBanks banks;
+            processSection(line, file, [&](string_view config) {
+                epcReadSwitchShunt(config, busList, banks);
+            });
         } else if ((tokens[0] == "area") || (tokens[0] == "zone") || (tokens[0] == "interface") ||
                    (tokens[0] == "substation") || (tokens[0] == "ba") || (tokens[0] == "z") ||
                    (tokens[0] == "gcd") || (tokens[0] == "owner") || (tokens[0] == "transaction") ||
@@ -995,7 +1009,9 @@ namespace {
     // #Svd data[1253]            id  ------------long_id_------------  st ty --no-- - reg_name
     //  ar zone      g      b  min_c  max_c  vband   bmin   bmax  date_in date_out pid N
     //  own part1 own part2 own part3 own part4
-    void epcReadSwitchShunt(loads::Svd* load, string_view line, double /*base*/)
+    void epcReadSwitchShunt(string_view line,
+                            const std::vector<GridBus*>& busList,
+                            EpcContinuousShuntBanks& banks)
     {
         auto strvec = splitlineBracket(line, " ", default_bracket_chars, delimiter_compression::on);
         const auto vectorSize = strvec.size();
@@ -1003,15 +1019,13 @@ namespace {
             std::cerr << "invalid epc svd record\n";
             return;
         }
-        // get the load index and name
-        const std::string prefix = load->getParent()->getName() + "_svd";
-
-        auto longId = trim(removeQuotes(strvec[1]));
-        if (!longId.empty()) {
-            load->setDescription(std::string{longId});
+        const auto index = numeric_conversion<int>(strvec[0], 0);
+        auto* terminal =
+            index > 0 && std::cmp_less_equal(index, busList.size()) ? busList[index - 1] : nullptr;
+        if (terminal == nullptr) {
+            std::cerr << "Invalid bus number for EPC SVD " << index << '\n';
+            return;
         }
-
-        load->setName(prefix);
 
         size_t offset = 2;
         while ((offset < vectorSize) && (strvec[offset] != ":")) {
@@ -1021,6 +1035,17 @@ namespace {
             std::cerr << "invalid epc svd field layout\n";
             return;
         }
+        auto load = std::make_unique<loads::Svd>();
+        auto prefix = terminal->getName() + "_svd";
+        if (terminal->find(prefix) != nullptr) {
+            prefix += '_' + std::string(trim(removeQuotes(strvec[3])));
+        }
+        load->setName(prefix);
+        const auto longId = trim(removeQuotes(strvec[1]));
+        if (!longId.empty()) {
+            load->setDescription(std::string{longId});
+        }
+
         // get the status
         const int status = toIntSimple(strvec[offset + 1]);
         if (status == 0) {
@@ -1028,13 +1053,10 @@ namespace {
         }
         // skip the area and zone information for now
 
-        auto cbus = numeric_conversion<int>(strvec[offset + 3], -1);
-        GridBus* rbus = nullptr;
-        if (cbus <= 0) {
-            rbus = static_cast<GridBus*>(load->getParent());
-        } else {
-            rbus = static_cast<GridBus*>(
-                load->getRoot()->find(std::string("#") + std::to_string(cbus)));
+        const auto cbus = numeric_conversion<int>(strvec[offset + 3], -1);
+        auto* rbus = terminal;
+        if (cbus > 0) {
+            rbus = std::cmp_less_equal(cbus, busList.size()) ? busList[cbus - 1] : nullptr;
         }
         const int mode = toIntSimple(strvec[offset + 2]);
         double high;
@@ -1120,6 +1142,47 @@ namespace {
         // Svd::set("yq", ...) interprets the value as a requested block setting;
         // that is not valid when the record has no block table.
         load->ZipLoad::set("yq", -initVal, pu);
+
+        if (mode == 2 && rbus != nullptr && offset + 14 < vectorSize) {
+            const auto voltageBand = numeric_conversion<double>(strvec[offset + 12], -1.0);
+            if (std::isfinite(voltageBand) && voltageBand >= 0.0) {
+                const auto target = rbus->get("vtarget");
+                load->set("vmin", target - voltageBand);
+                load->set("vmax", target + voltageBand);
+            }
+            const auto bmin = numeric_conversion<double>(strvec[offset + 13], 0.0);
+            const auto bmax = numeric_conversion<double>(strvec[offset + 14], 0.0);
+            const auto conductance = numeric_conversion<double>(strvec[offset + 8], 0.0);
+            load->ZipLoad::set("yp", conductance, pu);
+            if (std::isfinite(bmin) && std::isfinite(bmax) && bmin < bmax) {
+                load->set("qlow", -bmax, pu);
+                load->set("qhigh", -bmin, pu);
+                if (status != 0 && rbus == terminal) {
+                    auto& localBanks = banks[terminal];
+                    const auto existing = std::ranges::find(localBanks,
+                                                            voltageBand,
+                                                            &EpcContinuousShuntBank::mVoltageBand);
+                    if (existing != localBanks.end()) {
+                        // Co-located continuous shunts with the same voltage band
+                        // supply a single adjustable susceptance to the bus.
+                        auto* bank = existing->mShunt;
+                        existing->mMinimum -= bmax;
+                        existing->mMaximum -= bmin;
+                        bank->set("qlow", existing->mMinimum, pu);
+                        bank->set("qhigh", existing->mMaximum, pu);
+                        bank->ZipLoad::set("yq", bank->get("yq", pu) - initVal, pu);
+                        bank->ZipLoad::set("yp", bank->get("yp", pu) + conductance, pu);
+                        return;
+                    }
+                    localBanks.push_back({.mShunt = load.get(),
+                                          .mVoltageBand = voltageBand,
+                                          .mMinimum = -bmax,
+                                          .mMaximum = -bmin});
+                }
+            }
+        }
+        terminal->add(load.get());
+        std::ignore = load.release();
     }
     // #generator data  [XXX]    id   ------------long_id_------------    st ---no--     reg_name
     // prf qrf
@@ -1361,23 +1424,23 @@ namespace {
             };
             const auto dcNumber = numeric_conversion<int>(card[3], 0);
             const auto role = numeric_conversion<int>(card[9], 0);
-            Station station{.mAcBus = acBuses[acNumber - 1],
-                            .mRole = role,
-                            .mMode = numeric_conversion<int>(card[10], 0),
-                            .mEnabled = val(8) != 0.0,
-                            .mPowerOrder = val(24),
-                            .mVoltageOrder = val(26),
-                            .mConverter = {.bridges = numeric_conversion<int>(card[11], 0),
-                                           .valveBaseKv = val(32),
-                                           .resistanceOhm = val(39),
-                                           .reactanceOhm = val(40),
-                                           .valveDropKv = val(41),
-                                           .tap = val(46),
-                                           .minTap = val(48),
-                                           .maxTap = val(49),
-                                           .tapStep = val(50),
-                                           .minAngleDeg = val(role == 1 ? 34 : 37),
-                                           .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
+            const Station station{.mAcBus = acBuses[acNumber - 1],
+                                  .mRole = role,
+                                  .mMode = numeric_conversion<int>(card[10], 0),
+                                  .mEnabled = val(8) != 0.0,
+                                  .mPowerOrder = val(24),
+                                  .mVoltageOrder = val(26),
+                                  .mConverter = {.bridges = numeric_conversion<int>(card[11], 0),
+                                                 .valveBaseKv = val(32),
+                                                 .resistanceOhm = val(39),
+                                                 .reactanceOhm = val(40),
+                                                 .valveDropKv = val(41),
+                                                 .tap = val(46),
+                                                 .minTap = val(48),
+                                                 .maxTap = val(49),
+                                                 .tapStep = val(50),
+                                                 .minAngleDeg = val(role == 1 ? 34 : 37),
+                                                 .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
             if (!stations.emplace(dcNumber, station).second) {
                 duplicatedStations.insert(dcNumber);
             }
@@ -1424,16 +1487,15 @@ namespace {
             }
             const bool enabled =
                 rectifier.mEnabled && inverter.mEnabled && numeric_conversion<int>(card[8], 0) != 0;
-            Lcc::Data data{.converters = {rectifier.mConverter, inverter.mConverter},
-                           .control =
-                               enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
-                           .resistanceOhm = numeric_conversion<double>(card[11], 0.0),
-                           .order = std::abs(rectifier.mPowerOrder),
-                           .scheduledVoltageKv = inverter.mVoltageOrder};
+            const Lcc::Data data{.converters = {rectifier.mConverter, inverter.mConverter},
+                                 .control =
+                                     enabled ? Lcc::Control::RectifierPower : Lcc::Control::Blocked,
+                                 .resistanceOhm = numeric_conversion<double>(card[11], 0.0),
+                                 .order = std::abs(rectifier.mPowerOrder),
+                                 .scheduledVoltageKv = inverter.mVoltageOrder};
             if (!data.valid()) {
                 std::cerr << "EPC LCC " << fromNumber << " to " << toNumber
                           << " blocked: invalid converter or line data\n";
-                data.control = Lcc::Control::Blocked;
             }
             const auto name =
                 "epc_dc_" + std::to_string(fromNumber) + "_" + std::to_string(toNumber);

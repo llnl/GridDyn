@@ -10,6 +10,7 @@
 #include "readerHelper.h"
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -116,7 +117,7 @@ void readMatlabArray(const std::string& text,
 {
     using std::string_view;
 
-    string_view svtext = text;
+    const string_view svtext = text;
     const size_t openBracketPos = text.find_first_of('[', start);
     const size_t closeBracketPos = text.find_first_of(']', openBracketPos);
     auto arrayData = svtext.substr(openBracketPos + 1, closeBracketPos - openBracketPos);
@@ -155,7 +156,15 @@ void readMatlabArray(const std::string& text,
                 offset++;
                 continue;
             }
-            rowValues[tokenIndex - offset] = numeric_conversion(tokens[tokenIndex], invalidValue);
+            const auto& token = tokens[tokenIndex];
+            auto& value = rowValues[tokenIndex - offset];
+            if (token == "Inf" || token == "inf" || token == "+Inf" || token == "+inf") {
+                value = std::numeric_limits<double>::infinity();
+            } else if (token == "-Inf" || token == "-inf") {
+                value = -std::numeric_limits<double>::infinity();
+            } else {
+                value = numeric_conversion(token, invalidValue);
+            }
         }
         rowValues.resize(tokens.size() - offset);
         matlabArray.push_back(rowValues);

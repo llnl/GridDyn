@@ -25,13 +25,13 @@ for an AC-terminal equivalent.
 
 Read these properties with `get <link-name>:<field>` in a GridDyn action script.
 
-| Fields | Meaning |
-| --- | --- |
-| `dc_requested_mode`, `dc_control_mode` | Configured and active mode. Values are `rectifier_power`, `inverter_power`, `current`, or `blocked`. |
-| `dc_requested_mw`, `dc_achieved_mw` | Requested DC power at the scheduled end and achieved power at that end. For a current order there is no requested MW and achieved MW is measured at the rectifier. |
+| Fields                                                   | Meaning                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `dc_requested_mode`, `dc_control_mode`                   | Configured and active mode. Values are `rectifier_power`, `inverter_power`, `current`, or `blocked`.                                                                                                                                                               |
+| `dc_requested_mw`, `dc_achieved_mw`                      | Requested DC power at the scheduled end and achieved power at that end. For a current order there is no requested MW and achieved MW is measured at the rectifier.                                                                                                 |
 | `dc_requested_current`, `dc_current_order`, `dc_current` | Current in amps. These are the equivalent current at the voltage schedule, the current order after mode selection, and the achieved current. For an inverter MW order beyond the compounded-voltage power ceiling, the equivalent current is taken at the ceiling. |
-| `dc_requested_voltage`, `dc_achieved_voltage` | Scheduled and achieved compensated DC voltage in kV. The achieved value is inverter voltage plus compounding resistance times current. |
-| `dc_limiting_condition` | Active restrictions, including converter voltage, tap and angle limits, current curtailment, and low-voltage switching. A deenergized link reports its reason, such as `invalid_data` or `infeasible`. |
+| `dc_requested_voltage`, `dc_achieved_voltage`            | Scheduled and achieved compensated DC voltage in kV. The achieved value is inverter voltage plus compounding resistance times current.                                                                                                                             |
+| `dc_limiting_condition`                                  | Active restrictions, including converter voltage, tap and angle limits, current curtailment, and low-voltage switching. A deenergized link reports its reason, such as `invalid_data` or `infeasible`.                                                             |
 
 The station properties also report individual DC voltages, AC terminal MW and
 MVAr, firing or extinction angles, and tap settings. Nominal maximum angles

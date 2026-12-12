@@ -697,8 +697,10 @@ TEST_F(InputTests, RawLccExportRoundTripPreservesPowerFlow)
     ASSERT_EQ(imported->powerflow(), 0);
     ASSERT_EQ(imported->getInt("totallinkcount"), 3);
     const auto* original = dynamic_cast<const Lcc*>(gds->getLink(1));
-    const auto* saved = dynamic_cast<const Lcc*>(imported->find("Two-terminal LCC power flow_psse_dc_1"));
-    const auto* blocked = dynamic_cast<const Lcc*>(imported->find("Two-terminal LCC power flow_psse_dc_2"));
+    const auto* saved =
+        dynamic_cast<const Lcc*>(imported->find("Two-terminal LCC power flow_psse_dc_1"));
+    const auto* blocked =
+        dynamic_cast<const Lcc*>(imported->find("Two-terminal LCC power flow_psse_dc_2"));
     ASSERT_NE(original, nullptr);
     ASSERT_NE(saved, nullptr);
     ASSERT_NE(blocked, nullptr);

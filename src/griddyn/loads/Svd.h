@@ -158,9 +158,8 @@ class Svd: public RampLoad {
     };
 
     /** Propose one physical step for a local discrete bank. */
-    std::optional<VoltageStep> proposeVoltageStep(const IOdata& inputs,
-                                                  const SolverMode& mode,
-                                                  double sensitivity);
+    std::optional<VoltageStep>
+        proposeVoltageStep(const IOdata& inputs, const SolverMode& mode, double sensitivity);
 
     struct ContinuousBank {
         double voltageTarget;

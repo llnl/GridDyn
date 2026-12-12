@@ -576,8 +576,8 @@ TEST_F(PowerflowSystemTests, SwingMwAllowanceAppliesToSlackAndFixedAngleBuses)
             SCOPED_TRACE(test.maximum);
             SCOPED_TRACE(test.strict);
             std::vector<std::pair<int, std::string>> messages;
-            auto simulation = readSimXMLFile(std::string(pFlow_test_directory) +
-                                             "continuation_two_bus.xml");
+            auto simulation =
+                readSimXMLFile(std::string(pFlow_test_directory) + "continuation_two_bus.xml");
             ASSERT_NE(simulation, nullptr);
             auto* swing = simulation->getBus(0);
             ASSERT_NE(swing, nullptr);
@@ -605,8 +605,8 @@ TEST_F(PowerflowSystemTests, SwingMwAllowanceAppliesToSlackAndFixedAngleBuses)
 
             const auto previousType = swing->getType();
             const auto result = simulation->powerflow();
-            EXPECT_EQ(result, test.succeeds ? FUNCTION_EXECUTION_SUCCESS :
-                                              FUNCTION_EXECUTION_FAILURE);
+            EXPECT_EQ(result,
+                      test.succeeds ? FUNCTION_EXECUTION_SUCCESS : FUNCTION_EXECUTION_FAILURE);
             EXPECT_EQ(swing->getType(), previousType);
             EXPECT_DOUBLE_EQ(generator->getPmin(), test.minimum);
             EXPECT_DOUBLE_EQ(generator->getPmax(), test.maximum);

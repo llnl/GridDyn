@@ -1020,8 +1020,8 @@ namespace {
             return;
         }
         const auto index = numeric_conversion<int>(strvec[0], 0);
-        auto* terminal = index > 0 && std::cmp_less_equal(index, busList.size()) ?
-            busList[index - 1] : nullptr;
+        auto* terminal =
+            index > 0 && std::cmp_less_equal(index, busList.size()) ? busList[index - 1] : nullptr;
         if (terminal == nullptr) {
             std::cerr << "Invalid bus number for EPC SVD " << index << '\n';
             return;
@@ -1054,7 +1054,8 @@ namespace {
         // skip the area and zone information for now
 
         const auto cbus = numeric_conversion<int>(strvec[offset + 3], -1);
-        auto* rbus = cbus <= 0 ? terminal :
+        auto* rbus = cbus <= 0 ?
+            terminal :
             (std::cmp_less_equal(cbus, busList.size()) ? busList[cbus - 1] : nullptr);
         const int mode = toIntSimple(strvec[offset + 2]);
         double high;
@@ -1157,8 +1158,9 @@ namespace {
                 load->set("qhigh", -bmin, pu);
                 if (status != 0 && rbus == terminal) {
                     auto& localBanks = banks[terminal];
-                    const auto existing = std::ranges::find(
-                        localBanks, voltageBand, &EpcContinuousShuntBank::voltageBand);
+                    const auto existing = std::ranges::find(localBanks,
+                                                            voltageBand,
+                                                            &EpcContinuousShuntBank::voltageBand);
                     if (existing != localBanks.end()) {
                         // Co-located continuous shunts with the same voltage band
                         // supply a single adjustable susceptance to the bus.
@@ -1419,22 +1421,22 @@ namespace {
             const auto dcNumber = numeric_conversion<int>(card[3], 0);
             const auto role = numeric_conversion<int>(card[9], 0);
             const Station station{.mAcBus = acBuses[acNumber - 1],
-                            .mRole = role,
-                            .mMode = numeric_conversion<int>(card[10], 0),
-                            .mEnabled = val(8) != 0.0,
-                            .mPowerOrder = val(24),
-                            .mVoltageOrder = val(26),
-                            .mConverter = {.bridges = numeric_conversion<int>(card[11], 0),
-                                           .valveBaseKv = val(32),
-                                           .resistanceOhm = val(39),
-                                           .reactanceOhm = val(40),
-                                           .valveDropKv = val(41),
-                                           .tap = val(46),
-                                           .minTap = val(48),
-                                           .maxTap = val(49),
-                                           .tapStep = val(50),
-                                           .minAngleDeg = val(role == 1 ? 34 : 37),
-                                           .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
+                                  .mRole = role,
+                                  .mMode = numeric_conversion<int>(card[10], 0),
+                                  .mEnabled = val(8) != 0.0,
+                                  .mPowerOrder = val(24),
+                                  .mVoltageOrder = val(26),
+                                  .mConverter = {.bridges = numeric_conversion<int>(card[11], 0),
+                                                 .valveBaseKv = val(32),
+                                                 .resistanceOhm = val(39),
+                                                 .reactanceOhm = val(40),
+                                                 .valveDropKv = val(41),
+                                                 .tap = val(46),
+                                                 .minTap = val(48),
+                                                 .maxTap = val(49),
+                                                 .tapStep = val(50),
+                                                 .minAngleDeg = val(role == 1 ? 34 : 37),
+                                                 .nominalMaxAngleDeg = val(role == 1 ? 35 : 38)}};
             if (!stations.emplace(dcNumber, station).second) {
                 duplicatedStations.insert(dcNumber);
             }

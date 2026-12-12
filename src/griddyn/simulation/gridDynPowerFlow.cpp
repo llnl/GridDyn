@@ -37,11 +37,12 @@ namespace {
     using ShuntStep = loads::Svd::VoltageStep;
     using TapStep = links::AdjustableTransformer::VoltageStep;
 
-    std::vector<ShuntStep> collectShuntSteps(const std::vector<GridBus*>& buses,
-                                            const IOdata& inputs,
-                                            const SolverMode& mode,
-                                            const std::unordered_set<loads::Svd*>& rejectedBanks,
-                                            const std::unordered_map<loads::Svd*, double>& sensitivities)
+    std::vector<ShuntStep>
+        collectShuntSteps(const std::vector<GridBus*>& buses,
+                          const IOdata& inputs,
+                          const SolverMode& mode,
+                          const std::unordered_set<loads::Svd*>& rejectedBanks,
+                          const std::unordered_map<loads::Svd*, double>& sensitivities)
     {
         std::vector<ShuntStep> steps;
         for (const auto* bus : buses) {
@@ -65,10 +66,10 @@ namespace {
         return steps;
     }
 
-    std::vector<TapStep> collectTapSteps(
-        const std::vector<Link*>& allLinks,
-        const SolverMode& mode,
-        const std::unordered_set<links::AdjustableTransformer*>& rejected)
+    std::vector<TapStep>
+        collectTapSteps(const std::vector<Link*>& allLinks,
+                        const SolverMode& mode,
+                        const std::unordered_set<links::AdjustableTransformer*>& rejected)
     {
         std::vector<TapStep> steps;
         for (auto* link : allLinks) {
@@ -93,11 +94,11 @@ namespace {
     };
 
     VoltageControlMoves selectVoltageControlMoves(GridDynSimulation& simulation,
-                                                   const SolverInterface& solver,
-                                                   const SolverMode& mode,
-                                                   std::vector<ShuntStep>& shunts,
-                                                   const std::vector<TapStep>& taps,
-                                                   bool force)
+                                                  const SolverInterface& solver,
+                                                  const SolverMode& mode,
+                                                  std::vector<ShuntStep>& shunts,
+                                                  const std::vector<TapStep>& taps,
+                                                  bool force)
     {
         const auto count = shunts.size() + taps.size();
         constexpr size_t maxCandidates = 64;
@@ -149,7 +150,8 @@ namespace {
                 const auto& step = taps[candidate - shunts.size()];
                 const auto change = step.terminalMismatchChange();
                 for (index_t terminal = 1; terminal <= 2; ++terminal) {
-                    const auto* bus = dynamic_cast<const AcBus*>(step.transformer->getBus(terminal));
+                    const auto* bus =
+                        dynamic_cast<const AcBus*>(step.transformer->getBus(terminal));
                     if (bus == nullptr) {
                         continue;
                     }
@@ -173,7 +175,7 @@ namespace {
 
         const auto deviation = [&](size_t device, double voltage) {
             return device < shunts.size() ? shunts[device].voltageDeviation(voltage) :
-                                           taps[device - shunts.size()].voltageDeviation(voltage);
+                                            taps[device - shunts.size()].voltageDeviation(voltage);
         };
         const auto predictsPoorCrossing = [&](size_t candidate) {
             const auto response = effects[candidate][candidate];
@@ -267,7 +269,7 @@ namespace {
                     continue;
                 }
                 const auto reserve = (adjustment > 0.0) ? gen->getAdjustableCapacityUp() :
-                                                         gen->getAdjustableCapacityDown();
+                                                          gen->getAdjustableCapacityDown();
                 const auto capacity = (std::min)(reserve, std::abs(adjustment));
                 if (capacity > 0.0) {
                     reserves.push_back({gen, capacity});
@@ -306,10 +308,11 @@ namespace {
                 std::ranges::count(swings, swing->Network, &GridBus::Network) == 1 &&
                 redispatchIsland(buses, *swing, correction)) {
                 redispatchedSwings.insert(swingId);
-                logging::summary(swing,
-                                 "Redistributed {:.3f} MW to enforce swing bus {} after shunt control",
-                                 correction * swing->get("basepower", units::MW),
-                                 swing->getUserID());
+                logging::summary(
+                    swing,
+                    "Redistributed {:.3f} MW to enforce swing bus {} after shunt control",
+                    correction * swing->get("basepower", units::MW),
+                    swing->getUserID());
                 adjusted = true;
             }
         }
@@ -512,10 +515,9 @@ int GridDynSimulation::powerflow()
                     for (auto& step : shuntTrial) {
                         const auto* bus = static_cast<const GridBus*>(step.bank->getParent());
                         const double trialVoltage = bus->getVoltage();
-                        const bool improved = jacobianTrial ?
-                            step.voltageDeviation(trialVoltage) <
+                        const bool improved = jacobianTrial ? step.voltageDeviation(trialVoltage) <
                                 step.voltageDeviation(step.voltage) - 1e-7 :
-                            step.improvesVoltage();
+                                                              step.improvesVoltage();
                         if (improved) {
                             continue;
                         }
@@ -577,16 +579,18 @@ int GridDynSimulation::powerflow()
 
                 if (hasTrial()) {
                     if (jacobianTrial) {
-                        logging::summary(this,
-                                         "AC Jacobian coordinated {} shunt and {} tap moves in pass {}",
-                                         shuntTrial.size(),
-                                         tapTrial.size(),
-                                         voltageIterationCount);
+                        logging::summary(
+                            this,
+                            "AC Jacobian coordinated {} shunt and {} tap moves in pass {}",
+                            shuntTrial.size(),
+                            tapTrial.size(),
+                            voltageIterationCount);
                     } else {
-                        logging::summary(this,
-                                         "Coordinated {} switched-shunt banks in voltage-control pass {}",
-                                         shuntTrial.size(),
-                                         voltageIterationCount);
+                        logging::summary(
+                            this,
+                            "Coordinated {} switched-shunt banks in voltage-control pass {}",
+                            shuntTrial.size(),
+                            voltageIterationCount);
                     }
                     for (const auto& step : shuntTrial) {
                         sensitivities[step.bank] = step.measuredSensitivity();
@@ -616,21 +620,21 @@ int GridDynSimulation::powerflow()
                         const bool tapsAllowed =
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_TAP_CHANGER_ADJUSTMENTS) &&
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_LINK_ADJUSTMENTS);
-                        auto taps = tapsAllowed ? collectTapSteps(allLinks, solverModeRef, rejectedTaps) :
-                                                  std::vector<TapStep>{};
+                        auto taps = tapsAllowed ?
+                            collectTapSteps(allLinks, solverModeRef, rejectedTaps) :
+                            std::vector<TapStep>{};
                         constexpr size_t rejectedBankThreshold = 6;
                         if (shuntsAllowed && !jacobianCoordination &&
                             rejectedBanks.size() >= rejectedBankThreshold) {
                             jacobianCoordination = true;
                             rejectedBanks.clear();
                         }
-                        auto steps = shuntsAllowed ?
-                            collectShuntSteps(allBusses,
-                                              powerFlowAdjustmentInputs,
-                                              solverModeRef,
-                                              rejectedBanks,
-                                              sensitivities) :
-                            std::vector<ShuntStep>{};
+                        auto steps = shuntsAllowed ? collectShuntSteps(allBusses,
+                                                                       powerFlowAdjustmentInputs,
+                                                                       solverModeRef,
+                                                                       rejectedBanks,
+                                                                       sensitivities) :
+                                                     std::vector<ShuntStep>{};
                         jacobianCoordination = jacobianCoordination ||
                             (!steps.empty() && !taps.empty()) || taps.size() >= 4;
                         const bool screenInitialMoves = !screenedInitialMoves && steps.size() >= 8;
@@ -649,8 +653,12 @@ int GridDynSimulation::powerflow()
                                 jacobianTrial = false;
                                 if (jacobianCoordination || screenInitialMoves) {
                                     screenedInitialMoves = true;
-                                    auto moves = selectVoltageControlMoves(
-                                        *this, *pFlowData, solverModeRef, steps, taps, jacobianCoordination);
+                                    auto moves = selectVoltageControlMoves(*this,
+                                                                           *pFlowData,
+                                                                           solverModeRef,
+                                                                           steps,
+                                                                           taps,
+                                                                           jacobianCoordination);
                                     jacobianTrial = moves.usedJacobian;
                                     jacobianCoordination = jacobianCoordination || jacobianTrial;
                                     shuntTrial = std::move(moves.shunts);
@@ -669,7 +677,8 @@ int GridDynSimulation::powerflow()
                                 }
                                 if (hasTrial()) {
                                     beforeShuntTrial.assign(pFlowData->stateData(),
-                                                            pFlowData->stateData() + pFlowData->size());
+                                                            pFlowData->stateData() +
+                                                                pFlowData->size());
                                     shuntTrialRetries = 0;
                                     for (const auto& step : shuntTrial) {
                                         step.apply();
@@ -720,10 +729,11 @@ int GridDynSimulation::powerflow()
                 return FUNCTION_EXECUTION_FAILURE;
             }
             if (coordinatedShunts) {
-                logging::summary(this,
-                                 "Voltage controls settled in {} passes with {} discarded shunt trials",
-                                 voltageIterationCount,
-                                 rejectedTrials);
+                logging::summary(
+                    this,
+                    "Voltage controls settled in {} passes with {} discarded shunt trials",
+                    voltageIterationCount,
+                    rejectedTrials);
             }
 
             if (controlFlags[POWER_ADJUST_ENABLED]) {
@@ -744,8 +754,10 @@ int GridDynSimulation::powerflow()
                 }
             } else if (coordinatedShunts && !controlFlags[IGNORE_BUS_LIMITS] &&
                        powerIterationCount < max_Padjust_iterations) {
-                hasPowerAdjustments = redispatchForSwingLimits(
-                    allBusses, slkBusses, swingPowerAllowancePercent, redispatchedSwings);
+                hasPowerAdjustments = redispatchForSwingLimits(allBusses,
+                                                               slkBusses,
+                                                               swingPowerAllowancePercent,
+                                                               redispatchedSwings);
                 ++powerIterationCount;
             } else {
                 hasPowerAdjustments = false;

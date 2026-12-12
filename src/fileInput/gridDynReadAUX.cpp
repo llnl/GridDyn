@@ -719,8 +719,20 @@ namespace {
     void readAuxLoad(AuxNetwork& network, const AuxRow& row)
     {
         if (!row.has({"busnum"}) && row.has({"busnamenomvolt"}) &&
-            !row.has({"loadstatus", "status", "loadsmw", "smw", "loadsmvr", "smvar", "loadimw",
-                      "imw", "loadimvr", "imvar", "loadzmw", "zmw", "loadzmvr", "zmvar"})) {
+            !row.has({"loadstatus",
+                      "status",
+                      "loadsmw",
+                      "smw",
+                      "loadsmvr",
+                      "smvar",
+                      "loadimw",
+                      "imw",
+                      "loadimvr",
+                      "imvar",
+                      "loadzmw",
+                      "zmw",
+                      "loadzmvr",
+                      "zmvar"})) {
             return;
         }
         auto* bus = requireAuxBus(network, equipmentBusNumber(network, row, {"busnum"}), row);
@@ -780,10 +792,10 @@ namespace {
         for (int block = 1; block <= 10; ++block) {
             const auto legacySuffix = std::to_string(block);
             const auto suffix = (block == 1) ? std::string{} : ':' + std::to_string(block - 1);
-            const auto steps = row.integer(
-                {"ssblocknumsteps" + suffix, "blocknumberstep" + legacySuffix});
-            const auto value = row.number(
-                {"ssblockmvarperstep" + suffix, "blockmvarperstep" + legacySuffix});
+            const auto steps =
+                row.integer({"ssblocknumsteps" + suffix, "blocknumberstep" + legacySuffix});
+            const auto value =
+                row.number({"ssblockmvarperstep" + suffix, "blockmvarperstep" + legacySuffix});
             if (steps > 0 && value != 0.0) {
                 blocks.emplace_back(steps, -value);
             }
@@ -805,8 +817,7 @@ namespace {
             const double target = row.number({"desiredvoltage"});
             // A continuous shunt with one explicit setpoint regulates to that
             // value inside its allowed susceptance range.
-            if (mode == "continuous" && target > 0.0 &&
-                !auxYes(row.value({"usevdesiredhigh"}))) {
+            if (mode == "continuous" && target > 0.0 && !auxYes(row.value({"usevdesiredhigh"}))) {
                 high = low = target;
             }
             if (high > 0.0) {
@@ -917,8 +928,19 @@ namespace {
     void readAuxBranch(AuxNetwork& network, const AuxRow& row)
     {
         if (!row.has({"busnum", "busnumfrom"}) && row.has({"busnamenomvolt"}) &&
-            !row.has({"linestatus", "status", "liner", "r", "linex", "x", "liner:1",
-                      "rxfbase", "linex:1", "xxfbase", "linetap", "linetap:1", "tapxfbase"})) {
+            !row.has({"linestatus",
+                      "status",
+                      "liner",
+                      "r",
+                      "linex",
+                      "x",
+                      "liner:1",
+                      "rxfbase",
+                      "linex:1",
+                      "xxfbase",
+                      "linetap",
+                      "linetap:1",
+                      "tapxfbase"})) {
             return;
         }
         const int fromNumber = equipmentBusNumber(network, row, {"busnum", "busnumfrom"});

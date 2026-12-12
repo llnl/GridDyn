@@ -1002,11 +1002,11 @@ void loadRaw(CoreObject* parentObject,
                 while (moreData) {
                     if (checkNextLine(file, line)) {
                         if (rawReadSwitchedShunt(parentObject,
-                                                  line,
-                                                  busList,
-                                                  opt,
-                                                  remoteSwitchedShunts,
-                                                  continuousShuntBanks)) {
+                                                 line,
+                                                 busList,
+                                                 opt,
+                                                 remoteSwitchedShunts,
+                                                 continuousShuntBanks)) {
                             ++shuntsWithoutVoltageBand;
                         }
                     } else {
@@ -1917,8 +1917,7 @@ static void rawReadGen(Generator* gen,
             constexpr double remoteVoltageTargetTolerance = 1.0e-6;
             const auto existingTarget = existing->second->get("vtarget");
             if (std::abs(existingTarget - voltageTarget) > remoteVoltageTargetTolerance) {
-                const auto message =
-                    "inconsistent VS targets in PSS/E RMPCT group on remote bus " +
+                const auto message = "inconsistent VS targets in PSS/E RMPCT group on remote bus " +
                     std::to_string(rbus) + ": generators on buses " +
                     std::to_string(existing->second->getParent()->getUserID()) + " and " +
                     std::to_string(gen->getParent()->getUserID()) + " specify " +
@@ -3171,8 +3170,9 @@ static bool rawReadSwitchedShunt(CoreObject* parentObject,
         loadObject->set("qlow", minimumShunt, MVAR);
         loadObject->set("qhigh", maximumShunt, MVAR);
         if (localContinuous) {
-            const auto [position, inserted] = continuousBanks.try_emplace(
-                index, RawContinuousShuntBank{loadObject, initialShunt, {}});
+            const auto [position, inserted] =
+                continuousBanks.try_emplace(index,
+                                            RawContinuousShuntBank{loadObject, initialShunt, {}});
             auto& combined = position->second;
             const auto target = (high >= low) ? (high + low) / 2.0 : 1.0;
             combined.banks.push_back({target, minimumShunt, maximumShunt});

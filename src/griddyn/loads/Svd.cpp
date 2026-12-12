@@ -64,9 +64,8 @@ const ModelDescription& Svd::getModelDescription() const
              {"susceptance"},
              units::one,
              [](const auto& model, const auto& mode) {
-                 return model.hasContinuousPowerFlowState(mode) ?
-                     model.getOffsets(mode).algOffset :
-                     kInvalidLocation;
+                 return model.hasContinuousPowerFlowState(mode) ? model.getOffsets(mode).algOffset :
+                                                                  kInvalidLocation;
              },
              "Solver variable susceptance")});
     return description;
@@ -375,8 +374,8 @@ void Svd::jacobianElements(const IOdata& /*inputs*/,
             matrixData.assign(offset, offset, 1.0);
         } else {
             const auto* voltageBus = (controlBus != nullptr) ? controlBus : bus;
-            const auto command =
-                continuousCommand(stateData.state[offset], voltageBus->getVoltage(stateData, sMode));
+            const auto command = continuousCommand(stateData.state[offset],
+                                                   voltageBus->getVoltage(stateData, sMode));
             // Keep the sparse pattern when the shunt switches equations.
             matrixData.assign(offset, offset, command.atLimit ? 1.0 : 0.0);
             matrixData.assignCheckCol(offset,
@@ -427,14 +426,14 @@ Svd::SusceptanceCommand Svd::continuousCommand(double susceptance, double voltag
 
 bool Svd::hasContinuousPowerFlowState(const SolverMode& sMode) const
 {
-    return isEnabled() && !isDynamic(sMode) && opFlags[CONTINUOUS_FLAG] &&
-        !opFlags[LOCKED_FLAG];
+    return isEnabled() && !isDynamic(sMode) && opFlags[CONTINUOUS_FLAG] && !opFlags[LOCKED_FLAG];
 }
 
 bool Svd::canRegulateVoltage(const SolverMode& sMode) const
 {
     const auto* terminal = dynamic_cast<const AcBus*>(bus);
-    const auto* target = (controlBus != nullptr) ? dynamic_cast<const AcBus*>(controlBus) : terminal;
+    const auto* target =
+        (controlBus != nullptr) ? dynamic_cast<const AcBus*>(controlBus) : terminal;
     // A PV or slack equation fixes voltage. A shunt on such a terminal also
     // needs its own Q-balance equation before it can regulate a remote bus.
     return terminal != nullptr && terminal->useVoltage(sMode) && target != nullptr &&
@@ -451,9 +450,8 @@ bool Svd::powerFlowAdjustmentAllowed(const IOdata& inputs) const
         (inputs[PFLOW_ERROR_LOCATION] <= errTol);
 }
 
-std::optional<Svd::VoltageStep> Svd::proposeVoltageStep(const IOdata& inputs,
-                                                       const SolverMode& mode,
-                                                       double sensitivity)
+std::optional<Svd::VoltageStep>
+    Svd::proposeVoltageStep(const IOdata& inputs, const SolverMode& mode, double sensitivity)
 {
     if (!isEnabled() || !isConnected() || controlBus != nullptr || andesBankMode ||
         opFlags[LOCKED_FLAG] || opFlags[CONTINUOUS_FLAG] || opFlags[REACTIVE_CONTROL_FLAG] ||
@@ -1195,7 +1193,8 @@ void Svd::residual(const IOdata& /*inputs*/,
         // Increasing shunt susceptance in the load convention lowers voltage.
         // Limit the requested change so a saturated shunt contributes a fixed
         // susceptance and releases as the voltage error changes direction.
-        const auto command = continuousCommand(susceptance, voltageBus->getVoltage(stateData, sMode));
+        const auto command =
+            continuousCommand(susceptance, voltageBus->getVoltage(stateData, sMode));
         resid[offset] = susceptance - command.value;
     }
 }

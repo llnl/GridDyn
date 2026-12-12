@@ -63,8 +63,7 @@ class PowerFlowLinearSolver {
     bool factor(MatrixDataSparse<>& entries)
     {
         const bool valid = std::ranges::all_of(entries, [this](const auto& entry) {
-            return entry.row < mDimension && entry.col < mDimension &&
-                std::isfinite(entry.data);
+            return entry.row < mDimension && entry.col < mDimension && std::isfinite(entry.data);
         });
         mFactored = valid && mRhs != nullptr && mSolution != nullptr && assemble(entries) &&
             SUNLinSolSetup(mSolver, mMatrix) == SUN_SUCCESS;
@@ -117,8 +116,7 @@ class PowerFlowLinearSolver {
         entries.sortIndex(SparseOrdering::COLUMN_ORDERED);
         entries.compact();
         if (mMatrix == nullptr) {
-            mMatrix =
-                SUNSparseMatrix(mDimension, mDimension, entries.size(), CSC_MAT, mContext);
+            mMatrix = SUNSparseMatrix(mDimension, mDimension, entries.size(), CSC_MAT, mContext);
             if (mMatrix == nullptr) {
                 return false;
             }
@@ -131,8 +129,7 @@ class PowerFlowLinearSolver {
             if (mSolver == nullptr ||
                 (entries.size() > SM_NNZ_S(mMatrix) &&
                  SUNSparseMatrix_Reallocate(mMatrix, entries.size()) != 0) ||
-                SUNLinSol_KLUReInit(mSolver, mMatrix, entries.size(), SUNKLU_REINIT_PARTIAL) !=
-                    0) {
+                SUNLinSol_KLUReInit(mSolver, mMatrix, entries.size(), SUNKLU_REINIT_PARTIAL) != 0) {
                 return false;
             }
         }

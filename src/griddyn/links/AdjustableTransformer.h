@@ -79,6 +79,8 @@ class AdjustableTransformer: public AcLine {
     model_parameter dTapAdt = 0;  //!< rate of change of the tapAngle
     bool directionExplicit = false;  //!< preserve a supplied control-direction override
   private:
+    bool holdPowerFlowTap = false;
+    bool controlDisabled(std::uint32_t flags) const;
     int controlNum = -1;  //!< the control bus and number setting are not fully determined until
                           //!< initialization so
     //!< this stores information from the startup phase

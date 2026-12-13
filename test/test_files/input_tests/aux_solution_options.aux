@@ -1,0 +1,47 @@
+Sim_Solution_Options_Value (Option, Value)
+{
+  "DynAssignSlack" "NO"
+  "ChkShunts" "NO"
+  "ChkTaps" "NO"
+  "ChkPhaseShifters" "NO"
+}
+DATA (Sim_Solution_Options_Value, [VariableName, ValueField])
+{
+  "ChkPhaseShifters" " yes "
+  "ChkTaps" "Default"
+}
+DATA (Bus, [BusNum, BusName, BusNomVolt, BusPUVolt, BusAngle, BusSlack])
+{
+  1 "SOURCE" 230 1.0 0 YES
+  2 "RATIO" 230 1.0 0 NO
+  3 "PHASE" 230 1.0 0 NO
+  4 "SHUNT" 230 1.0 0 NO
+}
+DATA (Gen, [BusNum, GenID, GenStatus, GenMWSetPoint, GenMWMin, GenMWMax,
+            GenMVRMin, GenMVRMax, GenVoltSet])
+{
+  1 "1" Closed 100 0 800 -300 300 1.0
+}
+DATA (Load, [BusNum, LoadID, LoadStatus, LoadSMW, LoadSMVR])
+{
+  2 "1" Closed 40 15
+  3 "1" Closed 50 10
+  4 "1" Closed 20 5
+}
+DATA (Shunt, [BusNum, ShuntID, SSStatus, SSCMode, SSNMVR, SSRegNum,
+              SSVLow, SSVHigh, DesiredVoltage, SSBlockNumSteps, SSBlockMvarPerStep])
+{
+  4 "1" Closed Continuous 0 4 1.01 1.02 1.015 1 60
+}
+DATA (Branch, [BusNum, BusNum:1, LineCircuit, BranchDeviceType, LineStatus,
+               LineXFType, XFAuto, XFRegBus, XFRegMin, XFRegMax, LineR, LineX,
+               LineTap, LinePhase, XFTapMin, XFTapMax, XFStep])
+{
+  1 2 "1" Transformer Closed LTC YES 2 1.03 1.04 0.005 0.1 1.003 0 0.85 1.15 0.01
+  1 3 "1" Transformer Closed Phase YES 1 34 42 0.005 0.1 1.004 0.3 -20 20 0
+}
+DATA (Branch, [BusNum, BusNum:1, LineCircuit, BranchDeviceType, LineStatus, LineR, LineX])
+{
+  1 3 "2" Line Closed 0.005 0.1
+  1 4 "1" Line Closed 0.005 0.1
+}

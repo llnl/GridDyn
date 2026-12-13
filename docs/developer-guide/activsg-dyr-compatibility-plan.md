@@ -139,16 +139,19 @@ $method = 'dae' # or 'partitioned'
   --state-output="activsg10k-$method-1030ms.bin" --save-state-period=10
 ```
 
-ACTIVSg25k's standalone RAW power flow has a converged baseline with switched-
-shunt adjustments disabled, and the full RAW+DYR file has been loaded into the
-dynamic path. Earlier Release runs stopped at time zero with REECA1 or ESST4B
-initialization-limit errors. After rebuilding with ESST4B failure context, a
-flat DAE attempt remained active for 30 minutes and a partitioned CVODE attempt
-for one hour without a terminal status; both were stopped without a completed
-trajectory. A 0.1-second partitioned run with state saves every 10 ms stayed
-active for 15 minutes without its first snapshot. No full DAE or partitioned
-run has passed, and the five-second stability check remains open. The four-
-record Type-3 wind adapter's fidelity remains a separate limitation.
+ACTIVSg25k's standalone RAW power flow now completes with default switched-
+shunt adjustments enabled; the current result and its KINSOL retry behavior
+are recorded in the [power-flow investigation](activsg25k-dynamic-investigation.md).
+The no-shunt result remains a useful baseline. The full RAW+DYR file has been
+loaded into the dynamic path. Earlier Release runs stopped at time zero with
+REECA1 or ESST4B initialization-limit errors. After rebuilding with ESST4B
+failure context, a flat DAE attempt remained active for 30 minutes and a
+partitioned CVODE attempt for one hour without a terminal status; both were
+stopped without a completed trajectory. A 0.1-second partitioned run with
+state saves every 10 ms stayed active for 15 minutes without its first
+snapshot. No full DAE or partitioned run has passed, and the five-second
+stability check remains open. The four-record Type-3 wind adapter's fidelity
+remains a separate limitation.
 
 ## Power-flow readiness
 

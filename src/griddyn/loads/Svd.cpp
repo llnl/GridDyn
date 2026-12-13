@@ -95,6 +95,7 @@ CoreObject* Svd::clone(CoreObject* obj) const
     load->Qhigh = Qhigh;
     load->continuousStages = continuousStages;
     load->acceptedSusceptance = acceptedSusceptance;
+    load->holdContinuousSusceptance = holdContinuousSusceptance;
     load->currentStep = currentStep;
     load->stepCount = stepCount;
     load->Cblocks = Cblocks;
@@ -257,6 +258,7 @@ void Svd::updateSetting(int step)
 void Svd::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
     acceptedSusceptance = getYq();
+    holdContinuousSusceptance = CHECK_CONTROLFLAG(flags, DISABLE_SHUNT_ADJUSTMENTS);
     if (opFlags[CONTINUOUS_FLAG]) {
         if (!opFlags[LOCKED_FLAG]) {
             opFlags.set(HAS_PFLOW_STATES);
@@ -436,8 +438,11 @@ bool Svd::canRegulateVoltage(const SolverMode& sMode) const
         (controlBus != nullptr) ? dynamic_cast<const AcBus*>(controlBus) : terminal;
     // A PV or slack equation fixes voltage. A shunt on such a terminal also
     // needs its own Q-balance equation before it can regulate a remote bus.
+    // An active remote generator can also impose a voltage equation on a PQ bus.
     return terminal != nullptr && terminal->useVoltage(sMode) && target != nullptr &&
-        target->useVoltage(sMode);
+        target->useVoltage(sMode) &&
+        (!opFlags[CONTINUOUS_FLAG] ||
+         (!holdContinuousSusceptance && target->indirectVoltageControlReference() == nullptr));
 }
 
 bool Svd::powerFlowAdjustmentAllowed(const IOdata& inputs) const

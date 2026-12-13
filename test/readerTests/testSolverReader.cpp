@@ -443,6 +443,36 @@ DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineR, LineX])
         EXPECT_EQ(gds->powerflow(), 0);
         EXPECT_EQ(gds->currentProcessState(), GridDynSimulation::GridState::POWERFLOW_COMPLETE);
         EXPECT_NEAR(target->getVoltage(), 1.04, 1.0e-6);
+        ASSERT_NE(target->getLoad(1), nullptr);
+        EXPECT_NEAR(target->getLoad(1)->get("yq", units::MVAR), -10.0, 1.0e-8);
+    }
+
+    TEST_F(SolverReaderTests, AuxClassicGeneratorsAndContinuousShuntBanks)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        loadFile(gds.get(), std::string{inputTestDirectory} + "aux_classic_continuous_shunts.aux");
+        auto* slack = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1));
+        auto* bus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+        ASSERT_NE(slack, nullptr);
+        ASSERT_NE(bus, nullptr);
+        const auto* transformer = dynamic_cast<AcLine*>(bus->findLink(slack));
+        ASSERT_NE(transformer, nullptr);
+        EXPECT_NEAR(transformer->get("b1"), 0.003, 1.0e-12);
+        EXPECT_NEAR(transformer->get("b2"), 0.003, 1.0e-12);
+        EXPECT_NEAR(transformer->get("g1"), 0.002, 1.0e-12);
+        EXPECT_NEAR(transformer->get("g2"), 0.002, 1.0e-12);
+        const auto* fixedShunt = slack->getLoad();
+        ASSERT_NE(fixedShunt, nullptr);
+        EXPECT_TRUE(fixedShunt->isFixedShunt());
+        EXPECT_NEAR(fixedShunt->get("yq", units::MVAR), -2.0, 1.0e-12);
+        const auto* gen = bus->getGen();
+        ASSERT_NE(gen, nullptr);
+        EXPECT_EQ(gen->getQmin(), 0.0);
+        EXPECT_EQ(gen->getQmax(), 0.0);
+        EXPECT_EQ(bus->getType(), GridBus::BusType::PQ);
+        ASSERT_EQ(gds->powerflow(), 0);
+        EXPECT_NEAR(bus->getVoltage(), 1.01, 1.0e-6);
+        EXPECT_NEAR(gen->getReactivePower(), 0.0, 1.0e-8);
     }
 
     TEST_F(SolverReaderTests, AuxPhaseShifterUsesMWLimitsAndFromSideDirection)
@@ -466,6 +496,67 @@ DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineR, LineX])
         ASSERT_EQ(gds->pFlowInitialize(), 0);
         EXPECT_NEAR(transformer->get("tap"), 1.0, 1.0e-12);
         EXPECT_NEAR(transformer->get("direction"), -1.0, 1.0e-12);
+    }
+
+    TEST_F(SolverReaderTests, AuxSolutionOptionsControlShuntsTapsAndPhasesIndependently)
+    {
+        const std::string path = std::string{inputTestDirectory} + "aux_solution_options.aux";
+        for (const bool useFileOptions : {true, false}) {
+            SCOPED_TRACE(useFileOptions);
+            gds = std::make_unique<GridDynSimulation>();
+            loadFile(gds.get(), path);
+            auto* ratio = dynamic_cast<links::AdjustableTransformer*>(gds->getLink(0));
+            auto* phase = dynamic_cast<links::AdjustableTransformer*>(gds->getLink(1));
+            auto* shuntBus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 4));
+            ASSERT_NE(ratio, nullptr);
+            ASSERT_NE(phase, nullptr);
+            ASSERT_NE(shuntBus, nullptr);
+            const auto* shunt = shuntBus->getLoad();
+            ASSERT_NE(shunt, nullptr);
+            const auto initialTap = ratio->get("tap");
+            const auto initialPhaseRatio = phase->get("tap");
+            const auto initialPhase = phase->get("tapangle");
+            if (!useFileOptions) {
+                gds->setFlag("no_transformer_ratio_control", false);
+                gds->setFlag("no_phase_shifter_control", true);
+                gds->setFlag("no_shunt_adjustments", false);
+                phase->set("change_mode", "continuous");
+            }
+
+            ASSERT_EQ(gds->powerflow(), 0);
+            EXPECT_DOUBLE_EQ(phase->get("tap"), initialPhaseRatio);
+            if (useFileOptions) {
+                EXPECT_DOUBLE_EQ(ratio->get("tap"), initialTap);
+                EXPECT_GT(std::abs(phase->get("tapangle") - initialPhase), 0.01);
+                EXPECT_DOUBLE_EQ(shunt->get("yq", units::MVAR), 0.0);
+            } else {
+                EXPECT_GT(std::abs(ratio->get("tap") - initialTap), 0.01);
+                EXPECT_DOUBLE_EQ(phase->get("tapangle"), initialPhase);
+                EXPECT_NEAR(shuntBus->getVoltage(), 1.015, 1.0e-6);
+            }
+        }
+    }
+
+    TEST_F(SolverReaderTests, AuxSolutionOptionsControlAutomaticSlackAssignment)
+    {
+        const std::string path = std::string{inputTestDirectory} + "aux_solution_options.aux";
+        for (const bool allowAutoSlack : {false, true}) {
+            SCOPED_TRACE(allowAutoSlack);
+            gds = std::make_unique<GridDynSimulation>();
+            loadFile(gds.get(), path);
+            auto* source = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1));
+            ASSERT_NE(source, nullptr);
+            source->set("type", "PV");
+            gds->setFlag("no_auto_disconnect");
+            if (allowAutoSlack) {
+                gds->setFlag("no_auto_slack_bus", false);
+                EXPECT_EQ(gds->pFlowInitialize(), 0);
+                EXPECT_EQ(source->getType(), GridBus::BusType::SLK);
+            } else {
+                EXPECT_NE(gds->pFlowInitialize(), 0);
+                EXPECT_EQ(source->getType(), GridBus::BusType::PV);
+            }
+        }
     }
 
     TEST_F(SolverReaderTests, AuxThreeWindingReusesAndNormalizesStarLegs)

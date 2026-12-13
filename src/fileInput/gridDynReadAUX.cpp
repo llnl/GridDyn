@@ -26,6 +26,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -375,6 +376,13 @@ namespace {
         }
     }
 
+    struct AuxContinuousShunt {
+        loads::Svd* mShunt;
+        double mInitialMw{0.0};
+        double mInitialMvar{0.0};
+        std::vector<loads::Svd::ContinuousBank> mBanks;
+    };
+
     struct AuxNetwork {
         CoreObject* mParent;
         const BasicReaderInfo& mOptions;
@@ -385,6 +393,8 @@ namespace {
         std::unordered_map<int, std::vector<Generator*>> mGeneratorsByBus;
         std::unordered_map<int, std::vector<Generator*>> mRemoteGroups;
         std::unordered_set<int> mRemoteTerminalBuses;
+        std::unordered_map<int, AuxContinuousShunt> mLocalContinuousShunts;
+        std::size_t mShuntsWithoutControlBlocks{0};
         double mBase;
         bool mExistingNetwork;
     };
@@ -466,11 +476,33 @@ namespace {
     void readAuxMetadata(AuxNetwork& network, const AuxRow& row)
     {
         if (row.mSection.mType == "sim_solution_options_value") {
-            if (lowerAux(trimAux(row.value({"variablename", "option"}))) == "mvabase") {
+            const auto option = lowerAux(trimAux(row.value({"variablename", "option"})));
+            if (option == "mvabase") {
                 const auto base = row.number({"valuefield", "value"}, network.mBase);
                 if (base > 0.0) {
                     network.mBase = base;
                     network.mParent->set("basepower", base, units::MW);
+                }
+                return;
+            }
+            const auto value = lowerAux(trimAux(row.value({"valuefield", "value"})));
+            if (value != "yes" && value != "no") {
+                return;
+            }
+            auto* sim = dynamic_cast<GridDynSimulation*>(network.mParent->getRoot());
+            if (sim == nullptr) {
+                return;
+            }
+            constexpr std::array<std::pair<std::string_view, std::string_view>, 4> disabledFlags{{
+                {"dynassignslack", "no_auto_slack_bus"},
+                {"chkshunts", "no_shunt_adjustments"},
+                {"chktaps", "no_transformer_ratio_control"},
+                {"chkphaseshifters", "no_phase_shifter_control"},
+            }};
+            for (const auto& [auxOption, flag] : disabledFlags) {
+                if (option == auxOption) {
+                    sim->setFlag(flag, value == "no");
+                    break;
                 }
             }
             return;
@@ -621,11 +653,19 @@ namespace {
         const int regulatedBus = row.integer({"genregnum", "regbusnum"}, busNumber);
         const double qmax = row.number({"genmvrmax", "mvarmax"});
         const double qmin = row.number({"genmvrmin", "mvarmin"});
-        const bool omittedLocalQRange =
-            qmax == 0.0 && qmin == 0.0 && (regulatedBus <= 0 || regulatedBus == busNumber);
-        // A local zero/zero pair is PowerWorld's export of unspecified reactive
-        // limits in this case.  Keep the generator's unbounded defaults, as RAW
-        // does, rather than making its voltage regulation impossible.
+        // The full export supplies explicit capability limits. A compact
+        // snapshot also confirms fixed zero Q when its actual and scheduled Q
+        // both agree with the explicit limits. Other prefixed rows can use a
+        // zero/zero placeholder, so keep their existing interpretation.
+        const bool explicitQLimits =
+            (auxOptionalNumber(row, {"mvarmax"}).has_value() &&
+             auxOptionalNumber(row, {"mvarmin"}).has_value()) ||
+            (auxOptionalNumber(row, {"genmvrmax"}) == 0.0 &&
+             auxOptionalNumber(row, {"genmvrmin"}) == 0.0 &&
+             auxOptionalNumber(row, {"genmvr"}) == 0.0 &&
+             auxOptionalNumber(row, {"genmvrsetpoint"}) == 0.0);
+        const bool omittedLocalQRange = !explicitQLimits && qmax == 0.0 && qmin == 0.0 &&
+            (regulatedBus <= 0 || regulatedBus == busNumber);
         if (!omittedLocalQRange) {
             if (row.has({"genmvrmax", "mvarmax"})) {
                 generator->set("qmax", qmax, units::MVAR);
@@ -658,7 +698,8 @@ namespace {
             generator->setFlag("adjustable_q", false);
             // PowerWorld AUX omits the RAW bus category.  A generator bus can
             // retain its PV category even when its machine is out of service.
-            if ((!generator->isEnabled() || auxYes(row.value({"genavrable", "avr"}))) &&
+            if ((!generator->isEnabled() ||
+                 (!explicitQLimits && auxYes(row.value({"genavrable", "avr"})))) &&
                 bus->getType() == GridBus::BusType::PQ) {
                 bus->set("type", "PV");
             }
@@ -803,21 +844,28 @@ namespace {
         const double megawatts = row.number({"ssnmw", "mwnom"});
         const double mvar = row.number({"ssnmvr", "mvarnom"});
         const auto automatic = lowerAux(trimAux(row.value({"autocontrol"})));
-        const auto regulation = lowerAux(trimAux(row.value({"ssregulates"})));
+        const auto regulation = lowerAux(trimAux(row.value({"ssregulates", "regulationtype"})));
+        const bool enabled = auxClosed(row.value({"ssstatus", "status"}));
         const bool regulatesVoltage =
             regulation.empty() || regulation == "volt" || regulation == "voltage";
+        const bool voltageControlRequested = (mode == "continuous" || mode == "discrete") &&
+            regulatesVoltage &&
+            (automatic.empty() || automatic == "force" || auxYes(automatic));
+        if (enabled && voltageControlRequested && blocks.empty()) {
+            ++network.mShuntsWithoutControlBlocks;
+        }
         GridLoad* shunt = nullptr;
-        if ((mode == "continuous" || mode == "discrete") && !blocks.empty() && regulatesVoltage &&
-            (automatic.empty() || automatic == "force" || auxYes(automatic))) {
+        if (voltageControlRequested && !blocks.empty()) {
             auto* svd = new loads::Svd(name);
             svd->set("basepower", network.mBase, units::MW);
             svd->set("mode", mode == "continuous" ? "cont" : "stepped");
             double high = row.number({"ssvhigh", "reghigh"});
             double low = row.number({"ssvlow", "reglow"});
-            const double target = row.number({"desiredvoltage"});
+            const double target = row.number({"desiredvoltage", "regtarget"});
             // A continuous shunt with one explicit setpoint regulates to that
             // value inside its allowed susceptance range.
-            if (mode == "continuous" && target > 0.0 && !auxYes(row.value({"usevdesiredhigh"}))) {
+            if (mode == "continuous" && target > 0.0 &&
+                !auxYes(row.value({"usevdesiredhigh", "regtargethighuse"}))) {
                 high = low = target;
             }
             if (high > 0.0) {
@@ -827,11 +875,40 @@ namespace {
                 svd->set("vmin", low);
             }
             const int controlBusNumber = row.integer({"ssregnum", "regbusnum"});
-            if (controlBusNumber > 0 && controlBusNumber != bus->getUserID()) {
+            const bool remote =
+                controlBusNumber > 0 && std::cmp_not_equal(controlBusNumber, bus->getUserID());
+            if (remote) {
                 svd->setControlBus(requireAuxBus(network, controlBusNumber, row));
             }
+            double minimum = 0.0;
+            double maximum = 0.0;
             for (const auto& [steps, value] : blocks) {
                 svd->addBlock(steps, value, units::MVAR);
+                minimum += (std::min)(0.0, steps * value);
+                maximum += (std::max)(0.0, steps * value);
+            }
+            if (mode == "continuous") {
+                svd->set("qlow", minimum, units::MVAR);
+                svd->set("qhigh", maximum, units::MVAR);
+            }
+            if (mode == "continuous" && enabled && !remote && !network.mExistingNetwork) {
+                // Local banks share one Q balance. Independent voltage equations
+                // on that balance are singular when more than one bank is inside its limits.
+                auto& group = network.mLocalContinuousShunts
+                                  .try_emplace(static_cast<int>(bus->getUserID()),
+                                               AuxContinuousShunt{.mShunt = svd, .mBanks = {}})
+                                  .first->second;
+                group.mInitialMw += megawatts;
+                group.mInitialMvar -= mvar;
+                group.mBanks.push_back(
+                    {.voltageTarget = (high > 0.0 && high >= low && low > 0.0) ?
+                         (high + low) / 2.0 : 1.0,
+                     .minimum = minimum,
+                     .maximum = maximum});
+                if (group.mShunt != svd) {
+                    delete svd;
+                    return;
+                }
             }
             svd->set("yp", megawatts, units::MW);
             svd->ZipLoad::set("yq", -mvar, units::MVAR);
@@ -847,7 +924,7 @@ namespace {
         shunt->set("basepower", network.mBase, units::MW);
         shunt->set("basevoltage", bus->get("basevoltage", units::kV), units::kV);
         bus->add(shunt);
-        if (row.has({"ssstatus", "status"}) && !auxClosed(row.value({"ssstatus", "status"}))) {
+        if (!enabled) {
             shunt->disable();
         }
     }
@@ -1082,12 +1159,6 @@ namespace {
             if (row.has({"linephase", "phase"})) {
                 link->set("tapangle", row.number({"linephase", "phase"}), units::deg);
             }
-            if (row.has({"xfrmermagnetizingg:1", "gmagxfbase"})) {
-                link->set("g1", row.number({"xfrmermagnetizingg:1", "gmagxfbase"}));
-            }
-            if (row.has({"xfrmermagnetizingb:1", "bmagxfbase"})) {
-                link->set("b1", row.number({"xfrmermagnetizingb:1", "bmagxfbase"}));
-            }
         } else {
             if (row.has({"liner", "r"})) {
                 link->set("r", row.number({"liner", "r"}));
@@ -1095,14 +1166,28 @@ namespace {
             if (row.has({"linex", "x"})) {
                 link->set("x", row.number({"linex", "x"}));
             }
-            if (row.has({"linec", "b"})) {
-                link->set("b", row.number({"linec", "b"}));
-            }
-            if (row.has({"lineg", "g"})) {
-                const auto half = row.number({"lineg", "g"}) / 2.0;
-                link->set("g1", half);
-                link->set("g2", half);
-            }
+        }
+        // The system-base pi shunts apply to both branch types. Transformer
+        // magnetizing admittance is a separate contribution on the from side.
+        const auto charging = auxOptionalNumber(row, {"linec", "b"});
+        const auto conductance = auxOptionalNumber(row, {"lineg", "g"});
+        const auto magnetizingB = transformer ?
+            auxOptionalNumber(row, {"xfrmermagnetizingb:1", "bmagxfbase"}) :
+            std::nullopt;
+        const auto magnetizingG = transformer ?
+            auxOptionalNumber(row, {"xfrmermagnetizingg:1", "gmagxfbase"}) :
+            std::nullopt;
+        if (charging || magnetizingB) {
+            link->set("b1", charging.value_or(0.0) / 2.0 + magnetizingB.value_or(0.0));
+        }
+        if (charging) {
+            link->set("b2", *charging / 2.0);
+        }
+        if (conductance || magnetizingG) {
+            link->set("g1", conductance.value_or(0.0) / 2.0 + magnetizingG.value_or(0.0));
+        }
+        if (conductance) {
+            link->set("g2", *conductance / 2.0);
         }
         const auto ratingA = row.number({"lineamva", "limitmvaa"});
         const auto ratingB = row.number({"lineamva:1", "limitmvab"});
@@ -1419,6 +1504,8 @@ void loadAux(CoreObject* parentObject,
                        .mGeneratorsByBus = {},
                        .mRemoteGroups = {},
                        .mRemoteTerminalBuses = {},
+                       .mLocalContinuousShunts = {},
+                       .mShuntsWithoutControlBlocks = 0,
                        .mBase = readerOptions.base,
                        .mExistingNetwork = parentObject->getRoot()->getInt("totalbuscount") > 0};
     if (!network.mExistingNetwork) {
@@ -1445,7 +1532,14 @@ void loadAux(CoreObject* parentObject,
         },
         [&](const AuxRow& row) {
             if (row.mSection.mType == "gen") {
-                if (row.has({"genmwsetpoint", "genmw", "genmwmax", "genmwmin", "genstatus"})) {
+                if (row.has({"genmwsetpoint",
+                             "genmw",
+                             "mwsetpoint",
+                             "genmwmax",
+                             "mwmax",
+                             "genmwmin",
+                             "mwmin",
+                             "genstatus"})) {
                     readAuxGenerator(network, row);
                 }
             } else if (row.mSection.mType == "load") {
@@ -1464,6 +1558,22 @@ void loadAux(CoreObject* parentObject,
             }
         });
     finishAuxGeneratorControls(network);
+    if (network.mShuntsWithoutControlBlocks != 0) {
+        parentObject->log(parentObject,
+                          PrintLevel::WARNING,
+                          fileName + ": AUX shunt control data missing for " +
+                              std::to_string(network.mShuntsWithoutControlBlocks) +
+                              " in-service shunts without usable blocks. "
+                              "Their nominal admittance is held fixed.");
+    }
+    for (auto& entry : network.mLocalContinuousShunts) {
+        auto& group = entry.second;
+        if (group.mBanks.size() > 1) {
+            group.mShunt->configureContinuousBanks(std::move(group.mBanks), units::MVAR);
+            group.mShunt->set("yp", group.mInitialMw, units::MW);
+            group.mShunt->ZipLoad::set("yq", group.mInitialMvar, units::MVAR);
+        }
+    }
 #ifdef GRIDDYN_ENABLE_OPTIMIZATION_LIBRARY
     auto* optimization = dynamic_cast<GridDynOptimization*>(parentObject->getRoot());
     if (optimization != nullptr) {

@@ -26,3 +26,8 @@ DATA (Branch, [BusNum, BusNum:1, LineCircuit, BranchDeviceType,
   2 3 "1" Line Closed 0.01 0.05 0.02
   2 4 "1" Line Closed 0.01 0.05 0.02
 }
+DATA (Shunt, [BusNum, ShuntID, SSStatus, SSCMode, SSNMVR, SSRegNum,
+              SSVLow, SSVHigh, DesiredVoltage, SSBlockNumSteps, SSBlockMvarPerStep])
+{
+  2 "1" Closed Continuous 10 2 1.01 1.05 1.03 1 30
+}

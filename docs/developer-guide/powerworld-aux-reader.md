@@ -59,12 +59,12 @@ table form. The reader accepts `Option, Value` and `VariableName, ValueField`.
 An omitted option, a blank value, or `Default` leaves the simulation setting
 as it was. Explicit `YES` and `NO` apply to the simulation being loaded.
 
-| AUX option | Effect of `NO` | GridDyn flag |
-| --- | --- | --- |
-| `DynAssignSlack` | Require an existing angle reference for each solved island | `no_auto_slack_bus` |
-| `ChkShunts` | Hold switched shunt settings, including continuous controls | `no_shunt_adjustments` |
-| `ChkTaps` | Hold transformer tap ratios | `no_transformer_ratio_control` |
-| `ChkPhaseShifters` | Hold phase-shifter angles | `no_phase_shifter_control` |
+| AUX option         | Effect of `NO`                                              | GridDyn flag                   |
+| ------------------ | ----------------------------------------------------------- | ------------------------------ |
+| `DynAssignSlack`   | Require an existing angle reference for each solved island  | `no_auto_slack_bus`            |
+| `ChkShunts`        | Hold switched shunt settings, including continuous controls | `no_shunt_adjustments`         |
+| `ChkTaps`          | Hold transformer tap ratios                                 | `no_transformer_ratio_control` |
+| `ChkPhaseShifters` | Hold phase-shifter angles                                   | `no_phase_shifter_control`     |
 
 `DynAssignSlack=YES` enables GridDyn's own slack selection when an island
 lacks a reference. GridDyn retains explicit references and selects a PV bus

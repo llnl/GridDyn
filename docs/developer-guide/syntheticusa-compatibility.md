@@ -48,11 +48,11 @@ AC buses and 104,130 links; the RAW and EPC paths no longer report skipped DC
 converter records or disconnected DC terminal buses. SyntheticUSA has no
 dynamic-model file, so this remains a static power-flow and topology target.
 
-| Input | Current result | Imported network | Notes |
-| --- | --- | --- | --- |
-| `case_SyntheticUSA.m` | Solves | 82,000 buses, 104,130 links, 13,419 generators, 39,993 loads | The MATPOWER reader now imports the nine `mpc.dcline` records. |
-| `SyntheticUSA.RAW` | Solves | 82,000 buses, 104,130 links, 13,419 generators, 49,411 load/shunt objects | Default run accepts the swing-bus result 0.077% beyond its MW maximum under the 1% allowance. |
-| `SyntheticUSA.EPC` | Solves | 82,000 buses, 104,130 links, 13,419 generators, 49,409 load/shunt objects | Default run accepts the swing-bus result 0.116% beyond its MW maximum under the 1% allowance. |
+| Input                 | Current result | Imported network                                                          | Notes                                                                                         |
+| --------------------- | -------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `case_SyntheticUSA.m` | Solves         | 82,000 buses, 104,130 links, 13,419 generators, 39,993 loads              | The MATPOWER reader now imports the nine `mpc.dcline` records.                                |
+| `SyntheticUSA.RAW`    | Solves         | 82,000 buses, 104,130 links, 13,419 generators, 49,411 load/shunt objects | Default run accepts the swing-bus result 0.077% beyond its MW maximum under the 1% allowance. |
+| `SyntheticUSA.EPC`    | Solves         | 82,000 buses, 104,130 links, 13,419 generators, 49,409 load/shunt objects | Default run accepts the swing-bus result 0.116% beyond its MW maximum under the 1% allowance. |
 
 These results supersede the earlier failures below. The run command was
 `gridDynMain.exe <case> --powerflow-only --param=consoleprintlevel=warning

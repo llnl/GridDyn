@@ -657,9 +657,8 @@ namespace {
         // snapshot also confirms fixed zero Q when its actual and scheduled Q
         // both agree with the explicit limits. Other prefixed rows can use a
         // zero/zero placeholder, so keep their existing interpretation.
-        const bool explicitQLimits =
-            (auxOptionalNumber(row, {"mvarmax"}).has_value() &&
-             auxOptionalNumber(row, {"mvarmin"}).has_value()) ||
+        const bool explicitQLimits = (auxOptionalNumber(row, {"mvarmax"}).has_value() &&
+                                      auxOptionalNumber(row, {"mvarmin"}).has_value()) ||
             (auxOptionalNumber(row, {"genmvrmax"}) == 0.0 &&
              auxOptionalNumber(row, {"genmvrmin"}) == 0.0 &&
              auxOptionalNumber(row, {"genmvr"}) == 0.0 &&
@@ -849,8 +848,7 @@ namespace {
         const bool regulatesVoltage =
             regulation.empty() || regulation == "volt" || regulation == "voltage";
         const bool voltageControlRequested = (mode == "continuous" || mode == "discrete") &&
-            regulatesVoltage &&
-            (automatic.empty() || automatic == "force" || auxYes(automatic));
+            regulatesVoltage && (automatic.empty() || automatic == "force" || auxYes(automatic));
         if (enabled && voltageControlRequested && blocks.empty()) {
             ++network.mShuntsWithoutControlBlocks;
         }
@@ -900,11 +898,11 @@ namespace {
                                   .first->second;
                 group.mInitialMw += megawatts;
                 group.mInitialMvar -= mvar;
-                group.mBanks.push_back(
-                    {.voltageTarget = (high > 0.0 && high >= low && low > 0.0) ?
-                         (high + low) / 2.0 : 1.0,
-                     .minimum = minimum,
-                     .maximum = maximum});
+                group.mBanks.push_back({.voltageTarget = (high > 0.0 && high >= low && low > 0.0) ?
+                                            (high + low) / 2.0 :
+                                            1.0,
+                                        .minimum = minimum,
+                                        .maximum = maximum});
                 if (group.mShunt != svd) {
                     delete svd;
                     return;

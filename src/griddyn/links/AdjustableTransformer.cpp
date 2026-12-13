@@ -490,7 +490,7 @@ void AdjustableTransformer::followNetwork(int network, std::queue<GridBus*>& stk
 bool AdjustableTransformer::controlDisabled(std::uint32_t flags) const
 {
     const auto flag = (cMode == ControlMode::MW_CONTROL) ? DISABLE_PHASE_SHIFTER_CONTROL :
-                                                          DISABLE_TRANSFORMER_RATIO_CONTROL;
+                                                           DISABLE_TRANSFORMER_RATIO_CONTROL;
     return CHECK_CONTROLFLAG(flags, flag);
 }
 

@@ -1178,13 +1178,13 @@ namespace {
             auxOptionalNumber(row, {"xfrmermagnetizingg:1", "gmagxfbase"}) :
             std::nullopt;
         if (charging || magnetizingB) {
-            link->set("b1", charging.value_or(0.0) / 2.0 + magnetizingB.value_or(0.0));
+            link->set("b1", (charging.value_or(0.0) / 2.0) + magnetizingB.value_or(0.0));
         }
         if (charging) {
             link->set("b2", *charging / 2.0);
         }
         if (conductance || magnetizingG) {
-            link->set("g1", conductance.value_or(0.0) / 2.0 + magnetizingG.value_or(0.0));
+            link->set("g1", (conductance.value_or(0.0) / 2.0) + magnetizingG.value_or(0.0));
         }
         if (conductance) {
             link->set("g2", *conductance / 2.0);

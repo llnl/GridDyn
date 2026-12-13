@@ -36,7 +36,7 @@
 namespace griddyn {
 namespace {
     // The worker enters the same virtual Run or Step operation as a synchronous caller.
-    thread_local const GriddynRunner* asyncRunner = nullptr;
+    thread_local const GriddynRunner* gAsyncRunner = nullptr;
 }  // namespace
 
 GriddynRunner::GriddynRunner() = default;
@@ -164,7 +164,7 @@ int GriddynRunner::Reset(ReaderInfo& readerInformation)
 
 CoreTime GriddynRunner::Run()
 {
-    if (asyncRunner != this && !isReady()) {
+    if (gAsyncRunner != this && !isReady()) {
         throw(ExecutionFailure(m_gds.get(), "asynchronous operation ongoing"));
     }
 
@@ -212,14 +212,14 @@ void GriddynRunner::RunAsync()
     }
     mAsyncStartTime = getSim()->getSimulationTime();
     mAsyncReturn = std::async(std::launch::async, [this] {
-        asyncRunner = this;
+        gAsyncRunner = this;
         return Run();
     });
 }
 
 CoreTime GriddynRunner::Step(CoreTime nextStep)
 {
-    if (asyncRunner != this && !isReady()) {
+    if (gAsyncRunner != this && !isReady()) {
         throw(ExecutionFailure(m_gds.get(), "asynchronous operation ongoing"));
     }
     CoreTime actual = nextStep;
@@ -243,7 +243,7 @@ void GriddynRunner::StepAsync(CoreTime time)
     }
     mAsyncStartTime = getSim()->getSimulationTime();
     mAsyncReturn = std::async(std::launch::async, [this, time] {
-        asyncRunner = this;
+        gAsyncRunner = this;
         return Step(time);
     });
 }

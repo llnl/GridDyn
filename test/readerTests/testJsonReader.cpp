@@ -236,6 +236,7 @@ TEST(AndesShuntModelReaderTests, ImportsFLoadAndShuntVariants)
     EXPECT_NEAR(shuntSw->get("effectiveb"), 0.1, 1.0e-12);
 
     ASSERT_EQ(simulation->dynInitialize(), 0);
+    EXPECT_TRUE(acBus->isConnected());
     EXPECT_GE(acBus->diffSize(griddyn::cDaeSolverMode), 2U);
 }
 

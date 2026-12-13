@@ -14,20 +14,20 @@ The reused Release build tree's embedded version banner still reports
 the current checkout for these runs. Refresh the generated version metadata
 before using that banner to identify a future executable.
 
-| Case / input | Current result | Notes |
-| --- | --- | --- |
-| Texas7k 20210804 RAW, EPC, AUX | Solves: 6,717 buses, 9,140 links | The EPC case no longer hangs. All three formats were run with default power-flow controls. |
-| Texas7k 20220923 v35 RAW and AUX | Both solve: 6,717 buses, 9,140 links | Current RAW/AUX readers and default controls complete the solve. |
-| Texas7k 2030 RAW | Solves: 7,132 buses, 9,555 links | The swing bus is 0.49% beyond its MW minimum and is accepted by the default 1% allowance. Strict 0% enforcement is expected to reject this case. |
-| Texas7k 2030 AUX | Import fails | At line 15384, branch key `MATHIS 4 5_345.0` is ambiguous; use bus numbers or resolve the duplicate-name key. |
-| Texas2k 2016 original AUX | Solves with 2,000 buses, 3,206 links, and 544 generators | Default controls and strict swing MW limits both pass. Maximum bus Q residual is 0.00002 MVAr. |
-| Texas2k summer-peak RAW and AUX | Both solve with 2,751 buses, 5,344 links, and 1,099 generators | The AUX run also passes with strict swing MW limits. Solved voltages differ by at most 0.000005 pu and 0.0003 degrees. |
-| ACTIVSg2000 RAW | Solves: 2,000 buses, 3,206 links | The prior KINSOL `-11` result is superseded. |
-| ACTIVSg25k RAW and AUX | Both solve: 25,000 buses, 32,230 links | Default shunt control is active. The RAW run completes through recovery after KINSOL iteration-limit/line-search reports; convergence quality and runtime remain worth improving. |
-| SyntheticUSA MATPOWER, RAW, and EPC | All solve: 82,000 buses | Current Release runs confirm all three formats. Each reports 104,130 links; the MATPOWER case includes the nine `dcline` records. RAW has 49,411 load/shunt objects, EPC has 49,409, and MATPOWER has 39,993 bus-level loads. |
-| Florida 42 GW RAW and MATPOWER | Both solve: 5,658 buses, 9,078 links | The old MATPOWER timeout is superseded. |
-| Midwest24k RAW and AUX | Both solve: 23,643 buses, 33,740 links | Default shunt coordination completes. Both formats report the LCC DC line blocked because the imported limits are minimum alpha `0°` and minimum gamma `90°`; the converged AC solution therefore does not include an active LCC transfer. |
-| Memphis RAW, EPC, and AUX | All solve with 993 buses and 188 generators | The AUX run also passes with strict swing MW limits. RAW has one extra 54–55 circuit record. |
+| Case / input                        | Current result                                                 | Notes                                                                                                                                                                                                                                      |
+| ----------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Texas7k 20210804 RAW, EPC, AUX      | Solves: 6,717 buses, 9,140 links                               | The EPC case no longer hangs. All three formats were run with default power-flow controls.                                                                                                                                                 |
+| Texas7k 20220923 v35 RAW and AUX    | Both solve: 6,717 buses, 9,140 links                           | Current RAW/AUX readers and default controls complete the solve.                                                                                                                                                                           |
+| Texas7k 2030 RAW                    | Solves: 7,132 buses, 9,555 links                               | The swing bus is 0.49% beyond its MW minimum and is accepted by the default 1% allowance. Strict 0% enforcement is expected to reject this case.                                                                                           |
+| Texas7k 2030 AUX                    | Import fails                                                   | At line 15384, branch key `MATHIS 4 5_345.0` is ambiguous; use bus numbers or resolve the duplicate-name key.                                                                                                                              |
+| Texas2k 2016 original AUX           | Solves with 2,000 buses, 3,206 links, and 544 generators       | Default controls and strict swing MW limits both pass. Maximum bus Q residual is 0.00002 MVAr.                                                                                                                                             |
+| Texas2k summer-peak RAW and AUX     | Both solve with 2,751 buses, 5,344 links, and 1,099 generators | The AUX run also passes with strict swing MW limits. Solved voltages differ by at most 0.000005 pu and 0.0003 degrees.                                                                                                                     |
+| ACTIVSg2000 RAW                     | Solves: 2,000 buses, 3,206 links                               | The prior KINSOL `-11` result is superseded.                                                                                                                                                                                               |
+| ACTIVSg25k RAW and AUX              | Both solve: 25,000 buses, 32,230 links                         | Default shunt control is active. The RAW run completes through recovery after KINSOL iteration-limit/line-search reports; convergence quality and runtime remain worth improving.                                                          |
+| SyntheticUSA MATPOWER, RAW, and EPC | All solve: 82,000 buses                                        | Current Release runs confirm all three formats. Each reports 104,130 links; the MATPOWER case includes the nine `dcline` records. RAW has 49,411 load/shunt objects, EPC has 49,409, and MATPOWER has 39,993 bus-level loads.              |
+| Florida 42 GW RAW and MATPOWER      | Both solve: 5,658 buses, 9,078 links                           | The old MATPOWER timeout is superseded.                                                                                                                                                                                                    |
+| Midwest24k RAW and AUX              | Both solve: 23,643 buses, 33,740 links                         | Default shunt coordination completes. Both formats report the LCC DC line blocked because the imported limits are minimum alpha `0°` and minimum gamma `90°`; the converged AC solution therefore does not include an active LCC transfer. |
+| Memphis RAW, EPC, and AUX           | All solve with 993 buses and 188 generators                    | The AUX run also passes with strict swing MW limits. RAW has one extra 54–55 circuit record.                                                                                                                                               |
 
 The ACTIVSg25k RAW result is a completed power flow, but should not be described
 as a clean first-pass solve: the current default run logs KINSOL iteration and
@@ -37,10 +37,10 @@ and continue to improve the recovery path.
 
 ### Inputs that do not produce a standalone power flow
 
-| Input | Observed result | Interpretation |
-| --- | --- | --- |
-| Texas2k 2016 with 2025 additions AUX | Planning input before transmission expansion | The supplied branches form 305 islands, with 4,064.647 MW of load across 16 islands without generation. Use the published Summer Peak RAW or AUX for a solvable AC base case. See the [planning input analysis](powerworld-aux-reader.md#texas2k-2025-transmission-expansion-inputs). |
-| Texas7k 2030 AUX | Import rejected for an ambiguous bus-name branch key | The importer needs bus-number selectors or an explicit ambiguity diagnostic/recovery policy. |
+| Input                                | Observed result                                      | Interpretation                                                                                                                                                                                                                                                                        |
+| ------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Texas2k 2016 with 2025 additions AUX | Planning input before transmission expansion         | The supplied branches form 305 islands, with 4,064.647 MW of load across 16 islands without generation. Use the published Summer Peak RAW or AUX for a solvable AC base case. See the [planning input analysis](powerworld-aux-reader.md#texas2k-2025-transmission-expansion-inputs). |
+| Texas7k 2030 AUX                     | Import rejected for an ambiguous bus-name branch key | The importer needs bus-number selectors or an explicit ambiguity diagnostic/recovery policy.                                                                                                                                                                                          |
 
 ### Remaining work
 

@@ -631,7 +631,8 @@ int GridDynSimulation::powerflow()
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_SHUNT_ADJUSTMENTS);
                         const bool tapsAllowed =
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_TAP_CHANGER_ADJUSTMENTS) &&
-                            !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_TRANSFORMER_RATIO_CONTROL) &&
+                            !CHECK_CONTROLFLAG(adjustmentFlags,
+                                               DISABLE_TRANSFORMER_RATIO_CONTROL) &&
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_LINK_ADJUSTMENTS);
                         auto taps = tapsAllowed ?
                             collectTapSteps(allLinks, solverModeRef, rejectedTaps) :

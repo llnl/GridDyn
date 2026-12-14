@@ -20,7 +20,7 @@ jobs:
   coverage:
     name: Coverage
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v7
@@ -67,7 +67,7 @@ jobs:
       - name: Run HELICS integration tests
         id: helics-tests
         shell: bash
-        run: ctest --test-dir build --output-on-failure --no-tests=error -L HELICS
+        run: bash .github/actions/run-coverage-tests.sh build helics -L HELICS
 
       - name: Capture HELICS backtrace after a test failure
         if: failure() && steps.helics-tests.outcome == 'failure'
@@ -79,7 +79,28 @@ jobs:
 
       - name: Run remaining continuous tests
         shell: bash
-        run: ctest --test-dir build --output-on-failure --no-tests=error -L Continuous -LE HELICS
+        run: bash .github/actions/run-coverage-tests.sh build continuous -L Continuous -LE HELICS
+
+      - name: Summarize coverage test timings
+        if: ${{ !cancelled() && hashFiles('build/coverage-test-timings/*.tsv') != '' }}
+        shell: bash
+        run: |
+          {
+            printf '### Slowest GoogleTest cases under coverage\n\n'
+            printf '| CTest suite | Test | Status | Time (ms) |\n'
+            printf '| --- | --- | --- | ---: |\n'
+            awk 'FNR > 1' build/coverage-test-timings/*.tsv |
+              sort -t $'\t' -k4,4nr |
+              awk -F '\t' 'NR <= 15 { printf "| `%s` | `%s` | %s | %s |\n", $1, $2, $3, $4 }'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage test timings
+        if: ${{ !cancelled() && hashFiles('build/coverage-test-timings/*.tsv') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          if-no-files-found: error
+          name: coverage-test-timings-${{ github.run_attempt }}
+          path: build/coverage-test-timings/
 
       - name: Prepare coverage report
         shell: bash

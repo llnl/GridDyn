@@ -13,7 +13,7 @@ mkdir -p "$timing_dir"
 GTEST_COLOR=no GTEST_PRINT_TIME=1 \
     timeout --verbose --kill-after=30s "${COVERAGE_TEST_TIMEOUT:-55m}" \
     ctest --verbose --no-tests=error \
-        --output-junit "$timing_dir/$group.xml" "$@" 2>&1 |
+    --output-junit "$timing_dir/$group.xml" "$@" 2>&1 |
     tee "$timing_dir/$group.log" |
     awk -v timings="$timing_dir/$group.tsv" '
         BEGIN {

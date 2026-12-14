@@ -36,7 +36,7 @@
 namespace griddyn {
 namespace {
     // The worker enters the same virtual Run or Step operation as a synchronous caller.
-    thread_local const GriddynRunner* asyncRunner = nullptr;
+    thread_local const GriddynRunner* gAsyncRunner = nullptr;
 }  // namespace
 
 GriddynRunner::GriddynRunner() = default;
@@ -164,7 +164,7 @@ int GriddynRunner::Reset(ReaderInfo& readerInformation)
 
 CoreTime GriddynRunner::Run()
 {
-    if (asyncRunner != this && !isReady()) {
+    if (gAsyncRunner != this && !isReady()) {
         throw(ExecutionFailure(m_gds.get(), "asynchronous operation ongoing"));
     }
 
@@ -212,14 +212,14 @@ void GriddynRunner::RunAsync()
     }
     mAsyncStartTime = getSim()->getSimulationTime();
     mAsyncReturn = std::async(std::launch::async, [this] {
-        asyncRunner = this;
+        gAsyncRunner = this;
         return Run();
     });
 }
 
 CoreTime GriddynRunner::Step(CoreTime nextStep)
 {
-    if (asyncRunner != this && !isReady()) {
+    if (gAsyncRunner != this && !isReady()) {
         throw(ExecutionFailure(m_gds.get(), "asynchronous operation ongoing"));
     }
     CoreTime actual = nextStep;
@@ -243,7 +243,7 @@ void GriddynRunner::StepAsync(CoreTime time)
     }
     mAsyncStartTime = getSim()->getSimulationTime();
     mAsyncReturn = std::async(std::launch::async, [this, time] {
-        asyncRunner = this;
+        gAsyncRunner = this;
         return Step(time);
     });
 }
@@ -526,18 +526,6 @@ std::shared_ptr<CLI::App>
                              CLI::ignore_case))
         ->transform(CLI::Bound(0, 3));
 
-    ptr->add_option("--flags,-f", "specify flags to feed to GridDyn")
-        ->delimiter(',')
-        ->type_size(-1)
-        ->each([this](const std::string& val) {
-            try {
-                setMultipleFlags(m_gds.get(), val);
-            }
-            catch (const UnrecognizedParameter&) {
-                throw CLI::ValidationError("flag " + val + " not recognized");
-            }
-        });
-
     ptr->add_flag_function(
            "--warn{1},-w{1},--warn-all{2},--no-warn{0},--warn-important{1}",
            [](int64_t val) { readerConfig::setWarnMode(static_cast<int>(val)); },
@@ -606,6 +594,18 @@ std::shared_ptr<CLI::App>
                     loadFileCallback,
                     "add import files loaded after the main input file")
         ->type_size(-1);
+
+    ptr->add_option("--flags,-f", "override GridDyn flags after loading case files")
+        ->delimiter(',')
+        ->type_size(-1)
+        ->each([this](const std::string& val) {
+            try {
+                setMultipleFlags(m_gds.get(), val);
+            }
+            catch (const UnrecognizedParameter&) {
+                throw CLI::ValidationError("flag " + val + " not recognized");
+            }
+        });
 
     ptr->add_option("--param,-P",
                     loadParamString,

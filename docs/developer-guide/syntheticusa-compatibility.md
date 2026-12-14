@@ -40,48 +40,51 @@ empty. No unsupported nonempty RAW section was found. The nonempty
 two-terminal-DC section spans 27 physical lines because PSS/E encodes each of
 the nine links as one DC-line record plus two converter records.
 
-## Power-flow run status (2026-10-19)
+## Current power-flow status (2026-12-12)
 
-The MATPOWER `.m` case solves. The RAW and EPC files import substantial parts
-of the same network but both fail in KINSOL during the initial power-flow
-solve. No dynamic-model data is present, so this package remains a static
-power-flow and topology target.
+Fresh Windows Release runs of the MATPOWER, RAW, and EPC files all complete
+power flow with the default settings. Each solution contains 82,000 energized
+AC buses and 104,130 links; the RAW and EPC paths no longer report skipped DC
+converter records or disconnected DC terminal buses. SyntheticUSA has no
+dynamic-model file, so this remains a static power-flow and topology target.
 
-| Input                 | Result                                                                        | Imported network                                                          | Finding                                                                                                                                                                                                                                                                                                                                  |
-| --------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `case_SyntheticUSA.m` | Solves, including with `no_powerflow_adjustments,no_powerflow_error_recovery` | 82,000 buses, 104,121 links, 13,419 generators, 39,993 loads              | Exported solution residuals at CSV precision: max P 0 MW, max Q 0.0002 MVAr; voltage range 0.937407–1.0900 pu. This is the working static baseline.                                                                                                                                                                                      |
-| `SyntheticUSA.RAW`    | Fails with KINSOL `-11` (linear solver setup failed unrecoverably)            | 82,000 buses, 104,130 links, 13,419 generators, 49,411 load/shunt objects | Strict run also fails. Removing the nine two-terminal DC records did not resolve it. Setting all generator `IREG` fields to zero, including 2,286 online remote targets, did not resolve it either. The specific singularity or Jacobian defect remains unidentified.                                                                    |
-| `SyntheticUSA.EPC`    | Fails with KINSOL `-11`                                                       | 82,018 buses, 104,130 links, 13,419 generators, 49,411 load/shunt objects | The reader reports an unsupported nonempty DC converter section and disconnects 18 buses across nine networks without a slack or PV bus. The 18 extra buses come from the EPC `dc bus data [18]` section and have no solved voltages. Fixing EPC DC interpretation is required before the solver failure can be diagnosed independently. |
+| Input                 | Current result | Imported network                                                          | Notes                                                                                         |
+| --------------------- | -------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `case_SyntheticUSA.m` | Solves         | 82,000 buses, 104,130 links, 13,419 generators, 39,993 loads              | The MATPOWER reader now imports the nine `mpc.dcline` records.                                |
+| `SyntheticUSA.RAW`    | Solves         | 82,000 buses, 104,130 links, 13,419 generators, 49,411 load/shunt objects | Default run accepts the swing-bus result 0.077% beyond its MW maximum under the 1% allowance. |
+| `SyntheticUSA.EPC`    | Solves         | 82,000 buses, 104,130 links, 13,419 generators, 49,409 load/shunt objects | Default run accepts the swing-bus result 0.116% beyond its MW maximum under the 1% allowance. |
 
-The `.m` and RAW imports each report 82,000 buses, but their bus-ID sets are
-not identical: 300 generated RAW star buses (81702–82001) have no MATPOWER ID,
-and 300 IDs appear only in MATPOWER (including IDs such as 2010068). Resolve
-this representation difference before treating the files as a direct
-bus-by-bus parity pair. The RAW/EPC object count of 49,411 includes 44,430
-loads, 916 fixed shunts, and 4,065 switched shunts; MATPOWER reports 39,993
-bus-level loads. These counts reflect different load/shunt representations
-and are not a direct load-count equivalence check.
+These results supersede the earlier failures below. The run command was
+`gridDynMain.exe <case> --powerflow-only --param=consoleprintlevel=warning
+--powerflow-output=<case>.csv`; no special power-flow flags were supplied.
 
-Neither tested RAW simplification—removing the nine DC lines or clearing all
-`IREG` fields—changes the KINSOL `-11` outcome. The run artifacts and
-pre-solve exports are in the repository-local `tmp/` directory
-(`SyntheticUSA_matpower_solution.csv`, `SyntheticUSA_raw_pre.csv`, and
-`SyntheticUSA_epc_pre.csv`, with corresponding console logs).
+### Historical failure diagnosis (2026-10-19; superseded)
+
+The earlier MATPOWER case solved while the RAW and EPC cases failed in KINSOL
+with `-11`. Tests that removed the nine RAW DC records or cleared all generator
+`IREG` fields did not resolve those failures. The EPC reader also skipped its
+nonempty DC-converter section at that time. Those observations predate the
+current DC reader/model and power-flow changes and are no longer current run
+status.
+
+The MATPOWER and RAW imports both report 82,000 AC buses, but their bus-ID sets
+are not identical: 300 generated RAW star buses (81702–82001) have no
+MATPOWER ID, and 300 IDs appear only in MATPOWER (including IDs such as
+2010068). Resolve this representation difference before treating the files as
+a direct bus-by-bus parity pair. RAW/EPC load and shunt counts also differ from
+MATPOWER's bus-level load representation; they are not directly equivalent
+object counts.
 
 ### Follow-up work
 
-1. Fix EPC DC converter and DC-bus import so the nine DC networks do not
-   create 18 orphan AC buses; rerun EPC power flow afterward.
-2. Diagnose the RAW KINSOL linear setup failure on the fully imported network.
-   Start by isolating connectivity/Jacobian singularity sources around the
-   expanded three-winding network and remote voltage controls; the two tested
-   simplifications above do not explain the failure.
-3. Align RAW, EPC, and MATPOWER bus identities and compare the solved MATPOWER
-   state against successful RAW/EPC runs, including all three-winding
-   terminals, the nine DC transfers, impedance-correction tables, switched
-   shunts, P/Q injections, and branch/transformer flows.
-4. Add regression coverage only after the RAW/EPC solver paths converge and
-   the cross-format comparison uses an explicitly mapped set of buses.
+1. Align RAW, EPC, and MATPOWER bus identities, including the expanded
+   three-winding terminals, before comparing state values bus by bus.
+2. Compare the three solved cases' P/Q injections, branch and transformer
+   flows, switched-shunt states, and all nine DC transfers, including losses
+   and converter reactive behavior.
+3. Preserve the three-format power-flow results as regressions and verify that
+   the EPC converter records and MATPOWER `dcline` rows remain active in the
+   solved models.
 
 The `.pwb` and `.pwd` files are present as references, but GridDyn does not
 currently dispatch those extensions as input formats. Current static-run

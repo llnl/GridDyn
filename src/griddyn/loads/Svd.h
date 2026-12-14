@@ -37,6 +37,7 @@ class Svd: public RampLoad {
     model_parameter Qlow = 0.0;  //!<[puMVA] the lowest available Q block level
     model_parameter Qhigh = kBigNum;  //!<[puMVA] the maximum reactive power block level
     double acceptedSusceptance = 0.0;  //!< Power-flow value held while voltage is fixed externally
+    bool holdContinuousSusceptance = false;
     int currentStep = 0;  //!< the current step level
     int stepCount = 0;  //!< the total number of steps available
     std::vector<std::pair<int, double>>

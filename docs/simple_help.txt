@@ -18,7 +18,7 @@ Input and control
   -P "action=COMMANDS"          Queue commands after XML actions
   --script FILE                 Queue a script after XML and --param actions
   --event DESCRIPTION           Schedule an event after loading the case
-  -f, --flags FLAGS             Set simulation flags
+  -f, --flags FLAGS             Override simulation flags after loading case files
   --powerflow-only              Use the power-flow-only simulation mode
   --optimization                Load an optimization simulation for DC OPF
   -j, --threads N               Set worker count in a multithreaded build

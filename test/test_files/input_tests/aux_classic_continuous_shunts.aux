@@ -1,0 +1,33 @@
+Bus (Number, Name, NomkV, Slack, Vpu, Vangle)
+{
+  1 "SLACK" 230 YES 1.00 0
+  2 "SHUNT BUS" 230 NO 1.00 -1
+}
+Gen (BusNum, ID, Status, MWSetPoint, MvarSetPoint, MWMax, MWMin,
+     MvarMax, MvarMin, VoltSet, RegBusNum, AVR)
+{
+  1 "1" Closed 10 0 100 0 100 -100 1.00 1 YES
+}
+DATA (Gen, [BusNum, GenID, GenStatus, GenMW, GenMVR, GenMWSetPoint, GenMvrSetPoint,
+            GenMWMax, GenMWMin, GenMVRMax, GenMVRMin, GenVoltSet, GenRegNum, GenAVRAble])
+{
+  2 "1" Closed 10 0 10 0 20 0 0 0 1.04 2 YES
+}
+Load (BusNum, ID, Status, SMW, SMvar)
+{
+  2 "1" Closed 20 5
+}
+Shunt (BusNum, ID, Status, ShuntMode, AutoControl, MvarNom, RegBusNum,
+       RegLow, RegHigh, RegTarget, RegTargetHighUse, BlockNumberStep1, BlockMvarPerStep1)
+{
+  2 "1" Closed Continuous YES 10 2 0.99 1.03 1.01 NO 1 30
+  2 "2" Closed Continuous YES 10 2 1.00 1.04 1.01 NO 1 30
+}
+DATA (Shunt, [BusNum, ShuntID, SSStatus, SSNMVR, SSAMVR, SSCMode])
+{
+  1 "1" Closed 2 0 Continuous
+}
+DATA (Branch, [BusNum, BusNum:1, LineCircuit, LineStatus, LineR, LineX, LineC, LineG, BranchDeviceType])
+{
+  1 2 "1" Closed 0.01 0.10 0.006 0.004 Transformer
+}

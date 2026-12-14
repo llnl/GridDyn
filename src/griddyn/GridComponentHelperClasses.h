@@ -180,6 +180,8 @@ enum InitControlFlags {
     DISABLE_TAP_CHANGER_ADJUSTMENTS = 18,  //!< disable discrete tap and phase-shift adjustments
     IGNORE_REACTIVE_POWER_LIMITS =
         19,  //!< bypass power-flow Q limits without changing stored bounds
+    DISABLE_TRANSFORMER_RATIO_CONTROL = 20,  //!< hold transformer tap ratios during power flow
+    DISABLE_PHASE_SHIFTER_CONTROL = 21,  //!< hold phase-shifter angles during power flow
 };
 
 #define CHECK_CONTROLFLAG(flag, flagName) (((flag) & (1U << flagName)) != 0)

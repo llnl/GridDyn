@@ -631,6 +631,8 @@ int GridDynSimulation::powerflow()
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_SHUNT_ADJUSTMENTS);
                         const bool tapsAllowed =
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_TAP_CHANGER_ADJUSTMENTS) &&
+                            !CHECK_CONTROLFLAG(adjustmentFlags,
+                                               DISABLE_TRANSFORMER_RATIO_CONTROL) &&
                             !CHECK_CONTROLFLAG(adjustmentFlags, DISABLE_LINK_ADJUSTMENTS);
                         auto taps = tapsAllowed ?
                             collectTapSteps(allLinks, solverModeRef, rejectedTaps) :
@@ -954,6 +956,12 @@ int GridDynSimulation::initializePowerFlow(CoreTime time0,
     int retval = checkNetwork(NetworkCheckType::FULL);
     if (retval != FUNCTION_EXECUTION_SUCCESS) {
         return retval;
+    }
+    if (!buses.empty() && std::ranges::none_of(buses, [](const auto* bus) {
+            return bus->isEnabled() && bus->isConnected();
+        })) {
+        logging::error(this, "Power flow has no in-service buses after network checks");
+        return NO_SLACK_BUS_FOUND;
     }
     updateOffsets(solverModeRef);
     // Occasionally there is a need to execute some function in between the two phases of setup this

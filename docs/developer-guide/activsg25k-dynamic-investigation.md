@@ -343,7 +343,10 @@ Retain these tests with this change: ACTIVSg500 RAW and ACTIVSg70k RAW passed
 strict `no_powerflow_error_recovery`; ACTIVSg10k RAW returned `-7`; and
 ACTIVSg2000 RAW returned `-11`. The latter two failures match the prior case
 matrix. Keep their format and flags attached to results; do not infer a pass
-from process exit alone when the logs contain solver errors.
+from process exit alone when the logs contain solver errors. These are strict
+no-recovery observations, not the current default-policy status; the later
+default ACTIVSg2000 RAW run solves as recorded in the
+[power-flow validation snapshot](powerflow-validation-followups.md).
 
 The next useful probe is to compare the RAW Q limits and solved Q outputs for
 the same units in MATPOWER, especially at SALUDA. The MATPOWER table lists
@@ -352,7 +355,7 @@ also retain local PV controls where RAW uses remote IREG groups. Until that
 limit/control difference is reconciled against an authoritative operating
 point, do not continue to the five-second DAE or partitioned dynamic run.
 
-### Late remote-group state allocation and current blocker (2026-10-12)
+### Late remote-group state allocation and strict-mode result (2026-10-12)
 
 Use a minimized RAW fixture to separate control registration from state-vector
 allocation. Start with `test/test_files/input_tests/raw_remote_voltage_group.raw`
@@ -460,12 +463,14 @@ transition causes the full 25k adjusted solve to fail.
 
 Re-run the focused fixtures and the strict RAW regressions after any change.
 With this state-allocation fix, ACTIVSg500 RAW and ACTIVSg70k RAW still pass
-strict `no_powerflow_error_recovery` power flow. The 25k adjusted power flow
-remains unresolved, so the five-second DAE and partitioned no-disturbance
-checks remain blocked on the static baseline. The next diagnostic should
-isolate the multi-group Q-limit transitions while retaining each generator's
-IREG association and bus equations; changing IREG to zero is not a valid group
-freeze.
+strict `no_powerflow_error_recovery` power flow. Under strict
+`no_powerflow_error_recovery`, the 25k adjusted power flow was unresolved in
+this 2026-10-12 run. The default-policy result is superseded by the current
+successful Release solve recorded at the end of this document. The five-second
+DAE and partitioned no-disturbance checks remain separately blocked on dynamic
+initialization/integration. For strict-mode follow-up, isolate the multi-group
+Q-limit transitions while retaining each generator's IREG association and bus
+equations; changing IREG to zero is not a valid group freeze.
 
 ### Remote-control topology and plant sharing audit (2026-10-12)
 
@@ -2120,12 +2125,24 @@ Follow-up regression work:
   state on Windows. The algebraic state threshold is now `2e-4`; the bus
   voltage and angle thresholds remain `1e-4`. This permits the observed
   platform variation while retaining a separate investigation of its cause.
-- Continue the default RAW switched-shunt power-flow investigation. The
-  documented 25k solve with shunt movement disabled is a useful baseline, not
-  proof that the automatic-shunt case converges.
+- Preserve the default-control RAW power-flow result as a regression and
+  reduce the KINSOL recovery/retry work observed during automatic-shunt
+  coordination.
 
 After the PV-target remote-terminal fix, a fresh Release build completed the
 original 25k RAW static solve with `no_shunt_adjustments` and
 `no_powerflow_error_recovery` (25,000 buses, exit code 0). With only
 `no_powerflow_error_recovery`, switched-shunt banks acted and KINSOL reached
-its iteration limit (`-6`); the default-shunt static case remains unresolved.
+its iteration limit (`-6`). Those are historical October 2026 observations.
+
+### Current default RAW power-flow status (2026-12-12)
+
+A freshly rebuilt Windows Release `gridDynMain` run of the original
+`ACTIVSg25k.RAW`, using `--powerflow-only` with default power-flow settings,
+completed with exit code 0 and wrote a full 25,000-bus, 32,230-link solution.
+Default switched-shunt coordination was active. The run logged KINSOL
+iteration-limit and line-search failures during intermediate control work,
+then recovered and completed the final power flow. The automatic-shunt case is
+therefore no longer classified as unresolved for convergence; reducing the
+retry/recovery path and preserving the solved case as a regression remain
+open. See the current [power-flow validation snapshot](powerflow-validation-followups.md).

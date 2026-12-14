@@ -159,6 +159,7 @@ CoreObject* AdjustableTransformer::clone(CoreObject* obj) const
 
     lnk->direction = direction;
     lnk->directionExplicit = directionExplicit;
+    lnk->holdPowerFlowTap = holdPowerFlowTap;
     lnk->controlBus = nullptr;
     lnk->controlNum = controlNum;
     lnk->dTapdt = dTapdt;
@@ -486,8 +487,16 @@ void AdjustableTransformer::followNetwork(int network, std::queue<GridBus*>& stk
     }
 }
 
+bool AdjustableTransformer::controlDisabled(std::uint32_t flags) const
+{
+    const auto flag = (cMode == ControlMode::MW_CONTROL) ? DISABLE_PHASE_SHIFTER_CONTROL :
+                                                           DISABLE_TRANSFORMER_RATIO_CONTROL;
+    return CHECK_CONTROLFLAG(flags, flag);
+}
+
 void AdjustableTransformer::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
+    holdPowerFlowTap = controlDisabled(flags);
     if (cMode != ControlMode::MANUAL_CONTROL) {
         if (cMode == ControlMode::VOLTAGE_CONTROL) {
             if (controlBus == nullptr) {
@@ -512,13 +521,9 @@ void AdjustableTransformer::pFlowObjectInitializeA(CoreTime time0, std::uint32_t
                 direction = 1;
             }
         }
-        if ((opFlags[CONTINUOUS_FLAG]) && (!opFlags[NO_PFLOW_ADJUSTMENTS])) {
-            opFlags.set(HAS_PFLOW_STATES);
-            opFlags.set(HAS_POWERFLOW_ADJUSTMENTS);
-        } else {
-            opFlags[HAS_POWERFLOW_ADJUSTMENTS] = !opFlags[NO_PFLOW_ADJUSTMENTS];
-            opFlags.reset(HAS_PFLOW_STATES);
-        }
+        const bool canAdjust = !holdPowerFlowTap && !opFlags[NO_PFLOW_ADJUSTMENTS];
+        opFlags.set(HAS_POWERFLOW_ADJUSTMENTS, canAdjust);
+        opFlags.set(HAS_PFLOW_STATES, canAdjust && opFlags[CONTINUOUS_FLAG]);
         if (cMode == ControlMode::VOLTAGE_CONTROL) {
             if (Vtarget < Vmin) {
                 Vtarget = (Vmin + Vmax) / 2.0;
@@ -540,7 +545,9 @@ void AdjustableTransformer::pFlowObjectInitializeA(CoreTime time0, std::uint32_t
     oCount = 0;
     // A manually held/imported tap is an operating-point value, which may
     // contain source-file rounding relative to the automatic tap-step grid.
-    if (cMode != ControlMode::MANUAL_CONTROL && !opFlags[NO_PFLOW_ADJUSTMENTS]) {
+    if (cMode != ControlMode::MANUAL_CONTROL && !holdPowerFlowTap &&
+        !CHECK_CONTROLFLAG(flags, DISABLE_TRANSFORMER_RATIO_CONTROL) &&
+        !opFlags[NO_PFLOW_ADJUSTMENTS]) {
         tap = getValidTapRatio(tap);
     }
     tap0 = tap;
@@ -564,7 +571,7 @@ StateSizes AdjustableTransformer::localStateSizes(const SolverMode& sMode) const
             }
         }
     } else {
-        if ((opFlags[CONTINUOUS_FLAG]) && (!opFlags[NO_PFLOW_ADJUSTMENTS])) {
+        if (opFlags[CONTINUOUS_FLAG] && !holdPowerFlowTap && !opFlags[NO_PFLOW_ADJUSTMENTS]) {
             lcStates.algSize = 1;
         }
     }
@@ -589,7 +596,7 @@ count_t AdjustableTransformer::localJacobianCount(const SolverMode& sMode) const
             }
         }
     } else {
-        if ((opFlags[CONTINUOUS_FLAG]) && (!opFlags[NO_PFLOW_ADJUSTMENTS])) {
+        if (opFlags[CONTINUOUS_FLAG] && !holdPowerFlowTap && !opFlags[NO_PFLOW_ADJUSTMENTS]) {
             switch (cMode) {
                 case ControlMode::MANUAL_CONTROL:
                     break;
@@ -608,7 +615,7 @@ count_t AdjustableTransformer::localJacobianCount(const SolverMode& sMode) const
 
 void AdjustableTransformer::reset(ResetLevels level)
 {
-    if (level == ResetLevels::FULL) {
+    if (level == ResetLevels::FULL && !holdPowerFlowTap) {
         adjCount = 0;
         oCount = 0;
         switch (cMode) {
@@ -681,7 +688,8 @@ ChangeCode AdjustableTransformer::powerFlowAdjust(const IOdata& /*inputs*/,
                                                   std::uint32_t flags,
                                                   CheckLevel /*level*/)
 {
-    if (CHECK_CONTROLFLAG(flags, DISABLE_LINK_ADJUSTMENTS) ||
+    if (holdPowerFlowTap || controlDisabled(flags) ||
+        CHECK_CONTROLFLAG(flags, DISABLE_LINK_ADJUSTMENTS) ||
         (CHECK_CONTROLFLAG(flags, DISABLE_TAP_CHANGER_ADJUSTMENTS) && (!opFlags[CONTINUOUS_FLAG]) &&
          (cMode != ControlMode::MANUAL_CONTROL))) {
         return ChangeCode::NO_CHANGE;
@@ -1309,7 +1317,7 @@ Q1 += tvb * cosTheta1;
 
 std::optional<AdjustableTransformer::VoltageStep> AdjustableTransformer::proposeVoltageStep()
 {
-    if (cMode != ControlMode::VOLTAGE_CONTROL || opFlags[CONTINUOUS_FLAG] ||
+    if (cMode != ControlMode::VOLTAGE_CONTROL || holdPowerFlowTap || opFlags[CONTINUOUS_FLAG] ||
         opFlags[NO_PFLOW_ADJUSTMENTS] || !isEnabled() || !isConnected() || controlBus == nullptr ||
         stepSize <= 0.0) {
         return std::nullopt;

@@ -144,7 +144,8 @@ int BasicOdeSolver::advanceStep(CoreTime tStop)
             return ret;
         }
     }
-    const int ret = m_gds->derivativeFunction(solveTime, state.data(), deriv.data(), mode, timeStep);
+    const int ret =
+        m_gds->derivativeFunction(solveTime, state.data(), deriv.data(), mode, timeStep);
     if (ret < FUNCTION_EXECUTION_SUCCESS) {
         return ret;
     }

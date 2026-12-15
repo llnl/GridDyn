@@ -1559,7 +1559,8 @@ namespace {
             [[maybe_unused]] auto* areaOwnedPlant = plant.release();
             index_t deviceIndex = 0;
             for (auto* generator : generators) {
-                generator->setSharedPlantController(std::move(plantNames[deviceIndex]), deviceIndex);
+                generator->setSharedPlantController(std::move(plantNames[deviceIndex]),
+                                                    deviceIndex);
                 ++deviceIndex;
             }
         }

@@ -287,9 +287,8 @@ void GovernorTgov3::derivative(const IOdata& inputs,
     rates[reheater] = (state[reheater] >= Prmax) ? std::min(0.0, pressureRate) : pressureRate;
     if (const double step = stateData.eulerStep; step > 0.0) {
         // Restrict the Euler increment to the distance remaining to each physical stop.
-        rates[valve] = std::clamp(rates[valve],
-                                  (Pmin - state[valve]) / step,
-                                  (Pmax - state[valve]) / step);
+        rates[valve] =
+            std::clamp(rates[valve], (Pmin - state[valve]) / step, (Pmax - state[valve]) / step);
         rates[reheater] = std::min(rates[reheater], (Prmax - state[reheater]) / step);
     }
     rates[crossover] = (outlet - state[crossover]) / T6;

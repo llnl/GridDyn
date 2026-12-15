@@ -1093,7 +1093,8 @@ class SmibControllerTest: public testing::TestWithParam<std::string_view> {
             std::ofstream output(dyrPath);
             ASSERT_TRUE(output.is_open());
             output << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n"
-                   << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n" << controllers;
+                   << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n"
+                   << controllers;
         }
         if (GetParam() != "ida") {
             simulation->set("dynamicsolvermethod", "partitioned");
@@ -1158,10 +1159,10 @@ TEST_P(Tgov3FastValvingTest, Stab1AndTgov3DyrInitializeAndRunFastValving)
 TEST_P(GovernorRootTest, Gast2aTakesOverOnTemperatureAndReleases)
 {
     // Use fast thermal lags and a temperature threshold just above initial dispatch.
-    ASSERT_NO_FATAL_FAILURE(loadCase(
-        "gast2a_temperature",
-        "1 'GAST2A' 1 20 0 .05 1 .02 .1 100 .02 1.07 .05 .01 .77 1 .05 1 .12 0 0 1 "
-        ".2 .1 10 .3 700 0 -.299 1.3 .5 955 .23 710 /\n"));
+    ASSERT_NO_FATAL_FAILURE(
+        loadCase("gast2a_temperature",
+                 "1 'GAST2A' 1 20 0 .05 1 .02 .1 100 .02 1.07 .05 .01 .77 1 .05 1 .12 0 0 1 "
+                 ".2 .1 10 .3 700 0 -.299 1.3 .5 955 .23 710 /\n"));
     const auto* governor = dynamic_cast<griddyn::GridSubModel*>(generator->find("governor"));
     ASSERT_NE(governor, nullptr);
     ASSERT_EQ(simulation->dynInitialize(), 0);

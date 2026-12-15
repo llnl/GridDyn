@@ -18,7 +18,7 @@
 
 namespace griddyn::exciters::detail {
 /** Use the interior derivative at a lower bound and the saturated upper branch. */
-template<index_t N>
+template<std::size_t N>
 ExciterSignal<N> boundedSignal(const ExciterSignal<N>& signal,
                                const ExciterSignal<N>& lower,
                                const ExciterSignal<N>& upper)
@@ -32,7 +32,7 @@ ExciterSignal<N> boundedSignal(const ExciterSignal<N>& signal,
     return signal;
 }
 
-template<index_t N>
+template<std::size_t N>
 ExciterSignal<N> boundedSignal(const ExciterSignal<N>& signal, double lower, double upper)
 {
     return boundedSignal(signal, constantSignal<N>(lower), constantSignal<N>(upper));

@@ -1548,15 +1548,20 @@ namespace {
             if (network->find(name) != nullptr) {
                 throw InvalidParameterValue("duplicate plant controller " + name);
             }
+            // Stage all bindings before registering the plant or changing any generator.
+            for (const auto* generator : generators) {
+                generator->validateSharedPlantController();
+            }
+            std::vector<std::string> plantNames(generators.size(), name);
             auto plant = std::make_unique<REPCB>(name);
             plant->configure(*regulated, toID, circuit, parameters, std::move(devices));
-            index_t deviceIndex = 0;
-            for (auto* generator : generators) {
-                generator->setSharedPlantController(name, deviceIndex);
-                ++deviceIndex;
-            }
             network->add(plant.get());
             [[maybe_unused]] auto* areaOwnedPlant = plant.release();
+            index_t deviceIndex = 0;
+            for (auto* generator : generators) {
+                generator->setSharedPlantController(std::move(plantNames[deviceIndex]), deviceIndex);
+                ++deviceIndex;
+            }
         }
         catch (const InvalidParameterValue& error) {
             throw InvalidParameterValue(context.mFileName + ":" +

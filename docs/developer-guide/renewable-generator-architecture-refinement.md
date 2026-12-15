@@ -336,6 +336,29 @@ shared `REGCA1` current-lag and limit equations. PVD and grid-forming models
 are implemented in separate component families; their remote-mode and
 scheduled-reference limitations are documented below.
 
+### Shared plant control
+
+`REPCA1` is a generator-owned plant controller. Its DYR `Vbus` field and the
+corresponding `repc_a` DYD bus reference select a remote voltage and, with
+`Fflag=1`, frequency. Active and reactive power still come from the host
+generator. DYR records with nonzero metered-branch terminals are rejected.
+
+`REPCB` is an area-owned controller loaded from a PSLF `repc_b` DYD record
+with 29 plant fields followed by device groups of bus ID, machine ID, reactive
+weight, active weight, and output lag. The regulated bus must be the metered
+end of the specified two-terminal branch. The controller distributes reactive
+reference increments to the devices' electrical controls. When frequency
+control is enabled, it routes active increments to an enabled torque control
+or to the electrical control. The reader validates every device before
+attaching the plant. After correcting a rejected device, retry the record
+against the same network.
+
+The reactive PI integrator holds below `Vfrz`, while the proportional path
+still responds to its input. The Jacobian probes voltage on the current side
+of that threshold. Tests check the Jacobian at the threshold, weighted dispatch
+to two devices after a rejected import, and integrator freeze and release
+across a cleared voltage fault.
+
 ### Area-owned frequency and phase measurements
 
 `PLL1Sensor`, `PLL2Sensor`, `BusROCOFSensor`, and `FreqDivSensor` use the

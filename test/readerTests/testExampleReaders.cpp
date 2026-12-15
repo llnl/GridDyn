@@ -35,6 +35,7 @@
 #include "griddyn/links/AdjustableTransformer.h"
 #include "griddyn/links/DcLink.h"
 #include "griddyn/loads/MotorLoad.h"
+#include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/DcBus.h"
 #include "griddyn/relays/Pmu.h"
 #include "griddyn/renewables/WTPTA1.h"
@@ -1072,35 +1073,56 @@ TEST(ExampleReaderTests, LegacyExciterAndGast2aRejectMalformedRecords)
     }
 }
 
-TEST(ExampleReaderTests, Stab1AndTgov3DyrInitializeAndRunFastValving)
-{
-    const auto rawPath = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "comparison_tests" /
-        "static_wecc_smib" / "case.raw";
-    const auto dyrPath = std::filesystem::temp_directory_path() / "griddyn_stab1_tgov3.dyr";
-    struct Cleanup {
-        std::filesystem::path path;
-        ~Cleanup()
-        {
-            std::error_code error;
-            std::filesystem::remove(path, error);
-        }
-    } cleanup{dyrPath};
+class SmibControllerTest: public testing::TestWithParam<std::string_view> {
+  protected:
+    void loadCase(std::string_view caseName, std::string_view controllers)
     {
-        std::ofstream output(dyrPath);
-        ASSERT_TRUE(output.is_open());
-        output << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n"
-               << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n"
-               << "1 'STAB1' 1 3 20 2.1 .1 7 .03 .06 /\n"
-               << "1 'TGOV3' 1 20 .15 0 .2 .2 -.2 .97 .05 .218 .18 5.3 .37 .5 .45 "
-                  ".375 .9 6 .97 /\n";
+        const auto rawPath = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "comparison_tests" /
+            "static_wecc_smib" / "case.raw";
+        const auto dyrPath = std::filesystem::temp_directory_path() /
+            ("griddyn_" + std::string{caseName} + "_" + std::string{GetParam()} + ".dyr");
+        struct Cleanup {
+            std::filesystem::path path;
+            ~Cleanup()
+            {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+            }
+        } cleanup{dyrPath};
+        {
+            std::ofstream output(dyrPath);
+            ASSERT_TRUE(output.is_open());
+            output << "1 'GENROU' 1 6.5 .06 .2 .05 4 0 1.8 1.75 .6 .8 .23 .15 .09 .38 /\n"
+                   << "1 'SEXS' 1 .1 1 100 .05 -5 5 /\n" << controllers;
+        }
+        if (GetParam() != "ida") {
+            simulation->set("dynamicsolvermethod", "partitioned");
+            simulation->set("defdyndiff", GetParam());
+            simulation->set("timestep", 0.005);
+        }
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, rawPath.string()));
+        ASSERT_NO_THROW(griddyn::loadFile(simulation, dyrPath.string()));
+        auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+        ASSERT_NE(bus, nullptr);
+        generator = dynamic_cast<griddyn::DynamicGenerator*>(bus->getGen(0));
+        ASSERT_NE(generator, nullptr);
     }
-    auto simulation = std::make_unique<griddyn::GridDynSimulation>();
-    ASSERT_NO_THROW(griddyn::loadFile(simulation, rawPath.string()));
-    ASSERT_NO_THROW(griddyn::loadFile(simulation, dyrPath.string()));
-    auto* bus = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
-    ASSERT_NE(bus, nullptr);
-    auto* generator = dynamic_cast<griddyn::DynamicGenerator*>(bus->getGen(0));
-    ASSERT_NE(generator, nullptr);
+
+    std::unique_ptr<griddyn::GridDynSimulation> simulation =
+        std::make_unique<griddyn::GridDynSimulation>();
+    griddyn::DynamicGenerator* generator = nullptr;
+};
+
+class GovernorRootTest: public SmibControllerTest {};
+class Tgov3FastValvingTest: public SmibControllerTest {};
+class Stab1ClippingTest: public SmibControllerTest {};
+
+TEST_P(Tgov3FastValvingTest, Stab1AndTgov3DyrInitializeAndRunFastValving)
+{
+    ASSERT_NO_FATAL_FAILURE(loadCase(
+        "stab1_tgov3",
+        "1 'STAB1' 1 3 20 2.1 .1 7 .03 .06 /\n"
+        "1 'TGOV3' 1 20 .15 0 .2 .2 -.2 .97 .05 .218 .18 5.3 .37 .5 .45 .375 .9 6 .97 /\n"));
     const auto* stabilizer =
         dynamic_cast<griddyn::stabilizers::StabilizerStab1*>(generator->find("pss"));
     auto* governor = dynamic_cast<griddyn::governors::GovernorTgov3*>(generator->find("governor"));
@@ -1132,6 +1154,122 @@ TEST(ExampleReaderTests, Stab1AndTgov3DyrInitializeAndRunFastValving)
     EXPECT_GT(governor->getOutput(), closedPower);
     EXPECT_LT(governor->getStates()[pressure], 0.52);
 }
+
+TEST_P(GovernorRootTest, Gast2aTakesOverOnTemperatureAndReleases)
+{
+    // Use fast thermal lags and a temperature threshold just above initial dispatch.
+    ASSERT_NO_FATAL_FAILURE(loadCase(
+        "gast2a_temperature",
+        "1 'GAST2A' 1 20 0 .05 1 .02 .1 100 .02 1.07 .05 .01 .77 1 .05 1 .12 0 0 1 "
+        ".2 .1 10 .3 700 0 -.299 1.3 .5 955 .23 710 /\n"));
+    const auto* governor = dynamic_cast<griddyn::GridSubModel*>(generator->find("governor"));
+    ASSERT_NE(governor, nullptr);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    const auto temperature = governor->findIndex("thermocouple", griddyn::cLocalSolverMode);
+    const auto integral = governor->findIndex("temperature_integral", griddyn::cLocalSolverMode);
+    const auto speedRequest = governor->findIndex("speed_governor", griddyn::cLocalSolverMode);
+    ASSERT_LT(std::max({temperature, integral, speedRequest}), governor->getStates().size());
+    const double temperatureLimit = governor->get("tc");
+    const double temperatureGain = 0.3 / 10.0;  // T5 / TT in the DYR record.
+    ASSERT_LT(governor->getStates()[temperature], temperatureLimit);
+    const double initialIntegral = governor->getStates()[integral];
+    const double setpoint = generator->get("pset");
+    for (const double time : {0.1, 1.0}) {
+        auto event = std::make_shared<griddyn::Event>(time);
+        ASSERT_TRUE(event->setTarget(generator, "pset"));
+        event->setValue(time < 1.0 ? setpoint + 0.12 : setpoint);
+        simulation->add(event);
+    }
+
+    ASSERT_EQ(simulation->run(0.55), 0);
+    const auto& hot = governor->getStates();
+    ASSERT_GT(hot[temperature], temperatureLimit);
+    EXPECT_LT(hot[integral], initialIntegral - 0.1);
+    EXPECT_LT(hot[integral] + temperatureGain * (temperatureLimit - hot[temperature]),
+              hot[speedRequest]);
+
+    ASSERT_EQ(simulation->run(1.8), 0);
+    const auto& cool = governor->getStates();
+    ASSERT_LT(cool[temperature], temperatureLimit);
+    EXPECT_GT(cool[integral] + temperatureGain * (temperatureLimit - cool[temperature]),
+              cool[speedRequest]);
+}
+
+TEST_P(Stab1ClippingTest, ImportedStabilizerEntersAndLeavesClipping)
+{
+    using namespace griddyn;
+    ASSERT_NO_FATAL_FAILURE(loadCase("stab1_clipping", "1 'STAB1' 1 10 .25 1 0 1 0 .004 /\n"));
+    auto* stabilizer = dynamic_cast<stabilizers::StabilizerStab1*>(generator->find("pss"));
+    auto* bus = dynamic_cast<GridBus*>(simulation->findByUserID("bus", 1));
+    ASSERT_NE(stabilizer, nullptr);
+    ASSERT_NE(bus, nullptr);
+    const double limit = stabilizer->get("hlim");
+    ASSERT_DOUBLE_EQ(limit, 0.004);
+    const double gain = stabilizer->get("kt");
+
+    auto* load = new ZipLoad("stab1_disturbance");
+    bus->add(load);
+    constexpr double pulseEnd = 0.20;
+    for (const auto& [time, power] : {std::pair{0.05, 0.18}, std::pair{pulseEnd, 0.0}}) {
+        auto event = std::make_shared<Event>(time);
+        ASSERT_TRUE(event->setTarget(load, "p"));
+        event->setValue(power);
+        simulation->add(event);
+    }
+    simulation->set("tolerance", 1e-8);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    const auto washout = stabilizer->findIndex("washout", cLocalSolverMode);
+    ASSERT_LT(washout, stabilizer->getStates().size());
+    ASSERT_EQ(simulation->run(0.04), 0);
+    EXPECT_NEAR(stabilizer->getOutput(), 0.0, 1e-8);
+
+    bool clipped = false;
+    bool released = false;
+    for (int sample = 11; sample <= 160 && !released; ++sample) {
+        const double time = 0.005 * sample;
+        SCOPED_TRACE(time);
+        ASSERT_EQ(simulation->run(time), 0);
+        const double speed = generator->getFreq(emptyStateData, cLocalSolverMode);
+        const double rawSignal = gain * (speed - 1.0 - stabilizer->getState(washout));
+        EXPECT_NEAR(stabilizer->getOutput(), std::clamp(rawSignal, -limit, limit), 1e-6);
+        if (time < pulseEnd && std::abs(rawSignal) > 1.1 * limit) {
+            clipped = true;
+        } else if (time > pulseEnd && clipped && std::abs(rawSignal) < 0.9 * limit) {
+            released = true;
+        }
+    }
+    EXPECT_TRUE(clipped);
+    EXPECT_TRUE(released);
+}
+
+constexpr std::string_view rootAwareSolvers[]{
+    "ida",
+#ifdef GRIDDYN_ENABLE_CVODE
+    "cvode",
+#endif
+};
+
+std::string controllerSolverName(const testing::TestParamInfo<std::string_view>& info)
+{
+    return std::string{info.param};
+}
+
+INSTANTIATE_TEST_SUITE_P(DynamicSolvers,
+                         GovernorRootTest,
+                         testing::ValuesIn(rootAwareSolvers),
+                         controllerSolverName);
+INSTANTIATE_TEST_SUITE_P(DynamicSolvers,
+                         Tgov3FastValvingTest,
+                         testing::ValuesIn(rootAwareSolvers),
+                         controllerSolverName);
+INSTANTIATE_TEST_SUITE_P(FixedStep,
+                         Tgov3FastValvingTest,
+                         testing::Values(std::string_view{"basicode"}),
+                         controllerSolverName);
+INSTANTIATE_TEST_SUITE_P(DynamicSolvers,
+                         Stab1ClippingTest,
+                         testing::ValuesIn(rootAwareSolvers),
+                         controllerSolverName);
 
 TEST(ExampleReaderTests, Stab1AndTgov3DyrValidateFieldsBeforeAttachment)
 {

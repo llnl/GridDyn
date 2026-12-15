@@ -285,6 +285,13 @@ void GovernorTgov3::derivative(const IOdata& inputs,
     const double outlet = flowMultiplier(loc.time) * state[reheater];
     const double pressureRate = (state[bowl] - outlet) / T5;
     rates[reheater] = (state[reheater] >= Prmax) ? std::min(0.0, pressureRate) : pressureRate;
+    if (const double step = stateData.eulerStep; step > 0.0) {
+        // Restrict the Euler increment to the distance remaining to each physical stop.
+        rates[valve] = std::clamp(rates[valve],
+                                  (Pmin - state[valve]) / step,
+                                  (Pmax - state[valve]) / step);
+        rates[reheater] = std::min(rates[reheater], (Prmax - state[reheater]) / step);
+    }
     rates[crossover] = (outlet - state[crossover]) / T6;
     if (T1 > 0.0) {
         rates[speedLag] = (1.0 - inputs[govOmegaInLocation] - state[speedLag]) / T1;

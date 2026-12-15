@@ -23,7 +23,9 @@ class GridBus;
 /** Generator host for independently replaceable renewable dynamic components. */
 class RenewableGenerator: public Generator {
   public:
-    void setSharedPlantController(const std::string& plantName, index_t deviceIndex);
+    /** Check whether this generator can join a shared plant before binding its devices. */
+    void validateSharedPlantController() const;
+    void setSharedPlantController(std::string plantName, index_t deviceIndex);
     const ModelDescription& getModelDescription() const override;
     explicit RenewableGenerator(const std::string& name = "renGen_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;

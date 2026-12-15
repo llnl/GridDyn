@@ -144,19 +144,20 @@ detail::Signal<3> ExcitationLimiterUEL1::characteristic(const IOdata& inputs) co
     const auto quadratureVoltage = detail::input<3>(inputs, limiterVqInLocation);
     // VUC = |KUC*VT-j*IT| in GridDyn's machine dq convention.
     const auto characteristicVoltage = detail::clamp(
-        detail::magnitude(detail::add(detail::scale(directVoltage, kuc), quadratureCurrent),
-                          detail::subtract(detail::scale(quadratureVoltage, kuc), directCurrent)),
+        detail::magnitude(addSignals(scaleSignal(directVoltage, kuc), quadratureCurrent),
+                          subtractSignals(scaleSignal(quadratureVoltage, kuc), directCurrent)),
         0.0,
         vucMax);
     const auto referenceVoltage =
-        detail::clamp(detail::scale(detail::magnitude(directVoltage, quadratureVoltage), kur),
+        detail::clamp(scaleSignal(detail::magnitude(directVoltage, quadratureVoltage), kur),
                       0.0,
                       vurMax);
-    auto error = detail::subtract(characteristicVoltage, referenceVoltage);
+    auto error = subtractSignals(characteristicVoltage, referenceVoltage);
     if (kuf != 0.0) {
-        error = detail::subtract(
-            error,
-            detail::scale(detail::input<3>(inputs, limiterStabilizingFeedbackInLocation), kuf));
+        error = subtractSignals(error,
+                                scaleSignal(detail::input<3>(inputs,
+                                                             limiterStabilizingFeedbackInLocation),
+                                            kuf));
     }
     return error;
 }
@@ -167,24 +168,23 @@ detail::Evaluation<3> ExcitationLimiterUEL1::evaluate(const IOdata& inputs,
     detail::Evaluation<3> result;
     const auto error = characteristic(inputs);
     const auto integral = detail::state<3>(states[0], 0);
-    const auto rawPI = detail::add(detail::scale(error, kuL), integral);
+    const auto rawPI = addSignals(scaleSignal(error, kuL), integral);
     const auto limitedPI = detail::clamp(rawPI, vuiMin, vuiMax);
     // The limits apply to the PI output, not just to its integral state.
-    result.mRates[0] = detail::limitedRate(detail::scale(error, kuI), rawPI.mValue, vuiMin, vuiMax);
+    result.mRates[0] = detail::limitedRate(scaleSignal(error, kuI), rawPI.value, vuiMin, vuiMax);
     const auto lag1 = detail::state<3>(states[1], 1);
     const double alpha1 = tu2 > 0.0 ? tu1 / tu2 : 1.0;
-    const auto first =
-        detail::add(detail::scale(limitedPI, alpha1), detail::scale(lag1, 1.0 - alpha1));
+    const auto first = addSignals(scaleSignal(limitedPI, alpha1), scaleSignal(lag1, 1.0 - alpha1));
     if (tu2 > 0.0) {
-        result.mRates[1] = detail::scale(detail::subtract(limitedPI, lag1), 1.0 / tu2);
+        result.mRates[1] = scaleSignal(subtractSignals(limitedPI, lag1), 1.0 / tu2);
     }
     const auto lag2 = detail::state<3>(states[2], 2);
     const double alpha2 = tu4 > 0.0 ? tu3 / tu4 : 1.0;
     if (tu4 > 0.0) {
-        result.mRates[2] = detail::scale(detail::subtract(first, lag2), 1.0 / tu4);
+        result.mRates[2] = scaleSignal(subtractSignals(first, lag2), 1.0 / tu4);
     }
     result.mOutput =
-        detail::clamp(detail::add(detail::scale(first, alpha2), detail::scale(lag2, 1.0 - alpha2)),
+        detail::clamp(addSignals(scaleSignal(first, alpha2), scaleSignal(lag2, 1.0 - alpha2)),
                       vulMin,
                       vulMax);
     return result;
@@ -195,9 +195,9 @@ void ExcitationLimiterUEL1::dynObjectInitializeB(const IOdata& inputs,
                                                  IOdata& fieldSet)
 {
     m_state[1] = 0.0;
-    m_state[2] = std::clamp(kuL * characteristic(inputs).mValue, vuiMin, vuiMax);
+    m_state[2] = std::clamp(kuL * characteristic(inputs).value, vuiMin, vuiMax);
     m_state[3] = m_state[2];
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.mValue;
+    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
     fieldSet = {m_state[0]};
 }
 
@@ -208,9 +208,9 @@ void ExcitationLimiterUEL1::timestep(CoreTime time,
     const auto result = evaluate(inputs, m_state.data() + 1);
     const double step = time - prevTime;
     for (index_t index = 0; index < 3; ++index) {
-        m_state[index + 1] += step * result.mRates[index].mValue;
+        m_state[index + 1] += step * result.mRates[index].value;
     }
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.mValue;
+    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
     prevTime = time;
 }
 }  // namespace griddyn::limiters

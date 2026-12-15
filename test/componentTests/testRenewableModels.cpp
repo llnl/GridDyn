@@ -13,6 +13,7 @@
 #include "griddyn/GridArea.h"
 #include "griddyn/GridDynSimulation.h"
 #include "griddyn/controllers/Scheduler.h"
+#include "griddyn/events/Event.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/generators/RenewableGenerator.h"
 #include "griddyn/genmodels/GenModelClassical.h"
@@ -1541,7 +1542,7 @@ TEST(RenewableModels, WTTQA1ZeroPowerMeasurementLagFeedsSpeedReference)
                 1e-12);
 }
 
-TEST(RenewableModels, REPCBDydSharesOnePlantControllerBetweenTwoGenerators)
+TEST(RenewableModels, REPCBDydRejectsIncompleteDeviceThenRetriesWithWeightedDispatch)
 {
     auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, "dae");
     auto* terminal = dynamic_cast<AcBus*>(simulation->find("solar_bus"));
@@ -1557,10 +1558,17 @@ TEST(RenewableModels, REPCBDydSharesOnePlantControllerBetweenTwoGenerators)
     other->set("p", 0.2);
     other->set("mbase", 100.0, units::MVAR);
     other->add(new REGCA1);
-    other->add(new REECA1);
     terminal->add(other);
     const auto file = std::filesystem::temp_directory_path() /
         ("griddyn_repcb_" + std::to_string(simulation->getID()) + ".dyd");
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } cleanup{file};
     {
         std::ofstream out(file);
         out << "repc_b 101 \"solar_bus\" 13.8 \"1\" 101 \"solar_bus\" 13.8 ! ! "
@@ -1568,8 +1576,10 @@ TEST(RenewableModels, REPCBDydSharesOnePlantControllerBetweenTwoGenerators)
                ".02 .5 1 0 .02 1 .7 0 0 0 0 .1 -.1 0 1 -1 .5 1 .02 0 0 1 -1 1 -1 .02 0 0 1 "
                "101 1 1 1 .02 101 2 .25 .5 .02\n";
     }
-    EXPECT_NO_THROW(loadFile(simulation.get(), file.string()));
-    std::filesystem::remove(file);
+    ASSERT_THROW(loadFile(simulation.get(), file.string()), InvalidParameterValue);
+    EXPECT_EQ(simulation->find("REPCB_101_1"), nullptr);
+    other->add(new REECA1);
+    ASSERT_NO_THROW(loadFile(simulation.get(), file.string()));
     auto* plant = dynamic_cast<REPCB*>(simulation->find("REPCB_101_1"));
     ASSERT_NE(plant, nullptr);
     ASSERT_EQ(plant->deviceCount(), 2U);
@@ -1587,6 +1597,170 @@ TEST(RenewableModels, REPCBDydSharesOnePlantControllerBetweenTwoGenerators)
     EXPECT_GT(plant->getOutput(1), 1e-4);
     EXPECT_NEAR(plant->getOutput(2), 0.5 * plant->getOutput(0), 1e-7);
     EXPECT_NEAR(plant->getOutput(3), 0.25 * plant->getOutput(1), 1e-7);
+}
+
+TEST(RenewableModels, REPCBVoltageJacobianUsesTheCurrentFreezeBranch)
+{
+    auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, "dae");
+    auto* terminal = dynamic_cast<GridBus*>(simulation->find("solar_bus"));
+    auto* source = dynamic_cast<GridBus*>(simulation->find("source"));
+    ASSERT_NE(terminal, nullptr);
+    ASSERT_NE(source, nullptr);
+    source->setUserID(102);
+
+    auto* plant = new REPCB("plant");
+    REPCB::Parameters parameters;
+    parameters.tfltr = 0.0;
+    parameters.tfv = 0.0;
+    parameters.kp = 0.5;
+    parameters.ki = 2.0;
+    parameters.vfrz = 0.99;
+    plant->configure(*terminal, 102, 1, parameters, {{}});
+    simulation->add(plant);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    plant->set("deltavref", 0.04);
+
+    const auto voltageColumn = terminal->getOutputLoc(cDaeSolverMode, VOLTAGE_IN_LOCATION);
+    const auto integralRow = plant->getOffsets(cDaeSolverMode).diffOffset;
+    const auto reactiveRow = plant->getOutputLoc(cDaeSolverMode, 1);
+    auto state = simulation->getState(cDaeSolverMode);
+    ASSERT_LT(std::max({voltageColumn, integralRow, reactiveRow}), state.size());
+    ASSERT_EQ(plant->diffSize(cDaeSolverMode), 1U);
+    const std::vector<double> derivative(state.size(), 0.0);
+    for (const double delta : {-0.5e-7, 0.0, 0.5e-7}) {
+        SCOPED_TRACE(delta);
+        state[voltageColumn] = parameters.vfrz + delta;
+        StateData data(0.0, state.data(), derivative.data());
+        MatrixDataSparse<double> jacobian;
+        plant->jacobianElements({}, data, jacobian, {}, cDaeSolverMode);
+        jacobian.compact();
+        EXPECT_NEAR(jacobian.at(integralRow, voltageColumn), delta < 0.0 ? 0.0 : -2.0, 1e-7);
+        EXPECT_NEAR(jacobian.at(reactiveRow, voltageColumn), -0.5, 1e-7);
+    }
+}
+
+TEST(RenewableModels, REPCBResumesBranchPowerFeedbackAfterReclosing)
+{
+    for (const auto method : {std::string_view{"dae"}, std::string_view{"partitioned"}}) {
+        SCOPED_TRACE(method);
+        auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, method);
+        auto* terminal = dynamic_cast<GridBus*>(simulation->find("solar_bus"));
+        auto* source = dynamic_cast<GridBus*>(simulation->find("source"));
+        auto* monitored = dynamic_cast<AcLine*>(simulation->find("connection"));
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_NE(source, nullptr);
+        ASSERT_NE(monitored, nullptr);
+        terminal->setUserID(101);
+        source->setUserID(102);
+        auto* first = dynamic_cast<RenewableGenerator*>(terminal->getGen(0));
+        ASSERT_NE(first, nullptr);
+        first->set("p", 0.35);
+        first->remove(first->find("plant_control"));
+        auto* second = new RenewableGenerator("second_renewable");
+        second->set("p", 0.30);
+        second->set("mbase", 100.0, units::MVAR);
+        second->add(new REGCA1);
+        second->add(new REECA1);
+        terminal->add(second);
+
+        // The parallel path keeps the plant connected while the metered circuit is open.
+        auto* alternate = new AcLine(0.01, 0.1, "alternate_connection");
+        alternate->set("circuit", 2.0);
+        alternate->updateBus(source, 1);
+        alternate->updateBus(terminal, 2);
+        simulation->add(alternate);
+
+        auto* plant = new REPCB("plant");
+        REPCB::Parameters parameters;
+        parameters.frequencyControl = true;
+        parameters.kpg = 0.4;
+        parameters.kig = 0.0;
+        parameters.tp = 0.0;
+        parameters.tlag = 0.0;
+        parameters.ki = 0.0;
+        plant->configure(*terminal, 102, 1, parameters, {{}, {.kz = 0.5, .tw = 0.02}});
+        first->setSharedPlantController(plant->getName(), 0);
+        second->setSharedPlantController(plant->getName(), 1);
+        simulation->add(plant);
+
+        // Finish before the fixture's voltage fault begins at 0.1 s.
+        for (const auto& [time, open] : {std::pair{0.02, 1.0}, std::pair{0.06, 0.0}}) {
+            auto event = std::make_shared<Event>(time);
+            ASSERT_TRUE(event->setTarget(monitored, "switch1"));
+            event->setValue(open);
+            simulation->add(event);
+        }
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        ASSERT_EQ(simulation->run(0.015), 0);
+        ASSERT_TRUE(monitored->isConnected());
+        const double initialFlow = monitored->getRealPower(2);
+        ASSERT_GT(initialFlow, 0.05);
+        EXPECT_NEAR(plant->getOutput(0), 0.0, 1e-6);
+
+        ASSERT_EQ(simulation->run(0.055), 0);
+        EXPECT_FALSE(monitored->isConnected());
+        ASSERT_TRUE(alternate->isConnected());
+        EXPECT_GT(alternate->getRealPower(2), initialFlow);
+        const double openCommand = plant->getOutput(0);
+        const double delayedCommand = plant->getOutput(2);
+        EXPECT_NEAR(openCommand, parameters.kpg * initialFlow, 1e-6);
+        EXPECT_GT(delayedCommand, 0.25 * openCommand);
+        EXPECT_LT(delayedCommand, 0.5 * openCommand);
+
+        ASSERT_EQ(simulation->run(0.095), 0);
+        ASSERT_TRUE(monitored->isConnected());
+        const double restoredFlow = monitored->getRealPower(2);
+        EXPECT_GT(restoredFlow, 0.05);
+        EXPECT_NEAR(plant->getOutput(0), parameters.kpg * (initialFlow - restoredFlow), 1e-6);
+        EXPECT_LT(plant->getOutput(0), 0.5 * openCommand);
+        EXPECT_LT(plant->getOutput(2), delayedCommand);
+        EXPECT_GT(plant->getOutput(2), 0.5 * plant->getOutput(0));
+    }
+}
+
+TEST(RenewableModels, REPCBFreezesReactiveIntegratorUntilFaultClears)
+{
+    for (const auto method : {std::string_view{"dae"}, std::string_view{"partitioned"}}) {
+        SCOPED_TRACE(method);
+        auto simulation = renewableNetworkCase(RenewableDynamicProfile::gridFollowing, method);
+        auto* terminal = dynamic_cast<GridBus*>(simulation->find("solar_bus"));
+        auto* source = dynamic_cast<GridBus*>(simulation->find("source"));
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_NE(source, nullptr);
+        terminal->setUserID(101);
+        source->setUserID(102);
+        auto* generator = dynamic_cast<RenewableGenerator*>(terminal->getGen(0));
+        ASSERT_NE(generator, nullptr);
+        generator->remove(generator->find("plant_control"));
+
+        auto plantObject = std::make_unique<REPCB>("plant");
+        auto* plant = plantObject.get();
+        // With proportional gain and output lags bypassed, Q command is the PI integral.
+        REPCB::Parameters parameters;
+        parameters.tfv = 0.0;
+        parameters.vfrz = 0.85;
+        plant->configure(*terminal, 102, 1, parameters, {{.kw = 1.0}});
+        generator->setSharedPlantController(plant->getName(), 0);
+        simulation->add(plantObject.release());
+
+        auto referenceStep = std::make_shared<Event>(0.02);
+        ASSERT_TRUE(referenceStep->setTarget(plant, "deltavref"));
+        referenceStep->setValue(0.05);
+        simulation->add(referenceStep);
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        ASSERT_EQ(simulation->run(0.08), 0);
+        const auto beforeFault = plant->getOutput(1);
+        EXPECT_GT(beforeFault, 0.002);
+        ASSERT_EQ(simulation->run(0.13), 0);
+        ASSERT_LT(terminal->getVoltage(), parameters.vfrz);
+        const auto frozenCommand = plant->getOutput(1);
+        EXPECT_GE(frozenCommand, beforeFault);
+        ASSERT_EQ(simulation->run(0.18), 0);
+        EXPECT_NEAR(plant->getOutput(1), frozenCommand, 1e-7);
+        ASSERT_EQ(simulation->run(0.28), 0);
+        ASSERT_GT(terminal->getVoltage(), parameters.vfrz);
+        EXPECT_GT(plant->getOutput(1), frozenCommand + 0.002);
+    }
 }
 
 TEST(RenewableModels, REPCAVoltageLimitsAreReferencedToTheOperatingPoint)

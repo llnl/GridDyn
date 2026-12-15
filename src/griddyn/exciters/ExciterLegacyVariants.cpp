@@ -21,6 +21,7 @@ namespace {
     using detail::ExciterSignal;
     using detail::inputSignal;
     using detail::scaleSignal;
+    using detail::sqrtSignal;
     using detail::stateSignal;
     using detail::subtractSignals;
     constexpr index_t dcField = 0;

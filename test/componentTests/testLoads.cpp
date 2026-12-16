@@ -1016,6 +1016,58 @@ TEST_F(LoadTests, MotorDContactorAndInverseTimeProtectionOperate)
     }
 }
 
+TEST_F(LoadTests, MotorDVoltageRootsUseTheReportedCrossingDirection)
+{
+    auto simulation = readSimXMLFile(makeLoadTestPath("motor_d_performance.xml"));
+    auto* motor = dynamic_cast<MotorDLoad*>(simulation->getBus(1)->getLoad());
+    ASSERT_NE(motor, nullptr);
+    constexpr double stallVoltage = 0.65;
+    constexpr double restartVoltage = 0.85;
+    constexpr double tripVoltage = 0.50;
+    motor->set("vstall", stallVoltage);
+    motor->set("tstall", 0.02);
+    motor->set("vrst", restartVoltage);
+    motor->set("trst", 0.12);
+    motor->set("vtr1", tripVoltage);
+    motor->set("tv", 0.0);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    motor->setRootOffset(0, cLocalSolverMode);
+
+    const auto trigger = [motor](CoreTime time, double voltage, std::size_t root, int direction) {
+        std::vector<int> mask(motor->rootSize(cDaeSolverMode), 0);
+        mask.at(root) = direction;
+        motor->rootTrigger(time, {voltage}, mask, cLocalSolverMode);
+    };
+    const auto restartTimerRoot = [motor](CoreTime time, double voltage) {
+        std::vector<double> roots(motor->rootSize(cDaeSolverMode));
+        motor->rootTest({voltage}, StateData(time), roots.data(), cLocalSolverMode);
+        return roots.at(3);
+    };
+
+    // A solver can report a crossing with the voltage exactly at the threshold.
+    trigger(0.05, stallVoltage, 0, -1);
+    trigger(0.06, 0.60, 1, -1);
+    EXPECT_FALSE(motor->isStalled());
+    trigger(0.07, 0.60, 1, 1);
+    ASSERT_TRUE(motor->isRestartablePartStalled());
+
+    trigger(0.14, restartVoltage, 2, 1);
+    EXPECT_LT(restartTimerRoot(0.14, restartVoltage), 0.0);
+    trigger(0.21, restartVoltage, 2, -1);
+    EXPECT_GT(restartTimerRoot(0.21, restartVoltage), 0.0);
+    trigger(0.27, restartVoltage, 2, 1);
+    trigger(0.28, 0.95, 3, -1);
+    EXPECT_TRUE(motor->isRestartablePartStalled());
+    EXPECT_LT(restartTimerRoot(0.35, 0.95), 0.0);
+    trigger(0.39, 0.95, 3, 1);
+    EXPECT_FALSE(motor->isRestartablePartStalled());
+
+    trigger(0.43, tripVoltage, 4, -1);
+    EXPECT_FALSE(motor->isUndervoltageTripped());
+    trigger(0.48, 0.48, 5, 1);
+    EXPECT_TRUE(motor->isUndervoltageTripped());
+}
+
 TEST_F(LoadTests, MotorDLoadInitializesAndHasConsistentJacobian)
 {
     auto simulation = readSimXMLFile(makeLoadTestPath("motor_d_performance.xml"));

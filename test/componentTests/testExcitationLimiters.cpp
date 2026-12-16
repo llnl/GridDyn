@@ -6,12 +6,14 @@
 #include "../gtestHelper.h"
 #include "core/CoreExceptions.h"
 #include "griddyn/ExcitationLimiter.h"
+#include "griddyn/exciters/ExciterBlockDynamics.h"
 #include "griddyn/exciters/ExciterESAC6A.h"
 #include "griddyn/exciters/ExciterESST1A.h"
 #include "griddyn/exciters/ExciterEXAC1.h"
 #include "griddyn/exciters/ExciterEXST1.h"
 #include "griddyn/exciters/ExciterSCRX.h"
 #include "griddyn/generators/DynamicGenerator.h"
+#include "griddyn/governors/GovernorSignalHelper.h"
 #include "griddyn/limiters/ExcitationLimiterOEL3C.h"
 #include "griddyn/limiters/ExcitationLimiterOEL4C.h"
 #include "griddyn/limiters/ExcitationLimiterUEL1.h"
@@ -104,6 +106,32 @@ void checkLimiterJacobian(ExcitationLimiter& model,
     }
 }
 }  // namespace
+
+TEST(ControllerSignalTests, PreservesDerivativeAtEachLimitBoundary)
+{
+    namespace exciter = exciters::detail;
+    namespace governor = governors::detail;
+    namespace limiter = limiters::detail;
+    constexpr double lower = 1.0;
+    constexpr double upper = 2.0;
+    for (const double bound : {lower, upper}) {
+        SCOPED_TRACE(bound);
+        const double interiorSlope = bound == lower ? 1.0 : 0.0;
+        const auto exciterState = exciter::stateSignal<1>(bound, 0);
+        EXPECT_DOUBLE_EQ(exciter::clampSignal(exciterState, lower, upper).state[0], 0.0);
+        EXPECT_DOUBLE_EQ(exciter::boundedSignal(exciterState, lower, upper).state[0],
+                         interiorSlope);
+        EXPECT_DOUBLE_EQ(governor::clamp(governor::state<1>(bound, 0), lower, upper).state[0], 0.0);
+        EXPECT_DOUBLE_EQ(limiter::clamp(limiter::state<1>(bound, 0), lower, upper).state[0],
+                         interiorSlope);
+    }
+    const auto movingLower = exciter::algebraicSignal<1>(lower);
+    const auto limited = exciter::clampSignal(exciter::stateSignal<1>(lower, 0),
+                                              movingLower,
+                                              exciter::constantSignal<1>(upper));
+    EXPECT_DOUBLE_EQ(limited.algebraic[0], 1.0);
+    EXPECT_DOUBLE_EQ(limited.state[0], 0.0);
+}
 
 TEST(WeccLimiterTests, Uel1UsesExcitationFeedbackAndLimitsTheCombinedPiOutput)
 {

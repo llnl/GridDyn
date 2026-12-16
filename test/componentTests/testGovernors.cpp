@@ -1420,6 +1420,13 @@ TEST(GovernorModelTests, Tgov3FastValveFlowAndPressureLimitMatchReference)
         EXPECT_DOUBLE_EQ(result[valve], 0.0);
         governor.derivative(inputs, emptyStateData, result.data(), cLocalSolverMode);
         EXPECT_DOUBLE_EQ(result[valve], limit == 1.0 ? -0.2 : 0.1);
+
+        state[valve] = limit == 1.0 ? 0.999 : 0.001;
+        governor.setState(7.1, state.data(), rates.data(), cLocalSolverMode);
+        StateData euler;
+        euler.eulerStep = 0.1;
+        governor.derivative({1.0, outwardCommand}, euler, result.data(), cLocalSolverMode);
+        EXPECT_NEAR(std::fma(euler.eulerStep, result[valve], state[valve]), limit, 1e-12);
     }
 }
 

@@ -69,7 +69,7 @@ CoreObject* RenewableGenerator::clone(CoreObject* obj) const
     return cloned;
 }
 
-void RenewableGenerator::setSharedPlantController(const std::string& plantName, index_t deviceIndex)
+void RenewableGenerator::validateSharedPlantController() const
 {
     if (signalBindingsReady || !sharedPlantName.empty()) {
         throw InvalidParameterValue(
@@ -79,7 +79,12 @@ void RenewableGenerator::setSharedPlantController(const std::string& plantName, 
         throw InvalidParameterValue("REPC_B device requires an electrical controller on " +
                                     getName());
     }
-    sharedPlantName = plantName;
+}
+
+void RenewableGenerator::setSharedPlantController(std::string plantName, index_t deviceIndex)
+{
+    validateSharedPlantController();
+    sharedPlantName = std::move(plantName);
     sharedPlantDevice = deviceIndex;
 }
 

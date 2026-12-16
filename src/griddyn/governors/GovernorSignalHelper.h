@@ -6,74 +6,42 @@
 
 #pragma once
 #include "../Governor.h"
+#include "../SignalMath.h"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 
 namespace griddyn::governors::detail {
-/** Values and analytic first derivatives for the small governor block diagrams. */
 template<std::size_t N>
-struct GovernorSignal {
-    double mValue = 0.0;
-    std::array<double, N> mStateGradient{};
-    std::array<double, 3> mInputGradient{};
-};
+using GovernorSignal = signal_math::Signal<N, 3>;
+
 template<std::size_t N>
 GovernorSignal<N> constant(double value)
 {
-    return {.mValue = value};
+    return GovernorSignal<N>::constant(value);
 }
+
 template<std::size_t N>
 GovernorSignal<N> state(double value, index_t index)
 {
-    auto result = constant<N>(value);
-    result.mStateGradient[index] = 1.0;
-    return result;
+    return GovernorSignal<N>::stateVariable(value, index);
 }
+
 template<std::size_t N>
 GovernorSignal<N> input(const IOdata& inputs, index_t index)
 {
-    auto result = constant<N>(inputs[index]);
-    result.mInputGradient[index] = 1.0;
-    return result;
+    return GovernorSignal<N>::inputVariable(inputs[index], index);
 }
-template<std::size_t N>
-GovernorSignal<N> operator+(const GovernorSignal<N>& left, const GovernorSignal<N>& right)
-{
-    auto result = constant<N>(left.mValue + right.mValue);
-    for (std::size_t index = 0; index < N; ++index) {
-        result.mStateGradient[index] = left.mStateGradient[index] + right.mStateGradient[index];
-    }
-    for (std::size_t index = 0; index < 3; ++index) {
-        result.mInputGradient[index] = left.mInputGradient[index] + right.mInputGradient[index];
-    }
-    return result;
-}
-template<std::size_t N>
-GovernorSignal<N> operator*(double factor, const GovernorSignal<N>& left)
-{
-    auto result = constant<N>(factor * left.mValue);
-    for (std::size_t index = 0; index < N; ++index) {
-        result.mStateGradient[index] = factor * left.mStateGradient[index];
-    }
-    for (std::size_t index = 0; index < 3; ++index) {
-        result.mInputGradient[index] = factor * left.mInputGradient[index];
-    }
-    return result;
-}
-template<std::size_t N>
-GovernorSignal<N> operator-(const GovernorSignal<N>& left, const GovernorSignal<N>& right)
-{
-    return left + (-1.0 * right);
-}
+
+/** Select the saturated derivative at either governor limit. */
 template<std::size_t N>
 GovernorSignal<N> clamp(const GovernorSignal<N>& left, double lower, double upper)
 {
-    if (left.mValue <= lower) {
+    if (left.value <= lower) {
         return constant<N>(lower);
     }
-    if (left.mValue >= upper) {
+    if (left.value >= upper) {
         return constant<N>(upper);
     }
     return left;
@@ -94,21 +62,21 @@ void advance(double* states, index_t count, double elapsedTime, double maxStep, 
     for (std::size_t step = 0; step < steps; ++step) {
         const auto firstStage = evaluate(states);
         for (index_t index = 0; index < count; ++index) {
-            trial[index] = states[index] + timeStep * firstStage.mRate[index].mValue / 2.0;
+            trial[index] = states[index] + timeStep * firstStage.mRate[index].value / 2.0;
         }
         const auto secondStage = evaluate(trial.data());
         for (index_t index = 0; index < count; ++index) {
-            trial[index] = states[index] + timeStep * secondStage.mRate[index].mValue / 2.0;
+            trial[index] = states[index] + timeStep * secondStage.mRate[index].value / 2.0;
         }
         const auto thirdStage = evaluate(trial.data());
         for (index_t index = 0; index < count; ++index) {
-            trial[index] = states[index] + timeStep * thirdStage.mRate[index].mValue;
+            trial[index] = states[index] + timeStep * thirdStage.mRate[index].value;
         }
         const auto fourthStage = evaluate(trial.data());
         for (index_t index = 0; index < count; ++index) {
             states[index] += timeStep *
-                (firstStage.mRate[index].mValue + 2.0 * secondStage.mRate[index].mValue +
-                 2.0 * thirdStage.mRate[index].mValue + fourthStage.mRate[index].mValue) /
+                (firstStage.mRate[index].value + 2.0 * secondStage.mRate[index].value +
+                 2.0 * thirdStage.mRate[index].value + fourthStage.mRate[index].value) /
                 6.0;
         }
     }
@@ -124,16 +92,15 @@ void writeJacobian(const GovernorEvaluation<N>& evaluation,
     const auto write = [&](index_t row, const GovernorSignal<N>& signal) {
         if (!isAlgebraicOnly(mode)) {
             for (index_t index = 0; index < locations.diffSize; ++index) {
-                if (signal.mStateGradient[index] != 0.0) {
-                    matrix.assign(row, locations.diffOffset + index, signal.mStateGradient[index]);
+                if (signal.state[index] != 0.0) {
+                    matrix.assign(row, locations.diffOffset + index, signal.state[index]);
                 }
             }
         }
-        for (std::size_t index = 0;
-             index < std::min(inputLocs.size(), signal.mInputGradient.size());
+        for (std::size_t index = 0; index < std::min(inputLocs.size(), signal.input.size());
              ++index) {
-            if (signal.mInputGradient[index] != 0.0) {
-                matrix.assignCheckCol(row, inputLocs[index], signal.mInputGradient[index]);
+            if (signal.input[index] != 0.0) {
+                matrix.assignCheckCol(row, inputLocs[index], signal.input[index]);
             }
         }
     };

@@ -54,6 +54,7 @@ set(genmodel_sources
 set(generator_headers
     Generator.h
     ControlSignalRouting.h
+    SignalMath.h
     ExcitationLimiter.h
     limiters/LimiterDynamics.h
     limiters/ExcitationLimiterMNLEX2.h

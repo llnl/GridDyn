@@ -64,6 +64,8 @@
 #include "griddyn/loads/MotorDLoad.h"
 #include "griddyn/loads/WECCMotor3.h"
 #include "griddyn/loads/ZipLoad.h"
+#include "griddyn/primary/AcBus.h"
+#include "griddyn/primary/InfiniteBus.h"
 #include "griddyn/solvers/SolverInterface.h"
 #include "griddyn/stabilizers/StabilizerIEEEST.h"
 #include "griddyn/stabilizers/StabilizerPss2b.h"
@@ -669,6 +671,82 @@ TEST(DyrReaderComparisonTests, MapsCmpldwMotorComponentsAndChecksCompositeDynami
     EXPECT_GT(motor3->getReactivePower(), 0.0);
     ASSERT_EQ(simulation->dynInitialize(), 0);
     EXPECT_EQ(runJacobianCheck(simulation, griddyn::cDaeSolverMode, false), 0);
+}
+
+TEST(DyrReaderComparisonTests, SecondCmpldwVoltageSagRestartsMotorDRecoveryDelay)
+{
+    using namespace griddyn;
+    auto simulation = std::make_unique<GridDynSimulation>();
+    auto* source = new infiniteBus(1.0, 0.0, "sag_source");
+    auto* systemBus = new AcBus("system_bus");
+    systemBus->setUserID(4);
+    auto* load = new ZipLoad("load_4_1");
+    load->setLoad(0.4, 0.08);
+    systemBus->add(load);
+    simulation->add(source);
+    simulation->add(systemBus);
+    auto* line = new AcLine(0.0, 0.01, "source_to_load");
+    line->updateBus(source, 1);
+    line->updateBus(systemBus, 2);
+    simulation->add(line);
+    // This DYR profile creates the low-side bus and a Motor D plus static composite.
+    loadFile(simulation.get(), makeComparisonTestPath("ieee14_cmpldw_no_feeder.dyr"));
+    auto* bus = dynamic_cast<GridBus*>(simulation->find("cmpldw_4_1_low_side"));
+    ASSERT_NE(bus, nullptr);
+    auto* composite = dynamic_cast<loads::CompositeLoad*>(bus->find("cmpldw_4_1"));
+    ASSERT_NE(composite, nullptr);
+    auto* motor = dynamic_cast<loads::MotorDLoad*>(composite->component(0));
+    ASSERT_NE(motor, nullptr);
+
+    constexpr double stallVoltage = 0.90;
+    constexpr double restartVoltage = 0.94;
+    motor->set("vstall", stallVoltage);
+    motor->set("vrst", restartVoltage);
+    motor->set("tstall", 0.02);
+    motor->set("tv", 0.01);
+    motor->set("trst", 0.12);
+    motor->set("frst", 1.0);
+    motor->set("rstall", 0.6);
+    motor->set("xstall", 0.6);
+
+    for (const auto& [time, voltage] : {std::pair{0.05, 0.85},
+                                        std::pair{0.14, 1.0},
+                                        std::pair{0.21, 0.85},
+                                        std::pair{0.27, 1.0}}) {
+        auto event = std::make_shared<Event>(time);
+        ASSERT_TRUE(event->setTarget(source, "voltage"));
+        event->setValue(voltage);
+        simulation->add(event);
+    }
+    ASSERT_EQ(simulation->powerflow(), 0);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    ASSERT_EQ(motor->solverStateNames(), (stringVec{"voltage_measurement"}));
+    const auto measuredVoltage = [motor] { return motor->getState(0); };
+    ASSERT_EQ(simulation->run(0.04), 0);
+    ASSERT_GT(bus->getVoltage(), restartVoltage);
+    ASSERT_FALSE(motor->isStalled());
+
+    ASSERT_EQ(simulation->run(0.13), 0);
+    ASSERT_LT(bus->getVoltage(), stallVoltage);
+    ASSERT_TRUE(motor->isRestartablePartStalled());
+    ASSERT_EQ(simulation->run(0.20), 0);
+    ASSERT_GT(measuredVoltage(), restartVoltage);
+    EXPECT_TRUE(motor->isRestartablePartStalled());
+    ASSERT_EQ(simulation->run(0.25), 0);
+    ASSERT_LT(measuredVoltage(), stallVoltage);
+    EXPECT_TRUE(motor->isRestartablePartStalled());
+
+    // Past the first recovery deadline, but less than a full delay from the second clearance.
+    ASSERT_EQ(simulation->run(0.35), 0);
+    ASSERT_GT(measuredVoltage(), restartVoltage);
+    EXPECT_TRUE(motor->isRestartablePartStalled());
+    const double stalledReactivePower = motor->getReactivePower();
+    ASSERT_EQ(simulation->run(0.52), 0);
+    ASSERT_EQ(simulation->getSimulationTime(), 0.52);
+    ASSERT_GT(measuredVoltage(), restartVoltage);
+    EXPECT_FALSE(motor->isRestartablePartStalled());
+    EXPECT_LT(motor->getReactivePower(), stalledReactivePower);
+    EXPECT_GT(composite->getRealPower(), 0.0);
 }
 
 TEST(DyrReaderComparisonTests, InitializesSingleCageCmpldwMotorWithZeroTppo)

@@ -1458,10 +1458,12 @@ int GridDynSimulation::residualFunction(CoreTime time,
 int GridDynSimulation::derivativeFunction(CoreTime time,
                                           const double state[],
                                           double dstateDt[],
-                                          const SolverMode& sMode) noexcept
+                                          const SolverMode& sMode,
+                                          double eulerStep) noexcept
 {
     ++residCount;
     StateData stateDataValue(time, state, dstateDt, residCount);
+    stateDataValue.eulerStep = eulerStep;
     fillExtraStateData(stateDataValue, sMode);
 #if (CHECK_STATE > 0)
     auto dynDataa = getSolverInterface(sMode);

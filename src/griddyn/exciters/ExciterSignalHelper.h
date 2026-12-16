@@ -6,148 +6,66 @@
 #pragma once
 
 #include "../Exciter.h"
+#include "../SignalMath.h"
 #include "StaticExciterRectifier.h"
-#include <array>
 #include <cmath>
+#include <cstddef>
 
 namespace griddyn::exciters::detail {
-template<index_t StateCount>
-struct ExciterSignal {
-    double value = 0.0;
-    double algebraic = 0.0;
-    std::array<double, StateCount> state{};
-    std::array<double, exciterInputCount> input{};
-};
+using signal_math::addSignals;
+using signal_math::applyFunction;
+using signal_math::multiplySignals;
+using signal_math::scaleSignal;
+using signal_math::subtractSignals;
 
-template<index_t StateCount>
+template<std::size_t StateCount, std::size_t Algebraic = 1>
+using ExciterSignal = signal_math::Signal<StateCount, exciterInputCount, Algebraic>;
+
+template<std::size_t StateCount>
 ExciterSignal<StateCount> constantSignal(double value)
 {
-    ExciterSignal<StateCount> result;
-    result.value = value;
-    return result;
+    return ExciterSignal<StateCount>::constant(value);
 }
 
-template<index_t StateCount>
+template<std::size_t StateCount>
 ExciterSignal<StateCount> algebraicSignal(double value)
 {
     auto result = constantSignal<StateCount>(value);
-    result.algebraic = 1.0;
+    result.algebraic[0] = 1.0;
     return result;
 }
 
-template<index_t StateCount>
+template<std::size_t StateCount>
 ExciterSignal<StateCount> stateSignal(double value, index_t index)
 {
-    auto result = constantSignal<StateCount>(value);
-    result.state[index] = 1.0;
-    return result;
+    return ExciterSignal<StateCount>::stateVariable(value, index);
 }
 
-template<index_t StateCount>
+template<std::size_t StateCount>
 ExciterSignal<StateCount> inputSignal(const IOdata& inputs, index_t index)
 {
-    auto result = constantSignal<StateCount>(inputs[index]);
-    result.input[index] = 1.0;
-    return result;
+    return ExciterSignal<StateCount>::inputVariable(inputs[index], index);
 }
 
-template<index_t StateCount>
-ExciterSignal<StateCount> addSignals(const ExciterSignal<StateCount>& left,
-                                     const ExciterSignal<StateCount>& right)
-{
-    ExciterSignal<StateCount> result;
-    result.value = left.value + right.value;
-    result.algebraic = left.algebraic + right.algebraic;
-    for (index_t index = 0; index < StateCount; ++index) {
-        result.state[index] = left.state[index] + right.state[index];
-    }
-    for (index_t index = 0; index < exciterInputCount; ++index) {
-        result.input[index] = left.input[index] + right.input[index];
-    }
-    return result;
-}
-
-template<index_t StateCount>
-ExciterSignal<StateCount> scaleSignal(const ExciterSignal<StateCount>& signal, double factor)
-{
-    ExciterSignal<StateCount> result;
-    result.value = factor * signal.value;
-    result.algebraic = factor * signal.algebraic;
-    for (index_t index = 0; index < StateCount; ++index) {
-        result.state[index] = factor * signal.state[index];
-    }
-    for (index_t index = 0; index < exciterInputCount; ++index) {
-        result.input[index] = factor * signal.input[index];
-    }
-    return result;
-}
-
-template<index_t StateCount>
-ExciterSignal<StateCount> subtractSignals(const ExciterSignal<StateCount>& left,
-                                          const ExciterSignal<StateCount>& right)
-{
-    return addSignals(left, scaleSignal(right, -1.0));
-}
-
-template<index_t StateCount>
-ExciterSignal<StateCount> multiplySignals(const ExciterSignal<StateCount>& left,
-                                          const ExciterSignal<StateCount>& right)
-{
-    ExciterSignal<StateCount> result;
-    result.value = left.value * right.value;
-    result.algebraic = (left.algebraic * right.value) + (left.value * right.algebraic);
-    for (index_t index = 0; index < StateCount; ++index) {
-        result.state[index] = (left.state[index] * right.value) + (left.value * right.state[index]);
-    }
-    for (index_t index = 0; index < exciterInputCount; ++index) {
-        result.input[index] = (left.input[index] * right.value) + (left.value * right.input[index]);
-    }
-    return result;
-}
-
-template<index_t StateCount>
-ExciterSignal<StateCount> divideSignals(const ExciterSignal<StateCount>& numerator,
-                                        const ExciterSignal<StateCount>& denominator)
+template<std::size_t StateCount, std::size_t Algebraic>
+ExciterSignal<StateCount, Algebraic>
+    divideSignals(const ExciterSignal<StateCount, Algebraic>& numerator,
+                  const ExciterSignal<StateCount, Algebraic>& denominator)
 {
     if (std::abs(denominator.value) <= 1e-12) {
-        return constantSignal<StateCount>(0.0);
+        return ExciterSignal<StateCount, Algebraic>::constant(0.0);
     }
-    ExciterSignal<StateCount> result;
-    result.value = numerator.value / denominator.value;
     const double denominatorSquared = denominator.value * denominator.value;
-    result.algebraic =
-        ((numerator.algebraic * denominator.value) - (numerator.value * denominator.algebraic)) /
-        denominatorSquared;
-    for (index_t index = 0; index < StateCount; ++index) {
-        result.state[index] = ((numerator.state[index] * denominator.value) -
-                               (numerator.value * denominator.state[index])) /
-            denominatorSquared;
-    }
-    for (index_t index = 0; index < exciterInputCount; ++index) {
-        result.input[index] = ((numerator.input[index] * denominator.value) -
-                               (numerator.value * denominator.input[index])) /
-            denominatorSquared;
-    }
-    return result;
+    return signal_math::transformGradients(
+        numerator.value / denominator.value,
+        [&](double a, double b) {
+            return ((a * denominator.value) - (numerator.value * b)) / denominatorSquared;
+        },
+        numerator,
+        denominator);
 }
 
-template<index_t StateCount>
-ExciterSignal<StateCount>
-    applyFunction(const ExciterSignal<StateCount>& signal, double value, double derivative)
-{
-    ExciterSignal<StateCount> result;
-    result.value = value;
-    result.algebraic = derivative * signal.algebraic;
-    for (index_t index = 0; index < StateCount; ++index) {
-        result.state[index] = derivative * signal.state[index];
-    }
-    for (index_t index = 0; index < exciterInputCount; ++index) {
-        result.input[index] = derivative * signal.input[index];
-    }
-    return result;
-}
-
-template<index_t StateCount>
+template<std::size_t StateCount>
 ExciterSignal<StateCount> sqrtSignal(const ExciterSignal<StateCount>& signal)
 {
     if (signal.value <= 0.0) {
@@ -157,23 +75,24 @@ ExciterSignal<StateCount> sqrtSignal(const ExciterSignal<StateCount>& signal)
     return applyFunction(signal, root, 0.5 / root);
 }
 
-template<index_t StateCount>
-ExciterSignal<StateCount>
-    clampSignal(const ExciterSignal<StateCount>& signal, double lower, double upper)
+/** Use the bound's derivative at equality, including when the bound moves. */
+template<std::size_t StateCount, std::size_t Algebraic>
+ExciterSignal<StateCount, Algebraic>
+    clampSignal(const ExciterSignal<StateCount, Algebraic>& signal, double lower, double upper)
 {
     if (signal.value <= lower) {
-        return constantSignal<StateCount>(lower);
+        return ExciterSignal<StateCount, Algebraic>::constant(lower);
     }
     if (signal.value >= upper) {
-        return constantSignal<StateCount>(upper);
+        return ExciterSignal<StateCount, Algebraic>::constant(upper);
     }
     return signal;
 }
 
-template<index_t StateCount>
-ExciterSignal<StateCount> clampSignal(const ExciterSignal<StateCount>& signal,
-                                      const ExciterSignal<StateCount>& lower,
-                                      const ExciterSignal<StateCount>& upper)
+template<std::size_t StateCount, std::size_t Algebraic>
+ExciterSignal<StateCount, Algebraic> clampSignal(const ExciterSignal<StateCount, Algebraic>& signal,
+                                                 const ExciterSignal<StateCount, Algebraic>& lower,
+                                                 const ExciterSignal<StateCount, Algebraic>& upper)
 {
     if (signal.value <= lower.value) {
         return lower;
@@ -184,14 +103,14 @@ ExciterSignal<StateCount> clampSignal(const ExciterSignal<StateCount>& signal,
     return signal;
 }
 
-template<index_t StateCount>
+template<std::size_t StateCount>
 ExciterSignal<StateCount> rectifierFactorSignal(const ExciterSignal<StateCount>& normalizedCurrent)
 {
     const auto data = computeRectifierFactor(normalizedCurrent.value);
     return applyFunction(normalizedCurrent, data.factor, data.derivative);
 }
 
-template<index_t StateCount>
+template<std::size_t StateCount>
 bool integrationBlocked(double state,
                         double minimum,
                         double maximum,

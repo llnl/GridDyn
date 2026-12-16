@@ -7,6 +7,7 @@
 
 #include "../ExcitationLimiter.h"
 #include "../GridComponentHelperClasses.h"
+#include "../SignalMath.h"
 #include "solvers/SolverMode.hpp"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
@@ -16,125 +17,72 @@
 #include <string>
 
 namespace griddyn::limiters::detail {
-/** Value and analytic derivatives of a limiter block diagram. */
-template<count_t N>
-struct Signal {
-    double mValue = 0.0;
-    std::array<double, N + excitationLimiterInputCount> mSlope{};
-};
+template<std::size_t N>
+using Signal = signal_math::Signal<N, excitationLimiterInputCount>;
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> constant(double value)
 {
-    return {.mValue = value};
+    return Signal<N>::constant(value);
 }
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> state(double value, index_t index)
 {
-    auto result = constant<N>(value);
-    result.mSlope[index] = 1.0;
-    return result;
+    return Signal<N>::stateVariable(value, index);
 }
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> input(const IOdata& inputs, index_t index)
 {
-    auto result = constant<N>(inputs[index]);
-    result.mSlope[N + index] = 1.0;
-    return result;
+    return Signal<N>::inputVariable(inputs[index], index);
 }
 
-template<count_t N>
-Signal<N> scale(Signal<N> signal, double factor)
-{
-    signal.mValue *= factor;
-    for (auto& slope : signal.mSlope) {
-        slope *= factor;
-    }
-    return signal;
-}
-
-template<count_t N>
-Signal<N> add(Signal<N> left, const Signal<N>& right)
-{
-    left.mValue += right.mValue;
-    for (std::size_t index = 0; index < left.mSlope.size(); ++index) {
-        left.mSlope[index] += right.mSlope[index];
-    }
-    return left;
-}
-
-template<count_t N>
-Signal<N> subtract(const Signal<N>& left, const Signal<N>& right)
-{
-    return add(left, scale(right, -1.0));
-}
-
-template<count_t N>
-Signal<N> multiply(const Signal<N>& left, const Signal<N>& right)
-{
-    auto result = constant<N>(left.mValue * right.mValue);
-    for (std::size_t index = 0; index < result.mSlope.size(); ++index) {
-        result.mSlope[index] =
-            left.mSlope[index] * right.mValue + left.mValue * right.mSlope[index];
-    }
-    return result;
-}
-
-template<count_t N>
-Signal<N> function(const Signal<N>& signal, double value, double derivative)
-{
-    auto result = scale(signal, derivative);
-    result.mValue = value;
-    return result;
-}
-
-template<count_t N>
+template<std::size_t N>
 Signal<N> power(const Signal<N>& signal, int exponent)
 {
     if (exponent == 0) {
         return constant<N>(1.0);
     }
-    return function(signal,
-                    std::pow(signal.mValue, exponent),
-                    exponent * std::pow(signal.mValue, exponent - 1));
+    return applyFunction(signal,
+                         std::pow(signal.value, exponent),
+                         exponent * std::pow(signal.value, exponent - 1));
 }
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> reciprocal(const Signal<N>& signal)
 {
-    return function(signal, 1.0 / signal.mValue, -1.0 / (signal.mValue * signal.mValue));
+    return applyFunction(signal, 1.0 / signal.value, -1.0 / (signal.value * signal.value));
 }
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> magnitude(const Signal<N>& firstComponent, const Signal<N>& secondComponent)
 {
-    const double value = std::hypot(firstComponent.mValue, secondComponent.mValue);
+    const double value = std::hypot(firstComponent.value, secondComponent.value);
     if (value <= 1e-14) {
         return constant<N>(0.0);
     }
-    auto result = add(scale(firstComponent, firstComponent.mValue / value),
-                      scale(secondComponent, secondComponent.mValue / value));
-    result.mValue = value;
+    auto result = addSignals(scaleSignal(firstComponent, firstComponent.value / value),
+                             scaleSignal(secondComponent, secondComponent.value / value));
+    result.value = value;
     return result;
 }
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> clamp(const Signal<N>& signal, double minimum, double maximum)
 {
     // Use the interior derivative at the lower bound and the saturated
     // derivative at the upper bound for these piecewise-smooth equations.
-    if (signal.mValue < minimum || signal.mValue >= maximum) {
-        return constant<N>(std::clamp(signal.mValue, minimum, maximum));
+    if (signal.value < minimum || signal.value >= maximum) {
+        return constant<N>(std::clamp(signal.value, minimum, maximum));
     }
     return signal;
 }
 
-template<count_t N>
+template<std::size_t N>
 Signal<N> limitedRate(const Signal<N>& drive, double value, double minimum, double maximum)
 {
-    return ((value <= minimum && drive.mValue < 0.0) || (value >= maximum && drive.mValue > 0.0)) ?
+    return ((value <= minimum && drive.value < 0.0) || (value >= maximum && drive.value > 0.0)) ?
         constant<N>(0.0) :
         drive;
 }
@@ -164,11 +112,11 @@ class LimiterDynamics: public ExcitationLimiter {
         const auto loc = offsets.getLocations(data, residual, mode, this);
         const auto result = evaluate(inputs, loc.diffStateLoc);
         if (hasAlgebraic(mode)) {
-            loc.destLoc[0] = result.mOutput.mValue - loc.algStateLoc[0];
+            loc.destLoc[0] = result.mOutput.value - loc.algStateLoc[0];
         }
         if (hasDifferential(mode)) {
             for (index_t index = 0; index < N; ++index) {
-                loc.destDiffLoc[index] = result.mRates[index].mValue - loc.dstateLoc[index];
+                loc.destDiffLoc[index] = result.mRates[index].value - loc.dstateLoc[index];
             }
         }
     }
@@ -182,7 +130,7 @@ class LimiterDynamics: public ExcitationLimiter {
             const auto loc = offsets.getLocations(data, derivative, mode, this);
             const auto result = evaluate(inputs, loc.diffStateLoc);
             for (index_t index = 0; index < N; ++index) {
-                loc.destDiffLoc[index] = result.mRates[index].mValue;
+                loc.destDiffLoc[index] = result.mRates[index].value;
             }
         }
     }
@@ -195,7 +143,7 @@ class LimiterDynamics: public ExcitationLimiter {
     {
         if (hasAlgebraic(mode)) {
             const auto loc = offsets.getLocations(data, update, mode, this);
-            loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.mValue;
+            loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.value;
         }
     }
 
@@ -210,15 +158,15 @@ class LimiterDynamics: public ExcitationLimiter {
         auto write = [&](index_t row, const Signal<N>& signal, bool differential) {
             if (!isAlgebraicOnly(mode)) {
                 for (index_t column = 0; column < N; ++column) {
-                    if (signal.mSlope[column] != 0.0 &&
+                    if (signal.state[column] != 0.0 &&
                         (!differential || row != loc.diffOffset + column)) {
-                        matrix.assign(row, loc.diffOffset + column, signal.mSlope[column]);
+                        matrix.assign(row, loc.diffOffset + column, signal.state[column]);
                     }
                 }
             }
             for (index_t input = 0; input < excitationLimiterInputCount; ++input) {
-                if (signal.mSlope[N + input] != 0.0) {
-                    matrix.assignCheckCol(row, inputLocs[input], signal.mSlope[N + input]);
+                if (signal.input[input] != 0.0) {
+                    matrix.assignCheckCol(row, inputLocs[input], signal.input[input]);
                 }
             }
         };
@@ -231,7 +179,7 @@ class LimiterDynamics: public ExcitationLimiter {
                 write(loc.diffOffset + row, result.mRates[row], true);
                 matrix.assign(loc.diffOffset + row,
                               loc.diffOffset + row,
-                              result.mRates[row].mSlope[row] - data.cj);
+                              result.mRates[row].state[row] - data.cj);
             }
         }
     }

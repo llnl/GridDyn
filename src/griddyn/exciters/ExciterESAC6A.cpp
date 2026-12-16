@@ -6,6 +6,7 @@
 
 #include "ExciterESAC6A.h"
 
+#include "ExciterSignalHelper.h"
 #include "StaticExciterRectifier.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
@@ -22,139 +23,6 @@ namespace griddyn::exciters {
 // The expressions intentionally retain the grouping in the GridKit AC6A diagram.
 // NOLINTBEGIN(readability-math-missing-parentheses)
 namespace {
-    constexpr index_t esac6aMaximumStates = 5;
-
-    // Signal is an internal algebraic-differentiation carrier; lowercase field
-    // names match the mathematical notation used throughout this implementation.
-    // NOLINTBEGIN(readability-identifier-naming)
-    struct Signal {
-        double value = 0.0;
-        std::array<double, esac6aMaximumStates> state{};
-        std::array<double, exciterInputCount> input{};
-    };
-    // NOLINTEND(readability-identifier-naming)
-
-    Signal constantSignal(double value)
-    {
-        Signal result;
-        result.value = value;
-        return result;
-    }
-
-    Signal stateSignal(double value, index_t index)
-    {
-        auto result = constantSignal(value);
-        result.state[index] = 1.0;
-        return result;
-    }
-
-    Signal inputSignal(const IOdata& inputs, index_t index)
-    {
-        auto result = constantSignal(inputs[index]);
-        result.input[index] = 1.0;
-        return result;
-    }
-
-    Signal addSignals(const Signal& left, const Signal& right)
-    {
-        Signal result;
-        result.value = left.value + right.value;
-        for (index_t index = 0; index < esac6aMaximumStates; ++index) {
-            result.state[index] = left.state[index] + right.state[index];
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = left.input[index] + right.input[index];
-        }
-        return result;
-    }
-
-    Signal scale(const Signal& signal, double factor)
-    {
-        Signal result;
-        result.value = factor * signal.value;
-        for (index_t index = 0; index < esac6aMaximumStates; ++index) {
-            result.state[index] = factor * signal.state[index];
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = factor * signal.input[index];
-        }
-        return result;
-    }
-
-    Signal subtract(const Signal& left, const Signal& right)
-    {
-        return addSignals(left, scale(right, -1.0));
-    }
-
-    Signal multiply(const Signal& left, const Signal& right)
-    {
-        Signal result;
-        result.value = left.value * right.value;
-        for (index_t index = 0; index < esac6aMaximumStates; ++index) {
-            result.state[index] = left.state[index] * right.value + left.value * right.state[index];
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = left.input[index] * right.value + left.value * right.input[index];
-        }
-        return result;
-    }
-
-    Signal divide(const Signal& numerator, const Signal& denominator)
-    {
-        if (std::abs(denominator.value) <= 1e-12) {
-            return constantSignal(0.0);
-        }
-        Signal result;
-        result.value = numerator.value / denominator.value;
-        const double denominatorSquared = denominator.value * denominator.value;
-        for (index_t index = 0; index < esac6aMaximumStates; ++index) {
-            result.state[index] = (numerator.state[index] * denominator.value -
-                                   numerator.value * denominator.state[index]) /
-                denominatorSquared;
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = (numerator.input[index] * denominator.value -
-                                   numerator.value * denominator.input[index]) /
-                denominatorSquared;
-        }
-        return result;
-    }
-
-    Signal clamp(const Signal& signal, double lower, double upper)
-    {
-        if (signal.value <= lower) {
-            return constantSignal(lower);
-        }
-        if (signal.value >= upper) {
-            return constantSignal(upper);
-        }
-        return signal;
-    }
-
-    Signal clamp(const Signal& signal, const Signal& lower, const Signal& upper)
-    {
-        if (signal.value <= lower.value) {
-            return lower;
-        }
-        if (signal.value >= upper.value) {
-            return upper;
-        }
-        return signal;
-    }
-
-    Signal applyFunction(const Signal& signal, double value, double derivative)
-    {
-        Signal result;
-        result.value = value;
-        for (index_t index = 0; index < esac6aMaximumStates; ++index) {
-            result.state[index] = derivative * signal.state[index];
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = derivative * signal.input[index];
-        }
-        return result;
-    }
-
     bool finiteMachineSignal(double value)
     {
         return std::isfinite(value) && (std::abs(value) < 1e20);
@@ -317,73 +185,86 @@ void ExciterESAC6A::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 ExciterESAC6A::ModelEvaluation ExciterESAC6A::evaluateModel(const IOdata& inputs,
                                                             const double state[]) const
 {
+    using Signal = detail::ExciterSignal<maximumStates, 0>;
+    using detail::clampSignal;
+    using detail::divideSignals;
+    const auto inputSignal = [&inputs](index_t index) {
+        return Signal::inputVariable(inputs[index], index);
+    };
     const auto layout = stateLayout();
     ModelEvaluation evaluation;
     std::array<Signal, maximumStates> rates{};
 
-    const Signal exciterVoltage = stateSignal(state[layout.exciter], layout.exciter);
+    const Signal exciterVoltage = Signal::stateVariable(state[layout.exciter], layout.exciter);
     const auto saturationData = saturation.evaluate(exciterVoltage.value);
     const Signal saturationSignal =
         applyFunction(exciterVoltage, saturationData.value, saturationData.derivative);
     Signal fieldFeedback =
-        multiply(addSignals(constantSignal(Ke), saturationSignal), exciterVoltage);
+        multiplySignals(addSignals(Signal::constant(Ke), saturationSignal), exciterVoltage);
     fieldFeedback =
-        addSignals(fieldFeedback, scale(inputSignal(inputs, exciterXadIfdInLocation), Kd));
+        addSignals(fieldFeedback, scaleSignal(inputSignal(exciterXadIfdInLocation), Kd));
 
     const Signal measuredVoltage = (Tr > 0.0) ?
-        stateSignal(state[layout.sensedVoltage], layout.sensedVoltage) :
-        inputSignal(inputs, exciterVoltageInLocation);
+        Signal::stateVariable(state[layout.sensedVoltage], layout.sensedVoltage) :
+        inputSignal(exciterVoltageInLocation);
     Signal reference =
-        addSignals(constantSignal(Vref + vBias - 1.0), inputSignal(inputs, exciterVsetInLocation));
-    reference = addSignals(reference, inputSignal(inputs, exciterVssInLocation));
-    reference = addSignals(reference, inputSignal(inputs, exciterVuelInLocation));
-    reference = subtract(reference, inputSignal(inputs, exciterVoelInLocation));
-    const Signal error = subtract(reference, measuredVoltage);
+        addSignals(Signal::constant(Vref + vBias - 1.0), inputSignal(exciterVsetInLocation));
+    reference = addSignals(reference, inputSignal(exciterVssInLocation));
+    reference = addSignals(reference, inputSignal(exciterVuelInLocation));
+    reference = subtractSignals(reference, inputSignal(exciterVoelInLocation));
+    const Signal error = subtractSignals(reference, measuredVoltage);
 
     if (Tr > 0.0) {
         rates[layout.sensedVoltage] =
-            scale(subtract(inputSignal(inputs, exciterVoltageInLocation), measuredVoltage),
-                  1.0 / Tr);
+            scaleSignal(subtractSignals(inputSignal(exciterVoltageInLocation), measuredVoltage),
+                        1.0 / Tr);
     }
 
-    const Signal regulatorState = stateSignal(state[layout.regulator], layout.regulator);
-    rates[layout.regulator] = scale(subtract(scale(error, Ka), regulatorState), 1.0 / Ta);
+    const Signal regulatorState = Signal::stateVariable(state[layout.regulator], layout.regulator);
+    rates[layout.regulator] =
+        scaleSignal(subtractSignals(scaleSignal(error, Ka), regulatorState), 1.0 / Ta);
     const Signal regulatorOutput =
-        clamp(addSignals(regulatorState, scale(rates[layout.regulator], Tk)), Vamin, Vamax);
+        clampSignal(addSignals(regulatorState, scaleSignal(rates[layout.regulator], Tk)),
+                    Vamin,
+                    Vamax);
 
     Signal leadLagOutput = regulatorOutput;
     if (Tb > 0.0) {
-        const Signal leadLagState = stateSignal(state[layout.leadLag], layout.leadLag);
-        rates[layout.leadLag] = scale(subtract(regulatorOutput, leadLagState), 1.0 / Tb);
-        leadLagOutput = addSignals(leadLagState, scale(rates[layout.leadLag], Tc));
+        const Signal leadLagState = Signal::stateVariable(state[layout.leadLag], layout.leadLag);
+        rates[layout.leadLag] =
+            scaleSignal(subtractSignals(regulatorOutput, leadLagState), 1.0 / Tb);
+        leadLagOutput = addSignals(leadLagState, scaleSignal(rates[layout.leadLag], Tc));
     }
 
-    const Signal feedbackLimiterInput = scale(subtract(fieldFeedback, constantSignal(Vfelim)), Kh);
-    const Signal limitedFeedback = clamp(feedbackLimiterInput, 0.0, Vhmax);
+    const Signal feedbackLimiterInput =
+        scaleSignal(subtractSignals(fieldFeedback, Signal::constant(Vfelim)), Kh);
+    const Signal limitedFeedback = clampSignal(feedbackLimiterInput, 0.0, Vhmax);
     Signal feedbackOutput = limitedFeedback;
     if (Th > 0.0) {
-        const Signal feedbackState = stateSignal(state[layout.feedback], layout.feedback);
-        rates[layout.feedback] = scale(subtract(limitedFeedback, feedbackState), 1.0 / Th);
-        feedbackOutput = addSignals(feedbackState, scale(rates[layout.feedback], Tj));
+        const Signal feedbackState = Signal::stateVariable(state[layout.feedback], layout.feedback);
+        rates[layout.feedback] =
+            scaleSignal(subtractSignals(limitedFeedback, feedbackState), 1.0 / Th);
+        feedbackOutput = addSignals(feedbackState, scaleSignal(rates[layout.feedback], Tj));
     }
-    const Signal terminalVoltage = inputSignal(inputs, exciterVoltageInLocation);
-    const Signal voltageRegulator = clamp(subtract(leadLagOutput, feedbackOutput),
-                                          scale(terminalVoltage, Vrmin),
-                                          scale(terminalVoltage, Vrmax));
-    const Signal rawExciterRate = scale(subtract(voltageRegulator, fieldFeedback), 1.0 / Te);
+    const Signal terminalVoltage = inputSignal(exciterVoltageInLocation);
+    const Signal voltageRegulator = clampSignal(subtractSignals(leadLagOutput, feedbackOutput),
+                                                scaleSignal(terminalVoltage, Vrmin),
+                                                scaleSignal(terminalVoltage, Vrmax));
+    const Signal rawExciterRate =
+        scaleSignal(subtractSignals(voltageRegulator, fieldFeedback), 1.0 / Te);
     evaluation.exciterLimitDrive = rawExciterRate.value;
     rates[layout.exciter] = ((exciterVoltage.value <= 0.0) && (rawExciterRate.value < 0.0)) ?
-        constantSignal(0.0) :
+        Signal::constant(0.0) :
         rawExciterRate;
 
     const Signal normalizedCurrent =
-        divide(scale(inputSignal(inputs, exciterXadIfdInLocation), Kc), exciterVoltage);
+        divideSignals(scaleSignal(inputSignal(exciterXadIfdInLocation), Kc), exciterVoltage);
     const auto rectifierData = detail::computeRectifierFactor(normalizedCurrent.value);
     const Signal rectifier =
         applyFunction(normalizedCurrent, rectifierData.factor, rectifierData.derivative);
     const Signal speed =
-        speedMultiplier ? inputSignal(inputs, exciterOmegaInLocation) : constantSignal(1.0);
-    const Signal fieldOutput = multiply(multiply(speed, rectifier), exciterVoltage);
+        speedMultiplier ? inputSignal(exciterOmegaInLocation) : Signal::constant(1.0);
+    const Signal fieldOutput = multiplySignals(multiplySignals(speed, rectifier), exciterVoltage);
 
     evaluation.fieldOutput = fieldOutput.value;
     evaluation.fieldStateDerivatives = fieldOutput.state;

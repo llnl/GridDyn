@@ -297,12 +297,12 @@ ExciterAC8B::Evaluation
     evaluation.regulatorDrive = regulatorDrive.value;
     evaluation.fieldFeedback = fieldFeedback.value;
     evaluation.exciterDrive = exciterDrive.value;
-    evaluation.algebraicDerivative = algebraicResidual.algebraic;
+    evaluation.algebraicDerivative = algebraicResidual.algebraic[0];
     evaluation.fieldStateDerivatives = algebraicResidual.state;
     evaluation.fieldInputDerivatives = algebraicResidual.input;
     for (index_t row = 0; row < stateCount; ++row) {
         evaluation.rates[row] = rates[row].value;
-        evaluation.rateAlgebraicDerivatives[row] = rates[row].algebraic;
+        evaluation.rateAlgebraicDerivatives[row] = rates[row].algebraic[0];
         evaluation.rateStateDerivatives[row] = rates[row].state;
         evaluation.rateInputDerivatives[row] = rates[row].input;
     }

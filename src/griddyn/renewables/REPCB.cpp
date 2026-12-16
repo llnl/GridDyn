@@ -411,12 +411,16 @@ void REPCB::jacobianElements(const IOdata& /*inputs*/,
             continue;
         }
         auto perturbed = values;
-        perturbed[field] += step;
+        // Use a backward voltage probe if the forward probe would unfreeze the PI integrator.
+        const bool crossesFreezeThreshold = field == voltage && values[voltage] < parameters.vfrz &&
+            values[voltage] + step >= parameters.vfrz;
+        const double direction = crossesFreezeThreshold ? -1.0 : 1.0;
+        perturbed[field] += direction * step;
         evaluate(perturbed, state.data(), commands, rates);
         addColumn(bus()->getOutputLoc(mode,
                                       field == voltage ? VOLTAGE_IN_LOCATION :
                                                          FREQUENCY_IN_LOCATION),
-                  1.0);
+                  direction);
     }
     if (monitoredLink->isConnected()) {
         const IOlocs inputLocations{bus()->getOutputLoc(mode, VOLTAGE_IN_LOCATION),

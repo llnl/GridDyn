@@ -447,6 +447,7 @@ class StateData {
                             //!< presumed to come from another source
     double cj = 1.0;  //!< a number used in Jacobian calculations if there is a derivative used in
                       //!< the calculations
+    double eulerStep = 0.0;  //!< the pending forward Euler step in seconds, when supplied
     const double* state = nullptr;  //!< the current state guessState
     const double* dstate_dt = nullptr;  //!< the state time derivative array
     const double* fullState = nullptr;  //!< the full state data (for cases where state contains

@@ -457,12 +457,14 @@ class GridDynSimulation: public GridSimulation {
     @param[in] state  the state information to evaluation
     @param[out] dstateDt  the time derivative of the state
     @param[in] sMode the SolverMode to solve for
+    @param[in] eulerStep the pending forward Euler step in seconds, or zero for an unmodified RHS
     @return integer indicating success (0) or failure (non-zero)
     */
     int derivativeFunction(CoreTime time,
                            const double state[],
                            double dstateDt[],
-                           const SolverMode& sMode) noexcept;
+                           const SolverMode& sMode,
+                           double eulerStep = 0.0) noexcept;
 
     /** @brief compute an update to all algebraic states
      Compute \f$x=f(\hat{x})\f$.

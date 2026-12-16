@@ -26,13 +26,13 @@ namespace {
 
     detail::Signal<9> applyVoltageBias(const detail::Signal<9>& voltage, double bias)
     {
-        if (voltage.mValue > 1.0) {
+        if (voltage.value > 1.0) {
             return voltage;
         }
-        if (voltage.mValue > bias) {
+        if (voltage.value > bias) {
             return detail::constant<9>(1.0);
         }
-        return detail::scale(voltage, 1.0 / bias);
+        return scaleSignal(voltage, 1.0 / bias);
     }
 }  // namespace
 
@@ -255,49 +255,50 @@ detail::Evaluation<9> ExcitationLimiterUEL2C::evaluate(const IOdata& inputs,
     const auto quadratureCurrent = detail::input<9>(inputs, limiterIqInLocation);
     const auto directVoltage = detail::input<9>(inputs, limiterVdInLocation);
     const auto quadratureVoltage = detail::input<9>(inputs, limiterVqInLocation);
-    const auto realPower = detail::add(detail::multiply(directCurrent, directVoltage),
-                                       detail::multiply(quadratureCurrent, quadratureVoltage));
-    const auto reactivePower = detail::subtract(detail::multiply(directCurrent, quadratureVoltage),
-                                                detail::multiply(quadratureCurrent, directVoltage));
+    const auto realPower = addSignals(multiplySignals(directCurrent, directVoltage),
+                                      multiplySignals(quadratureCurrent, quadratureVoltage));
+    const auto reactivePower = subtractSignals(multiplySignals(directCurrent, quadratureVoltage),
+                                               multiplySignals(quadratureCurrent, directVoltage));
     const auto voltage = detail::magnitude(directVoltage, quadratureVoltage);
     auto lag = [&](const detail::Signal<9>& drive, index_t index, double timeConstant) {
         if (timeConstant == 0.0) {
             return drive;
         }
         const auto filtered = detail::state<9>(states[index], index);
-        result.mRates[index] = detail::scale(detail::subtract(drive, filtered), 1.0 / timeConstant);
+        result.mRates[index] = scaleSignal(subtractSignals(drive, filtered), 1.0 / timeConstant);
         return filtered;
     };
     const auto filteredVoltage = lag(voltage, voltageState, tuv);
     const auto biasVoltage = applyVoltageBias(filteredVoltage, vBias);
     // Regularize only the inverse-voltage divisor at a collapsed terminal.
-    const auto divisor = biasVoltage.mValue > 1e-6 ? biasVoltage : detail::constant<9>(1e-6);
+    const auto divisor = biasVoltage.value > 1e-6 ? biasVoltage : detail::constant<9>(1e-6);
     const auto normalizedP =
-        lag(detail::multiply(realPower, detail::reciprocal(detail::power(divisor, k1))),
+        lag(multiplySignals(realPower, detail::reciprocal(detail::power(divisor, k1))),
             powerState,
             tup);
-    const auto lookup = curve(normalizedP.mValue);
-    const auto tableQ = detail::function(normalizedP, lookup.qLimit, lookup.slope);
+    const auto lookup = curve(normalizedP.value);
+    const auto tableQ = applyFunction(normalizedP, lookup.qLimit, lookup.slope);
     const auto reference =
-        lag(detail::multiply(tableQ, detail::power(biasVoltage, k2)), referenceState, tqref);
-    auto error = detail::subtract(reference, lag(reactivePower, reactiveState, tuq));
+        lag(multiplySignals(tableQ, detail::power(biasVoltage, k2)), referenceState, tqref);
+    auto error = subtractSignals(reference, lag(reactivePower, reactiveState, tuq));
     if (kuf != 0.0) {
-        error = detail::subtract(
-            error,
-            detail::scale(detail::input<9>(inputs, limiterStabilizingFeedbackInLocation), kuf));
+        error = subtractSignals(error,
+                                scaleSignal(detail::input<9>(inputs,
+                                                             limiterStabilizingFeedbackInLocation),
+                                            kuf));
     }
     auto gainReduction = detail::constant<9>(kfix);
     if (sw1 == 2) {
         const auto axis =
-            detail::add(detail::scale(detail::power(voltage, 2), 1.0 / xq), reactivePower);
+            addSignals(scaleSignal(detail::power(voltage, 2), 1.0 / xq), reactivePower);
         const auto norm = detail::magnitude(axis, realPower);
-        const auto target = norm.mValue > 1e-14 ? detail::multiply(axis, detail::reciprocal(norm)) :
-                                                  detail::constant<9>(0.0);
+        const auto target = norm.value > 1e-14 ? multiplySignals(axis, detail::reciprocal(norm)) :
+                                                 detail::constant<9>(0.0);
         if (tadj > 0.0) {
             const auto filtered = detail::state<9>(states[gainState], gainState);
             result.mRates[gainState] =
-                detail::limitedRate(detail::scale(detail::subtract(target, filtered), 1.0 / tadj),
-                                    filtered.mValue,
+                detail::limitedRate(scaleSignal(subtractSignals(target, filtered), 1.0 / tadj),
+                                    filtered.value,
                                     0.1,
                                     1.0);
             gainReduction = detail::clamp(filtered, 0.1, 1.0);
@@ -305,31 +306,31 @@ detail::Evaluation<9> ExcitationLimiterUEL2C::evaluate(const IOdata& inputs,
             gainReduction = detail::clamp(target, 0.1, 1.0);
         }
     }
-    const auto piError = detail::multiply(error, gainReduction);
-    const auto rawPI = detail::add(detail::scale(piError, kuL),
-                                   detail::state<9>(states[integralState], integralState));
+    const auto piError = multiplySignals(error, gainReduction);
+    const auto rawPI = addSignals(scaleSignal(piError, kuL),
+                                  detail::state<9>(states[integralState], integralState));
     result.mRates[integralState] =
-        detail::limitedRate(detail::scale(piError, kuI), rawPI.mValue, vuiMin, vuiMax);
+        detail::limitedRate(scaleSignal(piError, kuI), rawPI.value, vuiMin, vuiMax);
     auto limitedPI = detail::clamp(rawPI, vuiMin, vuiMax);
     if (kfb != 0.0) {
-        limitedPI = detail::subtract(
+        limitedPI = subtractSignals(
             limitedPI,
-            lag(detail::scale(detail::input<9>(inputs, limiterExciterFeedbackInLocation), kfb),
+            lag(scaleSignal(detail::input<9>(inputs, limiterExciterFeedbackInLocation), kfb),
                 feedbackState,
                 tul));
     }
     const auto firstLag = lag(limitedPI, firstLagState, tu2);
     const double alpha1 = tu2 > 0.0 ? tu1 / tu2 : 1.0;
-    const auto first = detail::clamp(detail::add(detail::scale(limitedPI, alpha1),
-                                                 detail::scale(firstLag, 1.0 - alpha1)),
+    const auto first = detail::clamp(addSignals(scaleSignal(limitedPI, alpha1),
+                                                scaleSignal(firstLag, 1.0 - alpha1)),
                                      vulMin2,
                                      vulMax2);
     const auto secondLag = lag(first, secondLagState, tu4);
     const double alpha2 = tu4 > 0.0 ? tu3 / tu4 : 1.0;
-    result.mOutput = detail::clamp(detail::add(detail::scale(first, alpha2),
-                                               detail::scale(secondLag, 1.0 - alpha2)),
-                                   vulMin1,
-                                   vulMax1);
+    result.mOutput =
+        detail::clamp(addSignals(scaleSignal(first, alpha2), scaleSignal(secondLag, 1.0 - alpha2)),
+                      vulMin1,
+                      vulMax1);
     return result;
 }
 
@@ -349,7 +350,7 @@ void ExcitationLimiterUEL2C::dynObjectInitializeB(const IOdata& inputs,
         (directCurrent * directVoltage) + (quadratureCurrent * quadratureVoltage);
     const double reactivePower =
         (directCurrent * quadratureVoltage) - (quadratureCurrent * directVoltage);
-    const double bias = applyVoltageBias(detail::constant<9>(voltage), vBias).mValue;
+    const double bias = applyVoltageBias(detail::constant<9>(voltage), vBias).value;
     const double normalizedP = realPower / std::pow(std::max(bias, 1e-6), k1);
     m_state[voltageState + 1] = voltage;
     m_state[powerState + 1] = normalizedP;
@@ -367,7 +368,7 @@ void ExcitationLimiterUEL2C::dynObjectInitializeB(const IOdata& inputs,
     m_state[feedbackState + 1] = feedback;
     m_state[firstLagState + 1] = std::clamp(kuL * gainReduction * error, vuiMin, vuiMax) - feedback;
     m_state[secondLagState + 1] = std::clamp(m_state[firstLagState + 1], vulMin2, vulMax2);
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.mValue;
+    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
     fieldSet = {m_state[0]};
 }
 
@@ -378,10 +379,10 @@ void ExcitationLimiterUEL2C::timestep(CoreTime time,
     const auto result = evaluate(inputs, m_state.data() + 1);
     const double step = time - prevTime;
     for (index_t index = 0; index < 9; ++index) {
-        m_state[index + 1] += step * result.mRates[index].mValue;
+        m_state[index + 1] += step * result.mRates[index].value;
     }
     m_state[gainState + 1] = std::clamp(m_state[gainState + 1], 0.1, 1.0);
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.mValue;
+    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
     prevTime = time;
 }
 }  // namespace griddyn::limiters

@@ -418,10 +418,16 @@ namespace {
         return std::nullopt;
     }
 
+    Vector lambdaNormal(std::size_t stateSize)
+    {
+        Vector normal(stateSize, 0.0);
+        normal.at(stateSize - 1) = 1.0;
+        return normal;
+    }
+
     bool correctAtLambda(ContinuationStudy& study, Vector& state)
     {
-        Vector normal(state.size(), 0.0);
-        normal.back() = 1.0;
+        const auto normal = lambdaNormal(state.size());
         const auto anchor = state;
         if (study.correct(state, anchor, normal) < 0) {
             return false;
@@ -507,8 +513,7 @@ namespace {
             throw InvalidParameterValue(
                 "continuation target does not change the AC power-flow equations");
         }
-        Vector normal(state.size(), 0.0);
-        normal.back() = 1.0;
+        const auto normal = lambdaNormal(state.size());
         Vector tangent;
         if (!study.tangent(state, normal, tangent)) {
             return;

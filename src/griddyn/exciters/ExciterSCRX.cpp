@@ -6,6 +6,7 @@
 
 #include "ExciterSCRX.h"
 
+#include "ExciterSignalHelper.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -18,98 +19,6 @@
 #include <vector>
 
 namespace griddyn::exciters {
-namespace {
-    constexpr index_t scrxMaximumStates = 2;
-
-    // Signal is an internal algebraic-differentiation carrier; lowercase field
-    // names match the mathematical notation used throughout this implementation.
-    // NOLINTBEGIN(readability-identifier-naming)
-    struct Signal {
-        double value = 0.0;
-        std::array<double, scrxMaximumStates> state{};
-        std::array<double, exciterInputCount> input{};
-    };
-    // NOLINTEND(readability-identifier-naming)
-
-    Signal constantSignal(double value)
-    {
-        Signal result;
-        result.value = value;
-        return result;
-    }
-
-    Signal stateSignal(double value, index_t index)
-    {
-        auto result = constantSignal(value);
-        result.state[index] = 1.0;
-        return result;
-    }
-
-    Signal inputSignal(const IOdata& inputs, index_t index)
-    {
-        auto result = constantSignal(inputs[index]);
-        result.input[index] = 1.0;
-        return result;
-    }
-
-    Signal addSignals(const Signal& left, const Signal& right)
-    {
-        Signal result;
-        result.value = left.value + right.value;
-        for (index_t index = 0; index < scrxMaximumStates; ++index) {
-            result.state[index] = left.state[index] + right.state[index];
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = left.input[index] + right.input[index];
-        }
-        return result;
-    }
-
-    Signal scale(const Signal& signal, double factor)
-    {
-        Signal result;
-        result.value = factor * signal.value;
-        for (index_t index = 0; index < scrxMaximumStates; ++index) {
-            result.state[index] = factor * signal.state[index];
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] = factor * signal.input[index];
-        }
-        return result;
-    }
-
-    Signal subtract(const Signal& left, const Signal& right)
-    {
-        return addSignals(left, scale(right, -1.0));
-    }
-
-    Signal multiply(const Signal& left, const Signal& right)
-    {
-        Signal result;
-        result.value = left.value * right.value;
-        for (index_t index = 0; index < scrxMaximumStates; ++index) {
-            result.state[index] =
-                (left.state[index] * right.value) + (left.value * right.state[index]);
-        }
-        for (index_t index = 0; index < exciterInputCount; ++index) {
-            result.input[index] =
-                (left.input[index] * right.value) + (left.value * right.input[index]);
-        }
-        return result;
-    }
-
-    Signal clamp(const Signal& signal, double lower, double upper)
-    {
-        if (signal.value <= lower) {
-            return constantSignal(lower);
-        }
-        if (signal.value >= upper) {
-            return constantSignal(upper);
-        }
-        return signal;
-    }
-}  // namespace
-
 const ModelDescription& ExciterSCRX::getModelDescription() const
 {
     static const auto description = ModelDescription::define<ExciterSCRX>(
@@ -202,42 +111,49 @@ void ExciterSCRX::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 ExciterSCRX::ModelEvaluation ExciterSCRX::evaluateModel(const IOdata& inputs,
                                                         const double state[]) const
 {
+    using Signal = detail::ExciterSignal<maximumStates, 0>;
+    using detail::clampSignal;
+    const auto inputSignal = [&inputs](index_t index) {
+        return Signal::inputVariable(inputs[index], index);
+    };
     const auto layout = stateLayout();
     ModelEvaluation evaluation;
     std::array<Signal, maximumStates> rates{};
 
     Signal reference =
-        addSignals(constantSignal(Vref + vBias - 1.0), inputSignal(inputs, exciterVsetInLocation));
-    reference = addSignals(reference, inputSignal(inputs, exciterVssInLocation));
-    reference = addSignals(reference, inputSignal(inputs, exciterVuelInLocation));
-    reference = subtract(reference, inputSignal(inputs, exciterVoelInLocation));
-    const Signal error = subtract(reference, inputSignal(inputs, exciterVoltageInLocation));
+        addSignals(Signal::constant(Vref + vBias - 1.0), inputSignal(exciterVsetInLocation));
+    reference = addSignals(reference, inputSignal(exciterVssInLocation));
+    reference = addSignals(reference, inputSignal(exciterVuelInLocation));
+    reference = subtractSignals(reference, inputSignal(exciterVoelInLocation));
+    const Signal error = subtractSignals(reference, inputSignal(exciterVoltageInLocation));
 
     Signal leadOutput = error;
     if (Tb > 0.0) {
-        const Signal leadState = stateSignal(state[layout.leadLag], layout.leadLag);
-        rates[layout.leadLag] = scale(subtract(error, leadState), 1.0 / Tb);
-        leadOutput = addSignals(leadState, scale(subtract(error, leadState), TaOverTb));
+        const Signal leadState = Signal::stateVariable(state[layout.leadLag], layout.leadLag);
+        rates[layout.leadLag] = scaleSignal(subtractSignals(error, leadState), 1.0 / Tb);
+        leadOutput =
+            addSignals(leadState, scaleSignal(subtractSignals(error, leadState), TaOverTb));
     }
 
     Signal amplifierOutput;
     if (Te > 0.0) {
-        const Signal amplifier = stateSignal(state[layout.amplifier], layout.amplifier);
-        const Signal rawRate = scale(subtract(scale(leadOutput, Ka), amplifier), 1.0 / Te);
+        const Signal amplifier = Signal::stateVariable(state[layout.amplifier], layout.amplifier);
+        const Signal rawRate =
+            scaleSignal(subtractSignals(scaleSignal(leadOutput, Ka), amplifier), 1.0 / Te);
         evaluation.amplifierLimitDrive = rawRate.value;
         const bool blocked = ((amplifier.value >= Vrmax) && (rawRate.value > 0.0)) ||
             ((amplifier.value <= Vrmin) && (rawRate.value < 0.0));
-        rates[layout.amplifier] = blocked ? constantSignal(0.0) : rawRate;
-        amplifierOutput = clamp(amplifier, Vrmin, Vrmax);
+        rates[layout.amplifier] = blocked ? Signal::constant(0.0) : rawRate;
+        amplifierOutput = clampSignal(amplifier, Vrmin, Vrmax);
     } else {
-        amplifierOutput = clamp(scale(leadOutput, Ka), Vrmin, Vrmax);
+        amplifierOutput = clampSignal(scaleSignal(leadOutput, Ka), Vrmin, Vrmax);
     }
 
     const Signal sourceMultiplier =
-        solidFed ? constantSignal(1.0) : inputSignal(inputs, exciterVoltageInLocation);
-    Signal fieldOutput = multiply(sourceMultiplier, amplifierOutput);
+        solidFed ? Signal::constant(1.0) : inputSignal(exciterVoltageInLocation);
+    Signal fieldOutput = multiplySignals(sourceMultiplier, amplifierOutput);
     if (inputs[exciterXadIfdInLocation] < 0.0) {
-        fieldOutput = scale(inputSignal(inputs, exciterXadIfdInLocation), -rCrFd);
+        fieldOutput = scaleSignal(inputSignal(exciterXadIfdInLocation), -rCrFd);
     }
     evaluation.fieldOutput = fieldOutput.value;
     evaluation.fieldStateDerivatives = fieldOutput.state;

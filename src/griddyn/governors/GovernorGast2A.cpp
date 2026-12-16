@@ -18,21 +18,14 @@
 
 namespace griddyn::governors {
 namespace {
+    using detail::clamp;
     using detail::constant;
-    using detail::GovernorSignal;
     using detail::input;
     constexpr index_t temperatureRoot = 0;
     constexpr index_t minimumSpeedRoot = 1;
     constexpr index_t maximumSpeedRoot = 2;
     constexpr count_t rootCount = 3;
     constexpr double limitTolerance = 1e-8;
-
-    template<std::size_t Size>
-    GovernorSignal<Size> multiply(const GovernorSignal<Size>& left,
-                                  const GovernorSignal<Size>& right)
-    {
-        return (left.mValue * right) + (right.mValue * (left - constant<Size>(left.mValue)));
-    }
 }  // namespace
 
 GovernorGast2A::GovernorGast2A(const std::string& name): Governor(name)
@@ -346,12 +339,12 @@ GovernorGast2A::Diagram GovernorGast2A::evaluate(const IOdata& inputs,
     const auto speedRequest = speedState + (params.X * speedRate);
     diagram.speedOutput = clamp(speedRequest, params.minimum, effectiveMaximum);
     if (boundedSpeedLag()) {
-        if ((speedState.mValue >= effectiveMaximum && speedRate.mValue > 0.0) ||
-            (speedState.mValue <= params.minimum && speedRate.mValue < 0.0)) {
+        if ((speedState.value >= effectiveMaximum && speedRate.value > 0.0) ||
+            (speedState.value <= params.minimum && speedRate.value < 0.0)) {
             speedRate = constant<stateCount>(0.0);
         }
     } else if (trackSpeedLimit && params.Z != 0 &&
-               (speedRequest.mValue <= params.minimum || speedRequest.mValue >= effectiveMaximum)) {
+               (speedRequest.value <= params.minimum || speedRequest.value >= effectiveMaximum)) {
         // Only the saturated lead-lag has a pole at 1/X. In the interior its pole is at 1/Y.
         speedRate = (1.0 / params.X) * (diagram.speedOutput - speedState);
     }
@@ -371,11 +364,11 @@ GovernorGast2A::Diagram GovernorGast2A::evaluate(const IOdata& inputs,
         detail::state<stateCount>(states[temperatureIntegral], temperatureIntegral);
     result.mRate[temperatureIntegral] = (1.0 / params.Tt) * diagram.temperatureError;
     const auto temperatureRequest = integral + ((params.T5 / params.Tt) * diagram.temperatureError);
-    const auto selected = temperatureRequest.mValue < diagram.speedOutput.mValue ?
+    const auto selected = temperatureRequest.value < diagram.speedOutput.value ?
         temperatureRequest :
         diagram.speedOutput;
     const auto requestedFuel = delayOutput(
-        params.K3 * multiply(selected, speed), states, fuelControlDelay, params.T, result);
+        params.K3 * multiplySignals(selected, speed), states, fuelControlDelay, params.T, result);
     const auto valvePosition = detail::state<stateCount>(states[valve], valve);
     const auto valveDrive =
         requestedFuel + constant<stateCount>(params.K6) - (params.Kf * fuelState);
@@ -389,7 +382,7 @@ GovernorGast2A::Diagram GovernorGast2A::evaluate(const IOdata& inputs,
     }
     const auto torque =
         constant<stateCount>(params.Af2) + (params.Bf2 * turbineFlow) - (params.Cf2 * slip);
-    result.mOutput = turbineToMachine * multiply(speed, torque);
+    result.mOutput = turbineToMachine * multiplySignals(speed, torque);
     return diagram;
 }
 
@@ -401,11 +394,11 @@ void GovernorGast2A::residual(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, residual, mode, this);
     const auto result = evaluate(inputs, loc.diffStateLoc).equations;
     if (hasAlgebraic(mode)) {
-        loc.destLoc[0] = result.mOutput.mValue - loc.algStateLoc[0];
+        loc.destLoc[0] = result.mOutput.value - loc.algStateLoc[0];
     }
     if (hasDifferential(mode)) {
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = result.mRate[index].mValue - loc.dstateLoc[index];
+            loc.destDiffLoc[index] = result.mRate[index].value - loc.dstateLoc[index];
         }
     }
 }
@@ -419,7 +412,7 @@ void GovernorGast2A::derivative(const IOdata& inputs,
         const auto loc = offsets.getLocations(data, derivative, mode, this);
         const auto result = evaluate(inputs, loc.diffStateLoc).equations;
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = result.mRate[index].mValue;
+            loc.destDiffLoc[index] = result.mRate[index].value;
         }
     }
 }
@@ -432,7 +425,7 @@ void GovernorGast2A::algebraicUpdate(const IOdata& inputs,
 {
     if (hasAlgebraic(mode)) {
         const auto loc = offsets.getLocations(data, update, mode, this);
-        loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).equations.mOutput.mValue;
+        loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).equations.mOutput.value;
     }
 }
 
@@ -496,7 +489,7 @@ void GovernorGast2A::rootTrigger(CoreTime time,
         states[speedGovernor] = std::clamp(states[speedGovernor], params.minimum, effectiveMaximum);
     }
     if (temperatureCrossed) {
-        resetTemperatureController(states, evaluate(inputs, states).speedOutput.mValue);
+        resetTemperatureController(states, evaluate(inputs, states).speedOutput.value);
     }
     prevTime = time;
     updateLocalEquations(inputs);
@@ -532,7 +525,7 @@ void GovernorGast2A::timestep(CoreTime time, const IOdata& inputs, const SolverM
     const double initialSpeedState = states[speedGovernor];
     auto diagram = evaluate(inputs, states);
     for (std::size_t index = 0; index < steps; ++index) {
-        const double previousError = diagram.temperatureError.mValue;
+        const double previousError = diagram.temperatureError.value;
         detail::advance<stateCount>(
             states, stateCount, step, maxStep, [this, &inputs, shortLead](const double values[]) {
                 return evaluate(inputs, values, !shortLead).equations;
@@ -542,12 +535,12 @@ void GovernorGast2A::timestep(CoreTime time, const IOdata& inputs, const SolverM
                 std::clamp(states[speedGovernor], params.minimum, effectiveMaximum);
         }
         diagram = evaluate(inputs, states);
-        if (previousError >= 0.0 && diagram.temperatureError.mValue < 0.0) {
-            resetTemperatureController(states, diagram.speedOutput.mValue);
+        if (previousError >= 0.0 && diagram.temperatureError.value < 0.0) {
+            resetTemperatureController(states, diagram.speedOutput.value);
         }
     }
     if (shortLead) {
-        const double drive = speedDrive(inputs).mValue;
+        const double drive = speedDrive(inputs).value;
         const double limit = std::clamp(drive, params.minimum, effectiveMaximum);
         if (limit != drive) {
             const double initialRequest =

@@ -145,28 +145,28 @@ detail::Evaluation<2> ExcitationLimiterOEL3C::evaluate(const IOdata& inputs,
     detail::Evaluation<2> result;
     const auto index = measurementLocation();
     const auto measured = tf > 0.0 ? detail::state<2>(states[0], 0) :
-                                     detail::scale(detail::input<2>(inputs, index), kscale);
+                                     scaleSignal(detail::input<2>(inputs, index), kscale);
     if (tf > 0.0) {
         result.mRates[0] =
-            detail::scale(detail::subtract(detail::scale(detail::input<2>(inputs, index), kscale),
-                                           measured),
-                          1.0 / tf);
+            scaleSignal(subtractSignals(scaleSignal(detail::input<2>(inputs, index), kscale),
+                                        measured),
+                        1.0 / tf);
     }
     // IEEE applies K1 to both the rated pickup and the scaled measurement.
     // Retaining negative error lets the integrator recover after pickup clears.
-    const auto error = detail::scale(detail::subtract(detail::constant<2>(std::pow(itfpu, k1)),
-                                                      detail::power(measured, k1)),
-                                     koel);
+    const auto error = scaleSignal(subtractSignals(detail::constant<2>(std::pow(itfpu, k1)),
+                                                   detail::power(measured, k1)),
+                                   koel);
     const auto integral = detail::state<2>(states[1], 1);
     result.mRates[1] =
-        detail::limitedRate(detail::scale(error, 1.0 / toel), integral.mValue, voelMin1, voelMax1);
+        detail::limitedRate(scaleSignal(error, 1.0 / toel), integral.value, voelMin1, voelMax1);
     // Keep the selected SW1 branch fixed during a solver step. The root
     // handler changes it when VIOEL crosses zero, then the solver can
     // reinitialize the discontinuous proportional output consistently.
     const auto proportional =
-        proportionalActive ? detail::scale(error, kpoel) : detail::constant<2>(0.0);
+        proportionalActive ? scaleSignal(error, kpoel) : detail::constant<2>(0.0);
     result.mOutput =
-        detail::scale(detail::clamp(detail::add(integral, proportional), voelMin2, voelMax2), -1.0);
+        scaleSignal(detail::clamp(addSignals(integral, proportional), voelMin2, voelMax2), -1.0);
     return result;
 }
 
@@ -177,7 +177,7 @@ void ExcitationLimiterOEL3C::dynObjectInitializeB(const IOdata& inputs,
     m_state[1] = kscale * measurement(inputs);
     m_state[2] = std::pow(m_state[1], k1) <= std::pow(itfpu, k1) ? voelMax1 : 0.0;
     proportionalActive = m_state[2] < 0.0;
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.mValue;
+    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
     fieldSet = {m_state[0]};
 }
 
@@ -187,10 +187,10 @@ void ExcitationLimiterOEL3C::timestep(CoreTime time,
 {
     const auto result = evaluate(inputs, m_state.data() + 1);
     const double step = time - prevTime;
-    m_state[1] += step * result.mRates[0].mValue;
-    m_state[2] = std::clamp(m_state[2] + (step * result.mRates[1].mValue), voelMin1, voelMax1);
+    m_state[1] += step * result.mRates[0].value;
+    m_state[2] = std::clamp(m_state[2] + (step * result.mRates[1].value), voelMin1, voelMax1);
     proportionalActive = m_state[2] < 0.0;
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.mValue;
+    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
     prevTime = time;
 }
 

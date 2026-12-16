@@ -235,8 +235,8 @@ detail::GovernorEvaluation<8> GovernorWpidHy::evaluate(const IOdata& inputs,
     // OpenIPSL uses an unbounded gate integrator followed by a hard output limit.
     result.mRate[6] = clamp((1.0 / mTb) * (stateSignals[4] - stateSignals[5]), mVelmin, mVelmax);
     const auto gate = clamp(stateSignals[6], mGatmin, mGatmax);
-    const auto [power, slope] = curve(gate.mValue);
-    const auto turbineInput = constant<8>(power - (slope * gate.mValue)) + slope * gate;
+    const auto [power, slope] = curve(gate.value);
+    const auto turbineInput = constant<8>(power - (slope * gate.value)) + slope * gate;
     result.mRate[7] = (2.0 / mTw) * (turbineInput - stateSignals[7]);
     result.mOutput = clamp(3.0 * stateSignals[7] - 2.0 * turbineInput, Pmin, Pmax) - mD * speed;
     return result;
@@ -256,11 +256,11 @@ void GovernorWpidHy::residual(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, resid, mode, this);
     const auto evaluation = evaluate(inputs, loc.diffStateLoc);
     if (hasAlgebraic(mode)) {
-        loc.destLoc[0] = evaluation.mOutput.mValue - loc.algStateLoc[0];
+        loc.destLoc[0] = evaluation.mOutput.value - loc.algStateLoc[0];
     }
     if (hasDifferential(mode)) {
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = evaluation.mRate[index].mValue - loc.dstateLoc[index];
+            loc.destDiffLoc[index] = evaluation.mRate[index].value - loc.dstateLoc[index];
         }
     }
 }
@@ -275,7 +275,7 @@ void GovernorWpidHy::derivative(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, deriv, mode, this);
     const auto evaluation = evaluate(inputs, loc.diffStateLoc);
     for (index_t index = 0; index < loc.diffSize; ++index) {
-        loc.destDiffLoc[index] = evaluation.mRate[index].mValue;
+        loc.destDiffLoc[index] = evaluation.mRate[index].value;
     }
 }
 void GovernorWpidHy::algebraicUpdate(const IOdata& inputs,
@@ -288,7 +288,7 @@ void GovernorWpidHy::algebraicUpdate(const IOdata& inputs,
         return;
     }
     const auto loc = offsets.getLocations(data, update, mode, this);
-    loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.mValue;
+    loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.value;
 }
 void GovernorWpidHy::jacobianElements(const IOdata& inputs,
                                       const StateData& data,
@@ -310,7 +310,7 @@ void GovernorWpidHy::timestep(CoreTime time, const IOdata& inputs, const SolverM
     detail::advance<8>(states, 8, timeStep, maxStep, [&](const double* trial) {
         return evaluate(inputs, trial);
     });
-    m_state[offsets.getAlgOffset(cLocalSolverMode)] = evaluate(inputs, states).mOutput.mValue;
+    m_state[offsets.getAlgOffset(cLocalSolverMode)] = evaluate(inputs, states).mOutput.value;
     prevTime = time;
 }
 

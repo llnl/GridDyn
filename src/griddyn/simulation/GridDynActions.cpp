@@ -299,8 +299,8 @@ void GridDynAction::process(std::string_view operation)
             val_double2 = actionTime(args[1], "interval", true);
         }
     };
-    const auto keyword = [&](std::size_t index) {
-        return gmlc::utilities::convertToLowerCase(args[index].mValue);
+    const auto keyword = [&](std::size_t argumentIndex) {
+        return gmlc::utilities::convertToLowerCase(args[argumentIndex].mValue);
     };
 
     switch (command) {

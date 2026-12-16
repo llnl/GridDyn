@@ -189,11 +189,11 @@ void GovernorIeeeG3::residual(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, resid, mode, this);
     const auto evaluation = evaluate(inputs, loc.diffStateLoc);
     if (hasAlgebraic(mode)) {
-        loc.destLoc[0] = evaluation.mOutput.mValue - loc.algStateLoc[0];
+        loc.destLoc[0] = evaluation.mOutput.value - loc.algStateLoc[0];
     }
     if (hasDifferential(mode)) {
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = evaluation.mRate[index].mValue - loc.dstateLoc[index];
+            loc.destDiffLoc[index] = evaluation.mRate[index].value - loc.dstateLoc[index];
         }
     }
 }
@@ -208,7 +208,7 @@ void GovernorIeeeG3::derivative(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, deriv, mode, this);
     const auto evaluation = evaluate(inputs, loc.diffStateLoc);
     for (index_t index = 0; index < loc.diffSize; ++index) {
-        loc.destDiffLoc[index] = evaluation.mRate[index].mValue;
+        loc.destDiffLoc[index] = evaluation.mRate[index].value;
     }
 }
 void GovernorIeeeG3::algebraicUpdate(const IOdata& inputs,
@@ -221,7 +221,7 @@ void GovernorIeeeG3::algebraicUpdate(const IOdata& inputs,
         return;
     }
     const auto loc = offsets.getLocations(data, update, mode, this);
-    loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.mValue;
+    loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.value;
 }
 void GovernorIeeeG3::jacobianElements(const IOdata& inputs,
                                       const StateData& data,
@@ -250,7 +250,7 @@ void GovernorIeeeG3::timestep(CoreTime time, const IOdata& inputs, const SolverM
                        timeStep,
                        maxStep,
                        [&](const double* trial) { return evaluate(inputs, trial); });
-    m_state[offsets.getAlgOffset(cLocalSolverMode)] = evaluate(inputs, states).mOutput.mValue;
+    m_state[offsets.getAlgOffset(cLocalSolverMode)] = evaluate(inputs, states).mOutput.value;
     prevTime = time;
 }
 

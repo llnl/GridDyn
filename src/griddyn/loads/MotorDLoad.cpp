@@ -621,17 +621,19 @@ void MotorDLoad::rootTrigger(CoreTime time,
     const bool wasStalled = hasStalled;
     const bool wasRestartablePartStalled = restartablePartStalled;
     const bool wasUndervoltageTripped = undervoltageTripped;
-    const auto isTriggered = [&rootMask, rootOffset](index_t root) {
+    const auto rootDirection = [&rootMask, rootOffset](index_t root) {
         if (rootOffset < 0 || root < 0) {
-            return false;
+            return 0;
         }
         const auto rootIndex =
             static_cast<std::size_t>(rootOffset) + static_cast<std::size_t>(root);
-        return (rootIndex < rootMask.size()) && (rootMask[rootIndex] != 0);
+        return (rootIndex < rootMask.size()) ? rootMask[rootIndex] : 0;
     };
 
-    if (stallDelay >= 0.0 && isTriggered(0) && !restartablePartStalled) {
-        if (voltage < stallVoltage) {
+    // A voltage root can land exactly on its threshold. Its sign reports the crossing direction.
+    if (const int crossing = rootDirection(0);
+        stallDelay >= 0.0 && crossing != 0 && !restartablePartStalled) {
+        if (crossing < 0) {
             stallTimerActive = stallDelay > 0.0;
             stallStart = time;
             if (stallDelay == 0.0) {
@@ -642,14 +644,14 @@ void MotorDLoad::rootTrigger(CoreTime time,
             stallTimerActive = false;
         }
     }
-    if (stallDelay >= 0.0 && isTriggered(1) && stallTimerActive && (voltage < stallVoltage) &&
-        (static_cast<double>(time - stallStart) >= stallDelay)) {
+    // Arming a timer drops its root from positive to negative. Only a rising root expires it.
+    if (stallDelay >= 0.0 && rootDirection(1) > 0 && stallTimerActive && voltage < stallVoltage) {
         stallTimerActive = false;
         hasStalled = true;
         restartablePartStalled = restartableFraction > 0.0;
     }
-    if (isTriggered(2) && restartablePartStalled) {
-        if (voltage > restartVoltage) {
+    if (const int crossing = rootDirection(2); crossing != 0 && restartablePartStalled) {
+        if (crossing > 0) {
             restartTimerActive = restartDelay > 0.0;
             restartStart = time;
             if (restartDelay == 0.0) {
@@ -659,14 +661,14 @@ void MotorDLoad::rootTrigger(CoreTime time,
             restartTimerActive = false;
         }
     }
-    if (isTriggered(3) && restartTimerActive && restartablePartStalled &&
-        (voltage > restartVoltage) && (static_cast<double>(time - restartStart) >= restartDelay)) {
+    if (rootDirection(3) > 0 && restartTimerActive && restartablePartStalled &&
+        voltage > restartVoltage) {
         restartTimerActive = false;
         restartablePartStalled = false;
     }
     if (!undervoltageTripped && (undervoltageFraction > 0.0)) {
-        if (isTriggered(4)) {
-            if (voltage < tripVoltage1 && tripVoltage1 < 2.0) {
+        if (const int crossing = rootDirection(4); crossing != 0) {
+            if (crossing < 0 && tripVoltage1 < 2.0) {
                 tripTimerActive1 = tripDelay1 > 0.0;
                 tripStart1 = time;
                 if (tripDelay1 == 0.0) {
@@ -676,14 +678,13 @@ void MotorDLoad::rootTrigger(CoreTime time,
                 tripTimerActive1 = false;
             }
         }
-        if (isTriggered(5) && tripTimerActive1 && (voltage < tripVoltage1) &&
-            (static_cast<double>(time - tripStart1) >= tripDelay1)) {
+        if (rootDirection(5) > 0 && tripTimerActive1 && voltage < tripVoltage1) {
             undervoltageTripped = true;
             tripTimerActive1 = false;
             tripTimerActive2 = false;
         }
-        if (isTriggered(6)) {
-            if (voltage < tripVoltage2 && tripVoltage2 < 2.0) {
+        if (const int crossing = rootDirection(6); crossing != 0) {
+            if (crossing < 0 && tripVoltage2 < 2.0) {
                 tripTimerActive2 = tripDelay2 > 0.0;
                 tripStart2 = time;
                 if (tripDelay2 == 0.0) {
@@ -693,8 +694,7 @@ void MotorDLoad::rootTrigger(CoreTime time,
                 tripTimerActive2 = false;
             }
         }
-        if (isTriggered(7) && tripTimerActive2 && (voltage < tripVoltage2) &&
-            (static_cast<double>(time - tripStart2) >= tripDelay2)) {
+        if (rootDirection(7) > 0 && tripTimerActive2 && voltage < tripVoltage2) {
             undervoltageTripped = true;
             tripTimerActive1 = false;
             tripTimerActive2 = false;

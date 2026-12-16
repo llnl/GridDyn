@@ -742,6 +742,8 @@ TEST(DyrReaderComparisonTests, SecondCmpldwVoltageSagRestartsMotorDRecoveryDelay
     EXPECT_TRUE(motor->isRestartablePartStalled());
     const double stalledReactivePower = motor->getReactivePower();
     ASSERT_EQ(simulation->run(0.52), 0);
+    ASSERT_EQ(simulation->getSimulationTime(), 0.52);
+    ASSERT_GT(measuredVoltage(), restartVoltage);
     EXPECT_FALSE(motor->isRestartablePartStalled());
     EXPECT_LT(motor->getReactivePower(), stalledReactivePower);
     EXPECT_GT(composite->getRealPower(), 0.0);

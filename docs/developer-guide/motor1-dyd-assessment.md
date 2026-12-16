@@ -20,20 +20,20 @@ The observed record has this 12-parameter prefix:
 motor1 5 ! ! "m " : #9 2.5 0.2 0.005 0.65 1.5 2.0 0.05 0.3 0.7 10.0 0.0 999.0
 ```
 
-| Position | Parameter | Meaning | Bus 5 value |
-| --- | --- | --- | ---: |
-| 1 | Ls | Synchronous reactance, pu | 2.5 |
-| 2 | Lp | Transient reactance, pu | 0.2 |
-| 3 | Ra | Stator resistance, pu | 0.005 |
-| 4 | Tpo | Transient rotor time constant, seconds | 0.65 |
-| 5 | H | Inertia constant, seconds | 1.5 |
-| 6 | D | Damping parameter | 2.0 |
-| 7 | SE1 | Saturation factor at the first reference voltage | 0.05 |
-| 8 | SE2 | Saturation factor at the second reference voltage | 0.3 |
-| 9 | VT | Undervoltage trip threshold, pu | 0.7 |
-| 10 | TV | Undervoltage pickup delay, seconds | 10.0 |
-| 11 | FT | Frequency-deviation trip threshold, Hz | 0.0 |
-| 12 | Tf | Frequency pickup delay, seconds | 999.0 |
+| Position | Parameter | Meaning                                           | Bus 5 value |
+| -------- | --------- | ------------------------------------------------- | ----------: |
+| 1        | Ls        | Synchronous reactance, pu                         |         2.5 |
+| 2        | Lp        | Transient reactance, pu                           |         0.2 |
+| 3        | Ra        | Stator resistance, pu                             |       0.005 |
+| 4        | Tpo       | Transient rotor time constant, seconds            |        0.65 |
+| 5        | H         | Inertia constant, seconds                         |         1.5 |
+| 6        | D         | Damping parameter                                 |         2.0 |
+| 7        | SE1       | Saturation factor at the first reference voltage  |        0.05 |
+| 8        | SE2       | Saturation factor at the second reference voltage |         0.3 |
+| 9        | VT        | Undervoltage trip threshold, pu                   |         0.7 |
+| 10       | TV        | Undervoltage pickup delay, seconds                |        10.0 |
+| 11       | FT        | Frequency-deviation trip threshold, Hz            |         0.0 |
+| 12       | Tf        | Frequency pickup delay, seconds                   |       999.0 |
 
 The other three records change H to 1.0, 0.5 and 1.0. The first parameter is
 Ls, **not inertia**. The native motor's `r1/x1/xm` circuit parameters are also
@@ -51,12 +51,12 @@ positional alias for this MOTOR1 prefix.
 
 ## Existing GridDyn components
 
-| Component | Useful existing behavior | Remaining mismatch |
-| --- | --- | --- |
-| MotorLoad (`motor1`) | Slip dynamics and algebraic voltage/slip power | No transient rotor EMF states, saturation, or this trip schema; circuit inputs differ. |
-| MotorLoad3 | Transient rotor EMFs, slip, and algebraic stator currents | Needs exact direct-parameter mapping, MOTOR1 saturation/damping/initialization and protection semantics. |
-| MotorLoad5 / CIM5 / CIM6 | Transient/subtransient circuits and saturation | Different state/parameter conventions; a small artificial subtransient time constant is not an exact three-state MOTOR1 implementation. |
-| WECCMotor3 | Direct Ls/Lp inputs and delayed undervoltage protection | Uses the five-state CMPLDW formulation and different torque/protection parameters; lacks this frequency-trip mapping. |
+| Component                | Useful existing behavior                                  | Remaining mismatch                                                                                                                      |
+| ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| MotorLoad (`motor1`)     | Slip dynamics and algebraic voltage/slip power            | No transient rotor EMF states, saturation, or this trip schema; circuit inputs differ.                                                  |
+| MotorLoad3               | Transient rotor EMFs, slip, and algebraic stator currents | Needs exact direct-parameter mapping, MOTOR1 saturation/damping/initialization and protection semantics.                                |
+| MotorLoad5 / CIM5 / CIM6 | Transient/subtransient circuits and saturation            | Different state/parameter conventions; a small artificial subtransient time constant is not an exact three-state MOTOR1 implementation. |
+| WECCMotor3               | Direct Ls/Lp inputs and delayed undervoltage protection   | Uses the five-state CMPLDW formulation and different torque/protection parameters; lacks this frequency-trip mapping.                   |
 
 ## Proposed implementation boundary
 

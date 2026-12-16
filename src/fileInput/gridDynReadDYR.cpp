@@ -25,6 +25,7 @@
 #include "griddyn/Load.h"
 #include "griddyn/Stabilizer.h"
 #include "griddyn/VoltageCompensator.h"
+#include "griddyn/exciters/ExciterESAC8B.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/generators/RenewableGenerator.h"
 #include "griddyn/governors/GovernorGast2A.h"
@@ -34,7 +35,9 @@
 #include "griddyn/governors/GovernorIeeeG3.h"
 #include "griddyn/governors/GovernorReheat.h"
 #include "griddyn/governors/GovernorTgov3.h"
+#include "griddyn/governors/GovernorWehgov.h"
 #include "griddyn/governors/GovernorWpidHy.h"
+#include "griddyn/governors/GovernorWsieg1.h"
 #include "griddyn/limiters/ExcitationLimiterMNLEX2.h"
 #include "griddyn/limiters/ExcitationLimiterOEL3C.h"
 #include "griddyn/limiters/ExcitationLimiterOEL4C.h"
@@ -95,6 +98,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace griddyn {
@@ -133,6 +137,9 @@ namespace {
     void loadIEEEX1(CoreObject* parentObject, stringVec& tokens);
     void loadAC7B(CoreObject* parentObject, stringVec& tokens);
     void loadAC8B(CoreObject* parentObject, stringVec& tokens);
+    void loadESAC8B(CoreObject* parentObject, const stringVec& tokens);
+    void loadWSIEG1(CoreObject* parentObject, const stringVec& tokens);
+    void loadWEHGOV(CoreObject* parentObject, const stringVec& tokens);
     void loadESST1A(CoreObject* parentObject, stringVec& tokens);
     void loadESST2A(CoreObject* parentObject, stringVec& tokens);
     void loadESST3A(CoreObject* parentObject, stringVec& tokens);
@@ -183,7 +190,10 @@ namespace {
                        bool alignInitialPset = false);
     void loadMeasurement(CoreObject* parentObject, stringVec& tokens, std::string_view modelName);
     void loadTIOCR1(CoreObject* parentObject, stringVec& tokens);
-    void loadIEELAL(CoreObject* parentObject, const stringVec& tokens);
+    void loadIEELRecord(CoreObject* parentObject,
+                        const stringVec& tokens,
+                        bool busScoped,
+                        LoadTemplateManager* deferredTemplates);
     void loadCMLDBLU1(CoreObject* parentObject, const stringVec& tokens);
     Generator* requireDyrGenerator(CoreObject* parentObject,
                                    const stringVec& tokens,
@@ -195,6 +205,23 @@ namespace {
         std::string mFirstBus;
         std::string mFirstMachine;
     };
+
+    std::size_t findDyrRecordEnd(std::string_view record)
+    {
+        char quote = '\0';
+        for (std::size_t i = 0; i < record.size(); ++i) {
+            if (quote != '\0') {
+                if (record[i] == quote) {
+                    quote = '\0';
+                }
+            } else if (record[i] == '\'' || record[i] == '"') {
+                quote = record[i];
+            } else if (record[i] == '/') {
+                return i;
+            }
+        }
+        return std::string_view::npos;
+    }
 
     void addUnsupportedModel(std::map<std::string, UnsupportedDyrModelSummary>& unsupportedModels,
                              std::string_view modelName,
@@ -381,7 +408,8 @@ namespace detail {
                             stringVec& lineTokens,
                             bool disableStabilizers,
                             count_t& zeroGainStabilizers,
-                            bool alignInitialPset)
+                            bool alignInitialPset,
+                            LoadTemplateManager* loadTemplates)
     {
         if (lineTokens.size() < 2U) {
             return false;
@@ -393,8 +421,8 @@ namespace detail {
             loadGENROU(parentObject, lineTokens);
         } else if (type == "'CSVGN1'") {
             loadCSVGN1(parentObject, lineTokens);
-        } else if (type == "'IEELAL'") {
-            loadIEELAL(parentObject, lineTokens);
+        } else if (type == "'IEELAL'" || type == "'IEELBL'") {
+            loadIEELRecord(parentObject, lineTokens, type == "'IEELBL'", loadTemplates);
         } else if (type == "'CMLDBLU1'") {
             loadCMLDBLU1(parentObject, lineTokens);
         } else if (type == "'GENTPJ'") {
@@ -430,6 +458,8 @@ namespace detail {
             loadAC7B(parentObject, lineTokens);
         } else if (type == "'AC8B'") {
             loadAC8B(parentObject, lineTokens);
+        } else if (type == "'ESAC8B'") {
+            loadESAC8B(parentObject, lineTokens);
         } else if (type == "'ESST1A'") {
             loadESST1A(parentObject, lineTokens);
         } else if (type == "'ESST2A'") {
@@ -488,6 +518,10 @@ namespace detail {
             loadGPWSCC(parentObject, lineTokens);
         } else if (type == "'IEEEG1'") {
             loadIEEEG1(parentObject, lineTokens);
+        } else if (type == "'WSIEG1'") {
+            loadWSIEG1(parentObject, lineTokens);
+        } else if (type == "'WEHGOV'") {
+            loadWEHGOV(parentObject, lineTokens);
         } else if (type == "'IEEEG2'") {
             loadIEEEG2(parentObject, lineTokens);
         } else if (type == "'IEEEG3'") {
@@ -684,7 +718,7 @@ void loadDyr(CoreObject* parentObject,
              const std::string& fileName,
              const BasicReaderInfo& /*readerOptions*/)
 {
-    const auto* simulation = dynamic_cast<const GridDynSimulation*>(parentObject->getRoot());
+    auto* simulation = dynamic_cast<GridDynSimulation*>(parentObject->getRoot());
     const bool disableStabilizers =
         (simulation != nullptr) && simulation->isFlagSet(DISABLE_STABILIZERS_FOR_DIAGNOSTICS);
     count_t zeroGainStabilizers = 0;
@@ -693,6 +727,7 @@ void loadDyr(CoreObject* parentObject,
     std::string continuedLine;
     std::size_t lineNumber = 0;
     std::map<std::string, UnsupportedDyrModelSummary> unsupportedModels;
+    LoadTemplateManager loadTemplates;
 
     warnIfStaticNetworkMissing(parentObject, "DYR", fileName);
     while (std::getline(file, line)) {
@@ -705,7 +740,8 @@ void loadDyr(CoreObject* parentObject,
             continue;
         }
         const auto recordLineNumber = lineNumber;
-        while (line.back() != '/') {
+        auto recordEnd = findDyrRecordEnd(line);
+        while (recordEnd == std::string_view::npos) {
             if (std::getline(file, continuedLine)) {
                 ++lineNumber;
                 gmlc::utilities::stringOps::trimString(continuedLine);
@@ -713,29 +749,31 @@ void loadDyr(CoreObject* parentObject,
                     continue;
                 }
                 line += ' ' + continuedLine;
+                recordEnd = findDyrRecordEnd(line);
             } else {
-                break;
+                throw InvalidParameterValue(fileName + ":" + std::to_string(recordLineNumber) +
+                                            " DYR record is missing its / terminator");
             }
         }
+        // Text after the first unquoted slash is a record comment, including
+        // comments attached directly to the slash in PSS/E exports.
+        line.resize(recordEnd);
         auto lineTokens = gmlc::utilities::stringOps::splitlineQuotes(
             line,
-            " \timeValue\n,",
+            " \t\r\n,",
             gmlc::utilities::stringOps::default_quote_chars,
             gmlc::utilities::stringOps::delimiter_compression::on);
-        // get rid of the '/' at the end of the last string
-        auto lstr = lineTokens.back();
-        lineTokens.pop_back();
-        lstr = lstr.substr(0, lstr.size() - 1);
-        if (!lstr.empty()) {
-            lineTokens.push_back(lstr);
-        }
         if (lineTokens.size() < 2) {
             continue;
         }
         const auto modelName = gmlc::utilities::stringOps::removeQuotes(lineTokens[1]);
         try {
-            if (!detail::loadDyrModelRecord(
-                    parentObject, lineTokens, disableStabilizers, zeroGainStabilizers)) {
+            if (!detail::loadDyrModelRecord(parentObject,
+                                            lineTokens,
+                                            disableStabilizers,
+                                            zeroGainStabilizers,
+                                            false,
+                                            &loadTemplates)) {
                 addUnsupportedModel(unsupportedModels, modelName, lineTokens, recordLineNumber);
             }
         }
@@ -748,6 +786,11 @@ void loadDyr(CoreObject* parentObject,
             message.append(lineTokens.size() > 2U ? lineTokens[2] : "<missing>");
             throw InvalidParameterValue(message, error);
         }
+    }
+    if (simulation != nullptr) {
+        // Resolve bus-specific IEELBL records before the broader IEELAL template,
+        // independently of the order in which the file supplies those records.
+        applyLoadTemplatesFromReader(*simulation, loadTemplates);
     }
     if (!unsupportedModels.empty()) {
         std::string message = fileName + ": unsupported DYR models:";
@@ -861,24 +904,41 @@ namespace {
         return generator;
     }
 
-    void loadIEELAL(CoreObject* parentObject, const stringVec& tokens)
+    void loadIEELRecord(CoreObject* parentObject,
+                        const stringVec& tokens,
+                        bool busScoped,
+                        LoadTemplateManager* deferredTemplates)
     {
+        const std::string modelName = busScoped ? "IEELBL" : "IEELAL";
         if (tokens.size() != 17U) {
-            throw InvalidParameterValue("IEELAL DYR record must contain 14 parameters");
-        }
-        if (tokens[0] != "0" || gmlc::utilities::stringOps::removeQuotes(tokens[2]) != "*") {
-            throw InvalidParameterValue("IEELAL requires bus 0 and load ID *");
+            throw InvalidParameterValue(modelName + " DYR record must contain 14 parameters");
         }
         auto* simulation = dynamic_cast<GridDynSimulation*>(parentObject->getRoot());
         if (simulation == nullptr) {
-            throw InvalidParameterValue("IEELAL requires a GridDynSimulation root");
+            throw InvalidParameterValue(modelName + " requires a GridDynSimulation root");
+        }
+        index_t selector = 0;
+        const auto loadId = gmlc::utilities::stringOps::removeQuotes(tokens[2]);
+        if (busScoped) {
+            const auto& busToken = tokens[0];
+            const auto parsed =
+                std::from_chars(busToken.data(), busToken.data() + busToken.size(), selector);
+            if (parsed.ec != std::errc{} || parsed.ptr != busToken.data() + busToken.size() ||
+                selector == 0 || loadId != "BL") {
+                throw InvalidParameterValue("IEELBL requires a positive bus number and load ID BL");
+            }
+            if (simulation->findByUserID("bus", selector) == nullptr) {
+                throw InvalidParameterValue("IEELBL bus " + busToken + " was not found");
+            }
+        } else if (tokens[0] != "0" || loadId != "*") {
+            throw InvalidParameterValue("IEELAL requires bus 0 and load ID *");
         }
 
         IEELParameters parameters;
         for (std::size_t index = 0; index < 14U; ++index) {
             const auto& token = tokens[index + 3U];
             const std::string errorMessage =
-                "IEELAL parameter " + std::to_string(index + 1U) + " must be a finite number";
+                modelName + " parameter " + std::to_string(index + 1U) + " must be a finite number";
             double value = std::numeric_limits<double>::quiet_NaN();
             try {
                 value = gmlc::utilities::numeric_conversionComplete<double>(std::string_view{token},
@@ -896,11 +956,14 @@ namespace {
                 parameters.exponents[index - parameters.coefficients.size()] = value;
             }
         }
-        LoadTemplateManager templates;
-        templates.setTemplate(LoadTemplateScope::System,
-                              0,
+        LoadTemplateManager immediateTemplates;
+        auto& templates = deferredTemplates != nullptr ? *deferredTemplates : immediateTemplates;
+        templates.setTemplate(busScoped ? LoadTemplateScope::Bus : LoadTemplateScope::System,
+                              selector,
                               loads::makeIEELALLoadTemplate(parameters));
-        applyLoadTemplatesFromReader(*simulation, templates);
+        if (deferredTemplates == nullptr) {
+            applyLoadTemplatesFromReader(*simulation, templates);
+        }
     }
 
     void loadCMLDBLU1(CoreObject* parentObject, const stringVec& tokens)
@@ -2742,6 +2805,149 @@ namespace {
         gen->add(model);
     }
 
+    template<class Model, std::size_t N>
+    void setFiniteDyrParameters(Model& model,
+                                const stringVec& tokens,
+                                std::size_t first,
+                                const std::array<std::string_view, N>& names,
+                                std::string_view modelName)
+    {
+        for (std::size_t i = 0; i < N; ++i) {
+            const auto& token = tokens[first + i];
+            char* end = nullptr;
+            const double value = std::strtod(token.c_str(), &end);
+            if (end == token.c_str() || end != token.c_str() + token.size() ||
+                !std::isfinite(value)) {
+                throw InvalidParameterValue(std::string{modelName} + " parameter " +
+                                            std::to_string(i + 1) + " must be finite");
+            }
+            model.set(names[i], value);
+        }
+    }
+
+    constexpr std::array<std::string_view, 15> esac8bFields{"tr",
+                                                            "kp",
+                                                            "ki",
+                                                            "kd",
+                                                            "td",
+                                                            "ka",
+                                                            "ta",
+                                                            "vrmax",
+                                                            "vrmin",
+                                                            "te",
+                                                            "ke",
+                                                            "e1",
+                                                            "se1",
+                                                            "e2",
+                                                            "se2"};
+    constexpr std::array<std::string_view, 34> wsieg1Fields{"k",    "t1",   "t2",   "t3",    "uo",
+                                                            "uc",   "pmax", "pmin", "t4",    "k1",
+                                                            "k2",   "t5",   "k3",   "k4",    "t6",
+                                                            "k5",   "k6",   "t7",   "k7",    "k8",
+                                                            "db1",  "err",  "db2",  "gv1",   "pgv1",
+                                                            "gv2",  "pgv2", "gv3",  "pgv3",  "gv4",
+                                                            "pgv4", "gv5",  "pgv5", "iblock"};
+    constexpr std::array<std::string_view, 20> wehgovScalarFields{
+        "feedback", "rpermgate",     "rpermpe", "tpe",    "kp",     "ki",   "kd",   "td",
+        "tp",       "tdv",           "tg",      "gtmxop", "gtmxcl", "gmax", "gmin", "dturb",
+        "tw",       "speeddeadband", "dpv",     "dicn"};
+
+    void loadESAC8B(CoreObject* parentObject, const stringVec& tokens)
+    {
+        if (tokens.size() != 18U) {
+            throw InvalidParameterValue(
+                "ESAC8B requires 15 parameters; the 21-parameter AC8B is a distinct model");
+        }
+        auto* generator = requireDyrGenerator(parentObject, tokens, "ESAC8B");
+        auto model = std::make_unique<exciters::ExciterESAC8B>();
+        setFiniteDyrParameters(*model, tokens, 3, esac8bFields, "ESAC8B");
+        model->validateParameters();
+        generator->add(model.release());
+    }
+
+    void loadWSIEG1(CoreObject* parentObject, const stringVec& tokens)
+    {
+        const bool crossHeader = tokens.size() == 39U;
+        if (!crossHeader && tokens.size() != 37U) {
+            throw InvalidParameterValue(
+                "WSIEG1 requires 36 parameters including BUS2/ID2 or 34 standalone parameters");
+        }
+        auto* primary =
+            dynamic_cast<DynamicGenerator*>(requireDyrGenerator(parentObject, tokens, "WSIEG1"));
+        if (primary == nullptr) {
+            throw InvalidParameterValue("WSIEG1 requires a dynamic generator");
+        }
+        auto model = std::make_unique<governors::GovernorWsieg1>();
+        setFiniteDyrParameters(*model, tokens, crossHeader ? 5 : 3, wsieg1Fields, "WSIEG1");
+        model->validateParameters();
+        DynamicGenerator* secondary = nullptr;
+        if (crossHeader) {
+            int secondBus = 0;
+            const auto result =
+                std::from_chars(tokens[3].data(), tokens[3].data() + tokens[3].size(), secondBus);
+            if (result.ec != std::errc{} || result.ptr != tokens[3].data() + tokens[3].size() ||
+                secondBus < 0) {
+                throw InvalidParameterValue("WSIEG1 BUS2 must be a nonnegative integer");
+            }
+            if (secondBus != 0) {
+                secondary = dynamic_cast<DynamicGenerator*>(
+                    findDyrGenerator(parentObject, tokens[3], tokens[4]));
+                if (secondary == nullptr || secondary == primary) {
+                    throw InvalidParameterValue(
+                        "WSIEG1 requires a distinct dynamic secondary generator");
+                }
+            }
+        }
+        if (secondary == nullptr) {
+            for (const auto* coefficient : {"k2", "k4", "k6", "k8"}) {
+                if (model->get(coefficient) != 0.0) {
+                    throw InvalidParameterValue("standalone WSIEG1 requires zero LP fractions");
+                }
+            }
+        }
+        auto* governor = model.release();
+        primary->add(governor);
+        if (secondary != nullptr) {
+            secondary->setMechanicalPowerSource(governor, governors::GovernorWsieg1::lpOutput);
+        }
+    }
+
+    void loadWEHGOV(CoreObject* parentObject, const stringVec& tokens)
+    {
+        const bool full = tokens.size() == 53U;
+        if (!full && tokens.size() != 39U) {
+            throw InvalidParameterValue(
+                "WEHGOV requires 50 full parameters or 36 compact two-gate/six-flow parameters");
+        }
+        auto* generator = requireDyrGenerator(parentObject, tokens, "WEHGOV");
+        auto model = std::make_unique<governors::GovernorWehgov>();
+        setFiniteDyrParameters(*model, tokens, 3, wehgovScalarFields, "WEHGOV");
+        const std::size_t gateCount = full ? 5 : 2;
+        const std::size_t flowCount = full ? 10 : 6;
+        std::size_t field = 23;
+        for (const auto& [prefix, count, capacity] :
+             {std::tuple{"gate", gateCount, std::size_t{5}},
+              std::tuple{"flowg", gateCount, std::size_t{5}},
+              std::tuple{"flowp", flowCount, std::size_t{10}},
+              std::tuple{"pmech", flowCount, std::size_t{10}}}) {
+            double last = 0.0;
+            for (std::size_t i = 0; i < capacity; ++i) {
+                if (i < count) {
+                    const auto& token = tokens[field++];
+                    char* end = nullptr;
+                    last = std::strtod(token.c_str(), &end);
+                    if (end == token.c_str() || end != token.c_str() + token.size() ||
+                        !std::isfinite(last)) {
+                        throw InvalidParameterValue("WEHGOV curve values must be finite");
+                    }
+                }
+                model->set(std::string{prefix} + std::to_string(i + 1), last);
+            }
+        }
+        model->validateParameters();
+        generator->add(model.release());
+    }
+
     void loadAC8B(CoreObject* parentObject, stringVec& tokens)
     {
         if (tokens.size() != 24U) {
@@ -3876,6 +4082,44 @@ Generator* detail::findDynamicGenerator(CoreObject* network,
                                         std::string_view machine)
 {
     return findDyrGenerator(network, std::string{bus}, std::string{machine});
+}
+
+bool detail::makeControllerReferencePayload(std::string_view modelName, stringVec& payload)
+{
+    if (modelName != "wsieg1" && modelName != "wehgov" && modelName != "esac8b") {
+        return false;
+    }
+    payload.clear();
+    const auto append = [&payload](const auto& model, const auto& names) {
+        for (const auto name : names) {
+            payload.push_back(std::format("{:.17g}", model.get(name)));
+        }
+    };
+    if (modelName == "wsieg1") {
+        governors::GovernorWsieg1 model;
+        // The source's HP example has no connected LP machine. Keep its HP
+        // fractions unchanged; disable only the unconnected lower branch.
+        for (const auto name : {"k2", "k4", "k6", "k8"}) {
+            model.set(name, 0.0);
+        }
+        append(model, wsieg1Fields);
+    } else if (modelName == "wehgov") {
+        governors::GovernorWehgov model;
+        append(model, wehgovScalarFields);
+        for (const auto& [prefix, count] : {std::pair{"gate", 5},
+                                            std::pair{"flowg", 5},
+                                            std::pair{"flowp", 10},
+                                            std::pair{"pmech", 10}}) {
+            for (int i = 1; i <= count; ++i) {
+                payload.push_back(
+                    std::format("{:.17g}", model.get(std::string{prefix} + std::to_string(i))));
+            }
+        }
+    } else {
+        exciters::ExciterESAC8B model;
+        append(model, esac8bFields);
+    }
+    return true;
 }
 
 }  // namespace griddyn

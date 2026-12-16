@@ -174,6 +174,7 @@ set(exciter_headers
     exciters/ExciterDC2A.h
     exciters/ExciterAC7B.h
     exciters/ExciterAC8B.h
+    exciters/ExciterESAC8B.h
     exciters/ExciterESST1A.h
     exciters/ExciterESST2A.h
     exciters/ExciterESST3A.h
@@ -228,6 +229,7 @@ set(exciter_sources
     exciters/ExciterDC2A.cpp
     exciters/ExciterAC7B.cpp
     exciters/ExciterAC8B.cpp
+    exciters/ExciterESAC8B.cpp
     exciters/ExciterESST1A.cpp
     exciters/ExciterESST2A.cpp
     exciters/ExciterESST3A.cpp
@@ -282,6 +284,9 @@ set(gov_headers
     governors/GovernorGast.h
     governors/GovernorGPWSCC.h
     governors/GovernorIeeeG1.h
+    governors/GovernorWsieg1.h
+    governors/GovernorWehgov.h
+    governors/GovernorBlockDynamics.h
     governors/GovernorTgov3.h
     governors/GovernorGast2A.h
     governors/GovernorIeeeG2.h
@@ -308,6 +313,8 @@ set(gov_sources
     governors/GovernorGast.cpp
     governors/GovernorGPWSCC.cpp
     governors/GovernorIeeeG1.cpp
+    governors/GovernorWsieg1.cpp
+    governors/GovernorWehgov.cpp
     governors/GovernorTgov3.cpp
     governors/GovernorGast2A.cpp
     governors/GovernorIeeeG2.cpp

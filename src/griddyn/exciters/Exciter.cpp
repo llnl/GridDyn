@@ -19,6 +19,7 @@
 #include "ExciterESAC3A.h"
 #include "ExciterESAC5A.h"
 #include "ExciterESAC6A.h"
+#include "ExciterESAC8B.h"
 #include "ExciterESST1A.h"
 #include "ExciterESST2A.h"
 #include "ExciterESST3A.h"
@@ -77,6 +78,7 @@ namespace exciters {
         static ChildTypeFactory<ExciterDC2A, Exciter> gfeExdc2("exciter", "exdc2");  // NOLINT
         static ChildTypeFactory<ExciterAC7B, Exciter> gfeAc7b("exciter", "ac7b");  // NOLINT
         static ChildTypeFactory<ExciterAC8B, Exciter> gfeAc8b("exciter", "ac8b");  // NOLINT
+        static ChildTypeFactory<ExciterESAC8B, Exciter> gfeEsac8b("exciter", "esac8b");
         static ChildTypeFactory<ExciterESST1A, Exciter> gfeEsst1a("exciter", "esst1a");  // NOLINT
         static ChildTypeFactory<ExciterESST2A, Exciter> gfeEsst2a("exciter", "esst2a");  // NOLINT
         static ChildTypeFactory<ExciterESST3A, Exciter> gfeEsst3a("exciter", "esst3a");  // NOLINT

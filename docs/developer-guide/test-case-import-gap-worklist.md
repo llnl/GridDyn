@@ -1,5 +1,14 @@
 # Test case import gap worklist
 
+December 14, 2026 follow-up: IEELBL now reads the 14-parameter bus-load
+characteristic through the existing IEEL factory. Bus templates override
+IEELAL's all-load template independently of record order; fixed shunts and
+controlled loads retain their behavior. See [reader and test notes](ieelbl-dyr-compatibility.md).
+The earlier MOTOR1 model-only assessment was too broad: the corpus records
+attach transient induction machines to negative-output generators. The native
+one-state `motor1` load is not an exact implementation. See [the MOTOR1 schema
+and integration assessment](motor1-dyd-assessment.md).
+
 GridDyn reads 39 more generator-controller records in `Base.dyr` with native
 implementations of IEET1A, EXAC1A, BBSEX1, and GAST2A.
 
@@ -822,3 +831,20 @@ defaults are unverified. ST7C's limited-reference VFB exporter enables
 coupled UEL2C with nonzero KFB. See [ST6/ST7 notes](st6-st7-exciters.md)
 for the ST6B fault and ST7B/ST7C reference-pulse comparisons and the
 remaining PSLF layout and trajectory gaps.
+
+Status update (2026-12-14): WSIEG1, WEHGOV, and legacy ESAC8B now have
+separate native models and explicit positional DYR/DYD layouts. WSIEG1
+supports 36/34 fields, WEHGOV 50/36 fields, and ESAC8B exactly 15 fields
+with KA before TA. See [model notes](wsieg1-wehgov-esac8b-models.md) for
+reference defaults, initialization conventions, supported curves and the
+remaining vendor-default and independent-trajectory limitations. The refreshed corpus scan has
+573 DYR records without name dispatch, down from 816 before IEELBL and these
+controllers. MOTOR1 remains deferred.
+
+The controller follow-up now implements WSIEG1 DB2 backlash with retained
+reversal history and servo feedback, WEHGOV settled zero-flow initialization
+and shutdown/restart, and explicit DYD `def` reference profiles for all three.
+The profiles emit provenance warnings; verified PSLF-version defaults remain
+unavailable. The hydraulic closure is a documented GridDyn extension, with
+abrupt-closure water hammer and independent vendor parity still outside the
+validation. See the model notes for the new root, Jacobian, and coupled tests.

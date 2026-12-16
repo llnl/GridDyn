@@ -31,7 +31,9 @@
 #include "griddyn/governors/GovernorTgov1.h"
 #include "griddyn/governors/GovernorTgov1Variants.h"
 #include "griddyn/governors/GovernorTgov3.h"
+#include "griddyn/governors/GovernorWehgov.h"
 #include "griddyn/governors/GovernorWpidHy.h"
+#include "griddyn/governors/GovernorWsieg1.h"
 #include "griddyn/simulation/Diagnostics.h"
 #include "utilities/MatrixDataSparse.hpp"
 #include <algorithm>
@@ -1495,6 +1497,385 @@ TEST(GovernorModelTests, Tgov3SpeedFeedbackAndSteamStagesMatchBlockDiagram)
         EXPECT_NEAR(result[4], (outlet - 0.4) / 0.6, 1e-13);
         EXPECT_NEAR(result[5], -0.015, 1e-13);
     }
+}
+
+namespace {
+void configureWsieg1(governors::GovernorWsieg1& governor)
+{
+    governor.set("k", 10.0);
+    governor.set("t1", 0.5);
+    governor.set("t2", 0.1);
+    governor.set("t3", 0.2);
+    governor.set("uo", 0.5);
+    governor.set("uc", -0.5);
+    governor.set("pmax", 1.5);
+    governor.set("pmin", 0.1);
+    governor.set("db1", 0.0);
+    for (int i = 1; i <= 8; ++i) {
+        governor.set("k" + std::to_string(i), 0.0);
+    }
+    for (const auto& [name, value] : {std::pair{"k1", 0.3},
+                                      {"k3", 0.2},
+                                      {"k5", 0.4},
+                                      {"k7", 0.1},
+                                      {"t4", 0.4},
+                                      {"t5", 0.6},
+                                      {"t6", 0.0},
+                                      {"t7", 0.8}}) {
+        governor.set(name, value);
+    }
+    const std::array gate{0.0, 0.25, 0.5, 0.75, 1.0};
+    const std::array power{0.0, 0.2, 0.45, 0.7, 1.0};
+    for (int i = 0; i < 5; ++i) {
+        governor.set("gv" + std::to_string(i + 1), gate[i]);
+        governor.set("pgv" + std::to_string(i + 1), power[i]);
+    }
+}
+void configureWehgov(governors::GovernorWehgov& governor)
+{
+    for (const auto& [name, value] : {std::pair{"feedback", 0.0},
+                                      {"rpermgate", 0.05},
+                                      {"rpermpe", 0.05},
+                                      {"tpe", 0.1},
+                                      {"kp", 2.0},
+                                      {"ki", 0.2},
+                                      {"kd", 0.1},
+                                      {"td", 0.05},
+                                      {"tp", 0.1},
+                                      {"tdv", 0.1},
+                                      {"tg", 0.2},
+                                      {"gtmxop", 0.1},
+                                      {"gtmxcl", -0.1},
+                                      {"gmax", 1.0},
+                                      {"gmin", 0.1},
+                                      {"dturb", 0.2},
+                                      {"tw", 1.0},
+                                      {"speeddeadband", 0.0},
+                                      {"dpv", 0.05},
+                                      {"dicn", 0.1}}) {
+        governor.set(name, value);
+    }
+    for (int i = 0; i < 5; ++i) {
+        governor.set("gate" + std::to_string(i + 1), 0.25 * i);
+        governor.set("flowg" + std::to_string(i + 1), 0.25 * i);
+    }
+    for (int i = 0; i < 10; ++i) {
+        governor.set("flowp" + std::to_string(i + 1), i / 9.0);
+        governor.set("pmech" + std::to_string(i + 1), i / 9.0);
+    }
+}
+}  // namespace
+
+TEST(GovernorModelTests, Wsieg1MatchesValveCurveAndSteamEquations)
+{
+    governors::GovernorWsieg1 governor;
+    configureWsieg1(governor);
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.65, 0.6}, fields;
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    ASSERT_EQ(governor.getStates().size(), 8U);
+    EXPECT_NEAR(governor.getStates()[governor.findIndex("valve", cLocalSolverMode)], 0.65, 1e-12);
+    EXPECT_NEAR(governor.getOutput(), 0.6, 1e-12);
+    std::vector<double> equilibrium(8, 0.0);
+    governor.residual(inputs, emptyStateData, equilibrium.data(), cLocalSolverMode);
+    for (double value : equilibrium) {
+        EXPECT_NEAR(value, 0.0, 1e-12);
+    }
+    std::vector<double> states{0.58, 0.0, 0.02, 0.7, 0.5, 0.6, 0.6, 0.65};
+    std::vector<double> rates(8, 0.0), stateRates(8, 0.0);
+    inputs[0] = 0.99;
+    governor.setState(0.0, states.data(), stateRates.data(), cLocalSolverMode);
+    governor.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+    EXPECT_NEAR(rates[2], -0.02, 1e-12);
+    EXPECT_NEAR(rates[3], 0.5, 1e-12);
+    EXPECT_NEAR(rates[4], 0.375, 1e-12);
+    EXPECT_NEAR(rates[5], -1.0 / 6.0, 1e-12);
+    EXPECT_DOUBLE_EQ(rates[6], 0.0);
+    EXPECT_NEAR(rates[7], -0.0625, 1e-12);
+    expectGovernorDaeJacobian(governor, inputs, states, 0.7);
+}
+TEST(GovernorModelTests, Wsieg1SupportsDeadbandCrossCompoundAndBlocking)
+{
+    governors::GovernorWsieg1 governor;
+    configureWsieg1(governor);
+    governor.set("db1", 0.02);
+    governor.set("t1", 0.0);
+    governor.set("t2", 0.0);
+    governor.set("iblock", 1.0);
+    governor.set("pmin", 0.0);
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.65, 0.6}, fields;
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    EXPECT_NEAR(governor.get("pmin"), 0.65, 1e-12);
+    inputs[0] = 0.99;
+    std::vector<double> rates(8, 0.0);
+    governor.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+    EXPECT_NEAR(rates[3], 0.0, 1e-12);
+    inputs[0] = 0.97;
+    governor.timestep(0.2, inputs, cLocalSolverMode);
+    EXPECT_GT(governor.getStates()[governor.findIndex("valve", cLocalSolverMode)], 0.65);
+    inputs[0] = 1.1;
+    governor.timestep(2.0, inputs, cLocalSolverMode);
+    EXPECT_GE(governor.getStates()[governor.findIndex("valve", cLocalSolverMode)],
+              governor.get("pmin"));
+
+    governors::GovernorWsieg1 cross;
+    configureWsieg1(cross);
+    for (int i = 1; i <= 8; ++i) {
+        cross.set("k" + std::to_string(i), 0.0);
+    }
+    cross.set("k1", 0.6);
+    cross.set("k2", 0.4);
+    cross.dynInitializeA(0.0, 0);
+    cross.setOutputInitializationTarget(1, 0.4);
+    cross.dynInitializeB({1.0, kNullVal, 0.6}, {0.6}, fields);
+    EXPECT_NEAR(cross.getOutput(0), 0.6, 1e-12);
+    EXPECT_NEAR(cross.getOutput(1), 0.4, 1e-12);
+    EXPECT_THROW(cross.setOutputInitializationTarget(1, 0.5), InvalidParameterValue);
+    governors::GovernorWsieg1 unsupported;
+    unsupported.set("db2", -0.01);
+    EXPECT_THROW(unsupported.dynInitializeA(0.0, 0), InvalidParameterValue);
+
+    governors::GovernorWsieg1 padded;
+    configureWsieg1(padded);
+    padded.set("gv2", 1.0);
+    padded.set("pgv2", 1.0);
+    for (int i = 3; i <= 5; ++i) {
+        padded.set("gv" + std::to_string(i), 0.0);
+        padded.set("pgv" + std::to_string(i), 0.0);
+    }
+    padded.dynInitializeA(0.0, 0);
+    padded.dynInitializeB({1.0, kNullVal, 0.6}, {0.6}, fields);
+    EXPECT_NEAR(padded.getOutput(), 0.6, 1e-12);
+    EXPECT_NEAR(padded.getStates()[3], 0.6, 1e-12);
+}
+TEST(GovernorModelTests, WehgovMatchesPidServoAndHydraulicEquations)
+{
+    governors::GovernorWehgov governor;
+    configureWehgov(governor);
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.6, 0.55}, fields;
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    ASSERT_EQ(governor.getStates().size(), 8U);
+    EXPECT_NEAR(governor.getStates()[governor.findIndex("gate", cLocalSolverMode)], 0.6, 1e-12);
+    std::vector<double> residual(8, 0.0);
+    governor.residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
+    for (double value : residual) {
+        EXPECT_NEAR(value, 0.0, 1e-12);
+    }
+    auto states = governor.getStates();
+    states[7] = 0.66;
+    std::vector<double> stateRates(8, 0.0), rates(8, 0.0);
+    governor.setState(0.0, states.data(), stateRates.data(), cLocalSolverMode);
+    inputs[0] = 1.02;
+    governor.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+    EXPECT_NEAR(rates[2], -0.004, 1e-12);
+    EXPECT_NEAR(rates[3], -0.4, 1e-12);
+    EXPECT_NEAR(rates[4], -0.8, 1e-12);
+    EXPECT_NEAR(rates[7], -0.21, 1e-12);
+    governor.residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
+    EXPECT_NEAR(residual[0], 0.7962 - 0.6, 1e-12);
+    expectGovernorEquationConsistency(governor, inputs, states, 3e-5);
+}
+TEST(GovernorModelTests, WehgovHandlesGateFeedbackBypassesAndCurvePadding)
+{
+    governors::GovernorWehgov governor;
+    configureWehgov(governor);
+    governor.set("feedback", 1.0);
+    governor.set("tpe", 0.0);
+    governor.set("tp", 0.0);
+    governor.set("td", 0.0);
+    governor.set("kd", 0.0);
+    for (int i = 2; i <= 5; ++i) {
+        governor.set("gate" + std::to_string(i), 1.0);
+        governor.set("flowg" + std::to_string(i), 1.0);
+    }
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.6, 0.55}, fields;
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    std::vector<double> residual(8, 0.0);
+    governor.residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
+    for (double value : residual) {
+        EXPECT_NEAR(value, 0.0, 1e-12);
+    }
+    expectGovernorEquationConsistency(governor, inputs, governor.getStates(), 3e-5);
+    inputs[1] += 0.005;
+    governor.timestep(0.2, inputs, cLocalSolverMode);
+    EXPECT_GT(governor.getStates()[governor.findIndex("gate", cLocalSolverMode)], 0.6);
+    EXPECT_LE(governor.getStates()[governor.findIndex("distribution", cLocalSolverMode)],
+              governor.get("gtmxop") * governor.get("tg") + 1e-12);
+    governors::GovernorWehgov invalid;
+    configureWehgov(invalid);
+    invalid.set("gate2", -1.0);
+    EXPECT_THROW(invalid.dynInitializeA(0.0, 0), InvalidParameterValue);
+}
+TEST(GovernorModelTests, WehgovSolvesPidFeedbackAcrossBothDeadbandBranches)
+{
+    governors::GovernorWehgov governor;
+    configureWehgov(governor);
+    governor.set("feedback", 1.0);
+    governor.set("speeddeadband", 0.01);
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.6, 0.55}, fields;
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    const auto states = governor.getStates();
+    for (double step : {-0.03, 0.0, 0.03}) {
+        SCOPED_TRACE(step);
+        inputs[1] = 0.6 + step;
+        std::vector<double> rates(8, 0.0);
+        governor.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+        // e + 0.05*(2 + 0.1/0.05)*deadzone(e) = step.
+        // Outside the deadband, deadzone(e) = (step - sign(step)*0.01)/1.2.
+        const double error = step == 0.0 ? 0.0 : (step - std::copysign(0.01, step)) / 1.2;
+        EXPECT_NEAR(rates[2], 0.2 * error, 1e-12);
+        EXPECT_NEAR(rates[3], error / 0.05, 1e-12);
+        EXPECT_NEAR(rates[4], 4.0 * error / 0.1, 1e-12);
+        expectGovernorEquationConsistency(governor, inputs, states, 3e-5);
+    }
+}
+
+TEST(GovernorModelTests, Wsieg1BacklashRetainsReversalHistoryAndAnalyticJacobians)
+{
+    governors::GovernorWsieg1 governor;
+    configureWsieg1(governor);
+    governor.set("t1", 0.0);
+    governor.set("t2", 0.0);
+    governor.set("db2", 0.05);
+    for (int i = 1; i <= 8; ++i) {
+        governor.set("k" + std::to_string(i), i == 1 ? 1.0 : 0.0);
+    }
+    for (int i = 1; i <= 5; ++i) {
+        governor.set("gv" + std::to_string(i), 0.25 * (i - 1));
+        governor.set("pgv" + std::to_string(i), 0.25 * (i - 1));
+    }
+    for (int i = 4; i <= 7; ++i) {
+        governor.set("t" + std::to_string(i), 0.0);
+    }
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.6, 0.6}, fields;
+    governor.dynInitializeB(inputs, {0.6}, fields);
+    ASSERT_EQ(governor.rootSize(cLocalSolverMode), 7U);
+    struct Checkpoint {
+        double valve, reference, power;
+        int direction;
+    };
+    // Backlash width is measured on each side of the retained output. A
+    // reversal holds the power until the valve travels through the full 2*DB2 band.
+    const std::array checkpoints{Checkpoint{0.63, 0.65, 0.6, 0},
+                                 Checkpoint{0.68, 0.8, 0.63, 1},
+                                 Checkpoint{0.72, 0.9, 0.67, 1},
+                                 Checkpoint{0.72, 0.5, 0.67, 0},
+                                 Checkpoint{0.70, 0.5, 0.67, 0},
+                                 Checkpoint{0.64, 0.5, 0.67, 0},
+                                 Checkpoint{0.61, 0.5, 0.66, -1},
+                                 Checkpoint{0.57, 0.4, 0.62, -1},
+                                 Checkpoint{0.57, 0.9, 0.62, 0},
+                                 Checkpoint{0.60, 0.9, 0.62, 0},
+                                 Checkpoint{0.69, 0.9, 0.64, 1}};
+    for (const auto& checkpoint : checkpoints) {
+        SCOPED_TRACE(checkpoint.valve);
+        SCOPED_TRACE(checkpoint.reference);
+        auto states = governor.getStates();
+        states[3] = checkpoint.valve;
+        std::vector<double> stateRates(states.size(), 0.0), rates(states.size(), 0.0),
+            output(states.size(), 0.0);
+        inputs[1] = checkpoint.reference;
+        governor.setState(0.0, states.data(), stateRates.data(), cLocalSolverMode);
+        governor.rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
+        governor.algebraicUpdate(inputs, emptyStateData, output.data(), cLocalSolverMode, 1.0);
+        EXPECT_NEAR(output[0], checkpoint.power, 1e-12);
+        governor.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+        EXPECT_NEAR(rates[3],
+                    std::clamp((checkpoint.reference - checkpoint.power) / 0.2, -0.5, 0.5),
+                    1e-12);
+        const auto* memory = governor.getModelDescription().findLocal("held_valve");
+        const auto* direction = governor.getModelDescription().findLocal("backlash_direction");
+        ASSERT_NE(memory, nullptr);
+        ASSERT_NE(direction, nullptr);
+        EXPECT_EQ(std::get<std::int64_t>(direction->value(governor)), checkpoint.direction);
+        const auto savedMemory = memory->value(governor);
+        const auto savedDirection = direction->value(governor);
+        auto jacobianStates = states;
+        const double held = std::get<double>(savedMemory);
+        if (checkpoint.direction == 0 && std::abs(std::abs(states[3] - held) - 0.05) < 1e-6) {
+            // Probe the held branch away from its nondifferentiable contact.
+            jacobianStates[3] += std::copysign(1e-4, held - states[3]);
+        }
+        expectGovernorDaeJacobian(governor, inputs, jacobianStates, 0.7);
+        EXPECT_EQ(memory->value(governor), savedMemory);
+        EXPECT_EQ(direction->value(governor), savedDirection);
+    }
+    const auto saved = ModelFieldSnapshot::capture(governor, FieldSnapshotLevel::LOCAL_STATE);
+    const auto savedStates = governor.getStates();
+    governor.timestep(0.2, {1.0, 0.2, 0.6}, cLocalSolverMode);
+    saved.restore(governor);
+    std::vector<double> stateRates(savedStates.size(), 0.0), output(savedStates.size(), 0.0);
+    governor.setState(0.0, savedStates.data(), stateRates.data(), cLocalSolverMode);
+    governor.algebraicUpdate(inputs, emptyStateData, output.data(), cLocalSolverMode, 1.0);
+    EXPECT_NEAR(output[0], 0.64, 1e-12);
+}
+
+TEST(GovernorModelTests, WehgovInitializesClosesAndRestartsAtZeroFlow)
+{
+    governors::GovernorWehgov governor;
+    configureWehgov(governor);
+    governor.set("gmin", 0.0);
+    governor.set("dturb", 0.0);
+    governor.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.0, 0.0}, fields;
+    governor.setRootOffset(0, cLocalSolverMode);
+    ASSERT_NO_THROW(governor.dynInitializeB(inputs, {0.0}, fields));
+    ASSERT_EQ(governor.rootSize(cLocalSolverMode), 8U);
+    std::vector<double> residual(8, 0.0), roots(8, 0.0);
+    governor.residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
+    for (double value : residual) {
+        EXPECT_DOUBLE_EQ(value, 0.0);
+    }
+    expectGovernorDaeJacobian(governor, inputs, governor.getStates(), 0.7);
+    governor.rootTest(inputs, emptyStateData, roots.data(), cLocalSolverMode);
+    EXPECT_LT(roots.back(), 0.0);
+    inputs[1] = 0.5;
+    governor.timestep(1.0, inputs, cLocalSolverMode);
+    EXPECT_GT(governor.getStates()[6], 0.01);
+    EXPECT_GT(governor.getStates()[7], 0.0);
+    EXPECT_GT(governor.getOutput(), 0.0);
+    inputs[1] = -0.5;
+    governor.timestep(5.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(governor.getStates()[6], 0.0, 1e-12);
+    EXPECT_DOUBLE_EQ(governor.getStates()[7], 0.0);
+    EXPECT_DOUBLE_EQ(governor.getOutput(), 0.0);
+    inputs[1] = 0.5;
+    governor.timestep(8.0, inputs, cLocalSolverMode);
+    EXPECT_GT(governor.getStates()[7], 0.0);
+    EXPECT_GT(governor.getOutput(), 0.0);
+    EXPECT_TRUE(std::ranges::all_of(governor.getStates(),
+                                    [](double value) { return std::isfinite(value); }));
+}
+
+TEST(GovernorModelTests, WehgovIntegratesFastWaterDynamicsAtSmallPositiveGate)
+{
+    governors::GovernorWehgov governor;
+    configureWehgov(governor);
+    governor.set("gmin", 0.0);
+    governor.set("dturb", 0.0);
+    governor.set("ki", 0.0);
+    governor.set("kd", 0.0);
+    governor.set("kp", 0.0);
+    governor.dynInitializeA(0.0, 0);
+    constexpr double gate = 1e-5, initialWater = 0.005, interval = 0.002;
+    IOdata inputs{1.0, gate, gate}, fields;
+    governor.dynInitializeB(inputs, {gate}, fields);
+    auto states = governor.getStates();
+    states[7] = initialWater;
+    std::vector<double> stateRates(8, 0.0);
+    governor.setState(0.0, states.data(), stateRates.data(), cLocalSolverMode);
+    governor.timestep(interval, inputs, cLocalSolverMode);
+    const double response = std::tanh(interval / gate);  // TW=1 in this fixture.
+    const double expected =
+        gate * (initialWater + gate * response) / (gate + initialWater * response);
+    EXPECT_NEAR(governor.getStates()[7], expected, 1e-12);
+    EXPECT_NEAR(governor.getStates()[6], gate, 1e-12);
+    EXPECT_TRUE(std::isfinite(governor.getOutput()));
 }
 
 TEST(GovernorModelTests, IeeeG1AuxiliaryReferencePreservesDefaultAndConvertsUnits)

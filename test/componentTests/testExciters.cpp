@@ -19,6 +19,7 @@
 #include "griddyn/exciters/ExciterESAC1A.h"
 #include "griddyn/exciters/ExciterESAC5A.h"
 #include "griddyn/exciters/ExciterESAC6A.h"
+#include "griddyn/exciters/ExciterESAC8B.h"
 #include "griddyn/exciters/ExciterESST1A.h"
 #include "griddyn/exciters/ExciterESST2A.h"
 #include "griddyn/exciters/ExciterESST3A.h"
@@ -130,7 +131,7 @@ void verifyStabilityCase(ExciterTests& fixture,
             (exciterName == "ieeex3") || (exciterName == "exst2") || (exciterName == "exst2a") ||
             (exciterName == "st6b") || (exciterName == "esst6b") || (exciterName == "st7b") ||
             (exciterName == "esst7b") || (exciterName == "st7c") || (exciterName == "exac1a") ||
-            (exciterName == "bbsex1")) {
+            (exciterName == "bbsex1") || (exciterName == "esac8b")) {
             continue;
         }
         if (std::find(skippedExcters.begin(), skippedExcters.end(), exciterName) !=
@@ -3462,6 +3463,117 @@ TEST_F(ExciterTests, Exst1CouplesToSynchronousGeneratorFamiliesAndHasAnalyticJac
         EXPECT_EQ(runJacobianCheck(gds, cDaeSolverMode, false), 0)
             << "Generator model " << modelName;
     }
+}
+
+namespace {
+void configureEsac8b(exciters::ExciterESAC8B& model)
+{
+    for (const auto& [name, value] : {std::pair{"tr", 0.0},
+                                      {"kp", 10.0},
+                                      {"ki", 3.0},
+                                      {"kd", 1.0},
+                                      {"td", 0.1},
+                                      {"ka", 2.0},
+                                      {"ta", 0.0},
+                                      {"vrmax", 5.0},
+                                      {"vrmin", -5.0},
+                                      {"te", 0.5},
+                                      {"ke", 1.0},
+                                      {"e1", 3.0},
+                                      {"se1", 0.1},
+                                      {"e2", 4.0},
+                                      {"se2", 0.2}}) {
+        model.set(name, value);
+    }
+}
+IOdata esac8bInputs()
+{
+    IOdata inputs(exciterInputCount, 0.0);
+    inputs[exciterVoltageInLocation] = 1.0;
+    inputs[exciterVsetInLocation] = 1.0;
+    inputs[exciterOmegaInLocation] = 1.0;
+    return inputs;
+}
+}  // namespace
+TEST(ExciterModelTests, Esac8bMatchesLegacyPidAndFieldEquations)
+{
+    exciters::ExciterESAC8B model;
+    configureEsac8b(model);
+    model.dynInitializeA(0.0, 0);
+    auto inputs = esac8bInputs();
+    IOdata fields;
+    model.dynInitializeB(inputs, {1.0}, fields);
+    ASSERT_EQ(model.getStates().size(), 6U);
+    std::vector<double> residual(6, 0.0), rates(6, 0.0);
+    model.residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
+    for (double value : residual) {
+        EXPECT_NEAR(value, 0.0, 1e-12);
+    }
+    inputs[exciterVoltageInLocation] = 0.99;
+    model.derivative(inputs, emptyStateData, rates.data(), cLocalSolverMode);
+    EXPECT_NEAR(rates[2], 0.03, 1e-12);
+    EXPECT_NEAR(rates[3], 0.1, 1e-12);
+    EXPECT_NEAR(rates[4], 0.0, 1e-12);  // TA=0 is a direct bounded amplifier.
+    EXPECT_NEAR(rates[5], 0.8, 1e-12);
+    expectExciterDaeJacobian(model, inputs, model.getStates(), 0.7);
+}
+TEST(ExciterModelTests, Esac8bSupportsSaturationAutomaticLimitsAndKe)
+{
+    exciters::ExciterESAC8B model;
+    configureEsac8b(model);
+    model.set("vrmax", 0.0);
+    model.dynInitializeA(0.0, 0);
+    auto inputs = esac8bInputs();
+    IOdata fields;
+    model.dynInitializeB(inputs, {3.0}, fields);
+    EXPECT_NEAR(std::get<double>(
+                    model.getModelDescription().findLocal("vrmax_effective")->value(model)),
+                4.8,
+                1e-12);
+    EXPECT_NEAR(std::get<double>(
+                    model.getModelDescription().findLocal("vrmin_effective")->value(model)),
+                -4.8,
+                1e-12);
+    EXPECT_NEAR(model.getStates()[model.findIndex("vr", cLocalSolverMode)], 3.3, 1e-12);
+    EXPECT_NEAR(model.getStates()[model.findIndex("pidint", cLocalSolverMode)], 1.65, 1e-12);
+    expectExciterDaeJacobian(model, inputs, model.getStates(), 0.7);
+    exciters::ExciterESAC8B automatic;
+    configureEsac8b(automatic);
+    automatic.set("ke", 0.0);
+    automatic.dynInitializeA(0.0, 0);
+    automatic.dynInitializeB(inputs, {1.0}, fields);
+    EXPECT_NEAR(std::get<double>(
+                    automatic.getModelDescription().findLocal("ke_effective")->value(automatic)),
+                0.5,
+                1e-12);
+    EXPECT_NEAR(automatic.getStates()[automatic.findIndex("vr", cLocalSolverMode)], 0.5, 1e-12);
+    EXPECT_THROW(automatic.dynInitializeB(inputs, {0.0}, fields), InvalidParameterValue);
+}
+TEST(ExciterModelTests, Esac8bKeepsUnboundedPidAndLimitsTheRegulator)
+{
+    exciters::ExciterESAC8B model;
+    configureEsac8b(model);
+    model.set("ta", 0.05);
+    model.set("vrmax", 1.0);
+    model.set("vrmin", -1.0);
+    model.dynInitializeA(0.0, 0);
+    auto inputs = esac8bInputs();
+    IOdata fields;
+    model.dynInitializeB(inputs, {0.5}, fields);
+    inputs[exciterVoltageInLocation] = 0.9;
+    model.timestep(0.2, inputs, cLocalSolverMode);
+    EXPECT_NEAR(model.getStates()[model.findIndex("pidint", cLocalSolverMode)], 0.25 + 0.06, 1e-10);
+    EXPECT_LE(model.getStates()[model.findIndex("vr", cLocalSolverMode)], 1.0 + 1e-12);
+    EXPECT_GE(model.getOutput(), 0.0);
+    inputs[exciterVoltageInLocation] = 2.0;
+    model.timestep(2.0, inputs, cLocalSolverMode);
+    EXPECT_GE(model.getOutput(), 0.0);
+    EXPECT_LE(model.getStates()[model.findIndex("vr", cLocalSolverMode)], 1.0 + 1e-12);
+    EXPECT_GE(model.getStates()[model.findIndex("vr", cLocalSolverMode)], -1.0 - 1e-12);
+    exciters::ExciterESAC8B invalid;
+    configureEsac8b(invalid);
+    invalid.set("td", 0.0);
+    EXPECT_THROW(invalid.dynInitializeA(0.0, 0), InvalidParameterValue);
 }
 
 TEST(ExciterModelTests, Ac8bMatchesPidAndRotatingExciterEquations)

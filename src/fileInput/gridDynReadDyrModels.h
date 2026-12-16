@@ -12,20 +12,29 @@
 namespace griddyn {
 class CoreObject;
 class Generator;
+class LoadTemplateManager;
 
 namespace detail {
     Generator*
         findDynamicGenerator(CoreObject* network, std::string_view bus, std::string_view machine);
 
+    /** Build a documented reference profile for an explicit DYD def record.
+     * These profiles are not assertions of PSLF-version default parity.
+     */
+    bool makeControllerReferencePayload(std::string_view modelName, stringVec& payload);
+
     /** Load one normalized DYR-style model record using the existing model loaders.
      *
      * @return true when the model type is recognized; model-specific validation
      *         errors are reported by throwing InvalidParameterValue.
+     * @param loadTemplates When provided, collect IEEL load records for later
+     *        scope resolution instead of immediately assigning their characteristic.
      */
     bool loadDyrModelRecord(CoreObject* parentObject,
                             stringVec& lineTokens,
                             bool disableStabilizers,
                             count_t& zeroGainStabilizers,
-                            bool alignInitialPset = false);
+                            bool alignInitialPset = false,
+                            LoadTemplateManager* loadTemplates = nullptr);
 }  // namespace detail
 }  // namespace griddyn

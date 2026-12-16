@@ -9,6 +9,7 @@
 #include "core/ModelParameter.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <utility>
 
@@ -37,7 +38,7 @@ namespace {
     constexpr index_t bbFeedback = 2;
     constexpr double initialTolerance = 1e-8;
 
-    template<index_t Size>
+    template<std::size_t Size>
     ExciterSignal<Size> voltageError(const IOdata& inputs,
                                      double reference,
                                      const ExciterSignal<Size>& measured,
@@ -54,7 +55,7 @@ namespace {
         return error;
     }
 
-    template<index_t Size>
+    template<std::size_t Size>
     ExciterSignal<Size> lag(const ExciterSignal<Size>& input,
                             const double states[],
                             index_t slot,
@@ -69,7 +70,7 @@ namespace {
         return stored;
     }
 
-    template<index_t Size>
+    template<std::size_t Size>
     ExciterSignal<Size> leadLag(const ExciterSignal<Size>& input,
                                 const double states[],
                                 index_t slot,
@@ -84,7 +85,7 @@ namespace {
         return addSignals(stored, scaleSignal(subtractSignals(input, stored), leadTime / lagTime));
     }
 
-    template<index_t Size>
+    template<std::size_t Size>
     ExciterSignal<Size> regulator(const ExciterSignal<Size>& target,
                                   const double states[],
                                   index_t slot,
@@ -102,7 +103,7 @@ namespace {
         return boundedSignal(stored, minimum, maximum);
     }
 
-    template<index_t Size>
+    template<std::size_t Size>
     ExciterSignal<Size> washout(const ExciterSignal<Size>& source,
                                 const double states[],
                                 index_t slot,
@@ -155,7 +156,7 @@ namespace {
     }
 }  // namespace
 
-ExciterIEET1A::ExciterIEET1A(const std::string& name): ExciterBlockDynamics(name)
+ExciterIEET1A::ExciterIEET1A(const std::string& objName): ExciterBlockDynamics(objName)
 {
     Ka = 200.0;
     Ta = 0.02;
@@ -337,7 +338,7 @@ ExciterFeedbackData ExciterIEET1A::getLimiterFeedback(ExciterFeedbackSignal sign
                         mode);
 }
 
-ExciterEXAC1A::ExciterEXAC1A(const std::string& name): ExciterBlockDynamics(name)
+ExciterEXAC1A::ExciterEXAC1A(const std::string& objName): ExciterBlockDynamics(objName)
 {
     Ka = 400.0;
     Ta = 0.02;
@@ -577,7 +578,7 @@ ExciterFeedbackData ExciterEXAC1A::getLimiterFeedback(ExciterFeedbackSignal sign
                         mode);
 }
 
-ExciterBBSEX1::ExciterBBSEX1(const std::string& name): ExciterBlockDynamics(name)
+ExciterBBSEX1::ExciterBBSEX1(const std::string& objName): ExciterBlockDynamics(objName)
 {
     Ka = 63.0;
     Vrmax = 6.6;

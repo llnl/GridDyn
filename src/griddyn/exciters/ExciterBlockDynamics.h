@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <initializer_list>
 #include <limits>
 #include <string>
@@ -38,7 +39,7 @@ ExciterSignal<N> boundedSignal(const ExciterSignal<N>& signal, double lower, dou
     return boundedSignal(signal, constantSignal<N>(lower), constantSignal<N>(upper));
 }
 /** Equations and optional anti-windup bounds of a block-diagram exciter. */
-template<index_t N>
+template<std::size_t N>
 struct ExciterBlockEvaluation {
     ExciterSignal<N> mOutput;
     std::array<ExciterSignal<N>, N> mRates{};
@@ -48,7 +49,7 @@ struct ExciterBlockEvaluation {
 
     ExciterBlockEvaluation()
     {
-        for (index_t index = 0; index < N; ++index) {
+        for (std::size_t index = 0; index < N; ++index) {
             mLower[index] = constantSignal<N>(-std::numeric_limits<double>::infinity());
             mUpper[index] = constantSignal<N>(std::numeric_limits<double>::infinity());
         }
@@ -59,7 +60,7 @@ struct ExciterBlockEvaluation {
 template<index_t N>
 class ExciterBlockDynamics: public Exciter {
   public:
-    explicit ExciterBlockDynamics(const std::string& name): Exciter(name)
+    explicit ExciterBlockDynamics(const std::string& objName): Exciter(objName)
     {
         m_inputSize = exciterInputCount;
         offsets.local().local.algSize = 1;

@@ -12,13 +12,13 @@ AC8B remains a separate model.
 Counts below exclude the bus, model name, and primary machine ID. The DYD
 reader accepts the same payload after its normal bus/machine header and `:`.
 
-| Model | Fields | Interpretation |
-| --- | ---: | --- |
-| WSIEG1 | 36 | BUS2, ID2, followed by the 34 model parameters below. |
-| WSIEG1 | 34 | Explicit standalone extension; no second machine. |
-| WEHGOV | 50 | Twenty scalars, five gate-flow pairs, ten flow-power pairs. |
-| WEHGOV | 36 | Explicit compact extension with two gate-flow and six flow-power points. |
-| ESAC8B | 15 | Legacy OPAL-RT/PSS/E list; KA precedes TA. |
+| Model     |       Fields | Interpretation                                                                     |
+| --------- | -----------: | ---------------------------------------------------------------------------------- |
+| WSIEG1    |           36 | BUS2, ID2, followed by the 34 model parameters below.                              |
+| WSIEG1    |           34 | Explicit standalone extension; no second machine.                                  |
+| WEHGOV    |           50 | Twenty scalars, five gate-flow pairs, ten flow-power pairs.                        |
+| WEHGOV    |           36 | Explicit compact extension with two gate-flow and six flow-power points.           |
+| ESAC8B    |           15 | Legacy OPAL-RT/PSS/E list; KA precedes TA.                                         |
 | All three | `def` in DYD | Explicit source-backed reference profile; PSLF-version defaults remain unverified. |
 
 `def` must be the entire positional payload and is case-insensitive. DYR
@@ -84,14 +84,14 @@ are rejected. The secondary generator receives the same governor's LP output.
 
 Native defaults follow the OpenIPSL example, with one explicit simplification:
 
-| Parameters | Native defaults |
-| --- | --- |
-| K, T1, T2, T3 | 30.32, 0.5, 1e-8, 0.1 |
-| UO, UC, PMAX, PMIN | 0.4, -0.4, 1.5, 0 |
-| T4, T5, T6, T7 | 0.25, 10, 0.588, **0** |
-| K1..K8 | 0.307, 0, 0, 0.23, 0.2315, 0.2315, 0, 0 |
-| DB1, ERR, DB2, IBLOCK | 0.0006, 0, 0, 0 |
-| GV1..GV5 and PGV1..PGV5 | 0, 0.25, 0.5, 0.75, 2 |
+| Parameters              | Native defaults                         |
+| ----------------------- | --------------------------------------- |
+| K, T1, T2, T3           | 30.32, 0.5, 1e-8, 0.1                   |
+| UO, UC, PMAX, PMIN      | 0.4, -0.4, 1.5, 0                       |
+| T4, T5, T6, T7          | 0.25, 10, 0.588, **0**                  |
+| K1..K8                  | 0.307, 0, 0, 0.23, 0.2315, 0.2315, 0, 0 |
+| DB1, ERR, DB2, IBLOCK   | 0.0006, 0, 0, 0                         |
+| GV1..GV5 and PGV1..PGV5 | 0, 0.25, 0.5, 0.75, 2                   |
 
 OpenIPSL's example T7=1e-8 is replaced by an exact bypass in the constructor
 to avoid excessive explicit substeps. Reader records always override this
@@ -171,15 +171,15 @@ hammer and independent vendor shutdown parity remain outside the validation.
 TPE and TP may be zero bypasses; TD=0 requires KD=0. TDV, TG, and TW must
 remain positive.
 
-| Parameters | Native defaults |
-| --- | --- |
-| FEEDBACK, RPERMGATE, RPERMPE, TPE | 1, 1, 1, 0.5 |
-| KP, KI, KD, TD, TP, TDV, TG | 3, 0.36, 1.5, 0.1, 0.2, 0.2, 0.2 |
-| GTMXOP, GTMXCL, GMAX, GMIN | 0.1, -0.2, 1, 0 |
-| DTURB, TW, SPEEDDEADBAND, DPV, DICN | 0, 0.2, 0, 0, 0.05 |
-| GATE and FLOWG | 0, 0.25, 0.5, 0.75, 1 |
-| FLOWP | 0, 0.2, 0.23, 0.4, 0.6, 0.8, 0.87, 0.9, 0.95, 1 |
-| PMECH | 0, 0, 0.05, 0.35, 0.66, 0.82, 0.85, 0.86, 0.88, 0.9 |
+| Parameters                          | Native defaults                                     |
+| ----------------------------------- | --------------------------------------------------- |
+| FEEDBACK, RPERMGATE, RPERMPE, TPE   | 1, 1, 1, 0.5                                        |
+| KP, KI, KD, TD, TP, TDV, TG         | 3, 0.36, 1.5, 0.1, 0.2, 0.2, 0.2                    |
+| GTMXOP, GTMXCL, GMAX, GMIN          | 0.1, -0.2, 1, 0                                     |
+| DTURB, TW, SPEEDDEADBAND, DPV, DICN | 0, 0.2, 0, 0, 0.05                                  |
+| GATE and FLOWG                      | 0, 0.25, 0.5, 0.75, 1                               |
+| FLOWP                               | 0, 0.2, 0.23, 0.4, 0.6, 0.8, 0.87, 0.9, 0.95, 1     |
+| PMECH                               | 0, 0, 0.05, 0.35, 0.66, 0.82, 0.85, 0.86, 0.88, 0.9 |
 
 These full-curve defaults come from the OpenIPSL governor base class and
 are also used for the explicit DYD `def` reference profile.
@@ -196,12 +196,12 @@ nonnegative field integrator. It does not introduce AC8B's PID-output limits
 or rotating-exciter rectifier. A 21-field list under the ESAC8B name is
 rejected; it is not default-filled or interpreted as AC8B.
 
-| Parameters | Native defaults from OPAL-RT |
-| --- | --- |
-| TR, KP, KI, KD, TD | 0.02, 100, 0.8, 0.8, 1 |
-| KA, TA, VRMAX, VRMIN | 100, 0.5, 9, -5 |
-| TE, KE | 0.08, 0.5 |
-| E1, SE1, E2, SE2 | 4, 0.4, 5, 0.5 |
+| Parameters           | Native defaults from OPAL-RT |
+| -------------------- | ---------------------------- |
+| TR, KP, KI, KD, TD   | 0.02, 100, 0.8, 0.8, 1       |
+| KA, TA, VRMAX, VRMIN | 100, 0.5, 9, -5              |
+| TE, KE               | 0.08, 0.5                    |
+| E1, SE1, E2, SE2     | 4, 0.4, 5, 0.5               |
 
 Explicit DYD `def` uses this OPAL-RT profile. The reader warns that it is
 a reference example and that PSLF-version defaults and trajectories are

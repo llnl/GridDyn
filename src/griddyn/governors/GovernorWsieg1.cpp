@@ -209,11 +209,11 @@ GovernorWsieg1::Evaluation GovernorWsieg1::evaluateBlocks(const IOdata& inputs,
     using namespace detail;
     Evaluation result;
     auto deviation = constant<6>(1.0) - input<6>(inputs, 0);
-    if (std::abs(deviation.mValue) < db1) {
+    if (std::abs(deviation.value) < db1) {
         deviation = constant<6>(0.0);
     } else {
         const double step = errorStep == 0.0 ? db1 : errorStep;
-        deviation = deviation - constant<6>(std::copysign(step, deviation.mValue));
+        deviation = deviation - constant<6>(std::copysign(step, deviation.value));
     }
     auto speed = K * deviation;
     if (T1 > 0.0) {
@@ -252,17 +252,17 @@ GovernorWsieg1::Signal GovernorWsieg1::backlash(const Signal& valve) const
         return valve - constant<6>(backlashDirection * db2);
     }
     // Trial residual/Jacobian evaluations never alter retained history.
-    if (valve.mValue > heldValve + db2) {
+    if (valve.value > heldValve + db2) {
         return valve - constant<6>(db2);
     }
-    if (valve.mValue < heldValve - db2) {
+    if (valve.value < heldValve - db2) {
         return valve + constant<6>(db2);
     }
     return constant<6>(heldValve);
 }
 double GovernorWsieg1::valveVelocity(const Evaluation& result, double valve) const
 {
-    const double rate = result.mRate[1].mValue;
+    const double rate = result.mRate[1].value;
     return (valve >= Pmax && rate > 0.0) || (valve <= Pmin && rate < 0.0) ? 0.0 : rate;
 }
 void GovernorWsieg1::rootTest(const IOdata& inputs,
@@ -308,7 +308,7 @@ ChangeCode GovernorWsieg1::rootCheck(const IOdata& inputs,
     const double rate = valveVelocity(result, valve);
     const auto previous = backlashDirection;
     const double previousHeld = heldValve;
-    heldValve = backlash(detail::constant<6>(valve)).mValue;
+    heldValve = backlash(detail::constant<6>(valve)).value;
     constexpr double margin = 1e-8;
     if (backlashDirection != 0 && (backlashDirection * rate < -margin || rate == 0.0)) {
         backlashDirection = 0;

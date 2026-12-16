@@ -195,9 +195,9 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     const auto gateState = stored(5);
     // The lower-bound derivative follows an opening trial, including restart
     // from a closed gate. The upper bound uses the saturated branch.
-    const auto position = gateState.mValue < gateMin ? constant<7>(gateMin) :
-        gateState.mValue >= gateMax                  ? constant<7>(gateMax) :
-                                                       gateState;
+    const auto position = gateState.value < gateMin ? constant<7>(gateMin) :
+        gateState.value >= gateMax                  ? constant<7>(gateMax) :
+                                                      gateState;
     auto error = reference - speed;
     const double derivativeGain = td > 0.0 ? kd / td : 0.0;
     if (feedback == 0.0) {
@@ -205,7 +205,7 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     } else {
         // Solve the PID-output droop's instantaneous proportional/derivative feedback.
         const auto free = error - rGate * (stored(1) - derivativeGain * stored(2));
-        const double sign = free.mValue > speedBand ? 1.0 : free.mValue < -speedBand ? -1.0 : 0.0;
+        const double sign = free.value > speedBand ? 1.0 : free.value < -speedBand ? -1.0 : 0.0;
         if (sign != 0.0 || speedBand == 0.0) {
             const double gain = kp + derivativeGain;
             error = (1.0 / (1.0 + rGate * gain)) *
@@ -216,9 +216,9 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     }
     if (speedBand == 0.0) {
         // A zero-width deadband is an exact bypass, including its derivative at zero.
-    } else if (error.mValue > speedBand) {
+    } else if (error.value > speedBand) {
         error = error - constant<7>(speedBand);
-    } else if (error.mValue < -speedBand) {
+    } else if (error.value < -speedBand) {
         error = error + constant<7>(speedBand);
     } else {
         error = constant<7>(0.0);
@@ -254,7 +254,7 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
         return result;
     }
     // Keep open-branch Newton trials finite until the closure root is processed.
-    const auto denominator = gateWater.mValue < minimumFlow ? constant<7>(minimumFlow) : gateWater;
+    const auto denominator = gateWater.value < minimumFlow ? constant<7>(minimumFlow) : gateWater;
     const auto ratio = quotient(water, denominator);
     const auto head = product(ratio, ratio);
     result.mRate[6] = (1.0 / tWater) * (constant<7>(1.0) - head);
@@ -312,8 +312,8 @@ void GovernorWehgov::advanceStates(const IOdata& inputs, double states[], double
         const auto result = evaluateBlocks(inputs, trial);
         GovernorEvaluation<7> rates;
         for (index_t j = 0; j < 6; ++j) {
-            rates.mRate[j] = ((trial[j] >= result.mUpper[j] && result.mRate[j].mValue > 0.0) ||
-                              (trial[j] <= result.mLower[j] && result.mRate[j].mValue < 0.0)) ?
+            rates.mRate[j] = ((trial[j] >= result.mUpper[j] && result.mRate[j].value > 0.0) ||
+                              (trial[j] <= result.mLower[j] && result.mRate[j].value < 0.0)) ?
                 constant<7>(0.0) :
                 result.mRate[j];
         }

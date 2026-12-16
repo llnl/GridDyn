@@ -76,40 +76,38 @@ class GovernorCurve {
     template<std::size_t N>
     GovernorSignal<N> apply(const GovernorSignal<N>& x) const
     {
-        const auto [value, slope] = evaluate(x.mValue);
-        return constant<N>(value - slope * x.mValue) + slope * x;
+        const auto [value, slope] = evaluate(x.value);
+        return constant<N>(value - slope * x.value) + slope * x;
     }
 };
 template<std::size_t N>
 GovernorSignal<N> product(const GovernorSignal<N>& a, const GovernorSignal<N>& b)
 {
-    auto result = constant<N>(a.mValue * b.mValue);
+    auto result = constant<N>(a.value * b.value);
     for (std::size_t i = 0; i < N; ++i) {
-        result.mStateGradient[i] = a.mStateGradient[i] * b.mValue + b.mStateGradient[i] * a.mValue;
+        result.state[i] = a.state[i] * b.value + b.state[i] * a.value;
     }
     for (std::size_t i = 0; i < 3; ++i) {
-        result.mInputGradient[i] = a.mInputGradient[i] * b.mValue + b.mInputGradient[i] * a.mValue;
+        result.input[i] = a.input[i] * b.value + b.input[i] * a.value;
     }
     return result;
 }
 template<std::size_t N>
 GovernorSignal<N> quotient(const GovernorSignal<N>& a, const GovernorSignal<N>& b)
 {
-    if (b.mValue <= 1e-8) {
+    if (b.value <= 1e-8) {
         throw InvalidParameterValue("hydro governor requires positive gate flow");
     }
-    auto result = constant<N>(a.mValue / b.mValue);
+    auto result = constant<N>(a.value / b.value);
     for (std::size_t i = 0; i < N; ++i) {
-        result.mStateGradient[i] =
-            (a.mStateGradient[i] - result.mValue * b.mStateGradient[i]) / b.mValue;
+        result.state[i] = (a.state[i] - result.value * b.state[i]) / b.value;
     }
     for (std::size_t i = 0; i < 3; ++i) {
-        result.mInputGradient[i] =
-            (a.mInputGradient[i] - result.mValue * b.mInputGradient[i]) / b.mValue;
+        result.input[i] = (a.input[i] - result.value * b.input[i]) / b.value;
     }
     return result;
 }
-template<std::size_t N, std::size_t O>
+template<index_t N, index_t O>
 struct GovernorBlockEvaluation {
     std::array<GovernorSignal<N>, O> mOutput{};
     std::array<GovernorSignal<N>, N> mRate{};
@@ -121,7 +119,7 @@ struct GovernorBlockEvaluation {
     }
 };
 /** Common DAE, analytic Jacobian, limiter roots and RK4 for governor diagrams. */
-template<std::size_t N, std::size_t O = 1>
+template<index_t N, index_t O = 1>
 class GovernorBlockDynamics: public Governor {
   public:
     explicit GovernorBlockDynamics(const std::string& name): Governor(name)
@@ -146,12 +144,12 @@ class GovernorBlockDynamics: public Governor {
         const auto result = constrained(inputs, loc.diffStateLoc);
         if (hasAlgebraic(mode)) {
             for (index_t i = 0; i < O; ++i) {
-                loc.destLoc[i] = result.mOutput[i].mValue - loc.algStateLoc[i];
+                loc.destLoc[i] = result.mOutput[i].value - loc.algStateLoc[i];
             }
         }
         if (hasDifferential(mode)) {
             for (index_t i = 0; i < N; ++i) {
-                loc.destDiffLoc[i] = result.mRate[i].mValue - loc.dstateLoc[i];
+                loc.destDiffLoc[i] = result.mRate[i].value - loc.dstateLoc[i];
             }
         }
     }
@@ -166,7 +164,7 @@ class GovernorBlockDynamics: public Governor {
         const auto loc = offsets.getLocations(data, out, mode, this);
         const auto result = constrained(inputs, loc.diffStateLoc);
         for (index_t i = 0; i < N; ++i) {
-            loc.destDiffLoc[i] = result.mRate[i].mValue;
+            loc.destDiffLoc[i] = result.mRate[i].value;
         }
     }
     void algebraicUpdate(const IOdata& inputs,
@@ -181,7 +179,7 @@ class GovernorBlockDynamics: public Governor {
         const auto loc = offsets.getLocations(data, out, mode, this);
         const auto result = evaluateBlocks(inputs, loc.diffStateLoc);
         for (index_t i = 0; i < O; ++i) {
-            loc.destLoc[i] = result.mOutput[i].mValue;
+            loc.destLoc[i] = result.mOutput[i].value;
         }
     }
     void jacobianElements(const IOdata& inputs,
@@ -195,14 +193,16 @@ class GovernorBlockDynamics: public Governor {
         const auto write = [&](index_t row, const GovernorSignal<N>& signal) {
             if (!isAlgebraicOnly(mode)) {
                 for (index_t col = 0; col < N; ++col) {
-                    if (signal.mStateGradient[col] != 0.0) {
-                        matrix.assign(row, loc.diffOffset + col, signal.mStateGradient[col]);
+                    if (signal.state[col] != 0.0) {
+                        matrix.assign(row, loc.diffOffset + col, signal.state[col]);
                     }
                 }
             }
-            for (index_t col = 0; col < std::min<std::size_t>(3, inputLocs.size()); ++col) {
-                if (signal.mInputGradient[col] != 0.0) {
-                    matrix.assignCheckCol(row, inputLocs[col], signal.mInputGradient[col]);
+            const auto inputCount =
+                static_cast<index_t>(std::min<std::size_t>(3, inputLocs.size()));
+            for (index_t col = 0; col < inputCount; ++col) {
+                if (signal.input[col] != 0.0) {
+                    matrix.assignCheckCol(row, inputLocs[col], signal.input[col]);
                 }
             }
         };
@@ -232,7 +232,7 @@ class GovernorBlockDynamics: public Governor {
         }
         for (index_t i = 0; i < N; ++i) {
             roots[root + i] = directions[i] != 0 ?
-                directions[i] * result.mRate[i].mValue + 1e-8 :
+                directions[i] * result.mRate[i].value + 1e-8 :
                 std::min(loc.diffStateLoc[i] - result.mLower[i],
                          result.mUpper[i] - loc.diffStateLoc[i]) +
                     1e-8;
@@ -258,7 +258,7 @@ class GovernorBlockDynamics: public Governor {
         bool changed = false;
         for (index_t i = 0; i < N; ++i) {
             const auto previous = directions[i];
-            const auto rate = result.mRate[i].mValue;
+            const auto rate = result.mRate[i].value;
             if ((previous > 0 && (rate < -1e-8 || loc.diffStateLoc[i] < result.mUpper[i] - 1e-8)) ||
                 (previous < 0 && (rate > 1e-8 || loc.diffStateLoc[i] > result.mLower[i] + 1e-8))) {
                 directions[i] = 0;
@@ -303,7 +303,7 @@ class GovernorBlockDynamics: public Governor {
         rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
         const auto result = evaluateBlocks(inputs, states);
         for (index_t i = 0; i < O; ++i) {
-            m_state[i] = result.mOutput[i].mValue;
+            m_state[i] = result.mOutput[i].value;
         }
         prevTime = time;
     }
@@ -319,8 +319,8 @@ class GovernorBlockDynamics: public Governor {
             const auto result = evaluateBlocks(inputs, trial);
             GovernorEvaluation<N> rate;
             for (index_t j = 0; j < N; ++j) {
-                rate.mRate[j] = ((trial[j] >= result.mUpper[j] && result.mRate[j].mValue > 0.0) ||
-                                 (trial[j] <= result.mLower[j] && result.mRate[j].mValue < 0.0)) ?
+                rate.mRate[j] = ((trial[j] >= result.mUpper[j] && result.mRate[j].value > 0.0) ||
+                                 (trial[j] <= result.mLower[j] && result.mRate[j].value < 0.0)) ?
                     constant<N>(0.0) :
                     result.mRate[j];
             }
@@ -342,12 +342,12 @@ class GovernorBlockDynamics: public Governor {
             }
         }
         for (const auto& rate : result.mRate) {
-            if (!std::isfinite(rate.mValue)) {
+            if (!std::isfinite(rate.value)) {
                 throw InvalidParameterValue("nonfinite governor initial rate");
             }
         }
         for (index_t i = 0; i < O; ++i) {
-            m_state[i] = result.mOutput[i].mValue;
+            m_state[i] = result.mOutput[i].value;
         }
         rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
         std::fill(m_dstate_dt.begin(), m_dstate_dt.end(), 0.0);

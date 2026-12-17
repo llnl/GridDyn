@@ -15,7 +15,9 @@
 #include "griddyn/comms/ControlMessage.h"
 #include "griddyn/comms/SchedulerMessage.h"
 #include "griddyn/controllers/Scheduler.h"
+#include "griddyn/links/AcLine.h"
 #include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/primary/AcBus.h"
 #include "griddyn/relays/Breaker.h"
 #include "griddyn/relays/BusRelay.h"
 #include "griddyn/relays/ControlRelay.h"
@@ -47,6 +49,91 @@
 using namespace griddyn;
 
 class RelayTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(ProtectionRelayTests, BreakerClearsSustainedOverloadAndReclosesAfterTheDelay)
+{
+    AcBus sending;
+    AcBus receiving;
+    AcLine line(0.01, 0.1);
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    relays::Breaker breaker;
+    breaker.setSource(&line);
+    breaker.setSink(&line);
+    breaker.set("terminal", 2.0);
+    breaker.set("limit", 0.5, units::puA);
+    breaker.set("minclearingtime", 0.125);
+    breaker.set("reclosetime", 0.5);
+    breaker.set("reclosetime2", 1.0);
+    breaker.set("maxrecloseattempts", 2.0);
+    breaker.dynInitializeA(0.0, 0);
+
+    receiving.setVoltageAngle(1.0, -0.1);
+    line.updateLocalCache();
+    ASSERT_TRUE(breaker.checkCondition(0));
+    breaker.updateA(1.0);
+    EXPECT_EQ(breaker.getConditionStatus(0), Relay::ConditionStatus::DISABLED);
+    EXPECT_DOUBLE_EQ(breaker.getNextUpdateTime(), 1.125);
+    EXPECT_FALSE(line.switchTest());
+
+    receiving.setVoltageAngle(1.0, 0.0);
+    line.updateLocalCache();
+    breaker.updateA(1.125);
+    EXPECT_FALSE(line.switchTest());
+    EXPECT_EQ(breaker.getConditionStatus(0), Relay::ConditionStatus::ACTIVE);
+
+    receiving.setVoltageAngle(1.0, -0.1);
+    line.updateLocalCache();
+    breaker.updateA(2.0);
+    breaker.updateA(2.125);
+    EXPECT_FALSE(line.switchTest(1));
+    EXPECT_TRUE(line.switchTest(2));
+    EXPECT_DOUBLE_EQ(breaker.getNextUpdateTime(), 2.625);
+
+    receiving.setVoltageAngle(1.0, 0.0);
+    breaker.updateA(2.5);
+    EXPECT_TRUE(line.switchTest(2));
+    breaker.updateA(2.625);
+    EXPECT_FALSE(line.switchTest());
+    EXPECT_EQ(breaker.getConditionStatus(0), Relay::ConditionStatus::ACTIVE);
+}
+
+TEST(ProtectionRelayTests, FuseTripsOnlyTheConfiguredTerminalOnSustainedOvercurrent)
+{
+    AcBus sending;
+    AcBus receiving;
+    AcLine line(0.01, 0.1);
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    relays::Fuse fuse;
+    fuse.setSource(&line);
+    fuse.setSink(&line);
+    fuse.set("terminal", 1.0);
+    fuse.set("limit", 0.5, units::puA);
+    fuse.set("i2t", 0.02);
+    fuse.set("minblowtime", 0.125);
+    EXPECT_THROW(fuse.set("minblowtime", 0.0), InvalidParameterValue);
+    fuse.dynInitializeA(0.0, 0);
+    EXPECT_EQ(fuse.localStateSizes(cDaeSolverMode).diffSize, 1);
+    EXPECT_EQ(fuse.localStateSizes(cPflowSolverMode).diffSize, 0);
+    EXPECT_GT(fuse.localJacobianCount(cDaeSolverMode), 0);
+
+    fuse.updateA(0.5);
+    EXPECT_FALSE(line.switchTest());
+    receiving.setVoltageAngle(1.0, -0.1);
+    line.updateLocalCache();
+    ASSERT_TRUE(fuse.checkCondition(0));
+    fuse.updateA(1.0);
+    EXPECT_FALSE(line.switchTest());
+    EXPECT_DOUBLE_EQ(fuse.getNextUpdateTime(), 1.125);
+    fuse.updateA(1.125);
+    EXPECT_TRUE(line.switchTest(1));
+    EXPECT_FALSE(line.switchTest(2));
+    EXPECT_EQ(fuse.getConditionStatus(1), Relay::ConditionStatus::DISABLED);
+    EXPECT_EQ(fuse.getConditionStatus(2), Relay::ConditionStatus::DISABLED);
+    fuse.updateA(2.0);
+    EXPECT_TRUE(line.switchTest(1));
+}
 
 TEST(ControlMessagePayloadTests, RoundTripsSetAndGetRequests)
 {

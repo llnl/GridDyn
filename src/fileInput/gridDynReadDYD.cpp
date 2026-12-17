@@ -1078,9 +1078,12 @@ namespace {
             stringVec referenceParameters;
             if (detail::makeControllerReferencePayload(canonicalModelName, referenceParameters)) {
                 payload.mPositional = std::move(referenceParameters);
-                const auto profile = canonicalModelName == "esac8b" ? "OPAL-RT ESAC8B" :
-                    canonicalModelName == "wsieg1" ? "OpenIPSL WSIEG1 HP (LP fractions zero)" :
-                                                     "OpenIPSL WEHGOV full-curve";
+                std::string_view profile = "OpenIPSL WEHGOV full-curve";
+                if (canonicalModelName == "esac8b") {
+                    profile = "OPAL-RT ESAC8B";
+                } else if (canonicalModelName == "wsieg1") {
+                    profile = "OpenIPSL WSIEG1 HP (LP fractions zero)";
+                }
                 logging::warning(
                     context.mParentObject,
                     "{}:{} {} def record uses the documented {} reference profile; PSLF-version defaults and trajectories are unverified",

@@ -40,6 +40,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   derivatives.
 - Fixed WSIEG1/WEHGOV integration with the shared signal API after merging,
   including signed/unsigned loop comparisons rejected by Clang under `-Werror`.
+- Fixed missing standard-library includes and namespace imports flagged by
+  cpplint in the shared governor dynamics and WSIEG1/WEHGOV/ESAC8B models.
+- Fixed clang-tidy findings in controller readers, equations, factory
+  registration, and regression fixtures, with explicit index conversions,
+  arithmetic grouping, const declarations, and named checkpoint fields.
 
 ## [0.13.0] - 2026-10-10
 

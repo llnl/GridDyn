@@ -150,8 +150,8 @@ TEST(ControllerVariantReaderTests, BindsWsieg1CrossCompoundMachineByStringId)
     simulation->add(bus);
     auto tokens = gmlc::utilities::stringOps::splitline(wsieg1Parameters, ' ');
     ASSERT_EQ(tokens.size(), 34U);
-    for (std::size_t i : {9U, 10U, 12U, 13U, 15U, 16U, 18U, 19U}) {
-        tokens[i] = "0";
+    for (std::size_t index : {9U, 10U, 12U, 13U, 15U, 16U, 18U, 19U}) {
+        tokens[index] = "0";
     }
     tokens[9] = "0.6";
     tokens[10] = "0.4";
@@ -400,7 +400,8 @@ TEST(ControllerVariantReaderTests, ImportsAllAesoControllerRecordsWhenAvailable)
     }
     std::ifstream input(source);
     ASSERT_TRUE(input.is_open());
-    std::string line, record;
+    std::string line;
+    std::string record;
     std::array<unsigned, 3> counts{};
     while (std::getline(input, line)) {
         auto trimmed = line;
@@ -411,7 +412,7 @@ TEST(ControllerVariantReaderTests, ImportsAllAesoControllerRecordsWhenAvailable)
             continue;
         }
         record += line + '\n';
-        if (line.find('/') == std::string::npos) {
+        if (!line.contains('/')) {
             continue;
         }
         const auto tokens = gmlc::utilities::stringOps::splitlineQuotes(

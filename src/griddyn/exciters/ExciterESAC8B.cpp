@@ -7,7 +7,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <string>
+#include <string_view>
+#include <utility>
 
 namespace griddyn::exciters {
 ExciterESAC8B::ExciterESAC8B(const std::string& name): ExciterBlockDynamics(name)
@@ -111,7 +115,7 @@ void ExciterESAC8B::validateParameters()
         if (std::abs(1.0 - ratio) < 1e-12) {
             throw InvalidParameterValue("ESAC8B saturation points are singular");
         }
-        saturationA = (E1 - ratio * E2) / (1.0 - ratio);
+        saturationA = (E1 - (ratio * E2)) / (1.0 - ratio);
         saturationB = E2 * Se2 / ((E2 - saturationA) * (E2 - saturationA));
     }
 }
@@ -122,12 +126,19 @@ std::pair<double, double> ExciterESAC8B::saturation(double field) const
     }
     const double distance = field - saturationA;
     return {saturationB * distance * distance / field,
-            saturationB * (1.0 - saturationA * saturationA / (field * field))};
+            saturationB * (1.0 - ((saturationA * saturationA) / (field * field)))};
 }
 ExciterESAC8B::Evaluation ExciterESAC8B::evaluateBlocks(const IOdata& inputs,
                                                         const double states[]) const
 {
-    using namespace detail;
+    using detail::addSignals;
+    using detail::applyFunction;
+    using detail::boundedSignal;
+    using detail::constantSignal;
+    using detail::inputSignal;
+    using detail::scaleSignal;
+    using detail::stateSignal;
+    using detail::subtractSignals;
     Evaluation result;
     const auto stored = [&](index_t slot) { return stateSignal<5>(states[slot], slot); };
     const auto measured = Tr == 0.0 ? inputSignal<5>(inputs, exciterVoltageInLocation) : stored(0);
@@ -160,7 +171,7 @@ ExciterESAC8B::Evaluation ExciterESAC8B::evaluateBlocks(const IOdata& inputs,
     const auto [sat, slope] = saturation(field.value);
     const auto feedback = applyFunction(field,
                                         (effectiveKe + sat) * field.value,
-                                        effectiveKe + sat + field.value * slope);
+                                        effectiveKe + sat + (field.value * slope));
     result.mRates[4] = scaleSignal(subtractSignals(regulator, feedback), 1.0 / Te);
     result.mLower[4] = constantSignal<5>(0.0);
     result.mOutput = boundedSignal(field, 0.0, std::numeric_limits<double>::infinity());
@@ -183,7 +194,7 @@ void ExciterESAC8B::dynObjectInitializeB(const IOdata& inputs,
         if (field == 0.0) {
             throw InvalidParameterValue("ESAC8B automatic KE requires positive initial field");
         }
-        effectiveKe = effectiveVrmax / (10.0 * field) - sat;
+        effectiveKe = (effectiveVrmax / (10.0 * field)) - sat;
     }
     const double regulator = (effectiveKe + sat) * field;
     if (regulator < effectiveVrmin ||
@@ -204,7 +215,7 @@ double ExciterESAC8B::explicitStepLimit() const
 {
     return stepLimit({Tr, Td, Ta, Te});
 }
-bool ExciterESAC8B::supportsLimiterSignal(ExciterLimiterSignal) const
+bool ExciterESAC8B::supportsLimiterSignal(ExciterLimiterSignal /*signal*/) const
 {
     return true;
 }
@@ -213,9 +224,9 @@ bool ExciterESAC8B::providesLimiterFeedback(ExciterFeedbackSignal signal) const
     return signal == ExciterFeedbackSignal::STABILIZING;
 }
 ExciterFeedbackData ExciterESAC8B::getLimiterFeedback(ExciterFeedbackSignal signal,
-                                                      const IOdata&,
-                                                      const StateData&,
-                                                      const SolverMode&) const
+                                                      const IOdata& /*inputs*/,
+                                                      const StateData& /*stateData*/,
+                                                      const SolverMode& /*mode*/) const
 {
     if (!providesLimiterFeedback(signal)) {
         return {};

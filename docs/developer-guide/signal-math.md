@@ -86,6 +86,17 @@ are separate from the scalar signal members. Update every value and gradient
 access in equations, Jacobians, limiter roots, and explicit integration when
 adopting a helper alias.
 
+Include the standard-library headers used directly by each file. Import
+governor and exciter equation helpers with specific declarations such as
+`using detail::constant;` and `using detail::constantSignal;` to satisfy the
+repository's namespace lint rule.
+
+Use descriptive local names and explicit arithmetic grouping in scalar
+equations. When expanding nested selectors into branches, preserve their
+comparison operators: equality determines the active derivative branch.
+Regression fixtures should declare variables separately and initialize
+checkpoint fields by name so their retained-state expectations remain clear.
+
 Use consistent index types for loop bounds. `GovernorBlockDynamics` uses
 `index_t` dimensions for solver-index loops and converts its input count only
 after bounding it to three. For container-size loops, use `std::size_t` or a

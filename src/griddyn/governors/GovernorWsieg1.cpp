@@ -4,7 +4,15 @@
 
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <numeric>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace griddyn::governors {
 GovernorWsieg1::GovernorWsieg1(const std::string& name): GovernorBlockDynamics(name)
@@ -109,9 +117,9 @@ void GovernorWsieg1::validateParameters()
                             errorStep,
                             db2,
                             blocking};
-    if (std::ranges::any_of(values, [](double v) { return !std::isfinite(v); }) || K < 0 ||
+    if (std::ranges::any_of(values, [](double value) { return !std::isfinite(value); }) || K < 0 ||
         T1 < 0 || T2 < 0 || T3 <= 0 || (T1 == 0 && T2 != 0) ||
-        (Pmax < Pmin && !(Pmax == 0.0 && (blocking == 2 || blocking == 3))) || opening < 0 ||
+        (Pmax < Pmin && (Pmax != 0.0 || (blocking != 2 && blocking != 3))) || opening < 0 ||
         closing > 0 || opening <= closing || db1 < 0 || errorStep < 0 || db2 < 0 || blocking < 0 ||
         blocking > 3 || blocking != std::floor(blocking)) {
         throw InvalidParameterValue("WSIEG1 gains, time constants, limits, or Iblock");
@@ -119,16 +127,18 @@ void GovernorWsieg1::validateParameters()
     if (db1 == 0.0 && errorStep != 0.0) {
         throw InvalidParameterValue("WSIEG1 nonzero ERR requires a positive DB1");
     }
-    if (std::ranges::any_of(time, [](double v) { return !std::isfinite(v) || v < 0; }) ||
-        std::ranges::any_of(fraction, [](double v) { return !std::isfinite(v) || v < 0; }) ||
+    if (std::ranges::any_of(time,
+                            [](double value) { return !std::isfinite(value) || value < 0; }) ||
+        std::ranges::any_of(fraction,
+                            [](double value) { return !std::isfinite(value) || value < 0; }) ||
         std::accumulate(fraction.begin(), fraction.end(), 0.0) <= 0.0) {
         throw InvalidParameterValue("WSIEG1 turbine times or fractions");
     }
     valveCurve.configure(gate, power, true);
 }
-void GovernorWsieg1::dynObjectInitializeA(CoreTime t, std::uint32_t flags)
+void GovernorWsieg1::dynObjectInitializeA(CoreTime initialTime, std::uint32_t flags)
 {
-    initializeBlocks(t, flags);
+    initializeBlocks(initialTime, flags);
     validateParameters();
     initialized = false;
     backlashDirection = 0;
@@ -147,8 +157,8 @@ void GovernorWsieg1::dynObjectInitializeB(const IOdata& inputs,
     bool set = false;
     for (index_t branch = 0; branch < 2; ++branch) {
         double sum = 0.0;
-        for (index_t i = branch; i < 8; i += 2) {
-            sum += fraction[i];
+        for (index_t index = branch; index < 8; index += 2) {
+            sum += fraction[index];
         }
         if (!targetSet[branch]) {
             continue;
@@ -206,7 +216,10 @@ bool GovernorWsieg1::setOutputInitializationTarget(index_t output, double target
 GovernorWsieg1::Evaluation GovernorWsieg1::evaluateBlocks(const IOdata& inputs,
                                                           const double states[]) const
 {
-    using namespace detail;
+    using detail::clamp;
+    using detail::constant;
+    using detail::input;
+    using detail::state;
     Evaluation result;
     auto deviation = constant<6>(1.0) - input<6>(inputs, 0);
     if (std::abs(deviation.value) < db1) {
@@ -231,20 +244,21 @@ GovernorWsieg1::Evaluation GovernorWsieg1::evaluateBlocks(const IOdata& inputs,
     result.mLower[1] = Pmin;
     result.mUpper[1] = Pmax;
     auto stageInput = valveCurve.apply(effectiveValve);
-    for (index_t i = 0; i < 4; ++i) {
-        if (time[i] > 0.0) {
-            const auto lag = state<6>(states[2 + i], 2 + i);
-            result.mRate[2 + i] = (1.0 / time[i]) * (stageInput - lag);
+    for (std::size_t stage = 0; stage < time.size(); ++stage) {
+        if (time[stage] > 0.0) {
+            const auto slot = static_cast<index_t>(2 + stage);
+            const auto lag = state<6>(states[slot], slot);
+            result.mRate[slot] = (1.0 / time[stage]) * (stageInput - lag);
             stageInput = lag;
         }
-        result.mOutput[0] = result.mOutput[0] + fraction[2 * i] * stageInput;
-        result.mOutput[1] = result.mOutput[1] + fraction[2 * i + 1] * stageInput;
+        result.mOutput[0] = result.mOutput[0] + fraction[2 * stage] * stageInput;
+        result.mOutput[1] = result.mOutput[1] + fraction[(2 * stage) + 1] * stageInput;
     }
     return result;
 }
 GovernorWsieg1::Signal GovernorWsieg1::backlash(const Signal& valve) const
 {
-    using namespace detail;
+    using detail::constant;
     if (db2 == 0.0) {
         return valve;
     }
@@ -280,12 +294,13 @@ void GovernorWsieg1::rootTest(const IOdata& inputs,
         return;
     }
     const auto loc = offsets.getLocations(data, mode, this);
-    const double valve = std::clamp(loc.diffStateLoc[1], double(Pmin), double(Pmax));
+    const double valve =
+        std::clamp(loc.diffStateLoc[1], static_cast<double>(Pmin), static_cast<double>(Pmax));
     const auto result = evaluateBlocks(inputs, loc.diffStateLoc);
     const double rate = valveVelocity(result, valve);
     constexpr double margin = 1e-8;
     if (backlashDirection != 0) {
-        roots[root + 6] = backlashDirection * rate + margin;
+        roots[root + 6] = (backlashDirection * rate) + margin;
     } else {
         const double displacement = valve - heldValve;
         if (std::abs(displacement) < db2 || displacement * rate > 0.0) {
@@ -303,7 +318,8 @@ ChangeCode GovernorWsieg1::rootCheck(const IOdata& inputs,
         return baseChange;
     }
     const auto loc = offsets.getLocations(data, mode, this);
-    const double valve = std::clamp(loc.diffStateLoc[1], double(Pmin), double(Pmax));
+    const double valve =
+        std::clamp(loc.diffStateLoc[1], static_cast<double>(Pmin), static_cast<double>(Pmax));
     const auto result = evaluateBlocks(inputs, loc.diffStateLoc);
     const double rate = valveVelocity(result, valve);
     const auto previous = backlashDirection;

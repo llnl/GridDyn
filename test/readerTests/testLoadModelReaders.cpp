@@ -88,7 +88,7 @@ void expectBusIEELResponse(griddyn::GridLoad& load, double baseP, double baseQ)
 {
     const griddyn::IOdata inputs{1.1, 0.0, 1.04};
     EXPECT_NEAR(load.getRealPower(inputs, griddyn::emptyStateData, griddyn::cLocalSolverMode),
-                baseP * (0.2 * std::sqrt(1.1) + 0.3 * std::pow(1.1, 1.5) + 0.5) * 1.092,
+                baseP * ((0.2 * std::sqrt(1.1)) + (0.3 * std::pow(1.1, 1.5)) + 0.5) * 1.092,
                 1e-12);
     EXPECT_NEAR(load.getReactivePower(inputs, griddyn::emptyStateData, griddyn::cLocalSolverMode),
                 baseQ * std::pow(1.1, 1.2) * 0.972,
@@ -152,10 +152,18 @@ TEST(LoadModelReaderTests, IeelblImportsCorpusCurrentAndImpedanceCharacteristic)
     };
     // These four characteristics cover all 109 records in the Bus200 corpus.
     for (const auto& item :
-         {Case{"10 'IEELBL' BL 0 1 0 1 0 0 0 0 2 1 0 2 1 0 /\n", 0.66, 0.3025},
-          Case{"10 'IEELBL' BL 1 0 0 1 0 0 0 0 2 1 0 2 1 0 /\n", 0.726, 0.3025},
-          Case{"10 'IEELBL' BL 0 0.7 0.3 0.55 0.45 0 0 0 2 1 0 2 1 0 /\n", 0.642, 0.290125},
-          Case{"10 'IEELBL' BL 0.7 0.3 0 0.7 0.3 0 0 0 2 1 0 2 1 0 /\n", 0.7062, 0.29425}}) {
+         {Case{.record = "10 'IEELBL' BL 0 1 0 1 0 0 0 0 2 1 0 2 1 0 /\n",
+               .expectedP = 0.66,
+               .expectedQ = 0.3025},
+          Case{.record = "10 'IEELBL' BL 1 0 0 1 0 0 0 0 2 1 0 2 1 0 /\n",
+               .expectedP = 0.726,
+               .expectedQ = 0.3025},
+          Case{.record = "10 'IEELBL' BL 0 0.7 0.3 0.55 0.45 0 0 0 2 1 0 2 1 0 /\n",
+               .expectedP = 0.642,
+               .expectedQ = 0.290125},
+          Case{.record = "10 'IEELBL' BL 0.7 0.3 0 0.7 0.3 0 0 0 2 1 0 2 1 0 /\n",
+               .expectedP = 0.7062,
+               .expectedQ = 0.29425}}) {
         SCOPED_TRACE(item.record);
         auto simulation = makeLoadReaderNetwork();
         TemporaryLoadModelFile file{".dyr", item.record};
@@ -206,7 +214,7 @@ TEST(LoadModelReaderTests, IeelblImportsExternalBus200Records)
     std::size_t recordCount = 0;
     std::unordered_map<index_t, std::pair<double, double>> referencePower;
     while (std::getline(input, line)) {
-        if (line.find("'IEELBL'") == std::string::npos) {
+        if (!line.contains("'IEELBL'")) {
             continue;
         }
         // The observed Bus200 IEELBL records are individual, terminated cards.
@@ -222,9 +230,9 @@ TEST(LoadModelReaderTests, IeelblImportsExternalBus200Records)
             ASSERT_TRUE(static_cast<bool>(header >> value));
         }
         const auto characteristic = [&parameters](std::size_t start) {
-            return parameters[start] * std::pow(1.1, parameters[8 + start]) +
-                parameters[start + 1] * std::pow(1.1, parameters[9 + start]) +
-                parameters[start + 2] * std::pow(1.1, parameters[10 + start]);
+            return (parameters[start] * std::pow(1.1, parameters[8 + start])) +
+                (parameters[start + 1] * std::pow(1.1, parameters[9 + start])) +
+                (parameters[start + 2] * std::pow(1.1, parameters[10 + start]));
         };
         referencePower[busNumber] = {0.6 * characteristic(0), 0.25 * characteristic(3)};
         ASSERT_EQ(simulation->findByUserID("bus", busNumber), nullptr);

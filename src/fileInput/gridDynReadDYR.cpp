@@ -209,15 +209,15 @@ namespace {
     std::size_t findDyrRecordEnd(std::string_view record)
     {
         char quote = '\0';
-        for (std::size_t i = 0; i < record.size(); ++i) {
+        for (std::size_t index = 0; index < record.size(); ++index) {
             if (quote != '\0') {
-                if (record[i] == quote) {
+                if (record[index] == quote) {
                     quote = '\0';
                 }
-            } else if (record[i] == '\'' || record[i] == '"') {
-                quote = record[i];
-            } else if (record[i] == '/') {
-                return i;
+            } else if (record[index] == '\'' || record[index] == '"') {
+                quote = record[index];
+            } else if (record[index] == '/') {
+                return index;
             }
         }
         return std::string_view::npos;
@@ -2812,16 +2812,16 @@ namespace {
                                 const std::array<std::string_view, N>& names,
                                 std::string_view modelName)
     {
-        for (std::size_t i = 0; i < N; ++i) {
-            const auto& token = tokens[first + i];
+        for (std::size_t index = 0; index < N; ++index) {
+            const auto& token = tokens[first + index];
             char* end = nullptr;
             const double value = std::strtod(token.c_str(), &end);
             if (end == token.c_str() || end != token.c_str() + token.size() ||
                 !std::isfinite(value)) {
                 throw InvalidParameterValue(std::string{modelName} + " parameter " +
-                                            std::to_string(i + 1) + " must be finite");
+                                            std::to_string(index + 1) + " must be finite");
             }
-            model.set(names[i], value);
+            model.set(names[index], value);
         }
     }
 
@@ -2931,8 +2931,8 @@ namespace {
               std::tuple{"flowp", flowCount, std::size_t{10}},
               std::tuple{"pmech", flowCount, std::size_t{10}}}) {
             double last = 0.0;
-            for (std::size_t i = 0; i < capacity; ++i) {
-                if (i < count) {
+            for (std::size_t index = 0; index < capacity; ++index) {
+                if (index < count) {
                     const auto& token = tokens[field++];
                     char* end = nullptr;
                     last = std::strtod(token.c_str(), &end);
@@ -2941,7 +2941,7 @@ namespace {
                         throw InvalidParameterValue("WEHGOV curve values must be finite");
                     }
                 }
-                model->set(std::string{prefix} + std::to_string(i + 1), last);
+                model->set(std::string{prefix} + std::to_string(index + 1), last);
             }
         }
         model->validateParameters();
@@ -4099,24 +4099,24 @@ bool detail::makeControllerReferencePayload(std::string_view modelName, stringVe
         governors::GovernorWsieg1 model;
         // The source's HP example has no connected LP machine. Keep its HP
         // fractions unchanged; disable only the unconnected lower branch.
-        for (const auto name : {"k2", "k4", "k6", "k8"}) {
+        for (const auto* const name : {"k2", "k4", "k6", "k8"}) {
             model.set(name, 0.0);
         }
         append(model, wsieg1Fields);
     } else if (modelName == "wehgov") {
-        governors::GovernorWehgov model;
+        const governors::GovernorWehgov model;
         append(model, wehgovScalarFields);
         for (const auto& [prefix, count] : {std::pair{"gate", 5},
                                             std::pair{"flowg", 5},
                                             std::pair{"flowp", 10},
                                             std::pair{"pmech", 10}}) {
-            for (int i = 1; i <= count; ++i) {
+            for (int index = 1; index <= count; ++index) {
                 payload.push_back(
-                    std::format("{:.17g}", model.get(std::string{prefix} + std::to_string(i))));
+                    std::format("{:.17g}", model.get(std::string{prefix} + std::to_string(index))));
             }
         }
     } else {
-        exciters::ExciterESAC8B model;
+        const exciters::ExciterESAC8B model;
         append(model, esac8bFields);
     }
     return true;

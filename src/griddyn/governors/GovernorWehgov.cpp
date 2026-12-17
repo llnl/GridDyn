@@ -4,6 +4,12 @@
 
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace griddyn::governors {
 GovernorWehgov::GovernorWehgov(const std::string& name): GovernorBlockDynamics(name)
@@ -126,7 +132,7 @@ void GovernorWehgov::validateParameters()
                             ki,       kd,      td,        tp,          tValve,
                             tGate,    opening, closing,   gateMax,     gateMin,
                             damping,  tWater,  speedBand, pilotMargin, integralMargin};
-    if (std::ranges::any_of(values, [](double v) { return !std::isfinite(v); }) ||
+    if (std::ranges::any_of(values, [](double value) { return !std::isfinite(value); }) ||
         (feedback != 0.0 && feedback != 1.0) || rGate < 0 || rPower < 0 || tPower < 0 || kp < 0 ||
         ki < 0 || kd < 0 || td < 0 || tp < 0 || tValve <= 0 || tGate <= 0 || tWater <= 0 ||
         (td == 0 && kd != 0) || opening < 0 || closing > 0 || opening <= closing ||
@@ -166,7 +172,7 @@ void GovernorWehgov::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("WEHGOV closed-gate initialization requires zero power");
     }
     Pset = inputs[1] == kNullVal ? desired[0] : inputs[1];
-    referenceOffset = rGate * position + (feedback == 0.0 ? rPower * inputs[2] : 0.0) - Pset;
+    referenceOffset = (rGate * position) + (feedback == 0.0 ? rPower * inputs[2] : 0.0) - Pset;
     m_state[1] = inputs[2];
     m_state[2] = position;
     m_state[3] = 0.0;
@@ -179,12 +185,17 @@ void GovernorWehgov::dynObjectInitializeB(const IOdata& inputs,
 GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
                                                           const double states[]) const
 {
-    using namespace detail;
+    using detail::clamp;
+    using detail::constant;
+    using detail::input;
+    using detail::product;
+    using detail::quotient;
+    using detail::state;
     if (inputs.size() < 3) {
         throw InvalidParameterValue("WEHGOV requires electrical power input");
     }
     Evaluation result;
-    const auto stored = [&](index_t i) { return state<7>(states[i], i); };
+    const auto stored = [&](index_t slot) { return state<7>(states[slot], slot); };
     const auto speed = input<7>(inputs, 0) - constant<7>(1.0);
     const auto command = inputs[1] == kNullVal ? constant<7>(Pset) : input<7>(inputs, 1);
     const auto reference = command + constant<7>(referenceOffset);
@@ -195,9 +206,12 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     const auto gateState = stored(5);
     // The lower-bound derivative follows an opening trial, including restart
     // from a closed gate. The upper bound uses the saturated branch.
-    const auto position = gateState.value < gateMin ? constant<7>(gateMin) :
-        gateState.value >= gateMax                  ? constant<7>(gateMax) :
-                                                      gateState;
+    auto position = gateState;
+    if (gateState.value < gateMin) {
+        position = constant<7>(gateMin);
+    } else if (gateState.value >= gateMax) {
+        position = constant<7>(gateMax);
+    }
     auto error = reference - speed;
     const double derivativeGain = td > 0.0 ? kd / td : 0.0;
     if (feedback == 0.0) {
@@ -205,10 +219,15 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     } else {
         // Solve the PID-output droop's instantaneous proportional/derivative feedback.
         const auto free = error - rGate * (stored(1) - derivativeGain * stored(2));
-        const double sign = free.value > speedBand ? 1.0 : free.value < -speedBand ? -1.0 : 0.0;
+        double sign = 0.0;
+        if (free.value > speedBand) {
+            sign = 1.0;
+        } else if (free.value < -speedBand) {
+            sign = -1.0;
+        }
         if (sign != 0.0 || speedBand == 0.0) {
             const double gain = kp + derivativeGain;
-            error = (1.0 / (1.0 + rGate * gain)) *
+            error = (1.0 / (1.0 + (rGate * gain))) *
                 (free + constant<7>(rGate * gain * sign * speedBand));
         } else {
             error = free;
@@ -288,7 +307,7 @@ ChangeCode GovernorWehgov::rootCheck(const IOdata& inputs,
     const bool wasClosed = hydraulicClosed;
     if (!hydraulicClosed && gateWater <= minimumFlow + 1e-9) {
         hydraulicClosed = true;
-    } else if (hydraulicClosed && gateWater >= 2.0 * minimumFlow - 1e-9) {
+    } else if (hydraulicClosed && gateWater >= (2.0 * minimumFlow) - 1e-9) {
         hydraulicClosed = false;
     }
     const bool resetFlow = hydraulicClosed && loc.diffStateLoc[6] != 0.0;
@@ -304,18 +323,21 @@ ChangeCode GovernorWehgov::rootCheck(const IOdata& inputs,
 }
 void GovernorWehgov::advanceStates(const IOdata& inputs, double states[], double step) const
 {
-    using namespace detail;
+    using detail::advance;
+    using detail::constant;
+    using detail::GovernorEvaluation;
     const double water = std::max(states[6], 0.0);
     const double initialGate = gateCurve.evaluate(std::clamp(states[5], gateMin, gateMax)).first;
     // The six servo/PID states do not depend on the internal water-flow state.
     advance<7>(states, 6, step, explicitStepLimit(), [&](const double* trial) {
         const auto result = evaluateBlocks(inputs, trial);
         GovernorEvaluation<7> rates;
-        for (index_t j = 0; j < 6; ++j) {
-            rates.mRate[j] = ((trial[j] >= result.mUpper[j] && result.mRate[j].value > 0.0) ||
-                              (trial[j] <= result.mLower[j] && result.mRate[j].value < 0.0)) ?
+        for (index_t index = 0; index < 6; ++index) {
+            rates.mRate[index] =
+                ((trial[index] >= result.mUpper[index] && result.mRate[index].value > 0.0) ||
+                 (trial[index] <= result.mLower[index] && result.mRate[index].value < 0.0)) ?
                 constant<7>(0.0) :
-                result.mRate[j];
+                result.mRate[index];
         }
         return rates;
     });
@@ -328,7 +350,7 @@ void GovernorWehgov::advanceStates(const IOdata& inputs, double states[], double
     // Exact Riccati solution for a held gate, using its midpoint value for a
     // moving gate. This remains stable as the hydraulic time scale tends to zero.
     const double response = std::tanh(step / (tWater * gateWater));
-    states[6] = gateWater * (water + gateWater * response) / (gateWater + water * response);
+    states[6] = gateWater * (water + (gateWater * response)) / (gateWater + (water * response));
 }
 double GovernorWehgov::explicitStepLimit() const
 {

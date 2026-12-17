@@ -3,7 +3,10 @@
 #pragma once
 #include "GovernorBlockDynamics.h"
 #include <array>
+#include <cstdint>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace griddyn::governors {
 /** WSIEG1 steam governor with a five-point valve-power curve and HP/LP outputs. */

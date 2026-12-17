@@ -3,8 +3,14 @@
 #pragma once
 #include "GovernorSignalHelper.h"
 #include "core/CoreExceptions.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -50,8 +56,8 @@ class GovernorCurve {
                 return value < point.first;
             });
         const auto i = upper == points.begin() ? 0U :
-            upper == points.end()              ? points.size() - 2 :
-                                                 static_cast<std::size_t>(upper - points.begin() - 1);
+            upper == points.end() ? points.size() - 2 :
+                                    static_cast<std::size_t>(upper - points.begin() - 1);
         const auto [x0, y0] = points[i];
         const auto [x1, y1] = points[i + 1];
         const double slope = (y1 - y0) / (x1 - x0);

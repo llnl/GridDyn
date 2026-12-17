@@ -3504,7 +3504,8 @@ TEST(ExciterModelTests, Esac8bMatchesLegacyPidAndFieldEquations)
     IOdata fields;
     model.dynInitializeB(inputs, {1.0}, fields);
     ASSERT_EQ(model.getStates().size(), 6U);
-    std::vector<double> residual(6, 0.0), rates(6, 0.0);
+    std::vector<double> residual(6, 0.0);
+    std::vector<double> rates(6, 0.0);
     model.residual(inputs, emptyStateData, residual.data(), cLocalSolverMode);
     for (double value : residual) {
         EXPECT_NEAR(value, 0.0, 1e-12);

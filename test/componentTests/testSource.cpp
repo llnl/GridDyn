@@ -5,12 +5,16 @@
  */
 
 #include "../gtestHelper.h"
+#include "core/CoreExceptions.h"
 #include "core/ModelDescription.h"
 #include "fileInput/readElement.h"
+#include "griddyn/controllers/ReserveDispatcher.h"
+#include "griddyn/controllers/Scheduler.h"
 #include "griddyn/sources/FileSource.h"
 #include "griddyn/sources/sourceTypes.h"
 #include <cstdio>
 #include <gtest/gtest.h>
+#include <memory>
 
 #define SOURCE_TEST_DIRECTORY GRIDDYN_TEST_DIRECTORY "/source_tests/"
 
@@ -18,6 +22,164 @@ class SourceTests: public GridDynSimulationTestFixture, public ::testing::Test {
 
 using namespace griddyn;
 using namespace griddyn::sources;
+
+TEST(SchedulerTests, RampModesStartAndFinishAtTheirScheduledTimes)
+{
+    struct RampCase {
+        const char* mode;
+        double start;
+        double finish;
+    };
+    for (const auto& test : {RampCase{.mode = "interp", .start = 0.0, .finish = 10.0},
+                             RampCase{.mode = "midpoint", .start = 3.0, .finish = 7.0},
+                             RampCase{.mode = "justintime", .start = 8.0, .finish = 10.0},
+                             RampCase{.mode = "ontargetramp", .start = 10.0, .finish = 12.0},
+                             RampCase{.mode = "delayed", .start = 10.0, .finish = 14.0}}) {
+        SCOPED_TRACE(test.mode);
+        SchedulerRamp scheduler(1.0);
+        scheduler.set("ramp", 1.0);
+        scheduler.set("ramptime", 4.0);
+        scheduler.set("rampmode", test.mode);
+        IOdata fieldSet;
+        scheduler.dynInitializeA(0.0, 0);
+        scheduler.dynInitializeB(noInputs, {1.0}, fieldSet);
+        scheduler.setTarget(0.0, 1.0);
+        scheduler.setTarget(10.0, 3.0);
+        scheduler.setTarget(20.0, 3.0);
+
+        scheduler.updateA(test.start);
+        EXPECT_NEAR(scheduler.getScheduledPower(), 1.0, 1e-9);
+        const double midpoint = (test.start + test.finish) / 2.0;
+        EXPECT_NEAR(scheduler.predict(midpoint), 2.0, 1e-9);
+        EXPECT_NEAR(scheduler.getScheduledPower(), 1.0, 1e-9);
+        scheduler.updateA(midpoint);
+        EXPECT_NEAR(scheduler.getScheduledPower(), 2.0, 1e-9);
+        scheduler.updateA(test.finish);
+        EXPECT_NEAR(scheduler.getScheduledPower(), 3.0, 1e-9);
+        scheduler.updateA(20.0);
+        EXPECT_NEAR(scheduler.getScheduledPower(), 3.0, 1e-9);
+        EXPECT_DOUBLE_EQ(scheduler.getRamp(), 0.0);
+    }
+}
+
+TEST(SchedulerTests, RateLimitsAndBoundsApplyWhileCompletingTheLastTarget)
+{
+    SchedulerRamp scheduler(1.0);
+    scheduler.set("max", 4.0);
+    scheduler.set("min", 0.0);
+    scheduler.set("rampup", 1.0);
+    scheduler.set("rampdown", 0.5);
+    IOdata fieldSet;
+    scheduler.dynInitializeA(0.0, 0);
+    scheduler.dynInitializeB(noInputs, {1.0}, fieldSet);
+    scheduler.setTarget(1.0, 9.0);
+    scheduler.updateA(1.0);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 2.0);
+    EXPECT_DOUBLE_EQ(scheduler.getNextUpdateTime(), 3.0);
+    scheduler.updateA(3.0);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 4.0);
+
+    scheduler.setTarget(4.0, -1.0);
+    scheduler.updateA(4.0);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 3.5);
+    EXPECT_DOUBLE_EQ(scheduler.getNextUpdateTime(), 11.0);
+    scheduler.updateA(11.0);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 0.0);
+    EXPECT_EQ(scheduler.getNextUpdateTime(), maxTime);
+}
+
+TEST(SchedulerTests, EngineeringLimitsAndReserveConstraintsSurviveCloning)
+{
+    SchedulerRamp scheduler;
+    scheduler.set("base", 200.0, units::MW);
+    scheduler.set("min", 20.0, units::MW);
+    scheduler.set("max", 180.0, units::MW);
+    scheduler.set("reserve", 40.0, units::MW);
+    scheduler.set("reserveramptime", 2.0, units::minute);
+    const auto rampUnits = units::MW / units::s;
+    for (const auto* field : {"ramp", "rampup", "rampdown"}) {
+        scheduler.set(field, 10.0, rampUnits);
+        EXPECT_NEAR(scheduler.get(field, rampUnits), 10.0, 1e-10);
+        EXPECT_THROW(scheduler.set(field, -1.0, rampUnits), InvalidParameterValue);
+    }
+    for (const auto* field :
+         {"ramp10", "ramp10up", "ramp10down", "ramp30", "ramp30up", "ramp30down"}) {
+        scheduler.set(field, 80.0, units::MW);
+        EXPECT_NEAR(scheduler.get(field, units::MW), 80.0, 1e-10);
+        EXPECT_THROW(scheduler.set(field, -1.0, units::MW), InvalidParameterValue);
+    }
+    EXPECT_THROW(scheduler.set("reserveramptime", 0.0), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("reserve", 200.0, units::MW), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("max", 50.0, units::MW), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("rampmode", "unknown"), InvalidParameterValue);
+    EXPECT_THROW(scheduler.setReserveTarget(-1.0), InvalidParameterValue);
+    scheduler.setReserveTarget(0.4);
+
+    std::unique_ptr<CoreObject> schedulerCopy(scheduler.clone());
+    auto* cloned = dynamic_cast<SchedulerRamp*>(schedulerCopy.get());
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_NEAR(cloned->get("reserve", units::MW), 40.0, 1e-10);
+    EXPECT_NEAR(cloned->get("reserveramptime", units::s), 120.0, 1e-10);
+    EXPECT_NEAR(cloned->get("ramp10up", units::MW), 80.0, 1e-10);
+    EXPECT_NEAR(cloned->getMin(), 0.1, 1e-10);
+    EXPECT_NEAR(cloned->getMax(), 0.7, 1e-10);
+    EXPECT_NEAR(cloned->getReserveTarget(), 0.2, 1e-10);
+}
+
+TEST(ReserveDispatcherTests, DispatchRespectsCapacityIntervalAndStopThreshold)
+{
+    SchedulerRamp large;
+    SchedulerRamp small;
+    large.set("reserve", 0.5);
+    small.set("reserve", 0.25);
+    ReserveDispatcher dispatcher;
+    dispatcher.set("thresholdstart", 0.25);
+    dispatcher.set("thresholdstop", 0.125);
+    dispatcher.set("interval", 5.0);
+    dispatcher.add(&large);
+    dispatcher.add(static_cast<CoreObject*>(&small));
+    dispatcher.add(&large);
+    dispatcher.add(static_cast<SchedulerRamp*>(nullptr));
+    CoreObject unsupported;
+    EXPECT_THROW(dispatcher.add(&unsupported), UnrecognizedObjectException);
+    EXPECT_DOUBLE_EQ(dispatcher.getAvailable(), 0.75);
+    EXPECT_DOUBLE_EQ(dispatcher.dynInitializeA(0.0, 0.125), 0.125);
+    EXPECT_DOUBLE_EQ(large.getReserveTarget(), 0.125);
+    EXPECT_DOUBLE_EQ(dispatcher.updateP(5.0, 1.0), 0.125);
+    EXPECT_DOUBLE_EQ(dispatcher.updateP(6.0, 1.0), 0.75);
+    EXPECT_DOUBLE_EQ(small.getReserveTarget(), 0.25);
+    EXPECT_DOUBLE_EQ(dispatcher.getAvailable(), 0.0);
+    EXPECT_DOUBLE_EQ(dispatcher.testP(12.0, -0.125), 0.625);
+    EXPECT_DOUBLE_EQ(dispatcher.getOutput(), 0.75);
+    EXPECT_DOUBLE_EQ(dispatcher.updateP(12.0, -0.125), 0.625);
+    EXPECT_DOUBLE_EQ(dispatcher.updateP(18.0, -0.5625), 0.0);
+    EXPECT_DOUBLE_EQ(large.getReserveTarget(), 0.0);
+    EXPECT_DOUBLE_EQ(small.getReserveTarget(), 0.0);
+    EXPECT_DOUBLE_EQ(dispatcher.updateP(24.0, 0.25), 0.0);
+    EXPECT_DOUBLE_EQ(dispatcher.updateP(24.0, 0.375), 0.375);
+}
+
+TEST(ReserveDispatcherTests, MovingSchedulersTransfersTheirCapacityAndActiveDispatch)
+{
+    SchedulerRamp scheduler;
+    scheduler.set("reserve", 0.5);
+    scheduler.setReserveTarget(0.125);
+    ReserveDispatcher original;
+    ReserveDispatcher receiver;
+    original.add(&scheduler);
+    receiver.moveSchedulers(nullptr);
+    receiver.moveSchedulers(&receiver);
+    receiver.moveSchedulers(&original);
+    EXPECT_DOUBLE_EQ(original.getOutput(), 0.0);
+    EXPECT_DOUBLE_EQ(original.getAvailable(), 0.0);
+    EXPECT_DOUBLE_EQ(receiver.getOutput(), 0.125);
+    EXPECT_DOUBLE_EQ(receiver.getAvailable(), 0.375);
+
+    receiver.remove(static_cast<CoreObject*>(&scheduler));
+    EXPECT_DOUBLE_EQ(receiver.getOutput(), 0.0);
+    EXPECT_DOUBLE_EQ(receiver.getAvailable(), 0.0);
+    EXPECT_DOUBLE_EQ(scheduler.getReserveTarget(), 0.125);
+}
 
 TEST(SourceUnitTests, WaveformTimingAndPhaseUseExplicitUnits)
 {
@@ -42,7 +204,7 @@ TEST(SourceUnitTests, WaveformTimingAndPhaseUseExplicitUnits)
 
 TEST_F(SourceTests, SourceTest1)
 {
-    Source* src1 = new Source("gs", 45.0);
+    auto* src1 = new Source("gs", 45.0);
 
     EXPECT_NEAR(src1->getOutput(), 45.0, 0.001);
     src1->set("value", 22.0);
@@ -92,10 +254,11 @@ TEST_F(SourceTests, SineSourceTest)
     src2->pFlowInitializeA(0.0, 0);
     src1->dynInitializeA(0.0, 0);
     src2->dynInitializeA(0.0, 0);
-    for (double t = 0.2; t < 4.9; t += 0.2) {
-        src1->updateOutput(t);
-        EXPECT_NEAR(std::abs(src1->getOutput() - src2->computeOutput(t)), 0.0, 1e-7);
-        EXPECT_NEAR(std::abs(src1->getOutput() - sin(2.0 * griddyn::kPI * t)), 0.0, 1e-7);
+    for (int sample = 1; sample <= 24; ++sample) {
+        const double time = 0.2 * sample;
+        src1->updateOutput(time);
+        EXPECT_NEAR(std::abs(src1->getOutput() - src2->computeOutput(time)), 0.0, 1e-7);
+        EXPECT_NEAR(std::abs(src1->getOutput() - sin(2.0 * griddyn::kPI * time)), 0.0, 1e-7);
     }
     delete src1;
     delete src2;

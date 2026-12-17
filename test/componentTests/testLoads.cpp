@@ -13,6 +13,7 @@
 #include "griddyn/blocks/LeadLagBlock.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/links/AcLine.h"
+#include "griddyn/loads/AggregateLoad.h"
 #include "griddyn/loads/ApproximatingLoad.h"
 #include "griddyn/loads/CIMLoad.h"
 #include "griddyn/loads/CompositeLoad.h"
@@ -32,6 +33,7 @@
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/simulation/Diagnostics.h"
+#include "utilities/MatrixDataSparse.hpp"
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
@@ -1477,6 +1479,129 @@ TEST_F(LoadTests, ApproxloadTest1)
     EXPECT_NEAR(currentReal, 0.0, 1e-5);
     EXPECT_NEAR(currentReactive, 0.23, 0.001);
     ld1 = nullptr;
+}
+
+TEST(ApproximatingLoadTests, SingleAndLinearFitsReproduceTheirSourceLoads)
+{
+    for (const bool linear : {false, true}) {
+        SCOPED_TRACE(linear);
+        ApproximatingLoad approximation;
+        approximation.set("detail", linear ? 2.0 : 1.0);
+        approximation.set("pflow", "full");
+        auto* source = new ZipLoad;
+        source->set("p", 0.4);
+        source->set("q", 0.2);
+        source->set("ip", 0.3);
+        source->set("iq", 0.1);
+        approximation.add(source);
+        approximation.pFlowInitializeA(0.0, 0);
+        approximation.pFlowInitializeB();
+        EXPECT_NEAR(approximation.get("p"), linear ? 0.4 : 0.7, 1e-10);
+        EXPECT_NEAR(approximation.get("q"), linear ? 0.2 : 0.3, 1e-10);
+        EXPECT_NEAR(approximation.get("ip"), linear ? 0.3 : 0.0, 1e-10);
+        EXPECT_NEAR(approximation.get("iq"), linear ? 0.1 : 0.0, 1e-10);
+
+        const IOdata inputs{0.92, 0.0};
+        source->set("p", 0.5);
+        const StateData state(1.0, nullptr, nullptr, 1);
+        approximation.preEx(inputs, state, cPflowSolverMode);
+        approximation.preEx(inputs, state, cPflowSolverMode);
+        approximation.updateLocalCache(inputs, state, cPflowSolverMode);
+        EXPECT_NEAR(approximation.getRealPower(0.92), 0.5 + (0.3 * 0.92), 1e-10);
+
+        approximation.set("mode", linear ? "interval" : "none");
+        approximation.dynInitializeA(1.0, 0);
+        IOdata fieldSet;
+        approximation.dynInitializeB(inputs, noInputs, fieldSet);
+        approximation.timestep(2.0, {1.02, 0.0}, cLocalSolverMode);
+        approximation.updateB();
+        EXPECT_NEAR(approximation.getRealPower(1.02), 0.5 + (0.3 * 1.02), 1e-10);
+    }
+}
+
+TEST(ApproximatingLoadTests, VoltageOutsideTheTriggerBandRefreshesTheFit)
+{
+    ApproximatingLoad approximation;
+    approximation.set("detail", "lineartriple");
+    approximation.set("mode", "trigger");
+    auto* source = new ZipLoad;
+    source->set("p", 0.25);
+    source->set("q", 0.125);
+    approximation.add(source);
+    approximation.pFlowInitializeA(0.0, 0);
+    approximation.pFlowInitializeB();
+    approximation.dynInitializeA(0.0, 0);
+    approximation.setRootOffset(0, cDaeSolverMode);
+
+    const StateData state(1.0);
+    const IOdata inside{1.005, 0.0};
+    const IOdata outside{0.97, 0.0};
+    source->set("p", 0.5);
+    source->set("q", 0.2);
+    double root = 0.0;
+    approximation.rootTest(inside, state, &root, cDaeSolverMode);
+    EXPECT_GT(root, 0.0);
+    EXPECT_EQ(approximation.rootCheck(inside, state, cDaeSolverMode, CheckLevel::FULL_CHECK),
+              ChangeCode::NO_CHANGE);
+    EXPECT_NEAR(approximation.getRealPower(1.0), 0.25, 1e-10);
+
+    approximation.rootTest(outside, state, &root, cDaeSolverMode);
+    EXPECT_LT(root, 0.0);
+    approximation.rootTrigger(1.0, outside, {1}, cDaeSolverMode);
+    EXPECT_NEAR(approximation.getRealPower(1.0), 0.5, 1e-10);
+    EXPECT_NEAR(approximation.getReactivePower(1.0), 0.2, 1e-10);
+}
+
+TEST(AggregateLoadTests, PowerAndVoltageDerivativesIncludeConnectedChildren)
+{
+    AggregateLoad aggregate;
+    auto* first = new ZipLoad;
+    first->set("p", 0.3);
+    first->set("q", 0.1);
+    first->set("ip", 0.2);
+    aggregate.add(static_cast<CoreObject*>(first));
+    auto* second = new ZipLoad;
+    second->set("p", 0.1);
+    second->set("q", 0.2);
+    second->set("yp", 0.1);
+    second->set("yq", 0.15);
+    aggregate.add(second);
+    aggregate.set("fraction", "0.5,0.5");
+    aggregate.set("fraction1", 0.6);
+    EXPECT_THROW(aggregate.set("fraction4", 0.1), InvalidParameterValue);
+    CoreObject unsupported;
+    EXPECT_THROW(aggregate.add(&unsupported), UnrecognizedObjectException);
+
+    constexpr double voltage = 0.9;
+    const IOdata inputs{voltage, 0.0, 1.0};
+    const double expectedRealPower = 0.4 + (0.2 * voltage) + (0.1 * voltage * voltage);
+    const double expectedReactivePower = 0.3 + (0.15 * voltage * voltage);
+    EXPECT_NEAR(aggregate.getRealPower(voltage), expectedRealPower, 1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(voltage), expectedReactivePower, 1e-10);
+    EXPECT_NEAR(aggregate.getRealPower(inputs, emptyStateData, cLocalSolverMode),
+                expectedRealPower,
+                1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(inputs, emptyStateData, cLocalSolverMode),
+                expectedReactivePower,
+                1e-10);
+    EXPECT_NEAR(aggregate.getRealPower(), 0.7, 1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(), 0.45, 1e-10);
+
+    MatrixDataSparse<double> jacobian;
+    aggregate.ioPartialDerivatives(inputs, emptyStateData, jacobian, {0, 1, 2}, cLocalSolverMode);
+    jacobian.compact();
+    EXPECT_NEAR(jacobian.at(POUT_LOCATION, 0), 0.2 + (0.2 * voltage), 1e-10);
+    EXPECT_NEAR(jacobian.at(QOUT_LOCATION, 0), 0.3 * voltage, 1e-10);
+
+    second->disconnect();
+    aggregate.timestep(1.0, inputs, cLocalSolverMode);
+    const double firstLoadRealPower = 0.3 + (0.2 * voltage);
+    EXPECT_NEAR(aggregate.getRealPower(voltage), firstLoadRealPower, 1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(voltage), 0.1, 1e-10);
+    EXPECT_NEAR(aggregate.getRealPower(inputs, emptyStateData, cLocalSolverMode),
+                firstLoadRealPower,
+                1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(inputs, emptyStateData, cLocalSolverMode), 0.1, 1e-10);
 }
 
 TEST_F(LoadTests, Simple3PhaseLoadTest)

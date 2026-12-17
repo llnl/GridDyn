@@ -374,10 +374,12 @@ void DcLink::jacobianElements(const IOdata& /*inputs*/,
         const auto capacitorOffset = firstDiffOffset +
             ((topology == Topology::RLC_PARALLEL || topology == Topology::RLC_SERIES) ? 1 : 0);
 
-        // Capacitor voltage constraint: vC = v1 - v2, with Idc as a branch current.
-        jacobian.assign(currentOffset, capacitorOffset, 1.0);
-        jacobian.assignCheckCol(currentOffset, bus1VoltageOffset, -1.0);
-        jacobian.assignCheckCol(currentOffset, bus2VoltageOffset, 1.0);
+        if (topology != Topology::RLC_SERIES) {
+            // The series RLC algebraic row enforces current continuity instead.
+            jacobian.assign(currentOffset, capacitorOffset, 1.0);
+            jacobian.assignCheckCol(currentOffset, bus1VoltageOffset, -1.0);
+            jacobian.assignCheckCol(currentOffset, bus2VoltageOffset, 1.0);
+        }
 
         if (topology == Topology::C) {
             jacobian.assign(capacitorOffset, capacitorOffset, -stateData.cj);

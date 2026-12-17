@@ -114,7 +114,7 @@ namespace {
             "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
             "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b", "ieeet5",
             "ieet5a", "ieeex3", "exst2",  "exst2a",  "st6b",    "esst6b", "st7b",   "esst7b",
-            "st7c"};
+            "st7c",   "wsieg1", "wehgov", "esac8b"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -1070,6 +1070,27 @@ namespace {
                 payload.mHasUnsupportedField = true;
             } else {
                 payload.mPositional.insert(payload.mPositional.begin(), gpwsccMWCap);
+            }
+        }
+        if (!payload.mHasUnsupportedField && payload.mPositional.size() == 1U &&
+            gmlc::utilities::convertToLowerCase(
+                gmlc::utilities::stringOps::removeQuotes(payload.mPositional.front())) == "def") {
+            stringVec referenceParameters;
+            if (detail::makeControllerReferencePayload(canonicalModelName, referenceParameters)) {
+                payload.mPositional = std::move(referenceParameters);
+                std::string_view profile = "OpenIPSL WEHGOV full-curve";
+                if (canonicalModelName == "esac8b") {
+                    profile = "OPAL-RT ESAC8B";
+                } else if (canonicalModelName == "wsieg1") {
+                    profile = "OpenIPSL WSIEG1 HP (LP fractions zero)";
+                }
+                logging::warning(
+                    context.mParentObject,
+                    "{}:{} {} def record uses the documented {} reference profile; PSLF-version defaults and trajectories are unverified",
+                    context.mFileName,
+                    recordLineNumber,
+                    sourceModelName,
+                    profile);
             }
         }
         if ((sourceModelName == "esst5b" || sourceModelName == "st5b") &&

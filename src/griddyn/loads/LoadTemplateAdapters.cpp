@@ -93,7 +93,7 @@ namespace {
             throw InvalidParameterValue("IEEL cannot be assigned after dynamic initialization");
         }
         if (!supportsCharacteristicReplacement(load)) {
-            throw InvalidParameterValue("IEELAL cannot replace load '" + load.getName() +
+            throw InvalidParameterValue("IEEL cannot replace load '" + load.getName() +
                                         "' because its existing dynamic load model is not a ZIP, "
                                         "FDep, IEEL, or WSCC model");
         }

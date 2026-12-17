@@ -1,5 +1,25 @@
 # Test case import gap worklist
 
+The current corpus assessment is the
+[December coverage refresh](test-case-coverage-refresh-2026-12.md). It reports
+573 DYR records without name dispatch, down from 816 before IEELBL, WSIEG1,
+WEHGOV, and legacy ESAC8B were implemented. The older scan counts and smoke
+runs in this worklist are historical evidence, not the current support matrix.
+WSIEG1 includes DB2 backlash; WEHGOV includes settled zero-flow shutdown and
+restart. Explicit DYD `def` profiles for these controllers and ESAC8B use
+documented reference parameters with provenance warnings. Vendor defaults
+and independent trajectories remain pending; see the
+[model notes](wsieg1-wehgov-esac8b-models.md).
+
+December 14, 2026 follow-up: IEELBL now reads the 14-parameter bus-load
+characteristic through the existing IEEL factory. Bus templates override
+IEELAL's all-load template independently of record order; fixed shunts and
+controlled loads retain their behavior. See [reader and test notes](ieelbl-dyr-compatibility.md).
+The earlier MOTOR1 model-only assessment was too broad: the corpus records
+attach transient induction machines to negative-output generators. The native
+one-state `motor1` load is not an exact implementation. See [the MOTOR1 schema
+and integration assessment](motor1-dyd-assessment.md).
+
 GridDyn reads 39 more generator-controller records in `Base.dyr` with native
 implementations of IEET1A, EXAC1A, BBSEX1, and GAST2A.
 
@@ -482,7 +502,9 @@ validation work.
 | Constrained compatibility path              | `TIOCR1`                                                                                                                          | The observed 29-parameter Bus200 transformer form is imported into `TimeOverCurrentRelay`; complete PSS/E/InterPSS field semantics remain unresolved.                                                                       | Keep the importer guarded to the observed variant and validate against an authoritative relay trajectory before broadening it.     |
 | Implemented legacy exciter wave             | IEEEX2, IEEX2A, EXAC3, ESAC3A, EXST3                                                                                              | Native source-backed models and strict DYR/compact DYD mappings cover 148 corpus parameter sets; variant-specific feedback, limits, bypasses, and solver integration are tested.                                            | Capture independent trajectories and audit vendor default/trailer layouts; see [model notes](legacy-exciter-models.md).            |
 | Implemented rheostat/ST5B wave              | IEEET4, IEEEX4, EXDC4, ST5B, ESST5B                                                                                               | Native equations, strict DYR/compact DYD mappings, all 65 Type 4 corpus parameter sets, limiter roots, bypasses and solver tests. Parameter-free ST5B/ESST5B DYD records use OpenIPSL defaults with an explicit diagnostic. | Capture independent trajectories and verify vendor defaults; see [model notes](rheostat-st5b-models.md).                           |
-| Archaeology / external documentation needed | `DISTR1`, `IEELBL`, `CGEN1`, `CRCMGV`, `OEX12T`, `IEELAL`, `WESGOV`, `TGOV2`, `PTIST3`, `PTIST1`, `HYGOV2`, `SYSANG`              | No exact local OpenIPSL/GridKit/PowerDynamics/ANDES source found. Several `interpss\psse\v30\Bus200` records look like protection, distribution, or legacy relay/control data rather than ordinary generator controls.      | Obtain PSS/E/InterPSS/vendor documentation, or choose explicit unsupported diagnostics/approved approximations.                    |
+| Implemented IEEL load templates             | `IEELAL`, `IEELBL`                                                                                                                | Existing IEEL factory and 14-field records; bus scope overrides all-load scope independently of record order.                                                                                                               | Retain scope, voltage/frequency response and load-identity regressions; see [IEELBL notes](ieelbl-dyr-compatibility.md).           |
+| Implemented AESO controller wave            | `WSIEG1`, `WEHGOV`, `ESAC8B`                                                                                                      | Separate native models, exact positional lists, backlash/settled closure, and warned DYD reference-default profiles.                                                                                                        | Capture independent vendor trajectories and confirm version-specific defaults; see [model notes](wsieg1-wehgov-esac8b-models.md).  |
+| Archaeology / external documentation needed | `DISTR1`, `CGEN1`, `CRCMGV`, `OEX12T`, `WESGOV`, `TGOV2`, `PTIST3`, `PTIST1`, `HYGOV2`, `SYSANG`                                  | No exact local OpenIPSL/GridKit/PowerDynamics/ANDES source found. Several `interpss\psse\v30\Bus200` records look like protection, distribution, or legacy relay/control data rather than ordinary generator controls.      | Obtain PSS/E/InterPSS/vendor documentation, or choose explicit unsupported diagnostics/approved approximations.                    |
 | Blocked external dependency                 | `USRMDL`                                                                                                                          | User-written model; DYR parameters alone are insufficient.                                                                                                                                                                  | Obtain compiled-model equations/source or an approved replacement before implementation.                                           |
 
 - Exact source hits:
@@ -822,3 +844,26 @@ defaults are unverified. ST7C's limited-reference VFB exporter enables
 coupled UEL2C with nonzero KFB. See [ST6/ST7 notes](st6-st7-exciters.md)
 for the ST6B fault and ST7B/ST7C reference-pulse comparisons and the
 remaining PSLF layout and trajectory gaps.
+
+Status update (2026-12-14): WSIEG1, WEHGOV, and legacy ESAC8B now have
+separate native models and explicit positional DYR/DYD layouts. WSIEG1
+supports 36/34 fields, WEHGOV 50/36 fields, and ESAC8B exactly 15 fields
+with KA before TA. See [model notes](wsieg1-wehgov-esac8b-models.md) for
+reference defaults, initialization conventions, supported curves and the
+remaining vendor-default and independent-trajectory limitations. The refreshed corpus scan has
+573 DYR records without name dispatch, down from 816 before IEELBL and these
+controllers. MOTOR1 remains deferred.
+
+The controller follow-up now implements WSIEG1 DB2 backlash with retained
+reversal history and servo feedback, WEHGOV settled zero-flow initialization
+and shutdown/restart, and explicit DYD `def` reference profiles for all three.
+The profiles emit provenance warnings; verified PSLF-version defaults remain
+unavailable. The hydraulic closure is a documented GridDyn extension, with
+abrupt-closure water hammer and independent vendor parity still outside the
+validation. See the model notes for the new root, Jacobian, and coupled tests.
+
+The controllers and their shared governor dynamics also use the merged
+`SignalMath` API (`value`, `state`, `input`). The compatibility fix removes the
+older governor member names and signed/unsigned loop comparisons that failed
+Clang's `-Werror` build. See [shared controller signal math](signal-math.md)
+for the migration and validation guidance.

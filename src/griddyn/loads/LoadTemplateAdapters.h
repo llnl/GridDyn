@@ -14,7 +14,7 @@ namespace griddyn::loads {
 /** Whether an existing load can safely be replaced by a static characteristic. */
 bool supportsCharacteristicReplacement(const GridLoad& load);
 
-/** Build a generic load-template factory for PSS/E's all-load IEEL record. */
+/** Build a load-template factory for PSS/E IEELAL and bus-scoped IEELBL records. */
 LoadTemplateFactory makeIEELALLoadTemplate(IEELParameters parameters);
 
 /** Build a generic load-template factory for a scoped PSLF WSCC record. */

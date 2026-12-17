@@ -21,4 +21,6 @@
 #include "griddyn/governors/GovernorTG2.h"
 #include "griddyn/governors/GovernorTgov1.h"
 #include "griddyn/governors/GovernorTgov1Variants.h"
+#include "griddyn/governors/GovernorWehgov.h"
 #include "griddyn/governors/GovernorWpidHy.h"
+#include "griddyn/governors/GovernorWsieg1.h"

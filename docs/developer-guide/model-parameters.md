@@ -77,6 +77,13 @@ recalculate dependent limits remain in the model class. Solver vector entries
 use `state(...)`, while initialized reference offsets and transition history
 use `localState(...)`.
 
+WSIEG1 declares its retained valve output and backlash direction as local
+state; WEHGOV declares its hydraulic closed/open mode. Their solver vectors
+remain separate from that history. Residual and analytic-Jacobian evaluation
+must preserve these retained values. See the
+[controller model notes](wsieg1-wehgov-esac8b-models.md) and
+[shared signal-math contract](signal-math.md) for the concrete examples.
+
 ## Ordinary access and class-specific handling
 
 Public callers continue to use `set(name, value, units)`, `get(name, units)`,
@@ -99,10 +106,18 @@ if (isSetHandled(ExponentialLoad::getModelDescription().trySetLocal(*this, param
 // Handle alpha/a, then delegate to GridLoad::set.
 ```
 
-The qualified accessor selects this class's table. The helpers deliberately do
-not redispatch to a derived table or a parent. An unknown local name returns
-unhandled; invalid direct values throw immediately. Getter helpers return empty
-optionals for unhandled names. Parents continue through the existing C++ methods.
+The qualified accessor selects this class's table. `trySetLocal` and
+`tryGetLocal` search only that table. An unknown local name returns unhandled;
+invalid direct values throw immediately. Getter helpers return empty optionals
+for unhandled names. Parents continue through the existing C++ methods.
+
+The non-local `trySet`, `tryGet`, `trySetFlag`, and `tryGetFlag` helpers first
+walk the object's derived descriptions down to the selected declaring table.
+This preserves derived field overrides when a base implementation handles
+default access. Numeric/string commands remain with the declaring class's
+public handler; helpers do not execute compound operations or infer parent
+behavior. Use local helpers for normalized/internal writes and non-local
+helpers when derived field dispatch is intended.
 
 The helpers perform direct member access and are implementation tools for model
 classes. External tools and GUIs use the model's public methods so class-specific
@@ -491,9 +506,10 @@ options, see [Checkpointing and restore boundaries](checkpointing.md).
 
 Both setter overloads now return `SetResult` throughout the library. There is one
 `trySetLocal` API; the temporary result helper and Boolean overloads are removed.
-The common helper still examines only the declaring class. `NO_MATCH` permits
-existing custom handling or parent dispatch; it does not justify skipping those
-paths unless all local operations are described.
+Local helpers examine only the declaring class; non-local helpers use the
+derived-to-declaring-table boundary described above. `NO_MATCH` permits existing
+custom handling or parent dispatch; it does not justify skipping those paths
+unless all local operations are described.
 
 The source review covered 215 declaring tables and 690 explicit `set`, `get`,
 `setFlag`, and `getFlag` implementations, including helper hierarchies. Literal

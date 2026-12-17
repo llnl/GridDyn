@@ -43,6 +43,10 @@ entry by the chain rule. This is necessary for machine signals such as
 `XadIfd`, whose derivative can involve more than one state. The binding
 layer performs routing and affine conversion; nonlinear control equations,
 limiters, and selectors remain in their concrete models.
+Within those equations, [shared controller signal math](signal-math.md)
+propagates scalar values and local state/input/algebraic derivatives. The
+router translates input dependencies to solver columns; it does not manage
+backlash history or hydraulic closed/open modes.
 The router's pseudo locations occupy a different range from the existing
 `DynamicGenerator`'s former machine-signal markers, which have been removed.
 The Jacobian adapter uses GridDyn's `MatrixDataCustomWriteOnly` convention:

@@ -3,6 +3,8 @@
 - **Catalog:** [WECC Approved Dynamic Model Library, September 2026](https://www.wecc.org/sites/default/files/documents/progress_report/2026/Approved%20Dynamic%20Models%20Sept%202026.pdf)
 - **Effective date:** 2026-09-18
 - **GridDyn source review:** 2026-12-14 (generator controls, renewable plant routing, and RAW DC scope at `c8064aab`)
+- **IEELBL / MOTOR1 follow-up:** 2026-12-14 (bus-scoped IEEL import and corrected MOTOR1 assessment)
+- **Controller follow-up:** 2026-12-14 (WSIEG1, WEHGOV, and legacy ESAC8B; [model notes](wsieg1-wehgov-esac8b-models.md))
 
 This crosswalk compares the catalog's GE PSLF model names and listed PSS/E / PowerWorld aliases with GridDyn's native model registrations and its PSS/E DYR and PSLF DYD import dispatch. It replaces the earlier article-based inventory in this file with the WECC catalog as the approval-status source.
 
@@ -82,15 +84,15 @@ The catalog status column marks GENTPF and GENTPJ “unapproved 1/27/2022,” wh
 
 ## Load and motor models
 
-| Catalog model  | GridDyn assessment         | Notes                                                                                                                                                                                                                                            |
-| -------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ALWSCC, BLWSCC | **Partial**                | PSLF DYD area / bus WSCC-load paths exist. The PSS/E catalog aliases are IEELAR and IEELBL; GridDyn's DYR dispatch accepts IEELAL, not those exact catalog spellings.                                                                            |
-| CMPLDW         | **Partial**                | Restricted PSS/E CMLDBLU1 supports a component mix, an internal feeder/transformer, and initialization-only LTC with `LTC=-1`. Iterative WECC initialization, dynamic LTC, line-drop compensation, load-ID scopes, and PSLF records remain gaps. |
-| CMPLDWG        | **Gap**                    | No CMPLDW-with-distributed-generation CMLDBLDGU2 implementation or import mapping found.                                                                                                                                                         |
-| LD1PAC         | **Gap**                    | No exact ACMTBLU1 / LD1PAC implementation or import mapping found.                                                                                                                                                                               |
-| MOTOR1         | **Model only; import gap** | A native motor1 load is registered, but no exact MOTOR1 / CIMTR4 DYR or DYD route was found.                                                                                                                                                     |
-| MOTORW         | **Gap**                    | No exact MOTORW / CIMWBL implementation or import mapping found.                                                                                                                                                                                 |
-| PERC1          | **Gap**                    | No PERC1 / PERCBL1 implementation or import mapping found. This is a September 2026 approval.                                                                                                                                                    |
+| Catalog model  | GridDyn assessment | Notes                                                                                                                                                                                                                                                                                                                  |
+| -------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ALWSCC, BLWSCC | **Partial**        | PSLF DYD area / bus WSCC-load paths exist. DYR now accepts bus-scoped IEELBL with the standalone 14-parameter IEEL characteristic; IEELAR remains absent. See [IEELBL notes](ieelbl-dyr-compatibility.md).                                                                                                             |
+| CMPLDW         | **Partial**        | Restricted PSS/E CMLDBLU1 implementation supports a component mix and first-pass internal feeder network. Iterative WECC initialization, dynamic LTC and line-drop compensation, load-ID scopes, and PSLF records remain gaps.                                                                                         |
+| CMPLDWG        | **Gap**            | No CMPLDW-with-distributed-generation CMLDBLDGU2 implementation or import mapping found.                                                                                                                                                                                                                               |
+| LD1PAC         | **Gap**            | No exact ACMTBLU1 / LD1PAC implementation or import mapping found.                                                                                                                                                                                                                                                     |
+| MOTOR1         | **Gap**            | The native `motor1` load registration is a one-slip-state model, not proof of PSLF MOTOR1 compatibility. The corpus uses a transient induction-machine record attached to a negative-output generator. Exact equations and MOTOR1/CIMTR4 readers remain absent; see [the schema assessment](motor1-dyd-assessment.md). |
+| MOTORW         | **Gap**            | No exact MOTORW / CIMWBL implementation or import mapping found.                                                                                                                                                                                                                                                       |
+| PERC1          | **Gap**            | No PERC1 / PERCBL1 implementation or import mapping found. This is a September 2026 approval.                                                                                                                                                                                                                          |
 
 The CMPLDW implementation details and known limits are recorded in [Composite load component framework](composite-load-framework.md). That document's current importer is for PSS/E CMLDBLU1 and explicitly does not support PSLF records.
 
@@ -107,6 +109,15 @@ GridDyn also reads native GAST2A, TGOV3, and STAB1 from PSS/E DYR for
 legacy cases. Exact DYD spellings and the catalog GAST2AD and
 TGOV3D variants remain open.
 [Controller records and implementation details](test-case-import-gap-worklist.md)
+
+Additional legacy-case compatibility includes native WSIEG1, WEHGOV, and
+ESAC8B with positional DYR/DYD readers, WSIEG1 backlash, and WEHGOV settled
+shutdown/restart. Their explicit DYD `def` records use documented reference
+profiles with provenance warnings; version-specific vendor defaults and
+independent trajectories remain unverified. See
+[model notes and validation](wsieg1-wehgov-esac8b-models.md). Catalog approval
+and the status of its listed variants remain separate from this compatibility
+evidence.
 
 The catalog marks G2WSCC, GAST, GPWSCC, H6B, IEEEG3, and PIDGOV retired. GridDyn implementations of legacy models such as GAST and GPWSCC are not current approved-model coverage. See [Governor variants](governor-variants.md) and [GPWSCC reference](gpwscc-reference.md) for implementation details.
 

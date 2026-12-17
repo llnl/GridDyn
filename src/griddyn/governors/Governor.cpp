@@ -52,6 +52,8 @@ namespace governors {
 
     static ChildTypeFactory<GovernorIeeeG1, Governor>
         gFgov6("governor", std::to_array<std::string_view>({"ieeeg1"}));
+    static ChildTypeFactory<GovernorWsieg1, Governor> gFgovWsieg1("governor", "wsieg1");
+    static ChildTypeFactory<GovernorWehgov, Governor> gFgovWehgov("governor", "wehgov");
     static ChildTypeFactory<GovernorIeeeG2, Governor>
         gFgovIeeeG2("governor", std::to_array<std::string_view>({"ieeeg2"}));
     static ChildTypeFactory<GovernorIeeeG3, Governor>

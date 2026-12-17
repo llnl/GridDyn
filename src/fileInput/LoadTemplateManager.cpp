@@ -72,7 +72,10 @@ std::unique_ptr<GridLoad> LoadTemplateManager::makeReplacement(const GridLoad& l
     if (load.isFixedShunt() || !loads::supportsCharacteristicReplacement(load)) {
         return {};
     }
-    const auto* factory = findTemplate(load.getBus(), rootArea);
+    // Readers assign characteristics before power-flow initialization refreshes
+    // GridSecondary's cached bus pointer. The actual parent owns the load then.
+    const auto* parentBus = dynamic_cast<const GridBus*>(load.getParent());
+    const auto* factory = findTemplate(parentBus != nullptr ? parentBus : load.getBus(), rootArea);
     return (factory == nullptr) ? std::unique_ptr<GridLoad>{} : (*factory)(load);
 }
 }  // namespace griddyn

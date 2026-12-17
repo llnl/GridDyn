@@ -47,6 +47,13 @@ make the entire C++ implementation a release blocker.
 
 ## Before the next release
 
+The unreleased changelog and source engineering notes now cover IEELBL,
+WSIEG1, WEHGOV, legacy ESAC8B, their reference-profile limitations, and the
+shared controller signal API. The developer index links the model notes and
+current corpus assessment. Developer-guide pages are source engineering
+references excluded from the Sphinx user-guide build; check their Markdown
+links separately when reviewing documentation changes.
+
 1. Build the Sphinx site with warnings treated as errors, and repair missing or
    broken links in the pages linked from the README.
 2. Check that each quick-start command and API example matches the packaged
@@ -122,3 +129,6 @@ For each release documentation update:
 - The Doxygen `doc` target generates HTML, and new warning classes are
   reviewed from its saved warning file.
 - Documentation describes current limits as clearly as supported features.
+- Changelog entries and model notes agree on accepted parameter lists,
+  reference-default provenance, validation scope, and deferred work. Compiler
+  compatibility notes identify the shared API and the checks actually run.

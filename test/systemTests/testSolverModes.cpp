@@ -150,7 +150,7 @@ TEST_F(SolverModeTests, IdaReportsStepLimitAndCanContinueFromTheReturnedState)
                                       "Number of residual evaluations",
                                       "Estimated Local Errors"}) {
         EXPECT_TRUE(std::ranges::any_of(messages, [expected](const std::string& message) {
-            return message.find(expected) != std::string::npos;
+            return message.contains(expected);
         })) << expected;
     }
 }

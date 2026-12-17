@@ -32,12 +32,13 @@ TEST(DcLinkTests, DynamicTopologiesHaveConsistentResidualJacobians)
         count_t differentialStates;
     };
     const auto& mode = cDaeSolverMode;
-    for (const auto& test : {TopologyCase{"rl", 0, 1},
-                             TopologyCase{"c", 1, 1},
-                             TopologyCase{"rcp", 1, 1},
-                             TopologyCase{"rlcp", 1, 2},
-                             TopologyCase{"rcs", 1, 1},
-                             TopologyCase{"rlcs", 1, 2}}) {
+    for (const auto& test :
+         {TopologyCase{.name = "rl", .algebraicStates = 0, .differentialStates = 1},
+          TopologyCase{.name = "c", .algebraicStates = 1, .differentialStates = 1},
+          TopologyCase{.name = "rcp", .algebraicStates = 1, .differentialStates = 1},
+          TopologyCase{.name = "rlcp", .algebraicStates = 1, .differentialStates = 2},
+          TopologyCase{.name = "rcs", .algebraicStates = 1, .differentialStates = 1},
+          TopologyCase{.name = "rlcs", .algebraicStates = 1, .differentialStates = 2}}) {
         SCOPED_TRACE(test.name);
         DcBus sending;
         DcBus receiving;

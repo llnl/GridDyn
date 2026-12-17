@@ -1507,7 +1507,7 @@ TEST(ApproximatingLoadTests, SingleAndLinearFitsReproduceTheirSourceLoads)
         approximation.preEx(inputs, state, cPflowSolverMode);
         approximation.preEx(inputs, state, cPflowSolverMode);
         approximation.updateLocalCache(inputs, state, cPflowSolverMode);
-        EXPECT_NEAR(approximation.getRealPower(0.92), 0.5 + 0.3 * 0.92, 1e-10);
+        EXPECT_NEAR(approximation.getRealPower(0.92), 0.5 + (0.3 * 0.92), 1e-10);
 
         approximation.set("mode", linear ? "interval" : "none");
         approximation.dynInitializeA(1.0, 0);
@@ -1515,7 +1515,7 @@ TEST(ApproximatingLoadTests, SingleAndLinearFitsReproduceTheirSourceLoads)
         approximation.dynInitializeB(inputs, noInputs, fieldSet);
         approximation.timestep(2.0, {1.02, 0.0}, cLocalSolverMode);
         approximation.updateB();
-        EXPECT_NEAR(approximation.getRealPower(1.02), 0.5 + 0.3 * 1.02, 1e-10);
+        EXPECT_NEAR(approximation.getRealPower(1.02), 0.5 + (0.3 * 1.02), 1e-10);
     }
 }
 
@@ -1574,27 +1574,32 @@ TEST(AggregateLoadTests, PowerAndVoltageDerivativesIncludeConnectedChildren)
 
     constexpr double voltage = 0.9;
     const IOdata inputs{voltage, 0.0, 1.0};
-    const double p = 0.4 + 0.2 * voltage + 0.1 * voltage * voltage;
-    const double q = 0.3 + 0.15 * voltage * voltage;
-    EXPECT_NEAR(aggregate.getRealPower(voltage), p, 1e-10);
-    EXPECT_NEAR(aggregate.getReactivePower(voltage), q, 1e-10);
-    EXPECT_NEAR(aggregate.getRealPower(inputs, emptyStateData, cLocalSolverMode), p, 1e-10);
-    EXPECT_NEAR(aggregate.getReactivePower(inputs, emptyStateData, cLocalSolverMode), q, 1e-10);
+    const double expectedRealPower = 0.4 + (0.2 * voltage) + (0.1 * voltage * voltage);
+    const double expectedReactivePower = 0.3 + (0.15 * voltage * voltage);
+    EXPECT_NEAR(aggregate.getRealPower(voltage), expectedRealPower, 1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(voltage), expectedReactivePower, 1e-10);
+    EXPECT_NEAR(aggregate.getRealPower(inputs, emptyStateData, cLocalSolverMode),
+                expectedRealPower,
+                1e-10);
+    EXPECT_NEAR(aggregate.getReactivePower(inputs, emptyStateData, cLocalSolverMode),
+                expectedReactivePower,
+                1e-10);
     EXPECT_NEAR(aggregate.getRealPower(), 0.7, 1e-10);
     EXPECT_NEAR(aggregate.getReactivePower(), 0.45, 1e-10);
 
     MatrixDataSparse<double> jacobian;
     aggregate.ioPartialDerivatives(inputs, emptyStateData, jacobian, {0, 1, 2}, cLocalSolverMode);
     jacobian.compact();
-    EXPECT_NEAR(jacobian.at(POUT_LOCATION, 0), 0.2 + 0.2 * voltage, 1e-10);
+    EXPECT_NEAR(jacobian.at(POUT_LOCATION, 0), 0.2 + (0.2 * voltage), 1e-10);
     EXPECT_NEAR(jacobian.at(QOUT_LOCATION, 0), 0.3 * voltage, 1e-10);
 
     second->disconnect();
     aggregate.timestep(1.0, inputs, cLocalSolverMode);
-    EXPECT_NEAR(aggregate.getRealPower(voltage), 0.3 + 0.2 * voltage, 1e-10);
+    const double firstLoadRealPower = 0.3 + (0.2 * voltage);
+    EXPECT_NEAR(aggregate.getRealPower(voltage), firstLoadRealPower, 1e-10);
     EXPECT_NEAR(aggregate.getReactivePower(voltage), 0.1, 1e-10);
     EXPECT_NEAR(aggregate.getRealPower(inputs, emptyStateData, cLocalSolverMode),
-                0.3 + 0.2 * voltage,
+                firstLoadRealPower,
                 1e-10);
     EXPECT_NEAR(aggregate.getReactivePower(inputs, emptyStateData, cLocalSolverMode), 0.1, 1e-10);
 }

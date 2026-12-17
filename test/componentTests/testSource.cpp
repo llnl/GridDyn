@@ -30,11 +30,11 @@ TEST(SchedulerTests, RampModesStartAndFinishAtTheirScheduledTimes)
         double start;
         double finish;
     };
-    for (const auto& test : {RampCase{"interp", 0.0, 10.0},
-                             RampCase{"midpoint", 3.0, 7.0},
-                             RampCase{"justintime", 8.0, 10.0},
-                             RampCase{"ontargetramp", 10.0, 12.0},
-                             RampCase{"delayed", 10.0, 14.0}}) {
+    for (const auto& test : {RampCase{.mode = "interp", .start = 0.0, .finish = 10.0},
+                             RampCase{.mode = "midpoint", .start = 3.0, .finish = 7.0},
+                             RampCase{.mode = "justintime", .start = 8.0, .finish = 10.0},
+                             RampCase{.mode = "ontargetramp", .start = 10.0, .finish = 12.0},
+                             RampCase{.mode = "delayed", .start = 10.0, .finish = 14.0}}) {
         SCOPED_TRACE(test.mode);
         SchedulerRamp scheduler(1.0);
         scheduler.set("ramp", 1.0);
@@ -115,8 +115,8 @@ TEST(SchedulerTests, EngineeringLimitsAndReserveConstraintsSurviveCloning)
     EXPECT_THROW(scheduler.setReserveTarget(-1.0), InvalidParameterValue);
     scheduler.setReserveTarget(0.4);
 
-    std::unique_ptr<CoreObject> copy(scheduler.clone());
-    auto* cloned = dynamic_cast<SchedulerRamp*>(copy.get());
+    std::unique_ptr<CoreObject> schedulerCopy(scheduler.clone());
+    auto* cloned = dynamic_cast<SchedulerRamp*>(schedulerCopy.get());
     ASSERT_NE(cloned, nullptr);
     EXPECT_NEAR(cloned->get("reserve", units::MW), 40.0, 1e-10);
     EXPECT_NEAR(cloned->get("reserveramptime", units::s), 120.0, 1e-10);
@@ -204,7 +204,7 @@ TEST(SourceUnitTests, WaveformTimingAndPhaseUseExplicitUnits)
 
 TEST_F(SourceTests, SourceTest1)
 {
-    Source* src1 = new Source("gs", 45.0);
+    auto* src1 = new Source("gs", 45.0);
 
     EXPECT_NEAR(src1->getOutput(), 45.0, 0.001);
     src1->set("value", 22.0);
@@ -254,10 +254,11 @@ TEST_F(SourceTests, SineSourceTest)
     src2->pFlowInitializeA(0.0, 0);
     src1->dynInitializeA(0.0, 0);
     src2->dynInitializeA(0.0, 0);
-    for (double t = 0.2; t < 4.9; t += 0.2) {
-        src1->updateOutput(t);
-        EXPECT_NEAR(std::abs(src1->getOutput() - src2->computeOutput(t)), 0.0, 1e-7);
-        EXPECT_NEAR(std::abs(src1->getOutput() - sin(2.0 * griddyn::kPI * t)), 0.0, 1e-7);
+    for (int sample = 1; sample <= 24; ++sample) {
+        const double time = 0.2 * sample;
+        src1->updateOutput(time);
+        EXPECT_NEAR(std::abs(src1->getOutput() - src2->computeOutput(time)), 0.0, 1e-7);
+        EXPECT_NEAR(std::abs(src1->getOutput() - sin(2.0 * griddyn::kPI * time)), 0.0, 1e-7);
     }
     delete src1;
     delete src2;

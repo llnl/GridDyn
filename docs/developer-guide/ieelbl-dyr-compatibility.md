@@ -63,10 +63,11 @@ extracts and imports all 109 IEELBL cards against matching buses. This isolates
 IEELBL from the unrelated unsupported models in that DYR file; it does not
 claim full Bus200 dynamics compatibility.
 
-December 14, 2026 validation: the Debug `FileReaderTests` target builds. All
-five IEELBL tests pass, including the external 109-card test with voltage
-changed to 1.1 pu. The complete reader suite passes 145 tests and skips two
-ACTIVSg10k AUX tests whose external case is unavailable.
+All five IEELBL tests pass, including the external 109-card test with voltage
+changed to 1.1 pu. The subsequent controller implementation follow-up's
+complete reader suite passed 157 tests and skipped two optional ACTIVSg10k AUX
+tests. See the [controller validation summary](wsieg1-wehgov-esac8b-models.md#references-and-validation)
+for the current build and regression evidence.
 
 ```powershell
 $env:GRIDDYN_IEELBL_DYR = 'C:\data\Documents\codeProjects\griddyn_test_cases\interpss\psse\v30\Bus200\200bus-gen-0805.dyr'

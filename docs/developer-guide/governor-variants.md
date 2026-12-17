@@ -1,5 +1,13 @@
 # Governor variants in GridDyn
 
+For the dedicated WSIEG1 steam and WEHGOV hydro governors, see
+[their model and reader notes](wsieg1-wehgov-esac8b-models.md). Those models
+support positional DYR/DYD lists, WSIEG1 backlash, and WEHGOV settled
+shutdown/restart. Explicit DYD `def` profiles use documented reference
+parameters with provenance warnings; version-specific vendor defaults remain
+unverified. Their analytic equations use the
+[shared controller signal representation](signal-math.md).
+
 GridDyn supports six additional governors from the [ANDES TurbineGov reference](https://docs.andes.app/en/latest/reference/models/TurbineGov.html): `TG2`, `TGOV1DB`, `TGOV1N`, `TGOV1NDB`, `HYGOVDB`, and `HYGOV4`.
 
 `GovernorTgov1Variant` contains the shared valve and turbine states for the three TGOV1 variants. The normalized variants add the auxiliary input after the speed droop; the original variant adds it before droop. The two deadband variants apply ANDES's `DeadBand1` to both the controller speed input and turbine damping. The existing `GovernorTgov1` retains its original GridDyn equations.

@@ -34,6 +34,22 @@ explicit diagnostics. Numeric forms such as `20.` are accepted. DYR records
 may span lines and contain comments attached directly to their unquoted `/`
 terminator; a slash inside a quoted machine ID is preserved.
 
+## Shared equations and merge compatibility
+
+The governors use `GovernorBlockDynamics` for solver callbacks, limiter
+roots, and accepted explicit substeps. WEHGOV advances its fast hydraulic
+flow with a model-specific integration override. ESAC8B uses the exciter
+block-dynamics helper. The scalar equations use
+[shared controller signal math](signal-math.md), whose members are `value`,
+`state`, `input`, and optional `algebraic` derivatives.
+
+The signal-helper refactor changed the governor scalar member names. WSIEG1,
+WEHGOV, and their shared dynamics now use the merged API throughout their
+equations, Jacobians, roots, and stepping code. Solver-index loop dimensions
+and bounded input counts also use compatible index types, resolving the
+Clang `-Werror` build failures after merging. These fixes preserve the model
+equations and parameter mappings described here.
+
 ## WSIEG1
 
 The 34 model parameters are interleaved exactly as follows:
@@ -255,17 +271,23 @@ WEHGOV, and ESAC8B record and checks equilibrium residuals. This validates
 the record population; it does not run the complete AESO network or compare
 an independent Modelica/PSS/E trajectory.
 
-Validation on December 14, 2026:
+Current validation evidence:
 
-- Debug `FileReaderTests` and `GeneratorComponentTests` builds passed.
-- All 178 governor/exciter component tests passed, including eight focused
+- Debug `FileReaderTests` and `GeneratorComponentTests` builds passed after
+  the shared-signal merge fix.
+- All 181 governor/exciter component tests passed, including eleven focused
   model tests for these additions.
-- The complete reader suite passed 154 tests, including all nine controller
-  reader tests, the coupled GENROU reference-step check, and the 109-record
-  external IEELBL regression. Two optional ACTIVSg10k AUX tests were skipped.
+- The implementation follow-up's complete reader suite passed 157 tests,
+  including all twelve controller-reader tests and the 109-record external
+  IEELBL regression. Two optional ACTIVSg10k AUX tests were skipped. All twelve
+  controller-reader tests were rerun successfully after the merge fix.
 - Both AESO v32 and v33 exports passed all 24 WSIEG1, four WEHGOV, and 39
   ESAC8B imports/initializations per export: 134 records in total. The two
   versions represent the same 67-controller population, not 134 unique machines.
+- Strict local Clang 22 syntax checks with warnings treated as errors passed
+  for `Governor.cpp`, `GovernorWsieg1.cpp`, `GovernorWehgov.cpp`, and
+  `ExciterESAC8B.cpp`, including factory instantiation of the shared callbacks.
+  This is local compiler validation, not a rerun of the hosted Linux CI job.
 - The refreshed name inventory reports 573 DYR records without dispatch,
   down from 816 before IEELBL and these three additions.
 
@@ -275,7 +297,7 @@ and explicit DYD reference-default profiles. Independent Modelica/PSS/E
 trajectories, vendor-specific default values, abrupt hydraulic-closure
 physics, and general vendor-list variants remain open. MOTOR1 remains deferred.
 
-Follow-up checks cover:
+Focused checks cover:
 
 - Backlash opening, both reversal directions, the 2*DB2 travel band,
   servo feedback, retained-state restoration, and analytic Jacobians. Trial
@@ -289,8 +311,16 @@ Follow-up checks cover:
   roots. The shutdown fixture permits a closing overdrive after the
   governor/generator power-limit synchronization, and its startup command
   overcomes the retained PID integral's shutdown limit.
-- All 181 governor/exciter regression tests passed, including the eleven
-  focused model tests. Both AESO exports again passed their 67 controller
-  records each. The complete reader suite passed 157 tests, including all
-  twelve controller reader tests and the external IEELBL regression; two
-  optional ACTIVSg10k AUX tests were skipped.
+
+Run the portable model and reader checks from a source build with:
+
+```powershell
+.\build\bin\Debug\GeneratorComponentTests.exe --gtest_filter="Governor*:Exciter*" --gtest_color=no
+.\build\bin\Debug\FileReaderTests.exe --gtest_filter="ControllerVariantReaderTests.*" --gtest_color=no
+```
+
+Set `GRIDDYN_AESODYNAMIC_DYR` to an extracted AESO v32 or v33 DYR export to
+include its 67-record check; run once for each version. Without that variable,
+the external-population test is skipped and the portable reader fixtures still
+run. The IEELBL external test has its separate
+[environment setting and command](ieelbl-dyr-compatibility.md#validation).

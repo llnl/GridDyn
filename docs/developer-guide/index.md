@@ -15,6 +15,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Model parameters and declarations](model-parameters.md)
 - [Composite load framework](composite-load-framework.md)
 - [Control signal routing](control-signal-routing.md)
+- [Shared controller signal math](signal-math.md)
 - [Renewable generator architecture](renewable-generator-architecture-refinement.md)
 - [Optimizer framework work plan](optimizer-work-plan.md)
 - [AC state estimation plan](state-estimation-plan.md)
@@ -39,6 +40,8 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Governor variants](governor-variants.md)
 - [GPWSCC reference](gpwscc-reference.md)
 - [IEEEG3, WPIDHY and MNLEX2](ieeeg3-wpidhy-mnlex2-models.md)
+- [WSIEG1, WEHGOV and legacy ESAC8B](wsieg1-wehgov-esac8b-models.md)
+- [IEELBL bus-load DYR compatibility](ieelbl-dyr-compatibility.md)
 - [DQ induction motor](motor-dq-model.md)
 - [PSS2B and ESAC2A](pss2b-esac2a-models.md)
 - [SCRX and ESAC6A](scrx-esac6a-model-spec.md)
@@ -53,6 +56,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [ANDES compatibility](andes-compatibility.md)
 - [FSKIT retirement](fskit-retirement.md)
 - [GridKit induction motor assessment](gridkit-induction-motor-assessment.md)
+- [PSLF MOTOR1 assessment and deferred implementation](motor1-dyd-assessment.md)
 - [OpenIPSL compatibility](openipsl-compatibility.md)
 - [PowerDynamics compatibility](powerdynamics-compatibility.md)
 - [PowerWorld AUX reader](powerworld-aux-reader.md)
@@ -60,6 +64,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [RAW model coverage worklist](raw-model-coverage-worklist.md)
 - [SyntheticUSA compatibility](syntheticusa-compatibility.md)
 - [Test case import gaps](test-case-import-gap-worklist.md)
+- [Current external test-case coverage](test-case-coverage-refresh-2026-12.md)
 - [WECC model coverage](wecc-model-coverage-audit.md)
 
 ## Validation and investigations
@@ -75,6 +80,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 ## Development process
 
 - [Command interface](../command-interface.md)
+- [Changelog](../../CHANGELOG.md)
 - [Naming migration plan](naming-migration-plan.md)
 - [Style guide](style.md)
 

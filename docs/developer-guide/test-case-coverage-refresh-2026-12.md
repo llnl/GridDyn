@@ -4,6 +4,11 @@ Implementation follow-up: **IEELBL is now supported** through the existing
 IEEL load factory; see [reader notes](ieelbl-dyr-compatibility.md).
 **WSIEG1, WEHGOV, and legacy ESAC8B now have native models and explicit
 DYR/DYD readers**; see [parameter and validation notes](wsieg1-wehgov-esac8b-models.md).
+These include nonzero WSIEG1 DB2 backlash, WEHGOV settled zero-flow
+shutdown/restart, and explicit DYD `def` reference profiles with provenance
+warnings. Verified PSLF defaults and independent vendor trajectories remain
+pending. The shared-signal merge compatibility fix and current compiler/test
+evidence are recorded in the model notes.
 The current name-dispatch totals below use the follow-up scan. MOTOR1 needs an exact
 transient induction-machine model, beyond the native one-state load previously
 identified; see [the refined assessment](motor1-dyd-assessment.md).
@@ -291,7 +296,7 @@ convergence alone is insufficient evidence of faithful import.
 ## Current-source locations reviewed
 
 - `src/fileInput/gridDynReadDYR.cpp`: name dispatch, user-model diagnostics,
-  IEELAL, AC8B and IEEEG1 schemas.
+  IEELAL/IEELBL, AC8B/ESAC8B, IEEEG1, WSIEG1 and WEHGOV schemas.
 - `src/fileInput/gridDynReadDYD.cpp`: direct names/aliases, scoped loads,
   default profiles, trailing-field handling and ignored measurements.
 - `src/fileInput/gridDynReadRAW.cpp`: VSC zero-transfer equivalent,

@@ -110,6 +110,15 @@ legacy cases. Exact DYD spellings and the catalog GAST2AD and
 TGOV3D variants remain open.
 [Controller records and implementation details](test-case-import-gap-worklist.md)
 
+Additional legacy-case compatibility includes native WSIEG1, WEHGOV, and
+ESAC8B with positional DYR/DYD readers, WSIEG1 backlash, and WEHGOV settled
+shutdown/restart. Their explicit DYD `def` records use documented reference
+profiles with provenance warnings; version-specific vendor defaults and
+independent trajectories remain unverified. See
+[model notes and validation](wsieg1-wehgov-esac8b-models.md). Catalog approval
+and the status of its listed variants remain separate from this compatibility
+evidence.
+
 The catalog marks G2WSCC, GAST, GPWSCC, H6B, IEEEG3, and PIDGOV retired. GridDyn implementations of legacy models such as GAST and GPWSCC are not current approved-model coverage. See [Governor variants](governor-variants.md) and [GPWSCC reference](gpwscc-reference.md) for implementation details.
 
 ## Renewable energy models

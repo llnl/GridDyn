@@ -16,6 +16,13 @@ use the declarations. `getParameterStrings()` uses the same tables. Leaf classes
 with no additional fields still declare their type so object-field snapshots do
 not silently treat a derived object as its parent.
 
+WSIEG1, WEHGOV, and legacy ESAC8B follow these same declaration rules. The
+governors retain backlash output/direction and hydraulic closed/open mode in
+`localState` fields while their differential/algebraic values stay in solver
+vectors. Their equations share [controller signal math](signal-math.md).
+See [model mappings and validation](wsieg1-wehgov-esac8b-models.md) for the
+parameter lists, reference profiles, and remaining simulator-parity limits.
+
 ## Structured parameter storage
 
 Small parameter structures can stay in the model. A declaration names the owning

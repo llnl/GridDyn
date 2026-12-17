@@ -27,6 +27,10 @@ installation, quick start, Python API, and build guidance. The C++ API
 reference is generated separately with Doxygen; see the build guide for
 instructions.
 
+Source-model mappings, validation results, and implementation limits are in
+the [developer guide](docs/developer-guide/index.md). Recent changes are
+recorded in the [changelog](CHANGELOG.md).
+
 The repository also includes background presentations:
 
 - [Intro](docs/presentations/Griddyn_intro.pptx)

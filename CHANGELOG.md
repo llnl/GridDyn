@@ -7,6 +7,40 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [unreleased]
 
+### Added
+
+- Added native WSIEG1 and WEHGOV governors and a dedicated legacy ESAC8B
+  exciter, with positional DYR/DYD readers. WSIEG1 accepts 36-field
+  cross-compound and 34-field standalone lists; WEHGOV accepts 50-field full
+  and 36-field compact curves; ESAC8B accepts its distinct 15-field list with
+  KA before TA.
+- Added WSIEG1 DB2 backlash with retained reversal history and servo feedback,
+  and WEHGOV zero-flow initialization and settled shutdown/restart. The
+  hydraulic closure extension does not model abrupt-closure water hammer.
+- Added explicit DYD `def` reference profiles for these three models, with
+  provenance warnings. PSLF-version defaults and independent vendor
+  trajectories remain unverified.
+- Added bus-scoped IEELBL DYR import through the existing IEEL load model,
+  with bus templates taking precedence over IEELAL independently of record
+  order.
+
+### Changed
+
+- Consolidated controller scalar values and analytic derivatives in
+  `SignalMath.h`. Governor, exciter, and excitation-limiter helpers use the
+  shared `value`, `state`, `input`, and optional `algebraic` fields.
+
+### Fixed
+
+- Fixed DYR parsing of multiline records, comments attached to the `/`
+  terminator, and quoted machine IDs containing a slash. The new controller
+  readers also accept numeric forms such as `20.`.
+- Fixed WSIEG1 reference initialization when mechanical power and valve
+  position differ, and WEHGOV PID branch wiring and zero-width deadband
+  derivatives.
+- Fixed WSIEG1/WEHGOV integration with the shared signal API after merging,
+  including signed/unsigned loop comparisons rejected by Clang under `-Werror`.
+
 ## [0.13.0] - 2026-10-10
 
 ### Added

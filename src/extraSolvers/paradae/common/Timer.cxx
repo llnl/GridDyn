@@ -156,6 +156,7 @@ void Timer::ShowStats(int deps)
     }
 }
 
+/// Shared timing registry for ParaDAE integration and solve phases.
 Timer global_timer;
 
 }  // namespace griddyn::paradae

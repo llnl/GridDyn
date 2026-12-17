@@ -53,6 +53,7 @@ void getCaseExportObjects(const CoreObject* network,
 
 double convertBV(std::string& baseVoltageCode);
 
+/// Rows of numeric values read from a MATLAB array.
 using mArray = std::vector<std::vector<double>>;
 
 double interpretString(const std::string& command, ReaderInfo& ReaderInformation);

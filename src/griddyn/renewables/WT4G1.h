@@ -21,6 +21,7 @@ namespace griddyn {
 class WT4G1 final: public TerminalElectricalModel {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the Type 4 full-converter generator model.
     explicit WT4G1(const std::string& name = "WT4G1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using TerminalElectricalModel::set;

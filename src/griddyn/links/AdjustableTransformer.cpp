@@ -216,7 +216,7 @@ void AdjustableTransformer::set(std::string_view param, std::string_view val)
     }
 }
 
-void AdjustableTransformer::set(std::string_view param, double val, unit unitType)
+void AdjustableTransformer::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(
             AdjustableTransformer::getModelDescription().trySet(*this, param, val, unitType))) {

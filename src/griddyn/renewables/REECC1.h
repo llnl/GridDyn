@@ -14,6 +14,7 @@ namespace griddyn {
 class REECC1 final: public REECA1 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a battery electrical controller with state-of-charge limits.
     explicit REECC1(const std::string& name = "REECC1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using REECA1::set;

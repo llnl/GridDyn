@@ -69,6 +69,8 @@ and [integration tests](../../test/helicsTests/testHelicsConfig.cpp).
 ANDES v2.0.0 uses CURRENT DiME for its streaming interface. Running ANDES
 itself as a HELICS peer would require an adapter.
 
+<a id="power-flow-model-mapping"></a>
+
 ## Power-flow model mapping
 
 | ANDES model(s)                                     | GridDyn mapping                 | Status      | Notes                                                                                                                                                                                                         |
@@ -1288,6 +1290,8 @@ times must be compared separately. Solver differences can justify reviewed
 tolerance changes, but cannot justify a phase shift, wrong limiter transition,
 wrong model attachment, or a different post-event equilibrium.
 
+<a id="current-reference-cases"></a>
+
 ## Current reference cases
 
 | Case                                                                                                  | Coverage                                                                                                                                                                                                                          |
@@ -1300,4 +1304,4 @@ wrong model attachment, or a different post-event equilibrium.
 | `ieee14_genrou`                                                                                       | Five PSS/e DYR GENROU attachments and initialized machine states/inputs.                                                                                                                                                          |
 | `ieee14_fault`                                                                                        | Fourteen common-time samples of all five GENROU speeds, TGOV1 valves/powers, ESST3A/EXST1 field voltages, and all fourteen bus voltages; bus 9 fault applies at 1.0 s and clears at 1.1 s, with a consistent post-clear residual. |
 | `ieee14_ieeeg1_pulse`                                                                                 | IEEE 14-bus auxiliary-reference pulse with valve rate, valve position, four turbine stages, and five machine speeds.                                                                                                              |
-| [Two-bus renewable and grid-forming fault references](../../test/reference/renewable_fault/README.md) | Selected converter, plant, wind, grid-forming, and ROCOF trajectories against the frozen ANDES checkout.                                                                                                                          |
+| [Two-bus renewable and grid-forming fault references](https://github.com/LLNL/GridDyn/blob/main/test/reference/renewable_fault/README.md) | Selected converter, plant, wind, grid-forming, and ROCOF trajectories against the frozen ANDES checkout.                                                                                                                          |

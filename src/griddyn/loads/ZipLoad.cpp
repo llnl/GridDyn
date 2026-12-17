@@ -296,7 +296,7 @@ double ZipLoad::get(std::string_view param, unit unitType) const
     return val;
 }
 
-void ZipLoad::set(std::string_view param, double val, unit unitType)
+void ZipLoad::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(ZipLoad::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

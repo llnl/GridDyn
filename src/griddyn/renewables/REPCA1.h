@@ -15,12 +15,14 @@ namespace griddyn {
 class REPCA1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a local plant controller with default REPCA1 settings.
     explicit REPCA1(const std::string& name = "REPCA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;
     RenewableRole role() const override { return RenewableRole::plantControl; }
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
+    /// Use absolute voltage output limits, converting them to increments at initialization.
     void useAbsoluteVoltageOutputLimits();
     index_t sourceBusID(RenewableSignal signal) const override;
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;

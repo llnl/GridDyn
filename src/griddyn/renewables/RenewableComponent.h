@@ -28,6 +28,7 @@ enum class RenewableRole : index_t {
     count,
 };
 
+/// Signals that can be routed between renewable components and the host generator.
 enum class RenewableSignal {
     terminalVoltage,
     terminalAngle,
@@ -62,13 +63,15 @@ enum class RenewableSignal {
     stateOfCharge,
 };
 
+/// Per-unit base used to interpret a signal at a component port.
 enum class RenewableBase { none, system, machine, turbine };
 
+/// Connection between a routed signal and a component's input or output slot.
 struct RenewablePort {
-    RenewableSignal signal;
-    index_t ioIndex;
-    RenewableBase base = RenewableBase::none;
-    bool required = true;
+    RenewableSignal signal;  //!< Signal carried by the port.
+    index_t ioIndex;  //!< Slot in the component input or output vector.
+    RenewableBase base = RenewableBase::none;  //!< Per-unit base for a normalized signal.
+    bool required = true;  //!< Whether the host must provide the connection during model setup.
 };
 
 /** Common connection contract for renewable submodels. */
@@ -82,13 +85,18 @@ class RenewableComponent: public GridSubModel {
                                                          {});
         return description;
     }
+    /// Construct a renewable component with the given GridDyn object name.
     explicit RenewableComponent(const std::string& objName = "renewableComponent_#"):
         GridSubModel(objName)
     {
     }
+    /// Return the attachment role used by the host to connect this component.
     virtual RenewableRole role() const = 0;
+    /// Describe input signals, their slot indices, and whether they must be connected.
     virtual std::span<const RenewablePort> inputPorts() const = 0;
+    /// Describe the signals this component publishes and their slot indices and per-unit bases.
     virtual std::span<const RenewablePort> outputPorts() const = 0;
+    /// Return the named measurement source, or an empty view for default routing.
     virtual std::string_view sourceName(RenewableSignal) const { return {}; }
     /** Optional network bus user ID for signals measured at another bus. */
     virtual index_t sourceBusID(RenewableSignal) const { return kNullLocation; }
@@ -103,11 +111,13 @@ class TerminalElectricalModel: public RenewableComponent {
             "TerminalElectricalModel", &RenewableComponent::getModelDescription(), {});
         return description;
     }
+    /// Construct a terminal generation component with real and reactive power outputs.
     explicit TerminalElectricalModel(const std::string& objName = "renewableElectrical_#"):
         RenewableComponent(objName)
     {
         m_outputSize = 2;
     }
+    /// Identify the grid-facing electrical model of the host generator.
     RenewableRole role() const final { return RenewableRole::electrical; }
 };
 

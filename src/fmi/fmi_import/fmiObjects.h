@@ -45,19 +45,30 @@ class Fmi2Object {
     bool exceptionOnWarning =
         false;  //!< flag indicating that an exception should be thrown on a fmiWarning
   public:
+    /// Wrap an instantiated component and share its metadata and common entry points.
     Fmi2Object(fmi2Component cmp,
                std::shared_ptr<const FmiInfo> keyInfo,
                std::shared_ptr<const FmiCommonFunctions> comFunc);
     virtual ~Fmi2Object();
+    /// Configure the FMU experiment before entering initialization mode.
+    /// @param toleranceDefined Whether to pass a relative tolerance to the FMU.
+    /// @param tolerance Requested relative tolerance.
+    /// @param startTime Simulation start time in seconds.
+    /// @param stopTimeDefined Whether the simulation has a specified stop time.
+    /// @param stopTime Simulation stop time in seconds.
     void setupExperiment(fmi2Boolean toleranceDefined,
                          fmi2Real tolerance,
                          fmi2Real startTime,
                          fmi2Boolean stopTimeDefined,
                          fmi2Real stopTime);
+    /// Request a lifecycle transition using the FMU's common entry points.
     virtual void setMode(FmuMode newMode);
+    /// Return the operating mode tracked by this wrapper.
     FmuMode getCurrentMode() const;
+    /// Reset the FMU and return it to the instantiated mode.
     void reset();
 
+    /// Read a scalar value by its name in the model description.
     template<typename T>
     T get(const std::string& param) const
     {
@@ -96,17 +107,25 @@ class Fmi2Object {
         return ret;
     }
 
+    /// Read real values into a buffer with one entry per value reference.
     void get(const FmiVariableSet& vrset, fmi2Real[]) const;
+    /// Read integer or Boolean values into a buffer with one entry per reference.
     void get(const FmiVariableSet& vrset, fmi2Integer[]) const;
+    /// Read FMI string pointers into a buffer with one entry per reference.
     void get(const FmiVariableSet& vrset, fmi2String[]) const;
 
+    /// Write integer or Boolean values in the order of the supplied references.
     void set(const FmiVariableSet& vrset, fmi2Integer[]);
 
+    /// Write real values in the order of the supplied references.
     void set(const FmiVariableSet& vrset, fmi2Real[]);
-    //!< concepts would be really useful here
+
+    /// Write a string value to the named FMI variable.
     void set(const std::string& param, const char* val);
+    /// Write a string value to the named FMI variable.
     void set(const std::string& param, const std::string& val);
 
+    /// Write a numeric value to the named FMI variable, converting to its scalar type.
     template<typename T>
     void set(const std::string& param, T val)
     {
@@ -137,18 +156,35 @@ class Fmi2Object {
         }
     }
 
+    /// Pass a Boolean value to the FMI Boolean setter for a named reference.
     void setFlag(const std::string& param, bool val);
+    /// Capture the current internal state through the FMU's state callback.
     void getFmuState(fmi2FMUstate* fmuState);
+    /// Restore the FMU from a previously captured or deserialized state.
     void setFmuState(fmi2FMUstate fmuState);
 
+    /// Return the byte count required to serialize the supplied state.
     size_t serializedStateSize(fmi2FMUstate fmuState);
+    /// Encode a state in the supplied buffer, using the size reported by serializedStateSize().
     void serializeState(fmi2FMUstate fmuState, fmi2Byte serializedState[], size_t size);
 
+    /// Write the selected real inputs in active-input order.
     void setInputs(const fmi2Real inputs[]);
+    /// Read the current real input values in active-input order.
     void getCurrentInputs(fmi2Real inputs[]);
+    /// Read the real output values in active-output order.
     void getOutputs(fmi2Real outputs[]) const;
+    /// Read one real output by active-output position, or return -1e48 if out of range.
     fmi2Real getOutput(size_t outNum) const;
+    /// Reconstruct an FMU state handle from a serialized byte buffer.
     void deserializeState(const fmi2Byte serializedState[], size_t size, fmi2FMUstate* fmuState);
+    /// Evaluate the directional derivative exposed by the FMU.
+    /// @param vUnknownRef References to the variables whose directional derivatives are requested.
+    /// @param nUnknown Number of unknown variable references.
+    /// @param vKnownRef References to the variables spanning the perturbation direction.
+    /// @param unknown Number of known variable references.
+    /// @param dvKnown Direction components in the order of @p vKnownRef.
+    /// @param[out] dvUnknown Result components in the order of @p vUnknownRef.
     void getDirectionalDerivative(const fmi2ValueReference vUnknownRef[],
                                   size_t nUnknown,
                                   const fmi2ValueReference vKnownRef[],
@@ -156,40 +192,65 @@ class Fmi2Object {
                                   const fmi2Real dvKnown[],
                                   fmi2Real dvUnknown[]);
 
+    /// Evaluate the FMI directional derivative for one pair of variables.
+    /// @param indexX Zero-based index of the unknown variable.
+    /// @param indexY Zero-based index of the known variable.
+    /// @param deltaX Direction component passed to the FMU for the known variable.
+    /// @return The directional derivative component returned for the unknown variable.
     fmi2Real getPartialDerivative(int indexX, int indexY, double deltaX);
+    /// Select real outputs by name in the requested order. Use @c all to select the default
+    /// outputs.
     void setOutputVariables(const std::vector<std::string>& outNames);
+    /// Select real outputs by zero-based index in the model description's variable list.
     void setOutputVariables(const std::vector<int>& outIndices);
+    /// Select real inputs by name in the requested order. Use @c all to select the default inputs.
     void setInputVariables(const std::vector<std::string>& inNames);
+    /// Select real inputs by zero-based index in the model description's variable list.
     void setInputVariables(const std::vector<int>& inIndices);
 
+    /// Return a value-reference set for the named variable.
     FmiVariableSet getVariableSet(const std::string& variable) const;
+    /// Return a value-reference set for a zero-based variable index.
     FmiVariableSet getVariableSet(int index) const;
+    /// Return the shared metadata for this instance.
     const FmiInfo* getFmiInformation() const { return info.get(); }
+    /// Return the number of selected real inputs.
     int inputSize() const { return static_cast<int>(activeInputs.getVrCount()); }
+    /// Return the number of selected real outputs.
     int outputSize() const { return static_cast<int>(activeOutputs.getVrCount()); }
 
+    /// Return the selected output names in order, or the FMU's output names if none are selected.
     std::vector<std::string> getOutputNames() const;
+    /// Return the selected input names in order, or the FMU's input names if none are selected.
     std::vector<std::string> getInputNames() const;
 
+    /// Check whether the named parameter or input matches the requested scalar type.
     bool isParameter(const std::string& param, FmiVariableType type = FmiVariableType::NUMERIC);
+    /// Check whether the named variable exists and matches the requested scalar type.
     bool isVariable(const std::string& var, FmiVariableType type = FmiVariableType::NUMERIC);
+    /// Return the common FMI entry points used by the instance.
     std::shared_ptr<const FmiCommonFunctions> getFmiCommonFunctions() const
     {
         return commonFunctions;
     }
 
+    /// Return the FMI component handle owned by the wrapper.
     fmi2Component getFmiComponent() const { return comp; }
 
   protected:
-    fmi2Component comp;
-    FmuMode currentMode = FmuMode::INSTANTIATED_MODE;
+    fmi2Component comp;  //!< Opaque handle for the instantiated FMU component.
+    FmuMode currentMode = FmuMode::INSTANTIATED_MODE;  //!< Operating mode tracked by the wrapper.
+    /// Shared model description used for names, types, and value references.
     std::shared_ptr<const FmiInfo> info;
     // structures for maintaining the inputs and outputs
-    FmiVariableSet activeInputs;
+    FmiVariableSet activeInputs;  //!< Value references for the selected real inputs.
+    /// Model description indices in the same order as the active input references.
     std::vector<int> activeInputIndices;
-    FmiVariableSet activeOutputs;
+    FmiVariableSet activeOutputs;  //!< Value references for the selected real outputs.
+    /// Model description indices in the same order as the active output references.
     std::vector<int> activeOutputIndices;
 
+    /// Handle an FMI callback status other than OK.
     void handleNonOKReturnValues(fmi2Status retval) const;
     /** set the inputs to all the defined inputs*/
     void setDefaultInputs();
@@ -207,10 +268,12 @@ std::string Fmi2Object::get<std::string>(const std::string& param) const;
 /** class containing the information for working with a model exchange object*/
 class Fmi2ModelExchangeObject: public Fmi2Object {
   public:
+    /// Wrap a Model Exchange component with its metadata and FMI entry points.
     Fmi2ModelExchangeObject(fmi2Component cmp,
                             std::shared_ptr<const FmiInfo> keyInfo,
                             std::shared_ptr<const FmiCommonFunctions> comFunc,
                             std::shared_ptr<const FmiModelExchangeFunctions> meFunc);
+    /// Perform one discrete-state update and populate the FMI event information.
     void updateDiscreteStates(fmi2EventInfo* fmi2eventInfo);
     /** call for a completed integrator step
     @param[in] noSetFMUStatePriorToCurrentPoint flag indicating that the state will not be updated
@@ -223,9 +286,13 @@ class Fmi2ModelExchangeObject: public Fmi2Object {
     void completedIntegratorStep(fmi2Boolean noSetFMUStatePriorToCurrentPoint,
                                  fmi2Boolean* enterEventMode,
                                  fmi2Boolean* terminatesSimulation);
+    /// Set the independent time for Model Exchange evaluations.
     void setTime(fmi2Real time);
+    /// Supply the current continuous state vector to the FMU.
     void setStates(const fmi2Real states[]);
+    /// Fill the caller's buffer with the derivatives of the continuous states.
     void getDerivatives(fmi2Real derivatives[]) const;
+    /// Fill the caller's buffer with the current zero-crossing indicator values.
     void getEventIndicators(fmi2Real eventIndicators[]) const;
     /** get the current values for the states
     @param[out] states the location to store the state data states must have sufficient space
@@ -298,6 +365,7 @@ class Fmi2CoSimObject: public Fmi2Object {
     /** get the status string*/
     std::string getStatus() const;
 
+    /// Return the Co-Simulation entry points used by the instance.
     std::shared_ptr<const FmiCoSimFunctions> getCoSimulationFunctions() const
     {
         return CoSimFunctions;

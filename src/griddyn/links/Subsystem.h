@@ -39,7 +39,9 @@ class Subsystem: public Link {
     std::vector<double> Qout;  //!< vector of output reactive powers on each of the terminals
   public:
     /** @brief default constructor
-  @param[in] terminals  the number of terminal the subsystem should have*/
+  @param[in] terminals Number of terminals in the subsystem.
+  @param[in] objName Name of the new object.
+  */
     Subsystem(count_t terminals, const std::string& objName = "subsystem_$");
 
     Subsystem(const std::string& objName = "subsystem_$");

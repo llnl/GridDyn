@@ -75,13 +75,17 @@ conversions to positive sequence values.
                                               const StateData& sD,
                                               const SolverMode& sMode,
                                               PhaseType type = PhaseType::ABC) const;
-        /** get the 3 phase real output power that based on the given voltage
-    @param[in] V the bus voltage
-    @return the real power consumed by the load*/
+        /** Return real power consumption for the selected phases.
+         * @param[in] V Bus voltages supplied by the caller.
+         * @param[in] type Phases selected for the result.
+         * @return The per-phase power values.
+         */
         virtual IOdata getRealPower3Phase(const IOdata& V, PhaseType type = PhaseType::ABC) const;
-        /** get the 3 phase reactive output power that based on the given voltage
-    @param[in] V the bus voltage
-    @return the reactive power consumed by the load*/
+        /** Return reactive power consumption for the selected phases.
+         * @param[in] V Bus voltages supplied by the caller.
+         * @param[in] type Phases selected for the result.
+         * @return The per-phase power values.
+         */
         virtual IOdata getReactivePower3Phase(const IOdata& V,
                                               PhaseType type = PhaseType::ABC) const;
         virtual IOdata getRealPower3Phase(PhaseType type = PhaseType::ABC) const;

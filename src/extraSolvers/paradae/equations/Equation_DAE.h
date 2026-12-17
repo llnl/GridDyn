@@ -9,6 +9,7 @@
 #include "Equation.h"
 
 namespace griddyn::paradae {
+/// Base equation for a differential-algebraic model.
 class Equation_DAE: public Equation {
   public:
     // Redefinition of inherited virtual methods

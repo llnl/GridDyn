@@ -59,16 +59,16 @@ setpoints, tap controls, and event history outside the estimator workspace.
 
 ## Weighted least squares and KLU
 
-Let $x$ contain the free bus angles and voltage magnitudes, $z$ the measurements,
-and $h(x)$ the corresponding calculated values. Let $R$ be the diagonal matrix
+Let \f$x\f$ contain the free bus angles and voltage magnitudes, \f$z\f$ the measurements,
+and \f$h(x)\f$ the corresponding calculated values. Let \f$R\f$ be the diagonal matrix
 of measurement variances. Minimize the squared norm of the whitened residual
-$b=R^{-1/2}(z-h(x))$. At each iteration, evaluate the analytic measurement
-Jacobian $H=\partial h/\partial x$. With diagonal state scaling $D$, set
-$A=R^{-1/2}HD$ and use SUNDIALS/KLU for the Gauss–Newton update.
+\f$b=R^{-1/2}(z-h(x))\f$. At each iteration, evaluate the analytic measurement
+Jacobian \f$H=\partial h/\partial x\f$. With diagonal state scaling \f$D\f$, set
+\f$A=R^{-1/2}HD\f$ and use SUNDIALS/KLU for the Gauss–Newton update.
 
-$$
+\f[
 (A^T A)y=A^T b,\qquad \Delta x=Dy.
-$$
+\f]
 
 1. Assemble the square gain matrix in a sparse `SUNMatrix`. Use
    `SUNLinSolSetup` and `SUNLinSolSolve` with `SUNLinSol_KLU`. Keep matrix,
@@ -90,24 +90,24 @@ failures in its KINSOL adapter. Those linear solver practices apply directly
 here. The snapshot WLS iteration would call the linear solver directly so it
 can evaluate trial measurements and manage convergence and observability.
 The older design note's KINSOL approach would solve the stationarity equation
-$H^T R^{-1}(z-h(x))=0$. If that approach is tried later, put the measurement
+\f$H^T R^{-1}(z-h(x))=0\f$. If that approach is tried later, put the measurement
 weights in the equation and verify the resulting objective and residuals.
 [GridDyn KINSOL adapter](../../src/griddyn/solvers/KinsolInterface.cpp) ·
 [SUNDIALS KLU module](https://sundials.readthedocs.io/en/latest/sunlinsol/SUNLinSol_links.html#the-sunlinsol-klu-module)
 
 The gain matrix squares the condition number of the scaled, whitened
 Jacobian. If it loses accuracy in representative observable cases, evaluate
-the larger sparse system below with the same SUNDIALS/KLU backend. Here $u$
+the larger sparse system below with the same SUNDIALS/KLU backend. Here \f$u\f$
 is the residual of the linearized measurement fit. Compare accuracy, fill,
 memory, and solve time before selecting this formulation for a production
 path. Keep the same observability checks for either formulation.
 [Numerical conditioning of the normal equations](https://ocw.mit.edu/courses/18-335j-introduction-to-numerical-methods-spring-2019/pages/week-4/)
 
-$$
+\f[
 \begin{bmatrix} I & A \\ A^T & 0 \end{bmatrix}
 \begin{bmatrix} u \\ y \end{bmatrix}
 = \begin{bmatrix} b \\ 0 \end{bmatrix}.
-$$
+\f]
 
 ## Observability and result quality
 

@@ -82,10 +82,10 @@ class GridPrimary: public GridComponent {
                           const double state[],
                           const double dstateDt[],
                           const SolverMode& sMode) override;
-    /** @brief get the residual computation for object requiring a delay
-      basically calls the residual calculation on the delayed objects
+    /** @brief Evaluate the residuals of objects that request delayed evaluation.
+    @param[in] inputs Component inputs for the residual evaluation.
     @param[in] stateDataValue the data representing the current state to operate on
-    @param[out] resid the array to store the computed derivative values
+    @param[out] resid Array for the computed residuals.
     @param[in] sMode the SolverMode which is being solved for
     */
     virtual void delayedResidual(const IOdata& inputs,
@@ -93,8 +93,8 @@ class GridPrimary: public GridComponent {
                                  double resid[],
                                  const SolverMode& sMode);
 
-    /** @brief get the residual computation for object requiring a delay
-      basically calls the derivative calculation on the delayed objects
+    /** @brief Evaluate the derivatives of objects that request delayed evaluation.
+    @param[in] inputs Component inputs for the derivative evaluation.
     @param[in] stateDataValue the data representing the current state to operate on
     @param[out] deriv the array to store the computed derivative values
     @param[in] sMode the SolverMode which is being solved for
@@ -104,11 +104,12 @@ class GridPrimary: public GridComponent {
                                    double deriv[],
                                    const SolverMode& sMode);
 
-    /** @brief get the algebraic update for object requesting a delay
-      basically calls the residual calculation on the delayed objects
+    /** @brief Evaluate the algebraic updates of objects that request delayed evaluation.
+    @param[in] inputs Component inputs for the algebraic update.
     @param[in] stateDataValue the data representing the current state to operate on
-    @param[out] update the array to store the computed derivative values
+    @param[out] update Array for the computed algebraic updates.
     @param[in] sMode the SolverMode which is being solved for
+    @param[in] alpha Relaxation factor for the algebraic update.
     */
     virtual void delayedAlgebraicUpdate(const IOdata& inputs,
                                         const StateData& stateDataValue,
@@ -116,10 +117,11 @@ class GridPrimary: public GridComponent {
                                         const SolverMode& sMode,
                                         double alpha);
 
-    /** @brief get the residual computation for object requiring a delay
-      basically calls the Jacobian calculation on the delayed objects
+    /** @brief Assemble Jacobian entries for objects that request delayed evaluation.
+    @param[in] inputs Component inputs for the Jacobian evaluation.
     @param[in] stateDataValue the data representing the current state to operate on
     @param[out] matrixDataValue the MatrixData structure to store the Jacobian values
+    @param[in] inputLocs Solver locations of the input variables.
     @param[in] sMode the SolverMode which is being solved for
     */
     virtual void delayedJacobian(const IOdata& inputs,
@@ -178,6 +180,7 @@ class GridPrimary: public GridComponent {
     @return a pointer to the requested area or nullptr
     **/
     virtual GridArea* getArea(index_t num) const;
+    /// Return the subarea at the requested index, or nullptr if it does not exist.
     GridArea* getGridArea(index_t num) const { return getArea(num); }
 
     /**

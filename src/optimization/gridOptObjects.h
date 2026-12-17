@@ -50,6 +50,7 @@ class GridOptObject: public CoreObject {
     virtual void setOffsets(const OptimizationOffsets& newOffsets, const OptimizationMode& oMode);
     /** set the offsets of an object for a particular optimization mode using a single offset.
     @param offset the offset index all variables are sequential.
+    @param constraintOffset Starting index for this object's constraints.
     @param oMode the optimization mode to use.
     */
     virtual void setOffset(index_t offset, index_t constraintOffset, const OptimizationMode& oMode);
@@ -157,12 +158,14 @@ class GridOptObject: public CoreObject {
     virtual void setValues(const OptimizationData& of, const OptimizationMode& oMode);
 
     /** get a guessState from the object as to the value.
+    @param time Time for which the initial variable values are requested.
     @param val  the output objective variable values
     @param oMode the optimization mode to use.
     */
     virtual void guessState(double time, double val[], const OptimizationMode& oMode);
 
     /** set the tolerances.
+    @param[out] tols Array indexed by optimization variable location.
     @param oMode the optimization mode to use.
     */
     virtual void getTols(double tols[], const OptimizationMode& oMode);
@@ -174,6 +177,7 @@ class GridOptObject: public CoreObject {
     virtual void getVariableType(double sdata[], const OptimizationMode& oMode);
 
     /**load the upper and lower limit for an objective variable
+    @param time Time at which the bounds apply.
     @param upLimit  the upper limit
     @param lowerLimit  the lower limit
     @param oMode the optimization mode to use.

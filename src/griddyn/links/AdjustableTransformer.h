@@ -97,6 +97,7 @@ class AdjustableTransformer: public AcLine {
     /** @brief default constructor
 @param[in] resistance  resistance of the link
 @param[in] reactance  reactance of the link forwarded to the Link constructor
+@param[in] objName Name of the new object.
 */
     AdjustableTransformer(double resistance,
                           double reactance,

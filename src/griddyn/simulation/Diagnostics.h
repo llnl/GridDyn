@@ -101,6 +101,7 @@ void dynamicSolverConvergenceTest(GridDynSimulation* gds,
 /** @brief print out the structure and count of the Jacobian entries and counts
 @param[in] matrixData the matrix data object to analyze
 @param[in] gds the GridDynSimulation object to work with
+@param[in] level Detail level for the Jacobian diagnostics.
 @param[in] sMode the solver mode in use
 */
 void jacobianAnalysis(MatrixData<double>& matrixData,

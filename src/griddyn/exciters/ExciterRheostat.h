@@ -23,14 +23,30 @@ class ExciterRheostat: public detail::ExciterBlockDynamics<3> {
     void dynObjectInitializeB(const IOdata& inputs,
                               const IOdata& desiredOutput,
                               IOdata& fieldSet) override;
+    /// Evaluate block-limit roots and the rheostat contact and deadband boundaries.
+    /// @param inputs Exciter inputs at the evaluation point.
+    /// @param data Current solver state.
+    /// @param[out] roots Array for root values, indexed by solver location.
+    /// @param mode Solver mode used to locate states and roots.
     void rootTest(const IOdata& inputs,
                   const StateData& data,
                   double roots[],
                   const SolverMode& mode) override;
+    /// Handle block-limit roots and recompute the contact and deadband regions at a crossing.
+    /// @param time Simulation time of the crossing.
+    /// @param inputs Exciter inputs at the crossing.
+    /// @param mask Triggered roots indexed by solver location.
+    /// @param mode Solver mode used to locate the roots.
     void rootTrigger(CoreTime time,
                      const IOdata& inputs,
                      const std::vector<int>& mask,
                      const SolverMode& mode) override;
+    /// Check block limits and update the active contact and deadband regions.
+    /// @param inputs Exciter inputs at the evaluation point.
+    /// @param data Current solver state.
+    /// @param mode Solver mode used to locate states and roots.
+    /// @param level Depth of the requested root check.
+    /// @return The solver change required by the updated model.
     ChangeCode rootCheck(const IOdata& inputs,
                          const StateData& data,
                          const SolverMode& mode,

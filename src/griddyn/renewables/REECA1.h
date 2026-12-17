@@ -16,12 +16,14 @@ namespace griddyn {
 class REECA1: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an electrical controller with default REECA1 settings.
     explicit REECA1(const std::string& name = "REECA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;
     RenewableRole role() const override { return RenewableRole::electricalControl; }
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
+    /// Use a plant-controller voltage reference in the reactive-control path.
     void usePlantVoltageReference();
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
@@ -75,33 +77,48 @@ class REECA1: public RenewableComponent {
                          CheckLevel level) override;
 
   protected:
+    /// Check whether the voltage-dependent reactive current injection path should be applied.
     virtual bool useVoltageInjection(double voltage) const { return dipMode(voltage); }
+    /// Return the increment to the active-power reference from optional feedback inputs.
     virtual double activeReferenceAdjustment(const IOdata&) const { return 0.0; }
+    /// Check whether this variant adds a storage state-of-charge equation.
     virtual bool hasStorageSoc() const { return false; }
+    /// Check whether this variant supports power-factor control.
     virtual bool supportsPowerFactorControl() const { return false; }
+    /// Return the starting state-of-charge fraction for storage variants.
     virtual double initialStorageSoc() const { return 0.0; }
+    /// Return the storage time scale used by the state-of-charge equation.
     virtual double storageSocTimeConstant() const { return 1.0; }
+    /// Return the state-of-charge derivative for the supplied operating point.
     virtual double storageSocRate(const IOdata&) const { return 0.0; }
+    /// Return lower and upper active-current limits given the available current capacity.
     virtual std::pair<double, double>
         activeCurrentBounds(const IOdata&, const double[], double ipCap) const
     {
         return {0.0, ipCap};
     }
+    /// Add the sensitivity of the active-reference adjustment to the Jacobian row.
     virtual void activeReferenceJacobian(const IOlocs&, MatrixData<double>&, index_t, double) const
     {
     }
+    /// Recompute the routing input count from the optional controller paths.
     void updateInputSize();
+    /// Check whether reactive power and voltage are controlled by cascaded loops.
     bool cascadedVoltageControl() const
     {
         return QFLAG != 0 && VFLAG != 0 && !plantVoltageReference;
     }
+    /// Count the differential states used by the common electrical controller.
     index_t baseDifferentialStateCount() const
     {
         return reactiveFilterIndex() + (bypassReactiveFilter() ? 0 : 1) +
             (cascadedVoltageControl() ? 1 : 0);
     }
+    /// Return the local differential index of the optional state-of-charge state.
     index_t storageSocStateIndex() const { return baseDifferentialStateCount(); }
+    /// Return the local differential index of the optional power-factor filter state.
     index_t powerFactorFilterStateIndex() const { return storageSocStateIndex() + 1; }
+    /// Return the slot used for electrical power after accounting for optional inputs.
     index_t electricalPowerInputIndex() const
     {
         return 4 + (PFLAG == 1 ? 1 : 0) + (cascadedVoltageControl() ? 1 : 0);

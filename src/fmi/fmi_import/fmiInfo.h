@@ -32,82 +32,96 @@
 /** data class containing the default experiment information*/
 class FmuDefaultExperiment {
   public:
-    double startTime = 0.0;
-    double stopTime = 0.0;
-    double stepSize = 0.00;
-    double tolerance = 1e-8;
+    double startTime = 0.0;  //!< Suggested experiment start time in seconds.
+    double stopTime = 0.0;  //!< Suggested experiment stop time in seconds.
+    double stepSize = 0.00;  //!< Suggested communication or integration step size in seconds.
+    double tolerance = 1e-8;  //!< Suggested relative tolerance for the experiment.
 };
 
 /** data class containing information about a variable*/
 class VariableInformation {
   public:
-    int index = -1;
+    int index = -1;  //!< Zero-based position in the parsed variable list, or -1 if unset.
+    /// Referenced state index from the derivative attribute, or -1 if absent.
     int derivativeIndex = -1;
+    /// FMI value reference used by the binary to read or write the variable.
     fmi2ValueReference valueRef = 0;
-    int aliasIndex = 0;
-    std::string name;
-    std::string description;
-    std::string declType;
-    std::string unit;
-    std::string initial;
-    bool multiSet = false;
-    bool reinit = false;
-    bool derivative = false;
-    bool isAlias = false;
+    int aliasIndex = 0;  //!< Index reserved for the variable's alias association.
+    std::string name;  //!< Name from the scalar variable declaration.
+    std::string description;  //!< Optional human-readable description from the model description.
+    std::string declType;  //!< Name of the declared type, if one is specified.
+    std::string unit;  //!< Unit attached to the variable's value.
+    std::string initial;  //!< Initial value category or type-specific start value.
+    bool multiSet = false;  //!< Whether the input allows multiple sets at the same time instant.
+    bool reinit = false;  //!< Whether the state can be reinitialized at an event.
+    bool derivative = false;  //!< Whether the variable represents a continuous-state derivative.
+    bool isAlias = false;  //!< Whether the variable is an alias for another variable.
+    /// When the variable's value is allowed to change.
     FmiVariability variability = FmiVariabilityType::CONTINUOUS;
+    /// Role of the variable at the FMU interface.
     FmiCausality causality = FmiCausalityType::LOCAL;
-    FmiVariableTypeInfo type = FmiVariableType::REAL;
-    double start = 0;
-    double min = -1e48;
-    double max = 1e48;
+    FmiVariableTypeInfo type = FmiVariableType::REAL;  //!< Scalar type used to access the variable.
+    double start = 0;  //!< Numeric start value from the variable declaration.
+    double min = -1e48;  //!< Lower bound from the variable declaration.
+    double max = 1e48;  //!< Upper bound from the variable declaration.
 };
 
+/// Named component of an FMI unit definition with its conversion coefficients.
 typedef struct {
-    std::string name;
-    double factor;
-    double offset;
+    std::string name;  //!< Name recorded for the unit component.
+    double factor;  //!< Multiplicative coefficient for the conversion.
+    double offset;  //!< Additive coefficient for the conversion.
 } UnitDef;
 
 /** data class for storing fmi unit information*/
 class FmiUnit {
   public:
-    std::string name;
-    double factor = 1.0;
-    double offset = 0.0;
-    std::vector<UnitDef> baseUnits;
+    std::string name;  //!< Unit name referenced by variables and declared types.
+    double factor = 1.0;  //!< Scale factor from the base unit definition.
+    double offset = 0.0;  //!< Offset from the base unit definition.
+    std::vector<UnitDef> baseUnits;  //!< Storage for the components of the base unit definition.
 
-    std::vector<UnitDef> displayUnits;
+    std::vector<UnitDef> displayUnits;  //!< Display unit definitions associated with this unit.
 };
 
 /**data class matching the definition of an FMI type*/
 class FmiTypeDefinition {
   public:
-    std::string name;
-    std::string description;
-    std::string quantity;
-    std::string unit;
-    std::string displayUnit;
-    FmiVariableTypeInfo type;
+    std::string name;  //!< Type name referenced by scalar variable declarations.
+    std::string description;  //!< Human-readable description of the declared type.
+    std::string quantity;  //!< Physical quantity associated with the type.
+    std::string unit;  //!< Unit in which values of this type are stored.
+    std::string displayUnit;  //!< Unit suggested for displaying values of this type.
+    FmiVariableTypeInfo type;  //!< Underlying FMI scalar type.
+    /// Whether values of this type represent differences between quantities.
     bool relativeQuantity = false;
-    bool unbounded = false;
-    double min;
-    double max;
-    double nominal;
+    bool unbounded = false;  //!< Whether the type can take unbounded values.
+    double min;  //!< Lower bound declared for the type.
+    double max;  //!< Upper bound declared for the type.
+    double nominal;  //!< Nominal value used to scale values of the type.
 };
 
 /** class for storing references to fmi variables*/
 class FmiVariableSet {
   public:
     FmiVariableSet();
+    /// Construct a set containing one value reference.
     FmiVariableSet(fmi2ValueReference newvr);
+    /// Copy the value references and the associated scalar type.
     FmiVariableSet(const FmiVariableSet& vset);
+    /// Move the value references and carry over the associated scalar type.
     FmiVariableSet(FmiVariableSet&& vset);
 
+    /// Replace the set with a copy of another set.
     FmiVariableSet& operator=(const FmiVariableSet& other);
+    /// Replace the set by moving another set's contents.
     FmiVariableSet& operator=(FmiVariableSet&& other);
 
+    /// Return a pointer to the contiguous reference array, valid until the set changes.
     const fmi2ValueReference* getValueReferences() const;
+    /// Return the number of references in the array.
     size_t getVrCount() const;
+    /// Return the scalar type associated with the references.
     FmiVariableType getType() const;
     /** add a new reference
     @param[in] newvr the value reference to add
@@ -120,7 +134,9 @@ class FmiVariableSet {
     /** reserve a set amount of space in the set
     @param[in] newSize the number of elements to reserve*/
     void reserve(size_t newSize);
+    /// Remove the requested value reference if it is present.
     void remove(fmi2ValueReference rmvr);
+    /// Remove all value references from the set.
     void clear();
 
   private:
@@ -160,7 +176,11 @@ class FmiInfo {
     std::vector<int> inputs;  //!< a list of the inputs
   public:
     FmiInfo();
+    /// Construct metadata by reading the given FMI model description XML file.
     explicit FmiInfo(const std::string& xmlFile);
+    /// Read the model header, units, variables, and dependency structure from an XML file.
+    /// @param xmlFile Path to the model description.
+    /// @return 0 on success or -1 if the XML reader cannot open the file.
     int loadFile(const std::string& xmlFile);
     /** check if a given flag is set*/
     bool checkFlag(FmuCapabilityFlags flag) const;
@@ -168,10 +188,14 @@ class FmiInfo {
     @param[in] countType the type of counts to get
     @return the count*/
     int getCounts(const std::string& countType) const;
+    /// Return a string-valued header field, or an empty string for an absent field.
     const std::string& getString(const std::string& field) const;
     /** get a Real variable by name*/
     double getReal(const std::string& field) const;
+    /// Look up variable metadata by name. An unknown name returns an entry with index -1.
     const VariableInformation& getVariableInformation(const std::string& variableName) const;
+    /// Look up variable metadata by zero-based index. An invalid index returns an entry with index
+    /// -1.
     const VariableInformation& getVariableInformation(unsigned int index) const;
     /** get a set of variables for the specified parameters*/
     FmiVariableSet getReferenceSet(const std::vector<std::string>& variableList) const;
@@ -195,7 +219,9 @@ class FmiInfo {
     const std::vector<int>& getVariableIndices(const std::string& type) const;
     /** get the variable indices of the derivative dependencies*/
     const std::vector<std::pair<index_t, int>>& getDerivDependencies(int variableIndex) const;
+    /// Return the variable indices and dependency kinds for the specified output.
     const std::vector<std::pair<index_t, int>>& getOutputDependencies(int variableIndex) const;
+    /// Return the variable indices and dependency kinds for the specified initial unknown.
     const std::vector<std::pair<index_t, int>>& getUnknownDependencies(int variableIndex) const;
 
   private:
@@ -205,14 +231,17 @@ class FmiInfo {
     void loadStructure(std::shared_ptr<ReaderElement>& readerElementPtr);
 };
 
+/// Operating mode tracked for a Model Exchange or Co-Simulation instance.
 enum class FmuMode {
-    INSTANTIATED_MODE,
-    INITIALIZATION_MODE,
-    CONTINUOUS_TIME_MODE,
-    EVENT_MODE,
+    INSTANTIATED_MODE,  //!< The component has been instantiated and can be configured.
+    INITIALIZATION_MODE,  //!< The instance is accepting initialization values.
+    CONTINUOUS_TIME_MODE,  //!< The Model Exchange instance is evaluating continuous-time equations.
+    EVENT_MODE,  //!< The Model Exchange instance is updating discrete states.
     STEP_MODE,  //!< step Mode is a synonym for event mode that make more sense for cosimulation
-    TERMINATED,
-    ERROR,
+    TERMINATED,  //!< The experiment has ended.
+    ERROR,  //!< The wrapper is tracking an error state.
 };
 
+/// Check the variable's type and causality. An input also matches parameter causality.
+/// Use FmiVariableType::NUMERIC to accept real, integer, Boolean, and enumeration variables.
 bool checkType(const VariableInformation& info, FmiVariableType type, FmiCausalityType caus);

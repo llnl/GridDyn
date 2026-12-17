@@ -15,12 +15,14 @@ namespace griddyn {
 class WTTQA1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the wind torque and active-power reference controller.
     explicit WTTQA1(const std::string& name = "WTTQA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;
     RenewableRole role() const override { return RenewableRole::torqueControl; }
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
+    /// Check whether the power curve uses fewer points than the default curve storage.
     bool usesAdjustedPowerCurve() const { return curvePointCount < power.size(); }
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;

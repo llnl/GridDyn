@@ -242,7 +242,7 @@ void AcLine::set(std::string_view param, std::string_view val)
     }
 }
 
-void AcLine::set(std::string_view param, double val, unit unitType)
+void AcLine::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(AcLine::getModelDescription().trySet(*this, param, val, unitType))) {
         if (param == "r" || param == "x") {

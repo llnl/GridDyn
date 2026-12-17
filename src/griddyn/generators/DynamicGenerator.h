@@ -129,7 +129,9 @@ class DynamicGenerator: public Generator {
   public:
     static DynModel dynModelFromString(const std::string& dynModelType);
     /** @brief default constructor
-    @param[in] dynModel  a string with the dynmodel description*/
+    @param[in] dynModel Dynamic model configuration.
+    @param[in] objName Name of the new object.
+    */
     DynamicGenerator(DynModel dynModel, const std::string& objName = "gen_$");
     explicit DynamicGenerator(const std::string& objName = "gen_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

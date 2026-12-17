@@ -609,7 +609,7 @@ void GridBus::set(std::string_view param, std::string_view val)
     }
 }
 
-void GridBus::set(std::string_view param, double val, unit unitType)
+void GridBus::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(GridBus::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

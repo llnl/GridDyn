@@ -12,12 +12,17 @@
 #define LAPACK_COMPLEX_CPP
 
 namespace griddyn::paradae {
+/// Integer type used for LAPACK dimensions and pivot indices.
 typedef int lapack_int;
 
+/// Square dense matrix with LAPACK factorization and solve support.
 class DenseMatrix: public Matrix {
   protected:
+    /// Row-major storage for the matrix entries.
     Real* data;
+    /// Working copy of the matrix used for factorization.
     Real* f_data;
+    /// LAPACK pivot indices for the current factorization.
     lapack_int* f_ipiv;
 
   private:
@@ -25,7 +30,9 @@ class DenseMatrix: public Matrix {
 
   public:
     DenseMatrix(): Matrix(), data(NULL), f_data(NULL), f_ipiv(NULL) {};
+    /// Allocate a square matrix and initialize every entry to the fill value.
     DenseMatrix(int m_, Real fill_ = 0);
+    /// Copy the matrix entries and any factorization storage.
     DenseMatrix(const DenseMatrix& mat);
     virtual ~DenseMatrix();
 

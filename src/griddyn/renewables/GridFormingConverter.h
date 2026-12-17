@@ -66,10 +66,12 @@ class GridFormingConverter: public TerminalElectricalModel {
   protected:
     Variant variant;  //!< Variant governing the converter equations and solver state layout.
     // Parameters are kept in a fixed table so model variants share validation and DYR binding.
-    std::array<double, 39> parameters{};  //!< Controller parameters indexed as in the model description.
+    std::array<double, 39>
+        parameters{};  //!< Controller parameters indexed as in the model description.
     std::string pllName;  //!< Optional PLL source for the frequency-deviation input.
     double initialActivePower = 0.0;  //!< Initial terminal real power for the controller reference.
-    double initialReactivePower = 0.0;  //!< Initial terminal reactive power for the controller reference.
+    double initialReactivePower =
+        0.0;  //!< Initial terminal reactive power for the controller reference.
     double initialVoltage = 1.0;  //!< Initial terminal voltage magnitude for the voltage reference.
 
   private:

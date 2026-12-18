@@ -80,7 +80,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 ## Development process
 
 - [Command interface](../command-interface.md)
-- [Changelog](../../CHANGELOG.md)
+- [Changelog](https://github.com/LLNL/GridDyn/blob/main/CHANGELOG.md)
 - [Naming migration plan](naming-migration-plan.md)
 - [Style guide](style.md)
 

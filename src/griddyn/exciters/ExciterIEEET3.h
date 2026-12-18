@@ -43,11 +43,13 @@ namespace griddyn::exciters {
 class ExciterIEEET3 final: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking the IEEET3 regulator limits.
     enum IEEET3Flags {
         REGULATOR_LIMITED = OBJECT_FLAG5,
         REGULATOR_LIMIT_HIGH = OBJECT_FLAG6,
     };
 
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEEET3(const std::string& objName = "exciterIEEET3_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

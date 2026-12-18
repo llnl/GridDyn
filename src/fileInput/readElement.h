@@ -94,6 +94,7 @@ void loadSolverElement(std::shared_ptr<ReaderElement>& element,
                        GridDynSimulation* parentObject);
 void readLibraryElement(std::shared_ptr<ReaderElement>& element, ReaderInfo& ReaderInformation);
 
+/// Set of attribute or element names excluded from parameter processing.
 using IgnoreListType = std::unordered_set<std::string>;
 // using IgnoreListType = boost::container::flat_set<std::string>;
 
@@ -174,18 +175,21 @@ static constexpr char emptyString[] = "";
 static constexpr char areaTypeString[] = "area";
 static constexpr char busTypeString[] = "bus";
 
+/// Return the default search category for a generic object.
 inline const std::string& parentSearchComponent(CoreObject*)
 {
     static const std::string emptyStringRef{emptyString};
     return emptyStringRef;
 }
 
+/// Return the default parent-search category for a primary component.
 inline const std::string& parentSearchComponent(GridPrimary*)
 {
     static const std::string areaTypeStringRef{areaTypeString};
     return areaTypeStringRef;
 }
 
+/// Return the default parent-search category for a secondary component.
 inline const std::string& parentSearchComponent(GridSecondary*)
 {
     static const std::string busTypeStringRef{busTypeString};

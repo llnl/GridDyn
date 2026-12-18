@@ -14,8 +14,10 @@
 
 #define BASE_SCHEDULER_MESSAGE_NUMBER 800
 namespace griddyn::comms {
+/// Structured payload for transmitting scheduler targets and time-value sequences.
 class SchedulerMessagePayload: public CommPayload {
   public:
+    /// Message types supported by the scheduler communication protocol.
     enum SchedulerMessageType : std::uint32_t {
         CLEAR_TARGETS = BASE_SCHEDULER_MESSAGE_NUMBER + 3,
         SHUTDOWN = BASE_SCHEDULER_MESSAGE_NUMBER + 4,
@@ -34,14 +36,18 @@ class SchedulerMessagePayload: public CommPayload {
 
     SchedulerMessagePayload() = default;
 
+    /// Construct a payload containing a sequence of time and target values.
     SchedulerMessagePayload(std::vector<double> time, std::vector<double> target);
 
+    /// Replace the payload with the supplied time-value sequence.
     void loadMessage(std::vector<double> time, std::vector<double> target);
 
-    std::vector<double> m_time;
-    std::vector<double> m_target;
+    std::vector<double> m_time;  //!< Time values of scheduled targets.
+    std::vector<double> m_target;  //!< Target values corresponding to the schedule times.
 
+    /// Encode the scheduling payload for the supplied message type as text.
     virtual std::string to_string(uint32_t type, uint32_t code) const override;
+    /// Decode a scheduling payload from its text representation.
     virtual void from_string(uint32_t type,
                              uint32_t code,
                              std::string_view fromString,

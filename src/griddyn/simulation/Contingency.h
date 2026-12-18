@@ -43,6 +43,7 @@ class Violation {
     int contingency_id{0};  //!< usually added later or ignored
     int violationCode;  //!< a code representing the type of violation
     int severity{0};  //!< a code indicating the severity of the violation
+    /// Construct a violation record for the specified object and violation code.
     Violation(const std::string& name = "", int code = 0): m_objectName(name), violationCode(code)
     {
     }
@@ -53,6 +54,7 @@ class Violation {
 
 class Event;
 
+/// Supported categories of contingency studies and outage combinations.
 enum class ContingencyMode {
     N_1,
     N_1_1,
@@ -101,12 +103,13 @@ class Contingency: public gmlc::containers::BasicWorkBlock, ObjectOperatorInterf
     std::vector<double> busVoltages;  //!< vector of bus voltages
     std::vector<double> busAngles;  //!< vector of bus Angles
     std::vector<double> Lineflows;  //!< vector of transmission line flows
-    double preEventLoad{0.0};
+    double preEventLoad{0.0};  //!< Network load before the contingency's event.
     double preContingencyLoad{0.0};  //!< storage for original load to detect load loss
     double contingencyLoad{0.0};  //!< the storage for the final load
-    double preEventGen{0.0};
+    double preEventGen{0.0};  //!< Network generation before the contingency's event.
     double preContingencyGen{0.0};  //!< storage for original generation to detect generation loss
     double contingencyGen{0.0};  //!< the storage for the final generation
+    /// Number of islands detected in the resulting network.
     int islands{0};  // number of islands in the output
   protected:
     GridDynSimulation* gds = nullptr;  //!< master simulation object
@@ -125,6 +128,7 @@ class Contingency: public gmlc::containers::BasicWorkBlock, ObjectOperatorInterf
      */
     virtual void execute() override;
 
+    /// Check whether the contingency work has finished.
     virtual bool isFinished() const override;
 
     /** set the contingency root object
@@ -181,6 +185,7 @@ class Contingency: public gmlc::containers::BasicWorkBlock, ObjectOperatorInterf
 
     void updateObject(CoreObject* newObj, ObjectUpdateMode mode = ObjectUpdateMode::MATCH) override;
 
+    /// Clone the contingency definition, optionally reusing a supplied contingency object.
     std::shared_ptr<Contingency>
         clone(const std::shared_ptr<Contingency>& existingContingency = nullptr) const;
 };

@@ -1255,6 +1255,7 @@ void IdaInterface::loadMaskElements()
 }
 
 // IDA C Functions
+/// Evaluate GridDyn's DAE residual at the time and state provided by IDA.
 int idaFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, N_Vector resid, void* userData)
 {
     auto sd = reinterpret_cast<IdaInterface*>(userData);
@@ -1292,6 +1293,7 @@ int idaFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, N_Vector resid,
     return ret;
 }
 
+/// Evaluate the GridDyn root indicators for the DAE integrator.
 int idaRootFunc(sunrealtype time,
                 N_Vector state,
                 N_Vector dstateDt,
@@ -1308,6 +1310,7 @@ int idaRootFunc(sunrealtype time,
     return FUNCTION_EXECUTION_SUCCESS;
 }
 
+/// Assemble the DAE Jacobian at the given state and derivative scaling.
 int idaJac(sunrealtype time,
            sunrealtype cj,
            N_Vector state,

@@ -18,6 +18,7 @@ namespace griddyn::limiters {
 class ExcitationLimiterUEL2C final: public detail::LimiterDynamics<9> {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a limiter model with the supplied object name.
     explicit ExcitationLimiterUEL2C(const std::string& objName = "uel2c_#");
     using ExcitationLimiter::set;
     CoreObject* clone(CoreObject* obj = nullptr) const override;

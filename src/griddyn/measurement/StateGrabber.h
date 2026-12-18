@@ -20,10 +20,12 @@
 @brief define a state Grabber object to retrieve data from a state information
 */
 namespace griddyn {
+/// Callback for assembling a measurement's first derivatives with respect to the solver state.
 using objJacFunction = std::function<void(GridComponent* comp,
                                           const StateData& stateDataValue,
                                           MatrixData<double>& matrixDataValue,
                                           const SolverMode& sMode)>;
+/// Callback for evaluating a scalar measurement against solver state data.
 using objStateGrabberFunction = std::function<
     double(GridComponent* comp, const StateData& stateDataValue, const SolverMode& sMode)>;
 
@@ -59,9 +61,12 @@ class StateGrabber: public ObjectOperatorInterface {
     index_t prevIndex = kInvalidLocation;  //!< temporary storage of the previous index
   public:
     StateGrabber() = default;
+    /// Construct a solver-state grabber for the supplied model.
     explicit StateGrabber(CoreObject* obj);
 
+    /// Construct a solver-state grabber for a named field on the supplied model.
     StateGrabber(std::string_view fld, CoreObject* obj);
+    /// Construct a grabber selecting the specified state offset on the model.
     StateGrabber(index_t noffset, CoreObject* obj);
     /** clone the grabber*/
     virtual std::unique_ptr<StateGrabber> clone() const;
@@ -78,6 +83,7 @@ class StateGrabber: public ObjectOperatorInterface {
     @param[in] stateDataValue the StateData to grab the data from
     @param[in] sMode the solver mode associated with the StateData*/
     virtual double grabData(const StateData& stateDataValue, const SolverMode& sMode);
+    /// Evaluate a vector measurement from the current solver state when supported by the grabber.
     virtual void grabVectorData(const StateData& stateDataValue,
                                 const SolverMode& sMode,
                                 std::vector<double>& values);
@@ -86,6 +92,7 @@ class StateGrabber: public ObjectOperatorInterface {
                                                 MatrixData<double>& matrix,
                                                 const SolverMode& mode,
                                                 size_t element);
+    /// Return descriptions of the measurement columns represented by the grabber.
     virtual void getDesc(stringVec& descriptions) const;
     /** compute the partial derivatives of a grabber
     @param[in] stateDataValue the StateData for computing the information
@@ -116,6 +123,7 @@ class StateGrabber: public ObjectOperatorInterface {
     void objectLoadInfo(std::string_view fld);
 };
 
+/// Solver-state measurement function paired with the units of its return value.
 using fstateobjectPair = std::pair<
     std::function<double(GridComponent*, const StateData& stateDataValue, const SolverMode& sMode)>,
     units::unit>;
@@ -147,6 +155,7 @@ class with an additional capability of a totally custom function grabber call
 class CustomStateGrabber: public StateGrabber {
   public:
     CustomStateGrabber() = default;
+    /// Construct a custom state grabber for the supplied grid component.
     explicit CustomStateGrabber(GridComponent* comp);
     virtual std::unique_ptr<StateGrabber> clone() const override;
     virtual void cloneTo(StateGrabber* ggb) const override;
@@ -172,6 +181,7 @@ class StateFunctionGrabber: public StateGrabber {
 
   public:
     StateFunctionGrabber() = default;
+    /// Construct a state grabber that applies a named function to the underlying measurement.
     StateFunctionGrabber(std::shared_ptr<StateGrabber> ggb, std::string func);
     virtual std::unique_ptr<StateGrabber> clone() const override;
     virtual void cloneTo(StateGrabber* ggb) const override;

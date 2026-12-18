@@ -20,12 +20,15 @@
 template<class X, SparseOrdering M>
 class KeyCompute {  // default is row ordered
   public:
+    /// Pack row and column indices into a row-ordered sparse key.
     static X keyGen(index_t rowIndex, index_t colIndex)
     {
         return ((static_cast<X>(rowIndex) << vshift) + static_cast<X>(colIndex));
     }
 
+    /// Decode the row index from the packed key.
     static index_t row(X key) { return static_cast<index_t>(key >> vshift); }
+    /// Decode the column index from the packed key.
     static index_t col(X key) { return static_cast<index_t>(key & mask); }
 
   private:
@@ -33,15 +36,19 @@ class KeyCompute {  // default is row ordered
     static constexpr X mask = (X(1) << vshift) - 1;
 };
 
+/// Packed key operations for column-ordered sparse storage.
 template<class X>
 class KeyCompute<X, SparseOrdering::COLUMN_ORDERED> {
   public:
+    /// Pack row and column indices into a column-ordered sparse key.
     static X keyGen(index_t rowIndex, index_t colIndex)
     {
         return ((static_cast<X>(colIndex) << vshift) + static_cast<X>(rowIndex));
     }
 
+    /// Decode the column index from the packed key.
     static index_t col(X key) { return static_cast<index_t>(key >> vshift); }
+    /// Decode the row index from the packed key.
     static index_t row(X key) { return static_cast<index_t>(key & mask); }
 
   private:
@@ -53,11 +60,13 @@ class KeyCompute<X, SparseOrdering::COLUMN_ORDERED> {
 template<count_t K, SparseOrdering M>
 class BlockCompute {
   public:
+    /// Determine the storage block for a matrix coordinate.
     index_t blockIndexGen(index_t row, index_t col) const
     {
         return (((M == SparseOrdering::ROW_ORDERED) ? row : col) + bias) >> kShift;
     };
 
+    /// Configure the block partition from the maximum matrix indices.
     void setMaxIndex(index_t rowMax, index_t colMax)
     {
         index_t keyMax = (M == SparseOrdering::ROW_ORDERED) ? rowMax : colMax;
@@ -87,11 +96,13 @@ class BlockCompute {
 template<SparseOrdering M>
 class BlockCompute<1, M> {
   public:
+    /// Determine which of the two storage blocks contains the coordinate.
     index_t blockIndexGen(index_t row, index_t col) const
     {
         return (((M == SparseOrdering::ROW_ORDERED) ? row : col) >= split);
     }
 
+    /// Configure the split between the two storage blocks.
     void setMaxIndex(index_t rowMax, index_t colMax)
     {
         index_t key = (M == SparseOrdering::ROW_ORDERED) ? rowMax : colMax;
@@ -175,6 +186,7 @@ class MatrixDataSparseSMB: public MatrixData<ValueT> {
         }
     };
 
+    /// Insert an entry at the supplied row and column.
     void assign(index_t row, index_t col, ValueT num) override
     {
         auto temp = block_computer.blockIndexGen(row, col);
@@ -188,6 +200,7 @@ class MatrixDataSparseSMB: public MatrixData<ValueT> {
             dvk.reserve(reserveSize >> (K - 1));
         }
     }
+    /// Return the number of stored entries across all blocks.
     count_t size() const override
     {
         count_t sz = 0;
@@ -270,7 +283,9 @@ class MatrixDataSparseSMB: public MatrixData<ValueT> {
                 dVec[ii][N - sz1].second};
     }
 
+    /// Return an iterator to the first stored entry.
     auto begin() const { return MatrixIteratorSM(this, 0); }
+    /// Return an iterator to the position after the last stored entry.
     auto end() const { return MatrixIteratorSM(this, size()); }
     void start() override
     {
@@ -337,8 +352,10 @@ class MatrixDataSparseSMB: public MatrixData<ValueT> {
     }
 
   protected:
+    /// Iterator over entries of the blocked sparse matrix.
     class MatrixIteratorSM {
       public:
+        /// Construct an iterator for the supplied matrix at the given entry index.
         explicit MatrixIteratorSM(const MatrixDataSparseSMB<K, X, ValueT, M>* MatrixData,
                                   index_t start = 0): mDS(MatrixData)
         {
@@ -362,6 +379,7 @@ class MatrixDataSparseSMB: public MatrixData<ValueT> {
             }
         }
 
+        /// Advance to the next stored entry.
         MatrixIteratorSM& operator++()
         {
             ++cptr;
@@ -375,6 +393,7 @@ class MatrixDataSparseSMB: public MatrixData<ValueT> {
             return *this;
         }
 
+        /// Return the matrix element at the current iterator position.
         MatrixElement<ValueT> operator*() const
         {
             return {mDS->key_computer.row(cptr->first),
@@ -426,6 +445,7 @@ class MatrixDataSparseSMB<0, X, ValueT, M>: public MatrixData<ValueT> {
      * @param[in] reserveSize the amount of space to reserve
      */
     void reserve(count_t reserveSize) override { dVec.reserve(reserveSize); }
+    /// Return the number of stored entries.
     count_t size() const override { return static_cast<count_t>(dVec.size()); }
     count_t capacity() const override { return static_cast<count_t>(dVec.capacity()); }
     /**
@@ -471,7 +491,9 @@ class MatrixDataSparseSMB<0, X, ValueT, M>: public MatrixData<ValueT> {
         return {key_computer.row(dVec[N].first), key_computer.col(dVec[N].first), dVec[N].second};
     }
 
+    /// Return an iterator to the first stored entry.
     auto begin() const { return MatrixIteratorSM(this, 0); }
+    /// Return an iterator to the position after the last stored entry.
     auto end() const { return MatrixIteratorSM(this, size()); }
     void start() override { cptr = dVec.cbegin(); }
     MatrixElement<ValueT> next() override
@@ -511,8 +533,10 @@ class MatrixDataSparseSMB<0, X, ValueT, M>: public MatrixData<ValueT> {
         }
         return ValueT(0);
     }
+    /// Iterator over entries of the single-block sparse matrix.
     class MatrixIteratorSM {
       public:
+        /// Construct an iterator at the specified entry index.
         explicit MatrixIteratorSM(const MatrixDataSparseSMB<0, X, ValueT, M>* MatrixData,
                                   index_t start = 0): mDS(MatrixData)
         {
@@ -525,7 +549,9 @@ class MatrixDataSparseSMB<0, X, ValueT, M>: public MatrixData<ValueT> {
             }
         }
 
+        /// Advance to the next stored entry.
         MatrixIteratorSM& operator++() { ++cptr; }
+        /// Return the matrix element at the current iterator position.
         virtual MatrixElement<ValueT> operator*() const override
         {
             return {mDS->key_computer.row(cptr->first),
@@ -593,6 +619,7 @@ class MatrixDataSparseSMB<1, X, ValueT, M>: public MatrixData<ValueT> {
         dVec[0].reserve(reserveSize);
         dVec[1].reserve(reserveSize);
     }
+    /// Return the total number of entries in the two storage blocks.
     count_t size() const override { return static_cast<count_t>(dVec[0].size() + dVec[1].size()); }
 
     virtual void limitUpdate(index_t newRowLimit, index_t newColLimit) override
@@ -657,7 +684,9 @@ class MatrixDataSparseSMB<1, X, ValueT, M>: public MatrixData<ValueT> {
         return ret;
     }
 
+    /// Return an iterator to the first stored entry.
     auto begin() const { return MatrixIteratorSM(this, 0); }
+    /// Return an iterator to the position after the last stored entry.
     auto end() const { return MatrixIteratorSM(this, size()); }
     void start() override
     {
@@ -713,8 +742,10 @@ class MatrixDataSparseSMB<1, X, ValueT, M>: public MatrixData<ValueT> {
     }
 
   protected:
+    /// Iterator over entries of the two-block sparse matrix.
     class MatrixIteratorSM {
       public:
+        /// Construct an iterator starting at the specified entry index.
         explicit MatrixIteratorSM(const MatrixDataSparseSMB<1, X, ValueT, M>* MatrixData,
                                   index_t start = 0): mDS(MatrixData)
         {
@@ -730,6 +761,7 @@ class MatrixDataSparseSMB<1, X, ValueT, M>: public MatrixData<ValueT> {
             }
         }
 
+        /// Advance to the next stored entry.
         MatrixIteratorSM& operator++()
         {
             ++cptr;
@@ -743,6 +775,7 @@ class MatrixDataSparseSMB<1, X, ValueT, M>: public MatrixData<ValueT> {
             return &this;
         }
 
+        /// Return the matrix element at the current iterator position.
         virtual MatrixElement<ValueT> operator*() const override
         {
             return {mDS->key_computer.row(cptr->first),

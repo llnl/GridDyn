@@ -41,7 +41,9 @@ class Saturation {
 
     /** Saturation value and its derivative at the same input point. */
     struct Evaluation {
+        /// Evaluated saturation value.
         double value;
+        /// Derivative of the saturation value with respect to the input.
         double derivative;
     };
 
@@ -63,9 +65,13 @@ class Saturation {
     /** construct from string naming saturation type
      *@param[in] satType a string containing the type of the saturation*/
     explicit Saturation(const std::string& satType);
+    /// Copy the saturation model.
     Saturation(const Saturation& other);
+    /// Move the saturation model.
     Saturation(Saturation&& other) noexcept;
+    /// Copy the saturation model by assignment.
     Saturation& operator=(const Saturation& other);
+    /// Move the saturation model by assignment.
     Saturation& operator=(Saturation&& other) noexcept;
     ~Saturation() = default;
     /** set the S10 and S12 parameter

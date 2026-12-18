@@ -12,6 +12,7 @@
 #include <vector>
 
 namespace utilities {
+/// Compare operating boundary entries by index.
 auto compareOp = [](const auto& p1, const auto& p2) { return (p1.ind < p2.ind); };
 
 OperatingBoundary::OperatingBoundary(double indMn, double indMx, double depMn, double depMx):

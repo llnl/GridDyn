@@ -24,6 +24,7 @@ namespace {
     }
 }  // namespace
 
+/// Configure a simulation solver from the structured solver definition.
 void loadSolverElement(std::shared_ptr<ReaderElement>& element,
                        ReaderInfo& readerInformation,
                        GridDynSimulation* parentObject)

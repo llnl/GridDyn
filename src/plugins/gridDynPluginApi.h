@@ -10,10 +10,14 @@
 
 #include <string>
 
+/// Interface for GridDyn plug-in registration.
 class gridDynPlugInApi {
   public:
+    /// Return the plug-in name.
     virtual std::string name() const = 0;
+    /// Load all registrations supplied by the plug-in.
     virtual void load() = 0;
+    /// Load the specified section of the plug-in.
     virtual void load(const std::string& sectionName) = 0;
 
     virtual ~gridDynPlugInApi() {}

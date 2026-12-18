@@ -8,6 +8,7 @@
 #include <string>
 
 namespace griddyn::paradae {
+/// Write a matrix to the supplied output stream.
 std::ostream& operator<<(std::ostream& output, const VirtualMatrix& mat)
 {
     mat.dump(output);

@@ -11,6 +11,7 @@
 
 namespace griddyn::genmodels {
 
+/// Third-order synchronous generator model.
 class GenModel3: public GenModelClassical {
   protected:
     double Xl = 0.0;  //!< [pu] leakage reactance
@@ -20,6 +21,7 @@ class GenModel3: public GenModelClassical {
     double Tdop = 8.0;  //!< [s]    d-axis time constant
 
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModel3(const std::string& objName = "genModel3_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

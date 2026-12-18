@@ -15,6 +15,7 @@ namespace griddyn::exciters {
 /** IEEE ST5B with independent voltage, UEL and OEL regulator filter paths. */
 class ExciterST5B final: public detail::ExciterBlockDynamics<8> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterST5B(const std::string& name = "exciterST5B_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

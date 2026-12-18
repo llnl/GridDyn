@@ -12,6 +12,7 @@ namespace griddyn::exciters {
 /** IEEE Type 2 exciter with regulator-output damping and a two-lag washout. */
 class ExciterIEEEX2: public detail::ExciterBlockDynamics<6> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEEEX2(const std::string& name = "exciterIEEEX2_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -30,6 +31,7 @@ class ExciterIEEEX2: public detail::ExciterBlockDynamics<6> {
   protected:
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
+    /// Determine whether the variant uses field feedback.
     virtual bool fieldFeedbackVariant() const { return false; }
 
   private:

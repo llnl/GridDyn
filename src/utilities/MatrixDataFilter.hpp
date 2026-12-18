@@ -24,8 +24,10 @@ class MatrixDataFilter: public MatrixDataContainer<ValueT> {
      */
     MatrixDataFilter() = default;
 
+    /// Construct a filtering wrapper around the supplied matrix.
     explicit MatrixDataFilter(MatrixData<ValueT>& input): MatrixDataContainer<ValueT>(input) {}
 
+    /// Forward a matrix assignment if it passes the configured filters.
     void assign(index_t row, index_t col, ValueT num) override
     {
         bool found = std::binary_search(rowFilter.begin(), rowFilter.end(), row);

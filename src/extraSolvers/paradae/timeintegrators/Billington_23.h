@@ -23,6 +23,7 @@ Butcher tableau:
 */
 class Billington_23: public RungeKutta_SDIRK {
   public:
+    /// Construct the integrator for the supplied equation, with optional variable time stepping.
     Billington_23(Equation* eq, bool variable_step = false);
     virtual std::string GetName() { return "RK_ImpBi_23"; };
 };

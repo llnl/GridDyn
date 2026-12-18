@@ -33,6 +33,7 @@ class GovernorSteamTCSR: public GovernorSteamNR {
     model_parameter Fip = 0.0;  //!< [pu] intermediate-pressure power fraction
     model_parameter Flp = 0.0;  //!< [pu] low-pressure power fraction
   public:
+    /// Construct a governor model with the supplied object name.
     GovernorSteamTCSR(const std::string& objName = "govSteamTCSR_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual ~GovernorSteamTCSR();

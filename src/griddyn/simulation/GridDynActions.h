@@ -23,9 +23,12 @@ namespace action_detail {
 /** A command error with a category that callers can use without parsing its message. */
 class ActionError: public std::runtime_error {
   public:
+    /// Distinguish malformed actions, invalid targets, unsupported actions, and execution errors.
     enum class Kind { SYNTAX, TARGET, UNSUPPORTED, EXECUTION };
 
+    /// Construct an action error with a category and a diagnostic message.
     ActionError(Kind kind, const std::string& message): std::runtime_error(message), kind_(kind) {}
+    /// Return the category of the action failure.
     Kind kind() const noexcept { return kind_; }
 
   private:

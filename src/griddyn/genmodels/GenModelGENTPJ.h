@@ -102,6 +102,7 @@ namespace griddyn::genmodels {
  */
 class GenModelGENTPJ final: public GenModel5 {
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModelGENTPJ(const std::string& objName = "gentpj_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

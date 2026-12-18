@@ -15,6 +15,7 @@ class FmiMESubModel;
 /** class defining an exciter wrapper for an FMU*/
 class FmiExciter: public FmiMEWrapper<Exciter> {
   public:
+    /// Construct a named FMI excitation model.
     FmiExciter(const std::string& objName = "fmiExciter_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 

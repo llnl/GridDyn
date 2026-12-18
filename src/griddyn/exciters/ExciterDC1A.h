@@ -14,11 +14,14 @@ namespace griddyn::exciters {
  */
 class ExciterDC1A: public ExciterIEEEtype1 {
   protected:
+    /// Lead-lag numerator time constant (seconds).
     double Tc = 0.0;
+    /// Lead-lag denominator time constant (seconds).
     double Tb = 1.0;
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterDC1A(const std::string& objName = "exciterDC1A_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -61,8 +64,11 @@ class ExciterDC1A: public ExciterIEEEtype1 {
   protected:
     /** Apply the initial regulator-output policy for the DC1A limit convention. */
     bool adjustInitialRegulatorLimit(double initialValue, double terminalVoltage) override;
+    /// Compute the regulator upper bound during initialization.
     virtual double initialRegulatorUpperBound(double terminalVoltage) const;
+    /// Compute the regulator lower bound during initialization.
     virtual double initialRegulatorLowerBound(double terminalVoltage) const;
+    /// Compute the permitted regulator overdrive during initialization.
     virtual double initialRegulatorOverdrive(double originalUpperLimit,
                                              double terminalVoltage) const;
 
@@ -84,6 +90,7 @@ class ExciterDC1A: public ExciterIEEEtype1 {
                                int refLoc,
                                double cj,
                                MatrixData<double>& matrixDataValue);
+    /// Evaluate the measured terminal voltage, including the transducer state when present.
     double measuredVoltage(const IOdata& inputs, const double state[]) const;
 };
 }  // namespace griddyn::exciters

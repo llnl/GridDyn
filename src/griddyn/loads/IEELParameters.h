@@ -27,6 +27,7 @@ struct IEELParameters {
     std::array<double, 6> exponents{};  //!< N1 through N6
 };
 
+/// Load model representation selected for an IEEL characteristic.
 enum class IEELRepresentation { ZIP, FDEP, IEEL };
 
 /** Select the simplest existing GridDyn load model that exactly represents an IEEL curve. */

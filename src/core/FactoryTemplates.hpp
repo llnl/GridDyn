@@ -51,6 +51,7 @@ class CoreClassFactory {
     @param[in] tf the type factory to place in the map
     */
     void registerFactory(ClassFactory<parentClass>* tf) { registerFactory(tf->name, tf); }
+    /// Select an existing registered name as the default helper type.
     void setDefault(std::string_view type)
     {
         if (type.empty()) {
@@ -135,12 +136,14 @@ class CoreClassFactory {
 template<class parentClass>
 class ClassFactory {
   public:
-    std::string name;
+    std::string name;  //!< Primary registration name used by the helper factory.
 
+    /// Register the factory under one key.
     explicit ClassFactory(const std::string& keyName): name(keyName)
     {
         CoreClassFactory<parentClass>::instance()->registerFactory(keyName, this);
     }
+    /// Register the factory using the supplied names, with the first as its primary name.
     explicit ClassFactory(const std::vector<std::string>& names): name(names[0])
     {
         auto cfac = CoreClassFactory<parentClass>::instance();
@@ -148,6 +151,7 @@ class ClassFactory {
             cfac->registerFactory(nn, this);
         }
     }
+    /// Register helper type aliases and select the default type.
     ClassFactory(const std::vector<std::string>& names, const std::string& defType): name(names[0])
     {
         auto cfac = CoreClassFactory<parentClass>::instance();
@@ -157,7 +161,9 @@ class ClassFactory {
         cfac->setDefault(defType);
     }
     virtual ~ClassFactory() = default;
+    /// Construct a helper object with default settings.
     virtual std::unique_ptr<parentClass> makeObject() { return std::make_unique<parentClass>(); }
+    /// Construct a helper object with the supplied name.
     virtual std::unique_ptr<parentClass> makeObject(std::string_view newObjectName)
     {
         return std::make_unique<parentClass>(std::string{newObjectName});
@@ -171,11 +177,14 @@ class ChildClassFactory: public ClassFactory<parentClass> {
                   "factory classes must have parent child class relationship");
 
   public:
+    /// Register a concrete helper type under one key.
     explicit ChildClassFactory(const std::string& keyName): ClassFactory<parentClass>(keyName) {}
+    /// Register a concrete helper type under a list of aliases.
     explicit ChildClassFactory(const std::vector<std::string>& names):
         ClassFactory<parentClass>(names)
     {
     }
+    /// Register concrete type aliases and select the default helper type.
     explicit ChildClassFactory(const std::vector<std::string>& names, const std::string& defType):
         ClassFactory<parentClass>(names, defType)
     {
@@ -189,6 +198,7 @@ class ChildClassFactory: public ClassFactory<parentClass> {
         return std::make_unique<childClass>(std::string{newObjectName});
     }
 
+    /// Construct the registered helper and return it with its concrete type.
     std::unique_ptr<childClass> makeClassObject() { return std::make_unique<childClass>(); }
 };
 
@@ -203,27 +213,33 @@ class ChildClassFactoryArg: public ClassFactory<parentClass> {
     argType argVal;
 
   public:
+    /// Register a helper name and retain the extra constructor argument.
     ChildClassFactoryArg(const std::string& keyName, argType iArg):
         ClassFactory<parentClass>(keyName), argVal(iArg)
     {
     }
+    /// Register helper aliases and retain the extra constructor argument.
     ChildClassFactoryArg(const std::vector<std::string>& names, argType iArg):
         ClassFactory<parentClass>(names), argVal(iArg)
     {
     }
+    /// Register helper aliases, select the default type, and retain the extra argument.
     ChildClassFactoryArg(const std::vector<std::string>& names,
                          const std::string& defType,
                          argType iArg): ClassFactory<parentClass>(names, defType), argVal(iArg)
     {
     }
+    /// Construct the concrete helper with the stored constructor argument.
     std::unique_ptr<parentClass> makeObject() override
     {
         return std::make_unique<childClass>(argVal);
     }
+    /// Construct the named helper with the stored constructor argument.
     std::unique_ptr<parentClass> makeObject(std::string_view newObjectName) override
     {
         return std::make_unique<childClass>(std::string{newObjectName}, argVal);
     }
+    /// Construct the concrete helper, returning its concrete pointer type.
     std::unique_ptr<childClass> makeClassObject() { return std::make_unique<childClass>(argVal); }
 };
 

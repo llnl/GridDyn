@@ -20,6 +20,7 @@ Butcher tableau:
 */
 class ImpTrapezoidal: public RungeKutta_DIRK {
   public:
+    /// Construct the integrator for the supplied equation.
     ImpTrapezoidal(Equation* eq);
     virtual std::string GetName() { return "RK_ImpTrap_2"; };
 };

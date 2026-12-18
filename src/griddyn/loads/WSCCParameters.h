@@ -17,24 +17,40 @@ namespace griddyn {
  * is the final minimum-voltage field present in some DYD records.
  */
 struct WSCCParameters {
+    /// Real-power constant impedance coefficient.
     double p1 = 0.0;
+    /// Reactive-power constant impedance coefficient.
     double q1 = 0.0;
+    /// Real-power constant current coefficient.
     double p2 = 0.0;
+    /// Reactive-power constant current coefficient.
     double q2 = 0.0;
+    /// Real-power constant power coefficient.
     double p3 = 0.0;
+    /// Reactive-power constant power coefficient.
     double q3 = 0.0;
+    /// Additional frequency-sensitive real-power coefficient.
     double p4 = 0.0;
+    /// Additional frequency-sensitive reactive-power coefficient.
     double q4 = 0.0;
+    /// Real-power frequency dependence coefficient.
     double lpd = 0.0;
+    /// Reactive-power frequency dependence coefficient.
     double lqd = 0.0;
+    /// Minimum voltage setting for the load characteristic.
     double vmin = 0.0;
 };
 
+/// Load model representation selected for a WSCC characteristic.
 enum class WSCCRepresentation { ZIP, FDEP, WSCC };
 
+/// Frequency-dependent power characteristic for one of the real or reactive components.
 struct WSCCFDepSide {
+    /// Nominal power scale.
     double scale = 0.0;
+    /// Exponent of the voltage dependence.
     double voltageExponent = 0.0;
+    /// Exponent of the frequency dependence.
     double frequencyExponent = 0.0;
 };
 

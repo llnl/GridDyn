@@ -17,6 +17,7 @@ automatically recovers
 class LoadRelay: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling load relay operation.
     enum LoadRelayFlags {
         NONDIRECTIONAL_FLAG = OBJECT_FLAG10,
     };
@@ -29,6 +30,7 @@ class LoadRelay: public Relay {
     CoreTime mOffTime = maxTime;  //!<[s] the time before the load comes back on line if the trip
                                   //!< cause has been corrected
   public:
+    /// Construct a named load protection relay.
     explicit LoadRelay(const std::string& objName = "loadRelay_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual void set(std::string_view param, std::string_view val) override;

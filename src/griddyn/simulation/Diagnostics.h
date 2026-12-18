@@ -21,8 +21,8 @@ class SolverMode;
 class SolverInterface;
 class CoreObject;
 
-inline constexpr double resid_check_tol = 1e-5;
-inline constexpr double jac_check_tol = 1e-5;
+inline constexpr double resid_check_tol = 1e-5;  //!< Default residual comparison tolerance.
+inline constexpr double jac_check_tol = 1e-5;  //!< Default Jacobian comparison tolerance.
 /** @brief function check on the Jacobian
   function does a comparison between the computed Jacobian via the jacobianElements function call
 and a numerically calculated version from the residual,  It will not check Jacobian elements

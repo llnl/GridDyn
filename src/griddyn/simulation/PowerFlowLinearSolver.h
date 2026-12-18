@@ -27,6 +27,7 @@ namespace griddyn {
 /** Owns a power-flow Jacobian factorization and reuses it for successive right-hand sides. */
 class PowerFlowLinearSolver {
   public:
+    /// Construct a power-flow linear solver for the specified system dimension.
     PowerFlowLinearSolver(index_t size, [[maybe_unused]] bool dense): mDimension(size)
     {
 #ifdef GRIDDYN_ENABLE_KLU
@@ -60,6 +61,7 @@ class PowerFlowLinearSolver {
     PowerFlowLinearSolver(const PowerFlowLinearSolver&) = delete;
     PowerFlowLinearSolver& operator=(const PowerFlowLinearSolver&) = delete;
 
+    /// Build the numeric factorization from the supplied sparse matrix entries.
     bool factor(MatrixDataSparse<>& entries)
     {
         const bool valid = std::ranges::all_of(entries, [this](const auto& entry) {
@@ -70,6 +72,7 @@ class PowerFlowLinearSolver {
         return mFactored;
     }
 
+    /// Solve the factored linear system in place, replacing the right-hand side with the solution.
     bool solve(std::vector<double>& values)
     {
         if (!mFactored || values.size() != static_cast<std::size_t>(mDimension)) {

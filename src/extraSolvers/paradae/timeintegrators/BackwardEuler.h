@@ -19,6 +19,7 @@ Butcher tableau:
 */
 class BackwardEuler: public RungeKutta_DIRK {
   public:
+    /// Construct the integrator for the supplied equation.
     BackwardEuler(Equation* eq);
     virtual std::string GetName() { return "RK_BEuler_1"; };
 };

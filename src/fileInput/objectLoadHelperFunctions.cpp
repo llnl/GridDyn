@@ -25,6 +25,7 @@ namespace {
 
 static constexpr char nameString[] = "name";
 
+/// Resolve the object's name from the input element and current reader definitions.
 std::string getObjectName(std::shared_ptr<ReaderElement>& element, ReaderInfo& ReaderInformation)
 {
     std::string newName = getElementField(element, nameString, readerConfig::defMatchType);
@@ -37,6 +38,7 @@ std::string getObjectName(std::shared_ptr<ReaderElement>& element, ReaderInfo& R
     return newName;
 }
 
+/// Load the user identifier or index specified for the object.
 void setIndex(std::shared_ptr<ReaderElement>& element,
               CoreObject* mainObject,
               ReaderInfo& ReaderInformation)

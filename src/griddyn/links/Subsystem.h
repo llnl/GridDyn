@@ -20,6 +20,7 @@ namespace griddyn {
 class Subsystem: public Link {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Operating flags for a composite link containing a subsystem.
     enum SubsystemFlags {
         DIRECT_CONNECTION = OBJECT_FLAG5,  //!< flag indicating directly connected objects (skipping
                                            //!< the terminal link structure)
@@ -44,6 +45,7 @@ class Subsystem: public Link {
   */
     Subsystem(count_t terminals, const std::string& objName = "subsystem_$");
 
+    /// Construct a subsystem with the supplied object name and default terminal count.
     Subsystem(const std::string& objName = "subsystem_$");
     ~Subsystem() override;
     /** @brief the destructor*/
@@ -58,6 +60,7 @@ class Subsystem: public Link {
     virtual Link* getLink(index_t num) const override;
     virtual Relay* getRelay(index_t num) const override;
     virtual GridArea* getArea(index_t num) const override;
+    /// Return an area of the internal subsystem by index.
     GridArea* getGridArea(index_t num) const;
     // dynInitializeB
 

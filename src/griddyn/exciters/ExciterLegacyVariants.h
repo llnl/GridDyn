@@ -13,6 +13,7 @@ namespace griddyn::exciters {
 /** Modified IEEE Type 1 with rate feedback from the saturated field loop. */
 class ExciterIEET1A final: public detail::ExciterBlockDynamics<3> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEET1A(const std::string& objName = "exciterIEET1A_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -49,6 +50,7 @@ class ExciterIEET1A final: public detail::ExciterBlockDynamics<3> {
 /** Modified Type AC1 with rate feedback from the rectified EFD output. */
 class ExciterEXAC1A final: public detail::ExciterBlockDynamics<5> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXAC1A(const std::string& objName = "exciterEXAC1A_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -88,6 +90,7 @@ class ExciterEXAC1A final: public detail::ExciterBlockDynamics<5> {
 /** Transformer-fed exciter with regulator feedback and terminal-voltage-scaled field limits. */
 class ExciterBBSEX1 final: public detail::ExciterBlockDynamics<3> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterBBSEX1(const std::string& objName = "exciterBBSEX1_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

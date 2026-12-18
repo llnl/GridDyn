@@ -27,6 +27,7 @@ class FrequencySensitiveLoad: public GridLoad {
     GridLoad* subLoad = nullptr;  //!< pointer to the subload type
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit FrequencySensitiveLoad(const std::string& objName = "load_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

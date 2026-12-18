@@ -11,9 +11,11 @@
 
 namespace griddyn::genmodels {
 
+/// Sixth-order synchronous generator model.
 class GenModel6: public GenModel5 {
   protected:
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModel6(const std::string& objName = "genModel6_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

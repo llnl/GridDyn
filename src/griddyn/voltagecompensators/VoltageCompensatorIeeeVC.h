@@ -13,11 +13,14 @@ namespace griddyn::voltagecompensators {
 /** IEEE voltage-regulator current-compensating model (PSS/E IEEEVC). */
 class VoltageCompensatorIeeeVC: public VoltageCompensator {
   protected:
+    /// Line-drop compensation resistance.
     model_parameter RC = 0.0;
+    /// Line-drop compensation reactance.
     model_parameter XC = 0.0;
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a voltage compensator with the supplied object name.
     explicit VoltageCompensatorIeeeVC(const std::string& objName = "ieeevc_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -43,6 +46,7 @@ class VoltageCompensatorIeeeVC: public VoltageCompensator {
                           const IOlocs& inputLocs,
                           const SolverMode& sMode) override;
 
+    /// Evaluate the compensated terminal voltage.
     double compensatedVoltage(const IOdata& inputs) const;
 };
 }  // namespace griddyn::voltagecompensators

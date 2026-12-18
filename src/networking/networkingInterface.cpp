@@ -16,6 +16,7 @@
 #endif
 
 namespace griddyn {
+/// Register the networking library objects.
 void loadNetworkingLibrary()
 {
 #ifdef GRIDDYN_ENABLE_ZMQ

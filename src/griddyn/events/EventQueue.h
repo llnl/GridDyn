@@ -133,6 +133,7 @@ class EventQueue {
   */
     virtual ChangeCode executeEventsBonly();
 
+    /// Return the number of events currently managed by the queue.
     virtual count_t size() const;
     /** @brief sort the event Queue by time */
     virtual void sort();

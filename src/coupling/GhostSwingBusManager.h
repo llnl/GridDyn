@@ -26,6 +26,7 @@ namespace mpi {
 
 class MpiRequests;
 
+/// Manage ghost swing bus communication between coupled transmission and distribution models.
 class GhostSwingBusManager {
   public:
     /**
@@ -33,6 +34,7 @@ class GhostSwingBusManager {
      */
     ~GhostSwingBusManager();  // destructor
 
+    /// Vector of complex coupling values.
     using cvec = std::vector<std::complex<double>>;
 
     /**
@@ -98,6 +100,7 @@ class GhostSwingBusManager {
      */
     int getNumTasks() const { return m_numTasks; }
 
+    /// Enable or disable diagnostic output for the coupling manager.
     static void setDebug(bool debug) { g_printStuff = debug; }
 
 #ifndef GRIDDYN_ENABLE_MPI

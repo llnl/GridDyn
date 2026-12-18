@@ -21,9 +21,12 @@ namespace comms {
     class ControlMessagePayload;
 }
 
+/// Transparent hash for control relay string keys.
 struct ControlRelayStringHash {
+    /// Enable heterogeneous lookup of string keys.
     using is_transparent = void;
 
+    /// Compute the hash of a string view.
     std::size_t operator()(std::string_view value) const noexcept
     {
         return std::hash<std::string_view>{}(value);
@@ -55,6 +58,7 @@ namespace relays {
     class ControlRelay: public Relay {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Flags controlling control relay operation.
         enum ControlRelayFlags {
             LINK_TYPE_SOURCE = OBJECT_FLAG9,
             LINK_TYPE_SINK = OBJECT_FLAG10,
@@ -81,6 +85,7 @@ namespace relays {
       private:
         std::string m_terminal_key;  //!< string related to the terminal
       public:
+        /// Construct a named control relay.
         explicit ControlRelay(const std::string& objName = "controlRelay_$");
         virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
         virtual void set(std::string_view param, std::string_view val) override;
@@ -110,18 +115,23 @@ namespace relays {
 
         virtual void receiveMessage(std::uint64_t sourceID,
                                     std::shared_ptr<CommMessage> message) override;
+        /// Generate an automatic action name for the supplied action code.
         std::string generateAutoName(int code);
         std::string generateCommName() override;
 
+        /// Execute the action at the supplied index and return the resulting change code.
         ChangeCode executeAction(index_t actionNum);
 
+        /// Find the action index corresponding to the supplied identifier.
         index_t findAction(std::uint64_t actionID);
+        /// Return an available action index.
         index_t getFreeAction();
 
         std::unique_ptr<FunctionEventAdapter>
             generateGetEvent(CoreTime eventTime,
                              std::uint64_t sourceID,
                              comms::ControlMessagePayload* message);
+        /// Create a scheduled event for setting a controlled parameter.
         std::unique_ptr<FunctionEventAdapter>
             generateSetEvent(CoreTime eventTime,
                              std::uint64_t sourceID,

@@ -31,8 +31,9 @@ struct DATA_Struct {
     SMultiVector tprev;
     /// Continuous state values at the accepted points, newest first.
     SMultiVector xprev;
-    /// Latest accepted derivative, root values, and discrete state.
-    SVector dxprev, gprev, sprev;
+    SVector dxprev,  //!< Latest accepted derivative.
+        gprev,  //!< Latest accepted root values.
+        sprev;  //!< Latest accepted discrete state.
 
     /* Attempted dt. Should not be changed unless all the following conditions are met:
    - a root was on the way.
@@ -47,8 +48,9 @@ struct DATA_Struct {
     Real troot;
     /// Continuous state interpolated at the detected root.
     SVector xroot;
-    /// Derivative, root values, and discrete state at the detected root.
-    SVector dxroot, groot, sroot;
+    SVector dxroot,  //!< Derivative at the detected root.
+        groot,  //!< Root function values at the detected root.
+        sroot;  //!< Discrete state at the detected root.
 
     /* Values calculated at next point. We insure consistency of:
    - tn=t+used_dt
@@ -59,8 +61,9 @@ struct DATA_Struct {
  */
     /// Trial continuous state at the end of the attempted step.
     SVector xnext;
-    /// Derivative, root values, and discrete state at the trial endpoint.
-    SVector dxnext, gnext, snext;
+    SVector dxnext,  //!< Derivative at the trial endpoint.
+        gnext,  //!< Root function values at the trial endpoint.
+        snext;  //!< Discrete state at the trial endpoint.
 
     /* Suggested dt
    - for next step, if we had a successful step

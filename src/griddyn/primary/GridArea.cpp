@@ -353,6 +353,7 @@ void GridArea::add(CoreObject* obj)
     }
 }
 
+/// Add an area component to the corresponding typed list and update its parent relationship.
 template<class X>
 void addObject(GridArea* area, X* obj, std::vector<X*>& objVector)
 {
@@ -444,6 +445,7 @@ void GridArea::remove(CoreObject* obj)
     }
 }
 
+/// Remove the area component from its typed list and maintain the remaining indices.
 template<class X>
 void removeObject(GridArea* area, X* obj, std::vector<X*>& objVector)
 {

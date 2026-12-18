@@ -66,7 +66,9 @@ class ArkodeInterface: public SundialsInterface {
     void set(std::string_view param, std::string_view val) override;
 
     // declare friend some helper functions
+    /// SUNDIALS callback for evaluating the ARKODE right-hand side.
     friend int arkodeFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, void* userData);
+    /// SUNDIALS callback for assembling the ARKODE Jacobian.
     friend int arkodeJac(sunrealtype time,
                          N_Vector state,
                          N_Vector dstateDt,
@@ -75,9 +77,11 @@ class ArkodeInterface: public SundialsInterface {
                          N_Vector tmp1,
                          N_Vector tmp2,
                          N_Vector tmp3);
+    /// SUNDIALS callback for evaluating ARKODE root functions.
     friend int arkodeRootFunc(sunrealtype time, N_Vector state, sunrealtype* gout, void* userData);
 
   protected:
+    /// Apply the configured integration iteration limit to ARKODE.
     void applyIterationLimit();
 
     /** load up masking element if needed*/

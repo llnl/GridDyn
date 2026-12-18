@@ -16,38 +16,47 @@ namespace griddyn::links {
 /** Two-terminal LCC HVDC power flow with the internal DC equations eliminated locally. */
 class LccDcLine final: public Link {
   public:
+    /// Electrical data and tap or firing-angle limits for one LCC converter station.
     struct Converter {
-        int bridges = 0;
-        double valveBaseKv = 0.0;
-        double resistanceOhm = 0.0;
-        double reactanceOhm = 0.0;
-        double valveDropKv = 0.0;
-        double tap = 1.0;
-        double minTap = 1.0;
-        double maxTap = 1.0;
-        double tapStep = 0.0;
-        double minAngleDeg = 0.0;
-        double nominalMaxAngleDeg = 90.0;
+        int bridges = 0;  //!< Number of converter bridges in series.
+        double valveBaseKv = 0.0;  //!< Converter valve-side base AC voltage, in kV.
+        double resistanceOhm = 0.0;  //!< Converter transformer resistance in ohms.
+        double reactanceOhm = 0.0;  //!< Converter commutation reactance in ohms.
+        double valveDropKv = 0.0;  //!< Valve forward-voltage drop in kV.
+        double tap = 1.0;  //!< Operating transformer tap ratio.
+        double minTap = 1.0;  //!< Minimum available transformer tap ratio.
+        double maxTap = 1.0;  //!< Maximum available transformer tap ratio.
+        double tapStep = 0.0;  //!< Discrete tap increment.
+        double minAngleDeg = 0.0;  //!< Minimum firing or extinction angle in degrees.
+        double nominalMaxAngleDeg = 90.0;  //!< Nominal upper firing or extinction angle in degrees.
     };
 
+    /// Select blocked, rectifier power, inverter power, or current control.
     enum class Control { Blocked, RectifierPower, InverterPower, Current };
+    /// DC line and converter data used to derive the power-flow operating point.
     struct Data {
-        std::array<Converter, 2> converters;
-        Control control = Control::Blocked;
-        double resistanceOhm = 0.0;
+        std::array<Converter, 2>
+            converters;  //!< Rectifier and inverter converter data in terminal order.
+        Control control = Control::Blocked;  //!< Requested DC power-flow control mode.
+        double resistanceOhm = 0.0;  //!< Resistance of the DC transmission line in ohms.
         double order = 0.0;  //!< MW for power control, kA for current control
-        double scheduledVoltageKv = 0.0;
-        double compoundingOhm = 0.0;
-        double currentMargin = 0.0;
-        double switchVoltageKv = 0.0;
+        double scheduledVoltageKv = 0.0;  //!< Scheduled DC voltage in kV.
+        double compoundingOhm =
+            0.0;  //!< Compounding resistance for the controlled voltage in ohms.
+        double currentMargin = 0.0;  //!< Fractional current margin for converter voltage limiting.
+        double switchVoltageKv = 0.0;  //!< Inverter voltage threshold for switching from power to
+                                       //!< current control, in kV.
+        /// Check whether the line settings and both converter records satisfy model requirements.
         bool valid() const;
     };
 
+    /// Construct an LCC line with the supplied electrical and control data.
     explicit LccDcLine(const std::string& name, const Data& lineData);
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
     std::string getString(std::string_view param) const override;
+    /// Return the configured converter and DC transmission line data.
     const Data& getData() const { return data; }
 
     void updateLocalCache() override;

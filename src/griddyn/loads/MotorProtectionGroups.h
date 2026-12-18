@@ -20,10 +20,14 @@ namespace griddyn::loads {
  */
 class MotorProtectionGroups {
   public:
+    /// Number of undervoltage protection stages.
     static constexpr std::size_t stageCount = 2;
+    /// Number of root functions per stage.
     static constexpr std::size_t rootsPerStage = 4;
+    /// Total number of protection root functions.
     static constexpr std::size_t rootCount = stageCount * rootsPerStage;
 
+    /// Configure the thresholds, delays, and cumulative trip fraction of a stage.
     void setStage(std::size_t stage,
                   double tripVoltage,
                   double tripDelay,
@@ -31,11 +35,16 @@ class MotorProtectionGroups {
                   double reconnectVoltage,
                   double reconnectDelay);
 
+    /// Initialize protection timers at the supplied time and voltage.
     void initialize(CoreTime time, double voltage);
+    /// Evaluate the protection stage root functions.
     void rootTest(CoreTime time, double voltage, double roots[rootCount]) const;
+    /// Process a protection root event and report whether the trip state changed.
     bool rootTrigger(std::size_t root, CoreTime time, double voltage);
 
+    /// Return the fraction of motors remaining online.
     double onlineFraction() const;
+    /// Report whether the specified stage is tripped.
     bool tripped(std::size_t stage) const;
 
   private:

@@ -13,13 +13,15 @@ namespace griddyn::signal_math {
 /** Scalar value and its first derivatives with respect to solver states and inputs. */
 template<std::size_t States, std::size_t Inputs, std::size_t Algebraic = 0>
 struct Signal {
-    double value = 0.0;
-    std::array<double, States> state{};
-    std::array<double, Inputs> input{};
-    std::array<double, Algebraic> algebraic{};
+    double value = 0.0;  //!< Current scalar signal value.
+    std::array<double, States> state{};  //!< Gradient with respect to differential state variables.
+    std::array<double, Inputs> input{};  //!< Gradient with respect to input signals.
+    std::array<double, Algebraic> algebraic{};  //!< Gradient with respect to algebraic variables.
 
+    /// Construct a constant with zero derivatives.
     static Signal constant(double value) { return {.value = value}; }
 
+    /// Construct a state variable with unit derivative at the supplied state index.
     static Signal stateVariable(double value, std::size_t index)
     {
         auto result = constant(value);
@@ -27,6 +29,7 @@ struct Signal {
         return result;
     }
 
+    /// Construct an input variable with unit derivative at the supplied input index.
     static Signal inputVariable(double value, std::size_t index)
     {
         auto result = constant(value);

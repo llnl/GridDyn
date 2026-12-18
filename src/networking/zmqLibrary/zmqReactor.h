@@ -56,23 +56,31 @@ class ZmqReactor {
     std::atomic<bool> reactorLoopRunning{false};
 
   public:
+    /// Retrieve or create the named ZeroMQ reactor.
     static std::shared_ptr<ZmqReactor> getReactorInstance(const std::string& reactorName,
                                                           const std::string& contextName = "");
 
     ~ZmqReactor();
 
+    /// Queue an operation to add the described socket.
     void addSocket(const ZmqSocketDescriptor& desc);
+    /// Queue an operation to modify the described socket.
     void modifySocket(const ZmqSocketDescriptor& desc);
     /** asyncrhonous call to close a specific socket
     @param socketName the name of the socket to close
     */
     void closeSocket(const std::string& socketName);
 
+    /// Add the described socket and wait for completion.
     void addSocketBlocking(const ZmqSocketDescriptor& desc);
+    /// Modify the described socket and wait for completion.
     void modifySocketBlocking(const ZmqSocketDescriptor& desc);
+    /// Close the named socket and wait for completion.
     void closeSocketBlocking(const std::string& socketName);
 
+    /// Return the reactor name.
     const std::string& getName() const { return name; }
+    /// Stop the reactor processing loop.
     void terminateReactor();
 
   private:

@@ -11,11 +11,13 @@
 #define SCHEDULER_UPDATE 1501
 
 namespace griddyn {
+/// Pair of a scheduled time and its target power value.
 class Tsched {
   public:
-    CoreTime time = maxTime;
-    double target = 0;
+    CoreTime time = maxTime;  //!< Simulation time at which the target applies.
+    double target = 0;  //!< Power target for the scheduled time.
     Tsched() {}
+    /// Construct a time-value pair for a scheduled power target.
     Tsched(CoreTime atime, double atarget): time(atime), target(atarget) {}
 };
 

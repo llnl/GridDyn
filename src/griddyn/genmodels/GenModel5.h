@@ -11,15 +11,22 @@
 
 namespace griddyn::genmodels {
 
+/// Fifth-order synchronous generator model.
 class GenModel5: public GenModel4 {
   protected:
+    /// Q-axis subtransient time (seconds).
     double Tqopp = 0.1;
+    /// Armature time constant (seconds).
     double Taa = 0.0;
+    /// D-axis subtransient time (seconds).
     double Tdopp = 0.8;
+    /// D-axis subtransient reactance.
     double Xdpp = 0.175;
+    /// Q-axis subtransient reactance.
     double Xqpp = 0.175;
 
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModel5(const std::string& objName = "genModel5_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

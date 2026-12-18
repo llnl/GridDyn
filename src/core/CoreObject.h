@@ -30,6 +30,7 @@
 namespace griddyn {
 class NullObject;
 class ModelDescription;
+/// Select parameter categories and the scope of a parameter-name query.
 enum class ParamStringType {
     ALL,
     all = ALL,  // NOLINT(readability-identifier-naming)
@@ -47,6 +48,7 @@ enum class ParamStringType {
     flags = FLAGS,  // NOLINT(readability-identifier-naming)
 };
 
+/// Opaque type reserved for object-position information.
 typedef void gridPositionInfo;
 
 class HelperObject;

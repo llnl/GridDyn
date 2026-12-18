@@ -20,6 +20,7 @@ namespace griddyn::exciters {
 class ExciterESST3A: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking the regulator and inner control limits.
     enum ESST3AFlags {
         VR_LIMITED = OBJECT_FLAG5,
         VR_LIMIT_HIGH = OBJECT_FLAG6,
@@ -28,25 +29,43 @@ class ExciterESST3A: public Exciter {
     };
 
   protected:
+    /// Voltage measurement time constant (seconds).
     model_parameter Tr = 0.01;
+    /// Upper regulator input limit.
     model_parameter Vimax = 0.8;
+    /// Lower regulator input limit.
     model_parameter Vimin = -0.1;
+    /// Main regulator gain.
     model_parameter Km = 500.0;
+    /// Lead-lag numerator time constant (seconds).
     model_parameter Tc = 3.0;
+    /// Lead-lag denominator time constant (seconds).
     model_parameter Tb = 15.0;
+    /// Field voltage feedback gain.
     model_parameter Kg = 1.0;
+    /// Potential source voltage coefficient.
     model_parameter Kp = 4.0;
+    /// Current source coefficient.
     model_parameter Ki = 0.1;
+    /// Upper rectifier bridge voltage limit.
     model_parameter Vbmax = 18.0;
+    /// Rectifier commutating reactance coefficient.
     model_parameter Kc = 0.1;
+    /// Potential source reactance.
     model_parameter Xl = 0.01;
+    /// Upper feedback voltage limit.
     model_parameter Vgmax = 4.0;
+    /// Potential source phase angle.
     model_parameter ThetaP = 0.0;
+    /// Inner regulator time constant (seconds).
     model_parameter Tm = 0.1;
+    /// Upper inner regulator output limit.
     model_parameter Vmmax = 1.0;
+    /// Lower inner regulator output limit.
     model_parameter Vmmin = 0.1;
 
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESST3A(const std::string& objName = "exciterESST3A_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 

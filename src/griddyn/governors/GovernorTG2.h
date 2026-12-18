@@ -12,6 +12,7 @@ namespace griddyn::governors {
 /** ANDES TG2 single lead-lag governor. */
 class GovernorTG2 final: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTG2(const std::string& name = "govTG2_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

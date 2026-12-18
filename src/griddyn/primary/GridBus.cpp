@@ -207,6 +207,7 @@ void GridBus::add(CoreObject* obj)
     throw(UnrecognizedObjectException(this));
 }
 
+/// Insert a component in the bus's typed collection and associate it with the bus.
 template<class X>
 void addObject(GridBus* bus, X* obj, objVector<X*>& oVector)
 {

@@ -11,8 +11,11 @@
 #include <vector>
 
 namespace griddyn {
+/// Mathematical constant pi.
 constexpr double kPI(3.1415926535897931);  // defining a Pi constant
+/// Synchronous angular frequency in radians per second for a 60 Hz system.
 constexpr double kWS(60.0 * 2.0 * kPI);  // radians per second at 60 Hz
+/// Synchronous angular frequency in radians per second for a 50 Hz system.
 constexpr double kWS50(50.0 * 2.0 * kPI);  // radians per second at 50 Hz
 
 // A few ERROR codes
@@ -61,6 +64,7 @@ constexpr double kWS50(50.0 * 2.0 * kPI);  // radians per second at 50 Hz
 #define BREAKER1_RECLOSE (88)
 #define BREAKER2_RECLOSE (89)
 
+/// Small-magnitude tolerance used to detect near-zero model coefficients.
 constexpr double kMin_Res(1e-7);
 /** @brief enumeration of object changes that can occur throughout the simulation */
 enum class ChangeCode {
@@ -76,10 +80,12 @@ enum class ChangeCode {
 
 /* May at some point in the future convert all the set/get functions to use this in the function
 prototypes to facilitate transfer to a different type*/
+/// Alias for passing a parameter name by reference.
 using parameterName = const std::string&;
 
 /* may at some point use this type alias to convert all object parameters to this type and then move
 them to a new class to enable additional functionality*/
+/// Scalar storage type for numeric model parameters.
 using model_parameter = double;
 
 /* define the basic vector types*/
@@ -95,15 +101,20 @@ using model_parameter = double;
 #endif
 
 namespace griddyn {
+/// Vector of model input or output values, with inline storage for small interfaces.
 using IOdata = boost::container::small_vector<double, 4>;
+/// Vector of solver locations for model inputs or outputs.
 using IOlocs = boost::container::small_vector<index_t, 4>;
 
+/// Container of model objects.
 template<typename X>
 using objVector = std::vector<X>;
 // template<typename X>
 // using objVector = boost::container::small_vector<X,4>;
 
+/// Empty signal vector for evaluations without external inputs.
 const IOdata noInputs{};
+/// Empty location vector for evaluations without external solver input locations.
 const IOlocs noInputLocs{};
 
 }  // namespace griddyn

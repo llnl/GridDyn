@@ -26,8 +26,10 @@ class MatrixDataContainer: public MatrixData<ValueT> {
         MatrixDataContainer::setArray(&input);
     };
     void clear() override { md->clear(); };
+    /// Assign a value through the matrix wrapper.
     void assign(index_t row, index_t col, ValueT num) override = 0;
 
+    /// Return the number of entries in the wrapped matrix.
     count_t size() const override { return md->size(); };
     void reserve(count_t maxNonZeros) override { md->reserve(maxNonZeros); }
     count_t capacity() const override { return md->capacity(); };

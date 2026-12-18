@@ -298,6 +298,7 @@ namespace {
     }
 }  // namespace
 
+/// Read child model components and attach them to the supplied parent.
 void loadSubObjects(std::shared_ptr<ReaderElement>& element,
                     ReaderInfo& readerInformation,
                     CoreObject* parentObject)

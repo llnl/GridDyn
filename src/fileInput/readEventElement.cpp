@@ -125,6 +125,7 @@ static void readEventElement(std::shared_ptr<ReaderElement>& element,
     }
 }
 
+/// Load an event definition and resolve it against the supplied object.
 int loadEventElement(std::shared_ptr<ReaderElement>& element,
                      CoreObject* obj,
                      ReaderInfo& readerInformation)

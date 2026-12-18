@@ -20,6 +20,7 @@ namespace griddyn::fmi {
 /** class defining a subModel interacting with an FMU v2.0 object using cosimulation*/
 class FmiCoSimSubModel: public GridSubModel {
   public:
+    /// Flags controlling the FMI co-simulation submodel.
     enum FmiSubModelFlags {
         USE_OUTPUT_ESTIMATOR = OBJECT_FLAG2,
         FIXED_OUTPUT_INTERVAL = OBJECT_FLAG3,
@@ -27,18 +28,22 @@ class FmiCoSimSubModel: public GridSubModel {
     };
 
   protected:
+    /// Wrapped FMI co-simulation instance.
     std::shared_ptr<Fmi2CoSimObject> cs;
 
     std::vector<OutputEstimator*> estimators;  //!< vector of objects used for output estimation
+    /// Local co-simulation integration step.
     double localIntegrationTime = 0.01;
 
   private:
     int lastSeqID = 0;
 
   public:
+    /// Construct the named co-simulation submodel with an optional FMI instance.
     FmiCoSimSubModel(const std::string& newName = "fmicosimsubmodel_#",
                      std::shared_ptr<Fmi2CoSimObject> fmi = nullptr);
 
+    /// Construct a co-simulation submodel from an optional FMI instance.
     FmiCoSimSubModel(std::shared_ptr<Fmi2CoSimObject> fmi = nullptr);
     virtual ~FmiCoSimSubModel();
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -48,7 +53,9 @@ class FmiCoSimSubModel: public GridSubModel {
                                       IOdata& fieldSet) override;
 
     virtual void getParameterStrings(stringVec& pstr, ParamStringType pstype) const override;
+    /// Return the names of mapped output variables.
     virtual stringVec getOutputNames() const;
+    /// Return the names of mapped input variables.
     virtual stringVec getInputNames() const;
     virtual void set(std::string_view param, std::string_view val) override;
     virtual void
@@ -81,16 +88,23 @@ class FmiCoSimSubModel: public GridSubModel {
     virtual void updateLocalCache([[maybe_unused]] const IOdata& inputs,
                                   [[maybe_unused]] const StateData& stateData,
                                   [[maybe_unused]] const SolverMode& sMode) override;
+    /// Determine whether the FMU has been loaded.
     bool isLoaded() const;
 
   protected:
+    /// Load the configured FMU.
     void loadFmu();
 
+    /// Instantiate the configured FMU.
     void instantiateFMU();
+    /// Prepare the FMU state for variable updates.
     void makeSettableState();
+    /// Restore the saved FMU state.
     void resetState();
+    /// Compute the partial derivative between the dependent and reference variables.
     double getPartial(int depIndex, int refIndex, RefMode mode);
 
+    /// Load output Jacobian information, optionally for a selected output.
     void loadOutputJac(int index = -1);
 };
 

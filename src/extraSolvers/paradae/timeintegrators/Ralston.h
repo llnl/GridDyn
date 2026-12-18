@@ -20,6 +20,7 @@ Butcher tableau:
 */
 class Ralston: public RungeKutta_Explicit {
   public:
+    /// Construct the integrator for the supplied equation.
     Ralston(Equation* eq);
     virtual std::string GetName() { return "RK_Ralston_2"; };
 };

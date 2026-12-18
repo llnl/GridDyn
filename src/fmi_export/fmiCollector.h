@@ -21,6 +21,7 @@ class FmiCollector: public Collector {
     FmiCoordinator* mCoordinator = nullptr;  //!< pointer the fmi coordination object
   public:
     FmiCollector();
+    /// Construct a named FMI collector.
     explicit FmiCollector(const std::string& name);
     //~fmiCollector();
 

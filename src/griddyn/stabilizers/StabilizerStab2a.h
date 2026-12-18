@@ -22,11 +22,13 @@ namespace griddyn::stabilizers {
  */
 class StabilizerStab2a: public Stabilizer {
   public:
+    /// Flags indicating the STAB2A output limiter status.
     enum Stab2aFlags {
         OUTPUT_LIMITED = OBJECT_FLAG5,
         OUTPUT_LIMIT_HIGH = OBJECT_FLAG6,
     };
 
+    /// Construct a power system stabilizer with the supplied object name.
     explicit StabilizerStab2a(const std::string& objName = "pssSTAB2A_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

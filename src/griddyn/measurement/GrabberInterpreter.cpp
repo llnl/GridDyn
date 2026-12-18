@@ -166,6 +166,7 @@ static GrabberInterpreter<GridGrabber,
 
 // Field lists can recursively expand per-object selections.
 // NOLINTNEXTLINE(misc-no-recursion)
+/// Interpret a measurement expression and construct the corresponding direct grabbers.
 std::vector<std::unique_ptr<GridGrabber>> makeGrabbers(std::string_view command, CoreObject* obj)
 {
     std::vector<std::unique_ptr<GridGrabber>> grabbers;

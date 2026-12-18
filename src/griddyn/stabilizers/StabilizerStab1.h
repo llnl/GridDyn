@@ -15,6 +15,7 @@ namespace griddyn::stabilizers {
 /** PSS/E speed-sensitive stabilizer with a washout and two lead-lag stages. */
 class StabilizerStab1: public Stabilizer {
   public:
+    /// Construct a power system stabilizer with the supplied object name.
     explicit StabilizerStab1(const std::string& objName = "pssSTAB1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

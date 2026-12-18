@@ -34,24 +34,40 @@ namespace griddyn::exciters {
  */
 class ExciterESST4B final: public Exciter {
   protected:
+    /// Voltage measurement time constant (seconds).
     model_parameter Tr = 0.01;
+    /// Outer regulator proportional gain.
     model_parameter Kpr = 1.0;
+    /// Outer regulator integral gain.
     model_parameter Kir = 0.0;
+    /// Regulator lag time constant (seconds).
     model_parameter Ta = 0.1;
+    /// Inner regulator proportional gain.
     model_parameter Kpm = 1.0;
+    /// Inner regulator integral gain.
     model_parameter Kim = 0.0;
+    /// Upper inner regulator output limit.
     model_parameter Vmmax = 8.0;
+    /// Lower inner regulator output limit.
     model_parameter Vmmin = 0.0;
+    /// Field voltage feedback gain.
     model_parameter Kg = 1.0;
+    /// Potential source voltage coefficient.
     model_parameter Kp = 4.0;
+    /// Current source coefficient.
     model_parameter Ki = 0.1;
+    /// Upper rectifier bridge voltage limit.
     model_parameter Vbmax = 18.0;
+    /// Rectifier commutating reactance coefficient.
     model_parameter Kc = 0.1;
+    /// Potential source reactance.
     model_parameter Xl = 0.01;
+    /// Potential source phase angle.
     model_parameter ThetaP = 0.0;
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESST4B(const std::string& objName = "exciterESST4B_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

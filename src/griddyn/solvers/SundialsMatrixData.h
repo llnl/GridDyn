@@ -14,7 +14,7 @@
 #include <memory>
 
 namespace griddyn::solvers {
-/** @brief class implementing an MatrixData wrapper around the SUNDIALS dense matrix*/
+/** MatrixData adapter for a SUNDIALS dense matrix. */
 class SundialsMatrixDataDense: public MatrixData<double> {
   private:
     SUNMatrix J = nullptr;  //!< the vector of tuples containing the data
@@ -35,6 +35,7 @@ class SundialsMatrixDataDense: public MatrixData<double> {
 */
     void setMatrix(SUNMatrix mat);
 
+    /// Return the number of values stored in the wrapped dense matrix.
     count_t size() const override;
 
     count_t capacity() const override;
@@ -44,6 +45,7 @@ class SundialsMatrixDataDense: public MatrixData<double> {
     double at(index_t rowN, index_t colN) const override;
 };
 
+/// MatrixData adapter for column-oriented sparse SUNDIALS matrices.
 class SundialsMatrixDataSparseColumn: public MatrixData<double> {
   private:
     SUNMatrix J = nullptr;  //!< pointer to the sundials sparse matrix
@@ -65,6 +67,7 @@ class SundialsMatrixDataSparseColumn: public MatrixData<double> {
 */
     void setMatrix(SUNMatrix mat);
 
+    /// Return the number of stored sparse matrix values.
     count_t size() const override;
 
     count_t capacity() const override;
@@ -78,7 +81,7 @@ class SundialsMatrixDataSparseColumn: public MatrixData<double> {
     virtual MatrixElement<double> next() override;
 };
 
-/** @brief class implementing an MatrixData wrapper around the SUNDIALS dense matrix*/
+/** MatrixData adapter for a row-oriented SUNDIALS sparse matrix. */
 class SundialsMatrixDataSparseRow: public MatrixData<double> {
   private:
     SUNMatrix J;  //!< the vector of tuples containing the data
@@ -100,6 +103,7 @@ class SundialsMatrixDataSparseRow: public MatrixData<double> {
 */
     void setMatrix(SUNMatrix mat);
 
+    /// Return the number of stored entries in the row-oriented sparse matrix.
     count_t size() const override;
 
     count_t capacity() const override;

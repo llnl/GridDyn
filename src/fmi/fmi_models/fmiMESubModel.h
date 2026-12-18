@@ -25,6 +25,7 @@ class OutputEstimator;
 /** class defining a subModel interacting with an FMU v2.0 object for model exchange*/
 class FmiMESubModel: public GridSubModel {
   public:
+    /// Flags controlling the FMI model-exchange submodel.
     enum FmiSubModelFlags {
         USE_OUTPUT_ESTIMATOR = OBJECT_FLAG2,
         FIXED_OUTPUT_INTERVAL = OBJECT_FLAG3,
@@ -36,15 +37,22 @@ class FmiMESubModel: public GridSubModel {
     count_t m_stateSize = 0;  //!< the total state count
     count_t m_jacElements = 0;  //!< the number of Jacobian elements
     count_t m_eventCount = 0;  //!< the number of event indicators
+    /// Wrapped FMI model-exchange instance.
     std::shared_ptr<Fmi2ModelExchangeObject> me;
 
     std::vector<OutputEstimator*> oEst;  //!< vector of objects used for output estimation
                                          //!< //TODO:: Make this an actual vector of objects
+    /// Local integration step for the FMU.
     CoreTime localIntegrationTime = 0.01;
+    /// Previously recorded FMI execution mode.
     FmuMode prevFmiState = FmuMode::INSTANTIATED_MODE;
+    /// FMI dependency descriptions for state derivatives.
     std::vector<ValueDependencyInfo> stateInformation;
+    /// FMI dependency descriptions for outputs.
     std::vector<ValueDependencyInfo> outputInformation;
+    /// FMI variable indices associated with model inputs.
     std::vector<int> inputVarIndices;
+    /// Buffer of parameter updates.
     PropertyBuffer paramBuffer;
 
   private:
@@ -53,9 +61,11 @@ class FmiMESubModel: public GridSubModel {
     std::vector<double> tempdState;
 
   public:
+    /// Construct the named model-exchange submodel with an optional FMI instance.
     FmiMESubModel(const std::string& newName = "fmisubmodel2_#",
                   std::shared_ptr<Fmi2ModelExchangeObject> fmi = nullptr);
 
+    /// Construct a model-exchange submodel from an optional FMI instance.
     FmiMESubModel(std::shared_ptr<Fmi2ModelExchangeObject> fmi = nullptr);
     virtual ~FmiMESubModel();
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -71,7 +81,9 @@ class FmiMESubModel: public GridSubModel {
 
   public:
     virtual void getParameterStrings(stringVec& pstr, ParamStringType pstype) const override;
+    /// Return the names of mapped output variables.
     virtual stringVec getOutputNames() const;
+    /// Return the names of mapped input variables.
     virtual stringVec getInputNames() const;
     virtual void set(std::string_view param, std::string_view val) override;
     virtual void
@@ -149,6 +161,7 @@ class FmiMESubModel: public GridSubModel {
                               const SolverMode& sMode,
                               const std::string& prefix = "") const override;
 
+    /// Determine whether the FMU has been loaded.
     virtual bool isLoaded() const;
 
     virtual void updateLocalCache(const IOdata& inputs,
@@ -156,10 +169,15 @@ class FmiMESubModel: public GridSubModel {
                                   const SolverMode& sMode) override;
 
   protected:
+    /// Prepare the FMU state for variable updates.
     void makeSettableState();
+    /// Restore the saved FMU state.
     void resetState();
+    /// Compute the partial derivative between the dependent and reference variables.
     double getPartial(int depIndex, int refIndex, RefMode mode);
+    /// Probe the FMU to determine its variable dependencies.
     void probeFMU();
+    /// Load output Jacobian information, optionally for a selected output.
     void loadOutputJac(int index = -1);
     // int searchByRef(fmi2_value_reference_t ref);
 };

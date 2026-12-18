@@ -46,9 +46,12 @@ GovernorSignal<N> clamp(const GovernorSignal<N>& left, double lower, double uppe
     }
     return left;
 }
+/// Governor evaluation containing the output and state rates.
 template<std::size_t N>
 struct GovernorEvaluation {
+    /// Governor output with sensitivities.
     GovernorSignal<N> mOutput;
+    /// State rates with sensitivities.
     std::array<GovernorSignal<N>, N> mRate{};
 };
 

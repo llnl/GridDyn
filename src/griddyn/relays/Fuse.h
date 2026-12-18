@@ -36,6 +36,7 @@ class Fuse: public Relay {
     GridBus* bus = nullptr;  //!< storage for a bus which the line terminal or other object
     bool& useI2T;  //!< internal flag for using the i^2t functionality
   public:
+    /// Construct a named fuse protection relay.
     explicit Fuse(const std::string& objName = "fuse_$");
     virtual CoreObject* clone(CoreObject* obj) const override;
     virtual void setFlag(std::string_view flag, bool val = true) override;

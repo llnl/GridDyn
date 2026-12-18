@@ -27,7 +27,9 @@
 
 namespace griddyn {
 namespace detail {
+    /// Default validation policy that accepts every proposed model parameter value.
     struct AcceptModelValue {
+        /// Accept the supplied parameter value unconditionally.
         template<class Value>
         bool operator()(const Value& /*value*/) const
         {

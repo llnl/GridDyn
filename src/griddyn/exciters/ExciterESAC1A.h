@@ -34,14 +34,18 @@ namespace griddyn::exciters {
 class ExciterESAC1A final: public ExciterEXAC1 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESAC1A(const std::string& objName = "exciterESAC1A_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     bool supportsLimiterSignal(ExciterLimiterSignal /*signal*/) const override { return false; }
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
 
   protected:
+    /// Adjust the regulator upper limit for the initial operating point.
     bool adjustRegulatorInitialUpperLimit(double initialValue) override;
+    /// Return the active upper regulator limit.
     double regulatorUpperLimit() const override;
+    /// Return the active lower regulator limit.
     double regulatorLowerLimit() const override;
 
   private:

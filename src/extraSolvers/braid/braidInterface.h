@@ -44,6 +44,7 @@ class braidSolver: public SolverInterface {
 */
     braidSolver(GridDynSimulation* gds, const SolverMode& sMode);
 
+    /// Equation integrated by the XBraid solver interface.
     Equation* equation = nullptr;
 
     virtual std::unique_ptr<SolverInterface> clone(bool fullCopy = false) const override;

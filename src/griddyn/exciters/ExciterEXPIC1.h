@@ -58,31 +58,54 @@ namespace griddyn::exciters {
  */
 class ExciterEXPIC1 final: public Exciter {
   protected:
+    /// Voltage measurement time constant (seconds).
     model_parameter Tr = 0.0;
+    /// Proportional path time coefficient of the PI regulator (seconds).
     model_parameter Ta1 = 0.0;
+    /// Upper PI regulator output limit.
     model_parameter Vr1 = 1.0;
+    /// Lower PI regulator output limit.
     model_parameter Vr2 = -1.0;
+    /// Regulator lead-lag denominator time constant (seconds).
     model_parameter Ta2 = 0.0;
+    /// Regulator lead-lag numerator time constant (seconds).
     model_parameter Ta3 = 0.0;
+    /// Regulator output lag time constant (seconds).
     model_parameter Ta4 = 0.0;
+    /// Stabilizing feedback gain.
     model_parameter Kf = 0.0;
+    /// First feedback filter time constant (seconds).
     model_parameter Tf1 = 0.0;
+    /// Second feedback filter time constant (seconds).
     model_parameter Tf2 = 0.0;
+    /// Upper field voltage limit.
     model_parameter Efdmax = 5.0;
+    /// Lower field voltage limit.
     model_parameter Efdmin = -5.0;
+    /// Exciter field feedback gain.
     model_parameter Ke = 0.1;
+    /// Exciter time constant (seconds).
     model_parameter Te = 0.5;
+    /// Exciter voltage at the first saturation point.
     model_parameter E1 = 0.0;
+    /// Saturation coefficient at the first voltage point.
     model_parameter Se1 = 0.0;
+    /// Exciter voltage at the second saturation point.
     model_parameter E2 = 1.0;
+    /// Saturation coefficient at the second voltage point.
     model_parameter Se2 = 0.0;
+    /// Potential source voltage coefficient.
     model_parameter Kp = 0.0;
+    /// Current source coefficient.
     model_parameter Ki = 0.0;
+    /// Rectifier commutating reactance coefficient.
     model_parameter Kc = 0.0;
+    /// Exciter saturation curve.
     utilities::Saturation saturation{utilities::Saturation::SaturationType::CUTOFF_QUADRATIC};
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXPIC1(const std::string& objName = "exciterEXPIC1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

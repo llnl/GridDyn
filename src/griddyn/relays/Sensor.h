@@ -64,6 +64,7 @@ class Sensor: public Relay {
     index_t m_terminal = 0;  //!< the terminal to use on link operations  NOTE: works with
                              //!< link_source and link_sink flags
     count_t instructionCounter = 0;  //!< the number of instructions the relay has received
+    /// Grabber sets supplying the sensor output values.
     std::vector<std::shared_ptr<GrabberSet>> dataSources;  // the data sources for the output
     std::vector<GridBlock*> filterBlocks;  //!< the filtered blocks
     std::vector<std::shared_ptr<GrabberSet>> outGrabbers;  //!< Grabbers for the output;

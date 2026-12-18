@@ -14,6 +14,7 @@ namespace griddyn::governors {
  */
 class GovernorIeeeG3 final: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorIeeeG3(const std::string& name = "govIeeeG3_#");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;

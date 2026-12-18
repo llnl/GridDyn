@@ -44,6 +44,7 @@ class GovernorReheat: public Governor {
     model_parameter K2 = 1.0;  //!< fraction entering the reheater stage
     model_parameter K3 = 1.0;  //!< fraction entering the crossover stage
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorReheat(const std::string& objName = "govReheat_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

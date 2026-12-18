@@ -32,9 +32,11 @@ class GriddynRunner {
   public:
     /** constructor*/
     GriddynRunner();
+    /// Construct the runner with an existing GridDyn simulation.
     GriddynRunner(std::shared_ptr<GridDynSimulation> sim);
     /** Destructor*/
     virtual ~GriddynRunner();
+    /// Initialize the simulation using a command-line argument string.
     int InitializeFromString(const std::string& cmdargs);
 
     /**
@@ -104,14 +106,18 @@ class GriddynRunner {
      */
     CoreTime getNextEvent() const;
 
+    /// Finalize the simulation and recording activity.
     virtual void Finalize();
+    /// Reset the runner and return the reset status.
     virtual int Reset();
+    /// Reset the runner using the supplied reader information.
     virtual int Reset(ReaderInfo& ReaderInformation);
     /** reset the underlying simulation of a runner*/
     void resetSim(std::shared_ptr<GridDynSimulation> sim) { m_gds = std::move(sim); }
     /** get a pointer to the simulation object*/
     std::shared_ptr<const GridDynSimulation> getSim() const { return m_gds; }
 
+    /// Return a mutable reference to the stored simulation pointer.
     std::shared_ptr<GridDynSimulation>& getSim();
     /** check if the runner is ready for another command */
     virtual bool isReady() const;
@@ -122,14 +128,20 @@ class GriddynRunner {
      */
     void StopRecording(void);
 
+    /// Simulation managed by the runner.
     std::shared_ptr<GridDynSimulation> m_gds;
 
+    /// Wall-clock start time of the simulation run.
     decltype(std::chrono::high_resolution_clock::now()) m_startTime;
+    /// Wall-clock stop time of the simulation run.
     decltype(std::chrono::high_resolution_clock::now()) m_stopTime;
+    /// Whether the runner operates in event mode.
     bool mEventMode = false;
 
+    /// Build the runner-specific command-line parser.
     virtual std::shared_ptr<CLI::App> generateLocalCommandLineParser(ReaderInfo& ReaderInformation);
 
+    /// Build the common GridDyn command-line parser.
     virtual std::shared_ptr<CLI::App> generateBaseCommandLineParser(ReaderInfo& ReaderInformation);
 
     /** actually load the command line arguments*/

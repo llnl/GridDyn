@@ -22,7 +22,7 @@ class AggregateLoad: public ZipLoad {
     // double sumFrac = 1.0;
   public:
     const ModelDescription& getModelDescription() const override;
-    //!< default constructor
+    /// Construct an aggregate load with the supplied object name.
     AggregateLoad(const std::string& objName = "compositeLoad_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -37,6 +37,7 @@ class AggregateLoad: public ZipLoad {
     virtual void
         set(std::string_view param, double val, units::unit unitType = units::defunit) override;
 
+    /// Add a ZIP load to the aggregate.
     virtual void add(ZipLoad* ld);
     virtual void add(CoreObject* obj) override;
 

@@ -184,8 +184,11 @@ enum InitControlFlags {
     DISABLE_PHASE_SHIFTER_CONTROL = 21,  //!< hold phase-shifter angles during power flow
 };
 
+/// Test the specified bit in a control flag mask.
 #define CHECK_CONTROLFLAG(flag, flagName) (((flag) & (1U << flagName)) != 0)
+/// Set the specified bit in a control flag mask.
 #define SET_CONTROLFLAG(flag, flagName) ((flag) |= (1U << flagName))
+/// Clear the specified bit in a control flag mask.
 #define CLEAR_CONTROLFLAG(flag, flagName) ((flag) &= (~(1U << flagName)))
 
 /** @brief get the lower 32 bits of a flag variable*
@@ -204,8 +207,10 @@ inline std::uint32_t lower_flags(std::bitset<64> flags)
     return static_cast<std::uint32_t>(flags.to_ullong() & static_cast<std::uint64_t>(0xFFFFFFFF));
 }
 
+/// Mask used to clear the change-notification flags.
 #define RESET_CHANGE_FLAG_MASK (0xFFFFFFFF00FFFFFF)  // macro to change flag masks
 
+/// Return whether any change-notification flags are set.
 inline bool anyChangeFlags(std::bitset<64> flags)
 {
     return ((flags.to_ullong() & (0x00FF000000)) > 0);
@@ -272,6 +277,7 @@ enum class ResetLevels {
     LOW_VOLTAGE_DYN0 = -12,  //!< reset low voltage levels on dynamic simulation mode 0
 };
 
+/// Select the extent of root checking after a state change.
 enum class CheckLevel {
     REVERSABLE_ONLY = 0,
     FULL_CHECK = 1,
@@ -413,7 +419,9 @@ class SolverOffsets {
     */
     void setOffset(index_t newOffset);
 
+    /// Mark all offset size categories as loaded.
     void setLoaded() { stateLoaded = jacobianLoaded = rootsLoaded = true; }
+    /// Update the loaded indicators for state, Jacobian, and root sizes.
     void setLoaded(bool dynOnly)
     {
         stateLoaded = (!dynOnly) ? stateLoaded : true;
@@ -465,30 +473,42 @@ class StateData {
     CoreTime altTime = 0.0;  //!< the time corresponding to the other part of the state
     index_t pairIndex = kNullLocation;  //!< the index of the mode the paired data comes from
 
+    /// Create a non-owning state view at the supplied time with an optional sequence ID.
     StateData(CoreTime sTime = 0.0,
               const double* sstate = nullptr,
               const double* ndstate_dt = nullptr,
               count_t cseq = 0): time(sTime), seqID(cseq), state(sstate), dstate_dt(ndstate_dt)
     {
     }
+    /// Check whether the primary state vector is unavailable.
     bool empty() const { return (state == nullptr); }
+    /// Check whether associated caches must be refreshed for this state evaluation.
     bool updateRequired(count_t checkID) const
     {
         return ((checkID != seqID) || (seqID == 0) || (empty()));
     }
+    /// Check whether the first scratch buffer is available for temporary state data.
     bool hasScratch() const { return (scratch1 != nullptr); }
 };
 
+/// State view without solver data, for model calls using local state.
 const StateData emptyStateData{};
 
+/// Initial size of the solver-mode offset container.
 #define DEFAULT_OFFSET_CONTAINER_SIZE 5
 class GridComponent;
 
 }  // namespace griddyn
+/// Variable-type indicator for algebraic state entries.
 #define ALGEBRAIC_VARIABLE (0.0)
+/// Variable-type indicator for differential state entries.
 #define DIFFERENTIAL_VARIABLE (1.0)
 
+/// Constraint code requiring a strictly positive value.
 #define POSITIVITY_CONSTRAINT (1.0)
+/// Constraint code requiring a strictly negative value.
 #define NEGATIVITY_CONSTRAINT (-1.0)
+/// Constraint code allowing zero or positive values.
 #define NONNEGATIVE_CONSTRAINT (2.0)
+/// Constraint code allowing zero or negative values.
 #define NONPOSITIVE_CONSTRAINT (-2.0)

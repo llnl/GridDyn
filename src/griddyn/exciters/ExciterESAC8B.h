@@ -12,6 +12,7 @@ namespace griddyn::exciters {
  */
 class ExciterESAC8B final: public detail::ExciterBlockDynamics<5> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESAC8B(const std::string& name = "exciterESAC8B_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -20,6 +21,7 @@ class ExciterESAC8B final: public detail::ExciterBlockDynamics<5> {
              double value,
              units::unit unitType = units::defunit) override;
     void dynObjectInitializeA(CoreTime time, std::uint32_t flags) override;
+    /// Validate the ESAC8B parameter configuration.
     void validateParameters();
     void dynObjectInitializeB(const IOdata& inputs, const IOdata& desired, IOdata& fields) override;
     bool supportsLimiterSignal(ExciterLimiterSignal signal) const override;

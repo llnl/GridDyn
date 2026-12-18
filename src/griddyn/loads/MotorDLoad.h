@@ -14,8 +14,11 @@
 
 namespace griddyn::loads {
 
+/// Real and reactive power of the single-phase motor.
 struct MotorDPower {
+    /// Real power.
     double p = 0.0;
+    /// Reactive power.
     double q = 0.0;
 };
 
@@ -23,6 +26,7 @@ struct MotorDPower {
 class MotorDLoad: public GridLoad {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit MotorDLoad(const std::string& objName = "motorD_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -79,9 +83,13 @@ class MotorDLoad: public GridLoad {
                               const SolverMode& sMode) override;
     count_t outputDependencyCount(index_t outputNum, const SolverMode& sMode) const override;
 
+    /// Report whether the motor has stalled.
     bool isStalled() const { return hasStalled; }
+    /// Report whether the restartable motor fraction is stalled.
     bool isRestartablePartStalled() const { return restartablePartStalled; }
+    /// Report whether undervoltage protection has tripped.
     bool isUndervoltageTripped() const { return undervoltageTripped; }
+    /// Return the voltage at the stall characteristic breakpoint.
     double stallBreakVoltage() const { return stallBreak; }
 
     /** CMPLDW run-state equations, in per unit on the Motor D MVA base. */
@@ -92,35 +100,54 @@ class MotorDLoad: public GridLoad {
                                            double stallBreakVoltage,
                                            double stallConductance,
                                            double stallSusceptance);
+    /// Compute the inverse-time stall delay in cycles for the supplied voltage.
     static double inverseStallCycles(double voltage);
+    /// Compute the remaining online fraction from temperature and trip thresholds.
     static double thermalOnlineFraction(double temperature, double tripStart, double tripComplete);
 
   protected:
+    /// Compute the voltage breakpoint of the stall characteristic.
     void computeStallBreak();
+    /// Evaluate motor power at the given voltage and frequency.
     MotorDPower modelPower(double voltage, double frequency) const;
+    /// Get the terminal voltage from the supplied solver inputs.
     double voltageInput(const IOdata& inputs,
                         const StateData& stateData,
                         const SolverMode& sMode) const;
+    /// Get the motor frequency from the supplied solver inputs.
     double frequencyInput(const IOdata& inputs,
                           const StateData& stateData,
                           const SolverMode& sMode) const;
+    /// Evaluate the filtered or instantaneous voltage used for protection.
     double measuredVoltage(const IOdata& inputs,
                            const StateData& stateData,
                            const SolverMode& sMode) const;
+    /// Evaluate motor power for the supplied voltage, frequency, and protection state.
     MotorDPower modelPower(double voltage,
                            double frequency,
                            double thermalFractionA,
                            double thermalFractionB) const;
+    /// Evaluate the thermally available motor fraction.
     double thermalFraction(double temperature) const;
+    /// Compute the thermal heating rate for running or stalled operation.
     double thermalHeating(double voltage, double frequency, bool stalled) const;
+    /// Check whether contactor protection is configured.
     bool contactorProtectionEnabled() const;
+    /// Check whether thermal protection is configured.
     bool thermalProtectionEnabled() const;
+    /// Return the local voltage filter state index.
     index_t voltageStateIndex() const;
+    /// Return the local thermal state index for motor fraction A.
     index_t thermalAStateIndex() const;
+    /// Return the local thermal state index for motor fraction B.
     index_t thermalBStateIndex() const;
+    /// Retrieve the specified local state from the solver data.
     double stateValue(const StateData& stateData, const SolverMode& sMode, index_t index) const;
+    /// Retrieve the specified local state from stored model values.
     double memberStateValue(index_t index) const;
+    /// Update contactor status using the measured voltage.
     void updateContactor(double voltage);
+    /// Update the inverse-time stall protection using time and voltage.
     void updateInverseTimeStall(CoreTime time, double voltage);
 
   private:

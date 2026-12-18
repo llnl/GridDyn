@@ -37,24 +37,36 @@ class Svd: public RampLoad {
     model_parameter Qlow = 0.0;  //!<[puMVA] the lowest available Q block level
     model_parameter Qhigh = kBigNum;  //!<[puMVA] the maximum reactive power block level
     double acceptedSusceptance = 0.0;  //!< Power-flow value held while voltage is fixed externally
+    /// Whether continuous compensation is held at its accepted value.
     bool holdContinuousSusceptance = false;
     int currentStep = 0;  //!< the current step level
     int stepCount = 0;  //!< the total number of steps available
+    /// Capacitive blocks, with step count and per-step size.
     std::vector<std::pair<int, double>>
         Cblocks;  // a vector containing the capacitive blocks (count, size[puMW])
     std::vector<int> currentBlockSteps;  //!< active steps by input block order
 
     // Remember the last discrete move so a bank that steps across its full
     // voltage band does not immediately switch back to the previous setting.
+    /// Whether a previous discrete adjustment is available.
     bool hasLastDiscreteAdjustment = false;
+    /// Block steps before the last discrete adjustment.
     std::vector<int> lastAdjustmentFromSteps;
+    /// Block steps after the last discrete adjustment.
     std::vector<int> lastAdjustmentToSteps;
+    /// Voltage before the last discrete adjustment.
     double lastAdjustmentVoltage = 1.0;
+    /// Power-flow iteration of the last discrete adjustment.
     int lastAdjustmentIteration = -1;
+    /// Whether switching is held to prevent voltage overshoot cycling.
     bool hasOvershootHold = false;
+    /// Block steps retained during the overshoot hold.
     std::vector<int> overshootHeldSteps;
+    /// Block steps blocked during the overshoot hold.
     std::vector<int> overshootBlockedSteps;
+    /// Whether the held voltage is above the allowed band.
     bool overshootHeldOnHighSide = false;
+    /// Voltage recorded when the overshoot hold was established.
     double overshootHoldVoltage = 1.0;
 
     int adjustmentMethod = 0;  //!< RAW ADJM metadata; exact PSS/E switching method is not modeled
@@ -64,22 +76,35 @@ class Svd: public RampLoad {
     // Optional ANDES switched-shunt representation. Values are stored on the
     // GridDyn system base. Ordinary Svd/PSS/E behavior is unchanged when this
     // bank is not configured.
+    /// Whether the ANDES switched-shunt representation is enabled.
     bool andesBankMode = false;
+    /// Conductance increments of the ANDES shunt blocks.
     std::vector<double> andesGs;
+    /// Susceptance increments of the ANDES shunt blocks.
     std::vector<double> andesBs;
+    /// Number of available steps in each ANDES shunt block.
     std::vector<int> andesNs;
+    /// ANDES voltage control reference.
     model_parameter andesVref = 1.0;
+    /// ANDES voltage control deadband half-width.
     model_parameter andesDv = 0.05;
+    /// Minimum ANDES switching interval (seconds).
     model_parameter andesDt = 30.0;
+    /// Base conductance of the ANDES shunt.
     model_parameter andesBaseG = 0.0;
+    /// Base susceptance of the ANDES shunt.
     model_parameter andesBaseB = 0.0;
+    /// Current ANDES bank step index.
     int andesStep = 0;
+    /// Time of the last ANDES bank switch.
     CoreTime andesLastSwitchTime = negTime;
     int minIter = 2;  //!< minimum power-flow iteration before switching is enabled
     model_parameter errTol = 0.01;  //!< power-flow error threshold that enables switching
 
   public:
+    /// Construct a load model with the supplied object name.
     Svd(const std::string& objName = "svd_$");
+    /// Construct a named load with the supplied real and reactive power.
     Svd(double realPower, double reactivePower, const std::string& objName = "svd_$");
     virtual ~Svd();
 
@@ -137,24 +162,42 @@ class Svd: public RampLoad {
      */
     void setInitialReactivePower(double level, units::unit unitType = units::defunit);
 
+    /// Proposed discrete voltage control adjustment and its reversible state.
     struct VoltageStep {
+        /// Shunt bank to adjust.
         Svd* bank;
+        /// Block steps before the proposed change.
         std::vector<int> previous;
+        /// Proposed block steps.
         std::vector<int> next;
+        /// Candidate block setting for a single-step adjustment.
         std::vector<int> singleStep;
+        /// Voltage before the adjustment.
         double voltage;
+        /// Susceptance before the adjustment.
         double susceptance;
+        /// Predicted voltage interaction with other bank adjustments.
         double predictedInteraction = 0.0;
 
+        /// Apply the proposed block setting.
         void apply() const;
+        /// Restore the previous block setting and susceptance.
         void restore() const;
+        /// Check whether the solved voltage improved without crossing the band.
         bool improvesVoltage() const;
+        /// Compute the deviation of the given voltage from the control band.
         double voltageDeviation(double value) const;
+        /// Compute the change in susceptance caused by the candidate step.
         double susceptanceChange() const;
+        /// Check whether the supplied voltage crosses the full control band.
         bool crossesBand(double value) const;
+        /// Hold the previous setting and block the proposed adjustment.
         void holdPreviousSetting() const;
+        /// Hold the new setting after crossing the voltage band.
         void holdAfterCrossing() const;
+        /// Reduce the proposed adjustment to one bank step if possible.
         bool reduceToSingleStep();
+        /// Estimate the voltage sensitivity from the solved adjustment.
         double measuredSensitivity() const;
     };
 
@@ -162,9 +205,13 @@ class Svd: public RampLoad {
     std::optional<VoltageStep>
         proposeVoltageStep(const IOdata& inputs, const SolverMode& mode, double sensitivity);
 
+    /// Continuous bank voltage target and susceptance limits.
     struct ContinuousBank {
+        /// Target regulated voltage.
         double voltageTarget;
+        /// Minimum susceptance.
         double minimum;
+        /// Maximum susceptance.
         double maximum;
     };
 
@@ -223,23 +270,40 @@ class Svd: public RampLoad {
                                  CheckLevel level) override;
 
   protected:
+    /// Compute the susceptance level for the specified cumulative step.
     double levelForStep(int step) const;
+    /// Compute the susceptance level for the specified steps of each block.
     double levelForBlockSteps(const std::vector<int>& blockSteps) const;
+    /// Choose block steps corresponding to a target susceptance.
     std::vector<int> blockStepsForLevel(double level) const;
+    /// Find the discrete step closest to the requested level.
     int nearestStep(double level) const;
+    /// Determine the appropriate block setting for the measured voltage.
     std::vector<int> voltageControlSteps(double voltage) const;
+    /// Determine the appropriate block setting from a supplied active setting.
     std::vector<int> voltageControlSteps(double voltage, const std::vector<int>& activeSteps) const;
+    /// Apply the specified block setting and update susceptance.
     void updateBlockSetting(std::vector<int> blockSteps);
+    /// Check whether the current power-flow conditions permit adjustment.
     bool powerFlowAdjustmentAllowed(const IOdata& inputs) const;
+    /// Check whether the solver mode includes the continuous power-flow state.
     bool hasContinuousPowerFlowState(const SolverMode& sMode) const;
+    /// Check whether the bank can regulate voltage in the given solver mode.
     bool canRegulateVoltage(const SolverMode& sMode) const;
+    /// Return the voltage regulation target.
     double voltageControlTarget() const;
+    /// Clamp a susceptance command to the available limits.
     double boundedSusceptance(double command) const;
 
+    /// Return the maximum available ANDES bank step.
     int andesMaxStep() const;
+    /// Select the initial ANDES bank step consistent with the base susceptance.
     int andesInitialStep() const;
+    /// Compute the effective conductance or susceptance at a specified ANDES bank step.
     double andesEffectiveValue(const std::vector<double>& blocks, double baseValue, int step) const;
+    /// Update the shunt admittance for the active ANDES bank step.
     void updateAndesAdmittance();
+    /// Move the ANDES bank step in the supplied direction and report whether it changed.
     bool adjustAndesStep(int direction);
 
     /** get the setting corresponding to a specific output level

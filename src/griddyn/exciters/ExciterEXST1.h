@@ -44,6 +44,7 @@ namespace griddyn::exciters {
 class ExciterEXST1: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking the EXST1 regulator limits.
     enum EXST1Flags {
         INPUT_LIMITED = OBJECT_FLAG5,
         INPUT_LIMIT_HIGH = OBJECT_FLAG6,
@@ -52,16 +53,25 @@ class ExciterEXST1: public Exciter {
     };
 
   protected:
+    /// Voltage measurement time constant (seconds).
     model_parameter Tr = 0.01;
+    /// Upper regulator input limit.
     model_parameter Vimax = 0.2;
+    /// Lower regulator input limit.
     model_parameter Vimin = 0.0;
+    /// Lead-lag numerator time constant (seconds).
     model_parameter Tc = 1.0;
+    /// Lead-lag denominator time constant (seconds).
     model_parameter Tb = 1.0;
+    /// Rectifier commutating reactance coefficient.
     model_parameter Kc = 0.2;
+    /// Stabilizing feedback gain.
     model_parameter Kf = 0.1;
+    /// Feedback time constant (seconds).
     model_parameter Tf = 1.0;
 
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXST1(const std::string& objName = "exciterEXST1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     bool providesLimiterFeedback(ExciterFeedbackSignal signal) const override;

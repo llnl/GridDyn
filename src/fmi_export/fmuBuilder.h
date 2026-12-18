@@ -35,16 +35,19 @@ namespace fmi {
 
       public:
         FmuBuilder();
+        /// Construct the FMU builder for the supplied simulation.
         FmuBuilder(std::shared_ptr<GridDynSimulation> gds);
         virtual ~FmuBuilder();
 
       public:
+        /// Generate the command-line parser for the FMU builder.
         virtual std::shared_ptr<CLI::App>
             generateLocalCommandLineParser(ReaderInfo& readerInformation) override final;
 
         /** build the FMU at the given location
     @param[in] fmuLocation optional argument to specify the location to build the FMU*/
         void makeFmu(const std::string& fmuLocation = "");
+        /// Return the generated FMU output path.
         const std::string& getOutputFile() const { return mFmuLocation; }
 
       private:

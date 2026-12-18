@@ -13,6 +13,7 @@ namespace griddyn::exciters {
 /** ST7B lead-lag regulator with positive field feedback and moving field limits. */
 class ExciterST7B: public detail::StaticExciterDynamics<5> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterST7B(const std::string& name = "exciterST7B_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -30,13 +31,17 @@ class ExciterST7B: public detail::StaticExciterDynamics<5> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Select the ST7 excitation model variant.
     enum class Variant : std::uint8_t { ST7B, ESST7B, ST7C };
+    /// Construct the named exciter with the specified variant.
     ExciterST7B(const std::string& name, Variant variant);
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
     double inputStepLimit(const IOdata& inputs) const override;
+    /// Copy shared parameters to the target ST7 model.
     void copyParametersTo(ExciterST7B& target) const;
 
+    /// Determine whether the specified limiter uses a takeover gate.
     bool usesTakeoverGate(ExciterLimiterSignal signal) const override;
 
   private:

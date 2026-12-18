@@ -62,6 +62,7 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
         int mRequestedColumn = -1;  //!< explicit column, or -1 for automatic placement
         int mColumnCount = 1;  //!< the number of columns associated with the point
         std::string mColumnName;  //!< the name for the data collected
+        /// Associate direct and solver-state grabbers with the requested output columns.
         CollectorPoint(std::shared_ptr<GridGrabber> dg,
                        std::shared_ptr<StateGrabber> sg,
                        int ncol = -1,
@@ -82,7 +83,9 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
     bool mDelayProcess = true;  //!< wait to process recorders until other events have executed
     bool mVectorName = false;  //!< indicator to use vector notation for the name
   public:
+    /// Construct a collector with the specified starting time and sampling period.
     Collector(CoreTime time0 = timeZero, CoreTime period = timeOneSecond);
+    /// Construct a named collector with default sampling settings.
     explicit Collector(const std::string& collectorName);
 
     /** duplicate the Collector
@@ -112,10 +115,15 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
         return (mDelayProcess) ? EventExecutionMode::DELAYED : EventExecutionMode::NORMAL;
     }
 
+    /// Register a component grabber at the requested or next automatic data column.
     virtual void add(std::shared_ptr<GridGrabber> ggb, int requestedColumn = -1);
+    /// Register a state grabber at the requested or next automatic data column.
     virtual void add(std::shared_ptr<StateGrabber> sst, int requestedColumn = -1);
+    /// Construct measurement grabbers from the supplied field definition and reference object.
     virtual void add(const GridGrabberInfo& gdRI, CoreObject* obj);
+    /// Add fields identified by an expression relative to the supplied object.
     virtual void add(std::string_view field, CoreObject* obj);
+    /// Register paired direct and solver-state measurements for the same data columns.
     virtual void add(std::shared_ptr<GridGrabber> ggb,
                      std::shared_ptr<StateGrabber> sst,
                      int requestedColumn = -1);
@@ -126,6 +134,7 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
     virtual void set(std::string_view param, double val) override;
     virtual void setFlag(std::string_view flag, bool val) override;
 
+    /// Advance the next trigger time if the supplied time is later.
     virtual void setTime(CoreTime time);
 
     virtual CoreObject* getObject() const override;
@@ -165,6 +174,7 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
     count_t numberOfPoints() const { return static_cast<count_t>(mPoints.size()); }
 
   protected:
+    /// Reset the collector's sampling schedule.
     void resetSchedule();
     /** callback intended more for derived classes to indicate that a dataPoint has been added*/
     virtual void dataPointAdded(const CollectorPoint& cp);
@@ -173,12 +183,15 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
     @return the actual column granted*/
     int getColumn(int requestedColumn) const;
 
+    /// Update the required column count based on the requested output location.
     void updateColumns(int requestedColumn);
+    /// Store a diagnostic warning in the collector's warning list.
     void addWarning(const std::string& warnMessage)
     {
         mWarnList.push_back(warnMessage);
         ++mWarningCount;
     }
+    /// Move a diagnostic warning into the collector's warning list.
     void addWarning(std::string&& warnMessage)
     {
         mWarnList.push_back(warnMessage);

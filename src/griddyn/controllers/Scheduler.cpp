@@ -28,50 +28,62 @@ using units::puMW;
 using units::unit;
 
 // operator overloads for Tsched object
+/// Compare schedule entries by increasing target time.
 bool operator<(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time < td2.time);
 }
+/// Check whether the first scheduled time is at or before the second.
 bool operator<=(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time <= td2.time);
 }
+/// Check whether the first scheduled time is after the second.
 bool operator>(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time > td2.time);
 }
+/// Check whether the first scheduled time is at or after the second.
 bool operator>=(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time >= td2.time);
 }
+/// Compare the times of two schedule entries for equality.
 bool operator==(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time == td2.time);
 }
+/// Check whether two entries refer to different scheduled times.
 bool operator!=(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time != td2.time);
 }
+/// Check whether the scheduled time precedes the supplied time.
 bool operator<(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time < timeC);
 }
+/// Check whether the scheduled time is at or before the supplied time.
 bool operator<=(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time <= timeC);
 }
+/// Check whether the scheduled time follows the supplied time.
 bool operator>(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time > timeC);
 }
+/// Check whether the scheduled time is at or after the supplied time.
 bool operator>=(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time >= timeC);
 }
+/// Check whether the scheduled time equals the supplied time.
 bool operator==(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time == timeC);
 }
+/// Check whether the scheduled time differs from the supplied time.
 bool operator!=(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time != timeC);

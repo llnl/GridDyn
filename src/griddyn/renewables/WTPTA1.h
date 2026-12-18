@@ -14,6 +14,7 @@ namespace griddyn {
 class WTPTA1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the pitch controller with speed and power compensation paths.
     explicit WTPTA1(const std::string& name = "WTPTA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;

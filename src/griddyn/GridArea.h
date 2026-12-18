@@ -557,10 +557,9 @@ class GridArea: public GridPrimary {
     /** Return the scheduled transfer from this area to the specified area, in pu on system base,
      *  or kNullVal when no schedule is configured for the pair. */
     double getScheduledTieFlowReal(index_t areaUserID) const;
-    /** flag all the voltage states
-     * get a vector with an indicator of voltage states
-     *@param[out] vStates a vector with a value of 1.0 for all voltage states and 0 otherwise
-     *
+    /** Mark voltage state locations for enabled buses, links, and subareas.
+     * @param[in,out] vStates Array indexed by solver state location. Voltage states are set to 2.
+     * @param[in] sMode Solver mode used to locate voltage states.
      */
     void getVoltageStates(double vStates[], const SolverMode& sMode) const;
     void getAngleStates(double aStates[], const SolverMode& sMode) const;

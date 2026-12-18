@@ -186,6 +186,7 @@ class Contingency: public gmlc::containers::BasicWorkBlock, ObjectOperatorInterf
 };
 // Contingency execution functions
 /** @brief build a list of contingencies
+@param[in] gds Simulation whose network is used to enumerate contingencies.
 @param[in] contMode a string with the type of contingency analysis
 @param[in] info extra information to pass to the contingency generator
 @param[in] skip skip the first N contingencies

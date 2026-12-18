@@ -15,6 +15,7 @@
 
 namespace griddyn::paradae {
 
+/// Shared collector for Newton iteration counts.
 NewtonStats newton_stats;
 
 using namespace std;

@@ -9,13 +9,16 @@
 #include "DBlockTriMatrix.h"
 
 namespace griddyn::paradae {
+/// Block lower-triangular matrix that shares one common diagonal block.
 class SBlockTriMatrix: public DBlockTriMatrix {
   private:
     void operator=(const SBlockTriMatrix& /*mat*/) {};
 
   public:
     SBlockTriMatrix(): DBlockTriMatrix() {};
+    /// Allocate a common diagonal block and independent blocks below the diagonal.
     SBlockTriMatrix(int m_, int s_, bool isdense_ = true);
+    /// Copy both the shared diagonal block and the independent off-diagonal blocks.
     SBlockTriMatrix(const SBlockTriMatrix& mat);
     virtual ~SBlockTriMatrix();
 

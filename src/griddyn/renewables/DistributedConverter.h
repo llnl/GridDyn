@@ -19,8 +19,10 @@ namespace griddyn {
 class DistributedConverter: public TerminalElectricalModel {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Select the photovoltaic, storage, or electric vehicle converter variant.
     enum class Variant { pv, storage, ev1, ev2 };
 
+    /// Construct a converter with the selected model behavior and a GridDyn object name.
     DistributedConverter(Variant type, const std::string& name);
     std::span<const RenewablePort> inputPorts() const override;
     std::span<const RenewablePort> outputPorts() const override;
@@ -72,6 +74,7 @@ class DistributedConverter: public TerminalElectricalModel {
                          CheckLevel level) override;
 
   protected:
+    /// Copy the configured converter parameters and reference sources to a clone.
     void copyParametersTo(DistributedConverter* target) const;
 
   private:
@@ -100,27 +103,35 @@ class DistributedConverter: public TerminalElectricalModel {
                   std::array<double, 3>& rates) const;
 };
 
+/// Distributed photovoltaic converter using the PVD1 dynamics.
 class PVD1 final: public DistributedConverter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a PVD1 converter with the given object name.
     explicit PVD1(const std::string& name = "PVD1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };
+/// Distributed energy storage converter using the ESD1 dynamics.
 class ESD1 final: public DistributedConverter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an ESD1 converter with the given object name.
     explicit ESD1(const std::string& name = "ESD1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };
+/// Electric vehicle converter using the EV1 dynamics.
 class EV1 final: public DistributedConverter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an EV1 converter with the given object name.
     explicit EV1(const std::string& name = "EV1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };
+/// Electric vehicle converter using the EV2 dynamics.
 class EV2 final: public DistributedConverter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an EV2 converter with the given object name.
     explicit EV2(const std::string& name = "EV2_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };

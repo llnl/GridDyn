@@ -77,6 +77,7 @@ class GridBlock: public GridSubModel {
     explicit GridBlock(const std::string& objName = "block_#");
     /** @brief alternate constructor
     @param[in] gain  the desired gain of the block
+    @param[in] objName Name of the new object.
     */
     GridBlock(double gain, const std::string& objName = "block_#");
 

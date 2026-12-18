@@ -315,7 +315,7 @@ void Subsystem::set(std::string_view param, std::string_view val)
     }
 }
 
-void Subsystem::set(std::string_view param, double val, unit unitType)
+void Subsystem::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(Subsystem::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

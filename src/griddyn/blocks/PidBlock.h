@@ -40,6 +40,7 @@ class PidBlock: public GridBlock {
 @param[in] proportionalGain the proportional gain
 @param[in] integralGain the integral gain
 @param[in] derivativeGain the derivative gain
+@param[in] objName Name of the new object.
 */
     PidBlock(double proportionalGain,
              double integralGain,

@@ -13,6 +13,7 @@ namespace griddyn {
 class REECB1 final: public REECA1 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a REEC_B controller with flat current limits.
     explicit REECB1(const std::string& name = "REECB1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using REECA1::set;
@@ -20,6 +21,7 @@ class REECB1 final: public REECA1 {
 
   protected:
     // REEC_B injection follows filtered voltage through fault recovery.
+    /// Enable the voltage-injection path across the full operating voltage range.
     bool useVoltageInjection(double) const override { return true; }
 };
 

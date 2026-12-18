@@ -15,6 +15,7 @@ namespace griddyn {
 class WT3E1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the electrical controller for a WT3G doubly fed induction generator.
     explicit WT3E1(const std::string& name = "WT3E1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;

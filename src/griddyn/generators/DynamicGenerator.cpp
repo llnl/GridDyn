@@ -1191,7 +1191,7 @@ void DynamicGenerator::setFlag(std::string_view flag, bool val)
     }
 }
 
-void DynamicGenerator::set(std::string_view param, double val, unit unitType)
+void DynamicGenerator::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(DynamicGenerator::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

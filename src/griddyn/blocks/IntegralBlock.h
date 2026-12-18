@@ -31,6 +31,7 @@ class IntegralBlock: public GridBlock {
     explicit IntegralBlock(const std::string& objName = "integralBlock_#");
     /** alternate constructor to add in the gain
 @param[in] gain  the multiplication factor of the block
+@param[in] objName Name of the new object.
 */
     IntegralBlock(double gain, const std::string& objName = "integralBlock_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

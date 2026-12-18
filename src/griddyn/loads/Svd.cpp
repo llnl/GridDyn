@@ -135,7 +135,7 @@ void Svd::setControlBus(GridBus* cBus)
     }
 }
 
-void Svd::setLoad(double level, unit unitType)
+void Svd::setLoad(double level, units::unit unitType)
 {
     const double dlevel = convert(level, unitType, puMW, systemBasePower);
     const int setLevel = checkSetting(dlevel);
@@ -151,7 +151,7 @@ void Svd::setLoad(double level, unit unitType)
     }
 }
 
-void Svd::setLoad(double plevel, double qlevel, unit unitType)
+void Svd::setLoad(double plevel, double qlevel, units::unit unitType)
 {
     setup(convert(plevel, unitType, puMW, systemBasePower));
     const double dlevel = convert(qlevel, unitType, puMW, systemBasePower);
@@ -786,7 +786,7 @@ void Svd::set(std::string_view param, std::string_view val)
         ZipLoad::set(param, val);
     }
 }
-void Svd::set(std::string_view param, double val, unit unitType)
+void Svd::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(Svd::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

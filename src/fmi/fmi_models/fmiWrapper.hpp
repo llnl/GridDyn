@@ -36,6 +36,7 @@ class FmiWrapper: public BaseObj {
 @param[in] objName the name of the object
 */
     FmiWrapper(const std::string& objName): BaseObj(objName) {}
+    /// Clone the host component, its configured signal names, and any FMI submodel.
     virtual CoreObject* clone(CoreObject* obj) const override
     {
         auto nobj = cloneBase<FmiWrapper, BaseObj>(this, obj);
@@ -212,6 +213,7 @@ provided with the default to the regular call
         fmisub->set("outputs", outputs);
     }
 
+    /// Configure FMI signal mapping and run the first power-flow initialization phase.
     void pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags) override
     {
         if (fmisub->isLoaded()) {
@@ -224,6 +226,7 @@ provided with the default to the regular call
         }
     }
 
+    /// Run the second power-flow initialization phase of the FMU and its enabled host.
     void pFlowObjectInitializeB() override
     {
         // printf("entering pflow Init B wrapper\n");
@@ -234,6 +237,7 @@ provided with the default to the regular call
         // printf("finished pflow Init B wrapper\n");
     }
 
+    /// Set the FMU path or signal mapping, or forward a string property to the model.
     void set(std::string_view param, std::string_view val) override
     {
         using gmlc::utilities::convertToLowerCase;
@@ -308,6 +312,7 @@ provided with the default to the regular call
             BaseObj::set(param, val);
         }
     }
+    /// Apply a numeric property to the component and submodel wherever it is recognized.
     void set(std::string_view param, double val, units::unit unitType) override
     {
         bool valid = false;
@@ -332,6 +337,7 @@ provided with the default to the regular call
         }
     }
 
+    /// Append names for the requested parameter category from the FMU and host.
     void getParameterStrings(stringVec& pstr, ParamStringType pstype) const override
     {
         switch (pstype) {
@@ -366,6 +372,7 @@ provided with the default to the regular call
         }
     }
 
+    /// Evaluate the mapped outputs through the FMI submodel.
     IOdata getOutputs(const IOdata& inputs,
                       const StateData& sD,
                       const SolverMode& sMode) const override

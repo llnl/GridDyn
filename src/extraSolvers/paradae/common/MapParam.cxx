@@ -23,6 +23,7 @@ using std::string;
 
 namespace griddyn::paradae {
 
+/// Report the selected value on rank zero and mark it when it matches the default.
 template<typename T>
 void export_param([[maybe_unused]] int mpi_rank,
                   [[maybe_unused]] string key,
@@ -44,6 +45,7 @@ MapParam::MapParam(MPI_Comm comm_)
     MPI_Comm_rank(comm, &mpi_rank);
 }
 
+/// Remove spaces and tabs throughout a configuration string.
 void StringTrim(string& s)
 {
     string s2(s);

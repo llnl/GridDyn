@@ -29,6 +29,7 @@ class DerivativeBlock: public GridBlock {
     explicit DerivativeBlock(const std::string& objName = "derivBlock_#");
     /** alternate constructor to add in the time constant
 @param[in] timeConstant  the time constant
+@param[in] objName Name of the new object.
 */
     DerivativeBlock(double timeConstant, const std::string& objName = "derivBlock_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

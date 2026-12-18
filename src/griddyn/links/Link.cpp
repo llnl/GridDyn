@@ -355,7 +355,7 @@ void Link::reconnect()
     }
 }
 
-void Link::set(std::string_view param, double val, unit unitType)
+void Link::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(Link::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

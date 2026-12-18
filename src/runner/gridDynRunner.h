@@ -53,6 +53,7 @@ class GriddynRunner {
     @param[in] ReaderInformation the ReaderInfo structure that contains any additional reader
     information
     @return >0 normal stop,  0 normal, <0 error
+    @param[in] allowUnrecognized Allow unrecognized command-line arguments.
     */
     int Initialize(int argc,
                    char* argv[],

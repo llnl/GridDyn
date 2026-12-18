@@ -188,7 +188,8 @@ class Collector: public HelperObject, public EventInterface, public ObjectOperat
 
 /** @brief make a Collector from a string
 @param[in] type the type of Collector to create
-@return a shared_ptr to a Collector object
+@param[in] name Name of the collector to create.
+@return The new collector.
 */
 std::unique_ptr<Collector> makeCollector(std::string_view type, const std::string& name = "");
 

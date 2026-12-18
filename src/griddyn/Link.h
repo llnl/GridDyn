@@ -196,6 +196,8 @@ class Link: public GridPrimary {
     */
     double getBusAngle(id_type_t busId = 0) const;
     /** @brief get the absolute angle of an attached bus
+    @param[in] stateData Current solver state used to evaluate the bus angle.
+    @param[in] sMode Solver mode used to locate the angle state.
     @param[in] busId  either 1 or 2 to get the actual angle of the bus if the busID is used it gets
     the opposite angle
     * @return the absolute angle

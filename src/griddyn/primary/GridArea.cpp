@@ -1129,7 +1129,7 @@ void GridArea::set(std::string_view param, std::string_view val)
     }
 }
 
-void GridArea::set(std::string_view param, double val, unit unitType)
+void GridArea::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(GridArea::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
@@ -1345,7 +1345,9 @@ count_t GridArea::getVoltage(std::vector<double>& voltages, index_t start) const
     return getVoltage(voltages, defunit, start);
 }
 
-count_t GridArea::getVoltage(std::vector<double>& voltages, unit outputUnits, index_t start) const
+count_t GridArea::getVoltage(std::vector<double>& voltages,
+                             units::unit outputUnits,
+                             index_t start) const
 {
     count_t cnt = 0;
     for (auto* area : m_GridAreas) {

@@ -19,6 +19,7 @@ namespace griddyn {
 class WTDTA1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the wind turbine's two-mass drivetrain model.
     explicit WTDTA1(const std::string& name = "WTDTA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;

@@ -17,6 +17,7 @@ namespace griddyn {
 class REGCP1 final: public REGCA1 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the PLL-referenced REGCP1 converter.
     explicit REGCP1(const std::string& name = "REGCP1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     std::span<const RenewablePort> inputPorts() const override;

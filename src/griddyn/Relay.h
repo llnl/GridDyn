@@ -194,6 +194,8 @@ class Relay: public GridPrimary, ObjectOperatorInterface {
     /**
     @brief get the value associated with a condition from state data
     @param[in] conditionNumber the index of the condition
+    @param[in] stateDataValue Current solver state used by the condition.
+    @param[in] sMode Solver mode used to evaluate the condition.
     @return the value used in determining the status of a condition
     */
     double getConditionValue(index_t conditionNumber,

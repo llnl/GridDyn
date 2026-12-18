@@ -149,7 +149,7 @@ void PulseSource::setLevel(double val)
     cycleTime = cycleTime - period;
 }
 
-void PulseSource::set(std::string_view param, double val, unit unitType)
+void PulseSource::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(PulseSource::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

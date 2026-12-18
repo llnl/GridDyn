@@ -97,13 +97,13 @@ CoreObject* ThreePhaseLoad::clone(CoreObject* obj) const
     return nobj;
 }
 
-void ThreePhaseLoad::setLoad(double level, unit unitType)
+void ThreePhaseLoad::setLoad(double level, units::unit unitType)
 {
     setP(convert(level, unitType, puMW, systemBasePower));
     Pa = Pb = Pc = getP() / 3.0;
 }
 
-void ThreePhaseLoad::setLoad(double plevel, double qlevel, unit unitType)
+void ThreePhaseLoad::setLoad(double plevel, double qlevel, units::unit unitType)
 {
     setP(convert(plevel, unitType, puMW, systemBasePower));
     setQ(convert(qlevel, unitType, puMW, systemBasePower));
@@ -260,7 +260,7 @@ double ThreePhaseLoad::get(std::string_view param, unit unitType) const
     return GridLoad::get(param, unitType);
 }
 
-void ThreePhaseLoad::set(std::string_view param, double val, unit unitType)
+void ThreePhaseLoad::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(ThreePhaseLoad::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
@@ -405,14 +405,10 @@ IOdata ThreePhaseLoad::getReactivePower3Phase(const IOdata& /*inputs*/,
 {
     return getReactivePower3Phase(type);
 }
-/** get the 3 phase real output power that based on the given voltage
-@return the real power consumed by the load*/
 IOdata ThreePhaseLoad::getRealPower3Phase(const IOdata& /*V*/, PhaseType type) const
 {
     return getRealPower3Phase(type);
 }
-/** get the 3 phase reactive output power that based on the given voltage
-@return the reactive power consumed by the load*/
 IOdata ThreePhaseLoad::getReactivePower3Phase(const IOdata& /*V*/, PhaseType type) const
 {
     return getReactivePower3Phase(type);

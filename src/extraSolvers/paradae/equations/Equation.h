@@ -110,7 +110,8 @@ class Equation {
                           const Vector& dy,
                           const Vector& state,
                           Vector& Fydy) = 0;
-    /// Form the implicit Jacobian by adding the derivative partials scaled by cj to the state partials.
+    /// Form the implicit Jacobian by adding the derivative partials scaled by cj to the state
+    /// partials.
     virtual void jacobian_ypcdy(const Real t,
                                 const Vector& y,
                                 const Vector& dy,

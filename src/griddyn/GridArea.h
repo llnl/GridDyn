@@ -27,11 +27,12 @@ class CoreObjectList;
 class ListMaintainer;
 class AGControl;
 
-/** @brief class implementing a power system area
- the area class acts as a container for other primary objects including areas
-it also acts as focal point for wide area controls such as AGC and can compute other functions and
-statistics across a wide area
-*/
+/** @brief Container for a power-system area.
+ *
+ * Contains primary objects and nested areas. Provides a focal point for area-wide control, such
+ * as automatic generation control, and area-level calculations and statistics.
+ * @ingroup gd_network
+ */
 class GridArea: public GridPrimary {
     friend class GridDynSimulation;
     friend class ListMaintainer;

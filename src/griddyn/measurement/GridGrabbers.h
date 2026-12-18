@@ -20,10 +20,12 @@ namespace griddyn {
 class gridCore;
 
 // TODO(phlpt): Make more of the parameters protected.
-/** class that grabs data from another object directly
-@details there is a target object and a functional object that actually can extract data from that
-object it also includes a gain and bias to do a linear shift and scale on the object
-*/
+/** @brief Extract a value directly from a target simulation object.
+ *
+ * The grabber stores the target object and a function to extract its data. Gain and bias provide
+ * a linear transformation of the result.
+ * @ingroup gd_measurement
+ */
 class GridGrabber: public ObjectOperatorInterface {
   public:
     std::string field;  //!< the target field that is being grabbed

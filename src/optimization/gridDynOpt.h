@@ -46,7 +46,9 @@ class OptimizationData;
 class GridAreaOpt;
 class GridOptObject;
 
-/// GridDyn simulation with optimization problem assembly and optimizer management.
+/** @brief GridDyn simulation with optimization problem assembly and optimizer management.
+ * @ingroup gd_integrations
+ */
 class GridDynOptimization: public GridDynSimulation, public MatPowerCostCurveProvider {
   public:
     const ModelDescription& getModelDescription() const override;

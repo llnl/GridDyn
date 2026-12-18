@@ -22,7 +22,9 @@ enum class FmuMode;  // forward declare enumeration
 
 namespace griddyn::fmi {
 class OutputEstimator;
-/** class defining a subModel interacting with an FMU v2.0 object for model exchange*/
+/** @brief Dynamic submodel backed by an FMI 2.0 model-exchange FMU.
+ * @ingroup gd_integrations
+ */
 class FmiMESubModel: public GridSubModel {
   public:
     /// Flags controlling the FMI model-exchange submodel.

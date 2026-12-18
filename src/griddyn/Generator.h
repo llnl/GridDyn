@@ -18,12 +18,12 @@ class OperatingBoundary;
 namespace griddyn {
 class Scheduler;
 class GridSubModel;
-/**
-@ brief class describing a generator unit
- a generator is a power production unit in GridDyn.  the base generator class implements methods set
-forth in the GridSecondary class and inherits from that class it has mechanics for dealing with the
-power flow solution modes of a generator with no dynamics
-*/
+/** @brief Power-producing unit with the common generator interface.
+ *
+ * The base model handles the steady-state power-flow behavior of a generator without machine
+ * dynamics.
+ * @ingroup gd_network
+ */
 class Generator: public GridSecondary {
   public:
     const ModelDescription& getModelDescription() const override;

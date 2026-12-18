@@ -224,10 +224,10 @@ reply has a path back to the sender.
 
 GridDyn answers these custom HELICS queries by default.
 
-| Query | JSON result |
-| --- | --- |
-| `griddyn/queries` | List of GridDyn query forms. |
-| `griddyn/time` | GridDyn simulation time in seconds in `time`. |
+| Query                    | JSON result                                              |
+| ------------------------ | -------------------------------------------------------- |
+| `griddyn/queries`        | List of GridDyn query forms.                             |
+| `griddyn/time`           | GridDyn simulation time in seconds in `time`.            |
 | `griddyn/get <selector>` | The numeric or string `value` and the simulation `time`. |
 
 For example, `query("griddyn", "griddyn/get swing::demand:p(MW)")` reads
@@ -311,9 +311,22 @@ The [Python installation guide](installation.md) covers the normal user path.
 
 ## Generate the C++ API reference
 
-The Doxygen target produces HTML. Set an output directory outside the source
-tree, configure with Doxygen enabled, then build the `doc` target. For example,
-from PowerShell:
+The Doxygen target produces HTML using the source and engineering guides.
+Install Doxygen 1.18.0 (the CI version) and configure a documentation-only
+build from the repository root. It requires CMake and Doxygen, with no C++
+compiler, third-party submodules, or GridDyn libraries.
+
+```sh
+cmake -S . -B build-docs -DGRIDDYN_DOCUMENTATION_ONLY=ON
+cmake --build build-docs --target doc
+```
+
+Open `build-docs/doxygen-html/html/index.html` for the API reference. Its topic
+pages organize the primary interfaces, and the sidebar, alphabetical class
+index, and search provide access to the full reference.
+
+For an existing GridDyn build, enable the same target. For example, from
+PowerShell:
 
 ```powershell
 $doxygenOutput = Join-Path (Get-Location) "build\doxygen-html"
@@ -321,11 +334,11 @@ cmake -S . -B build -DGRIDDYN_ENABLE_DOXYGEN=ON "-DDOXYGEN_OUTPUT_DIR=$doxygenOu
 cmake --build build --config Release --target doc --parallel 4
 ```
 
-Open `build\doxygen-html\html\index.html` after the build. Doxygen warnings
-remain enabled and are written to `build\doxygen_warnings.log` so the complete
-audit can be reviewed without filling the build console. The warning inventory
-and planned cleanup are tracked in the
-[documentation release plan](documentation-release-plan.md).
+Both modes use `config/Doxyfile.in`. Doxygen completes the run, writes its
+diagnostics to `doxygen_warnings.log` in the build directory, and fails the
+target if any warning or error occurred. The Doxygen CI job runs the
+documentation-only build on pull requests and main branch updates and saves the
+diagnostic log on failure.
 
 ## Build the user guides
 

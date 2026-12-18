@@ -12,7 +12,8 @@
 namespace griddyn {
 class GridBus;
 
-/** primary load class defines the load component is a very simple constant power load
+/** @brief Base load component implementing a constant-power load.
+ * @ingroup gd_network
  */
 class GridLoad: public GridSecondary {
   public:

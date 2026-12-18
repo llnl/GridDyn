@@ -26,7 +26,10 @@ namespace mpi {
 
 class MpiRequests;
 
-/// Manage ghost swing bus communication between coupled transmission and distribution models.
+/** @brief Manage ghost swing bus communication between coupled transmission and distribution
+ * models.
+ * @ingroup gd_integrations
+ */
 class GhostSwingBusManager {
   public:
     /**

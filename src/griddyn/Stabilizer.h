@@ -20,7 +20,9 @@ inline constexpr int pssElectricalPowerInLocation =
     3;  //!< Input slot for generator electrical power.
 inline constexpr count_t pssInputCount = 4;  //!< Number of standard stabilizer inputs.
 
-/// Base interface for power system stabilizers attached to a generator.
+/** @brief Base interface for power system stabilizers attached to a generator.
+ * @ingroup gd_dynamics
+ */
 class Stabilizer: public GridSubModel {
   public:
   protected:

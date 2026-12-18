@@ -24,13 +24,12 @@ class Source;
 class VoltageCompensator;
 class ExcitationLimiter;
 class Shaft5;
-/**
-@ brief class describing a generator intended for dynamic simulations
- a generator is a power production unit in GridDyn.  the base generator class implements methods set
-forth in the GridSecondary class and inherits from that class it has mechanics and interfaces for
-handling any and all of 4 different components, namely and exciter, governor, generator model, and a
-power system stabilizer. as well as control for the power set point and voltage set point
-*/
+/** @brief Generator that combines a machine model with dynamic controllers.
+ *
+ * Coordinates the machine model, exciter, governor, power system stabilizer, voltage
+ * compensator, and excitation limiters, together with power and voltage setpoints.
+ * @ingroup gd_dynamics
+ */
 class DynamicGenerator: public Generator {
   public:
     const ModelDescription& getModelDescription() const override;

@@ -54,7 +54,7 @@ evaluated at trial voltages. The existing branch code also updates caches
 from the simulation state, so the estimator needs an evaluation path that
 keeps trial values and caches local to its solve. Keep simulation voltages,
 setpoints, tap controls, and event history outside the estimator workspace.
-[GridDyn AC branch equations](../../src/griddyn/links/AcLine.cpp) ·
+[GridDyn AC branch equations](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/links/AcLine.cpp) ·
 [GridDyn measurement fields](../grabber-fields.md)
 
 ## Weighted least squares and KLU
@@ -92,7 +92,7 @@ can evaluate trial measurements and manage convergence and observability.
 The older design note's KINSOL approach would solve the stationarity equation
 \f$H^T R^{-1}(z-h(x))=0\f$. If that approach is tried later, put the measurement
 weights in the equation and verify the resulting objective and residuals.
-[GridDyn KINSOL adapter](../../src/griddyn/solvers/KinsolInterface.cpp) ·
+[GridDyn KINSOL adapter](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/solvers/KinsolInterface.cpp) ·
 [SUNDIALS KLU module](https://sundials.readthedocs.io/en/latest/sunlinsol/SUNLinSol_links.html#the-sunlinsol-klu-module)
 
 The gain matrix squares the condition number of the scaled, whitened
@@ -192,4 +192,4 @@ controller states until there is a case that needs each capability. For the
 first federated case, use GridDyn's existing HELICS exchange and publish the
 simulated truth on separate channels for evaluation. The estimator consumes
 only its measurement and topology inputs.
-[GridDyn HELICS configuration](../building.md#build-and-run-with-helics)
+[GridDyn HELICS configuration](https://griddyn.readthedocs.io/en/latest/building.html#build-and-run-with-helics)

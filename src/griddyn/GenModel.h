@@ -18,11 +18,12 @@ constexpr index_t genModelPmechInLocation = 3;
 
 class GridBus;
 
-/** @brief model simulation implementing a generator model into GridDyn
- the GenModel implements a very basic generator model with 4 states the real and reactive
-currents as algebraic states and the generator rotational speed and angle otherwise known as the
-second order model
-*/
+/** @brief Base synchronous generator model interface and basic second-order machine.
+ *
+ * The basic generator model uses two algebraic current states and the differential rotor speed
+ * and angle states.
+ * @ingroup gd_dynamics
+ */
 class GenModel: public GridSubModel {
   public:
     /** @brief set of flags used by genModels for variations in computation

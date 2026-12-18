@@ -271,8 +271,8 @@ whether the saved stage evaluations outweigh any additional step rejection at
 The repository does not include the large external ACTIVSg2000 RAW/DYR files.
 The benchmark therefore keeps the case data outside the repository and applies
 the same 10 MW step used by the 500-bus test to `BUS$4::LOAD#0` at `t = 1.0 s`.
-The checked-in runner is
-[`scripts/benchmark_activsg2000_arkode_load_step.ps1`](../../scripts/benchmark_activsg2000_arkode_load_step.ps1).
+The local benchmark used the runner
+`scripts/benchmark_activsg2000_arkode_load_step.ps1`, which is outside the checked-in source.
 It runs the Release executable, uses the partitioned ARKode/KINSOL path, and
 defaults residual parallelism to `auto`.
 

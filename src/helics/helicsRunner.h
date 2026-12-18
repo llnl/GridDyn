@@ -20,10 +20,12 @@ namespace helicsLib {
     class HelicsBindings;
     struct HelicsQueryState;
 
-    /** HelicsRunner is the execution object for executing in coordination with the Helics
-co-simulation environment it inherits from gridDynRunner and adds some extra features necessary for
-executing with helics
-*/
+    /** @brief GridDyn runner for HELICS co-simulation.
+     *
+     * Extends GriddynRunner with the execution and coordination facilities needed by a HELICS
+     * federate.
+     * @ingroup gd_integrations
+     */
     class HelicsRunner: public GriddynRunner {
       private:
         std::shared_ptr<helics::Federate> fed_;

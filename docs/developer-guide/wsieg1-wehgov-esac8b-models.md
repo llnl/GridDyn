@@ -76,7 +76,7 @@ outside branch subtracts the signed ERR value instead of DB1. Nonzero DB2
 is a backlash/play block initialized at the initial valve position. Its
 output holds inside the band, follows `valve-DB2` while opening and
 `valve+DB2` while closing, and holds again when motion reverses. A reversal
-therefore traverses a total valve band of 2*DB2 before the output follows
+therefore traverses a total valve band of 2\*DB2 before the output follows
 in the opposite direction. Both the valve-power curve and servo feedback
 use this effective valve output, following the OpenIPSL wiring.
 
@@ -299,7 +299,7 @@ physics, and general vendor-list variants remain open. MOTOR1 remains deferred.
 
 Focused checks cover:
 
-- Backlash opening, both reversal directions, the 2*DB2 travel band,
+- Backlash opening, both reversal directions, the 2\*DB2 travel band,
   servo feedback, retained-state restoration, and analytic Jacobians. Trial
   equation/Jacobian evaluation is checked for unchanged retained history.
 - Zero-flow initialization, shutdown, restart, closed-mode Jacobians, and
@@ -323,4 +323,4 @@ Set `GRIDDYN_AESODYNAMIC_DYR` to an extracted AESO v32 or v33 DYR export to
 include its 67-record check; run once for each version. Without that variable,
 the external-population test is skipped and the portable reader fixtures still
 run. The IEELBL external test has its separate
-[environment setting and command](ieelbl-dyr-compatibility.md#validation).
+[environment setting and command](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/ieelbl-dyr-compatibility.md#validation).

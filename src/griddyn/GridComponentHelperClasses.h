@@ -445,7 +445,8 @@ class Lp {
     count_t diffSize = 0;  //!< size of differential component
 };
 
-/**@brief class for containing state data information
+/** @brief View of the current state data supplied by a solver.
+ * @ingroup gd_solvers
  */
 class StateData {
   public:

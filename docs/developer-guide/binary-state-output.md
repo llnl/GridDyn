@@ -2,7 +2,7 @@
 
 GridDyn recorder samples, state snapshots, solver callback diagnostics, sparse Jacobians,
 continuation studies and the convergence diagnostic use one HDF5 implementation in
-[Hdf5DataFile](../../src/utilities/Hdf5DataFile.h). The custom `GDSTATE1`
+[Hdf5DataFile](https://github.com/LLNL/GridDyn/blob/main/src/utilities/Hdf5DataFile.h). The custom `GDSTATE1`
 encoding and reader have been removed. File extensions do not select another
 state format; `.h5` is recommended. `saveState` and `loadState` use HDF5.
 
@@ -62,7 +62,7 @@ checkpoint/restore system. The in-memory
 `GridDynSimulation::checkpointRestore(BinaryStateData, MINIMAL)` API restarts
 supported solver backends at the saved time and publishes the restored solution
 to components so their outputs reflect it immediately. See
-[Checkpointing and restore boundaries](checkpointing.md#binary-state-restore-api).
+[Checkpointing and restore boundaries](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/checkpointing.md#binary-state-restore-api).
 No physical-consistency reconciliation of user edits is performed.
 
 `GridDynSimulation::checkpointCapture(path, mode, append)` writes solver state
@@ -251,7 +251,7 @@ Then add `matlab` and `matlab/tests` to the MATLAB path and run
 
 The C++ tests also exercise malformed/truncated files, mode mismatch, a failed
 unpublished frame, selected reads, and contained diagnostic I/O failure.
-[Recorder HDF5 output](../recorders-and-grabbers.md#saving-and-resetting) also uses this schema.
+[Recorder HDF5 output](https://griddyn.readthedocs.io/en/latest/recorders-and-grabbers.html#saving-and-resetting) also uses this schema.
 See the [checkpointing guide](checkpointing.md) for runtime restore coverage
 and the [HDF5 integration assessment](hdf5-integration-assessment.md) for
 the storage decision, historical build probes and future applications.

@@ -19,9 +19,12 @@ inline constexpr int govOmegaInLocation = 0;  //!< Input slot for machine speed.
 inline constexpr int govpSetInLocation = 1;  //!< Input slot for the mechanical power reference.
 inline constexpr int govElectricalPowerInLocation =
     2;  //!< Input slot for the electrical power feedback.
-/** @brief class defining the interface for a governor
- the governor class is a really basic governor it includes two time constants
-and takes as input the frequency and power setting*/
+/** @brief Base interface and basic implementation for turbine governor models.
+ *
+ * The basic governor accepts frequency and mechanical power reference signals and uses two time
+ * constants.
+ * @ingroup gd_dynamics
+ */
 class Governor: public GridSubModel {
   public:
     /** @brief flags for governor control*/

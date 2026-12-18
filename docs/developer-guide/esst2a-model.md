@@ -100,9 +100,9 @@ has not been verified from an authoritative explicit ESST2A record.
 Independent OpenIPSL trajectories remain pending.
 
 Equation comments are in
-[ExciterESST2A.h](../../src/griddyn/exciters/ExciterESST2A.h).
+[ExciterESST2A.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/exciters/ExciterESST2A.h).
 Dedicated checks are in
-[testExciters.cpp](../../test/componentTests/testExciters.cpp) (`Esst2aTests`)
-and [testModelComparison.cpp](../../test/comparisonTests/testModelComparison.cpp)
+[testExciters.cpp](https://github.com/LLNL/GridDyn/blob/main/test/componentTests/testExciters.cpp) (`Esst2aTests`)
+and [testModelComparison.cpp](https://github.com/LLNL/GridDyn/blob/main/test/comparisonTests/testModelComparison.cpp)
 (`Esst2aReaderTests`). See also [PSS2B and ESAC2A](pss2b-esac2a-models.md)
 and [control signal routing](control-signal-routing.md).

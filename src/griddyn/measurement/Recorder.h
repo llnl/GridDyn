@@ -16,7 +16,9 @@
 #include <vector>
 
 namespace griddyn {
-/** class to store and save data from the grid, based on a Collector */
+/** @brief Collect and save simulation data using the Collector interface.
+ * @ingroup gd_measurement
+ */
 class Recorder: public Collector {
   protected:
     CoreTime mLastSaveTime = negTime;  //!< the last time the recorder saved to file

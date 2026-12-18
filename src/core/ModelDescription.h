@@ -206,7 +206,10 @@ class ModelField {
     std::shared_ptr<const StateBinding> mState;
 };
 
-/** Shared immutable table for one declaring class and its parent description. */
+/** @brief Shared immutable table of model metadata for a declaring class and its parent
+ * description.
+ * @ingroup gd_configuration
+ */
 class ModelDescription {
   public:
     /** Construct a table with an exact dynamic-type check for snapshot capture. */

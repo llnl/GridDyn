@@ -28,6 +28,7 @@ class Generator;
  * suppresses the AC voltage variable; it is distinct from a physical DcBus.
  * Optional frequency estimation adds differential block states. Configure topology and
  * estimation before initialization; state arrays must match the assigned SolverMode offsets.
+ * @ingroup gd_network
  */
 class AcBus: public GridBus {
     friend class BusControls;

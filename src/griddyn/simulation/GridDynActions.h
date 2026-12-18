@@ -35,7 +35,8 @@ class ActionError: public std::runtime_error {
     Kind kind_;
 };
 
-/** @brief class to define action and parameters for GridDyn operations
+/** @brief Action and associated parameters for a GridDyn operation.
+ * @ingroup gd_simulation
  */
 class GridDynAction {
   public:

@@ -65,7 +65,8 @@ struct ExciterFeedbackData {
     std::array<double, exciterInputCount> inputDerivatives{};
 };
 
-/** class defining the interface for an exciter as well a trivial implementation of such
+/** @brief Base interface and basic implementation for generator excitation models.
+ * @ingroup gd_dynamics
  */
 class Exciter: public GridSubModel {
   public:

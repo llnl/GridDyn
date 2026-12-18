@@ -8,8 +8,8 @@ compatibility shim and new code must not add one.
 HELICS is GridDyn's supported co-simulation interface. The optional runner
 registers interfaces from a federate configuration, advances GridDyn at HELICS
 time grants, and exchanges values, messages, queries, and commands through its
-bindings. See the [HELICS build and configuration guide](../building.md#build-and-run-with-helics).
-The [HELICS integration tests](../../test/helicsTests/testHelicsConfig.cpp)
+bindings. See the [HELICS build and configuration guide](https://griddyn.readthedocs.io/en/latest/building.html#build-and-run-with-helics).
+The [HELICS integration tests](https://github.com/LLNL/GridDyn/blob/main/test/helicsTests/testHelicsConfig.cpp)
 run through the `HELICS` CTest label in HELICS-enabled builds and CI.
 
 ## Merge boundary

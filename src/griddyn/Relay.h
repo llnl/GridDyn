@@ -25,11 +25,12 @@ class PropertyBuffer;
 
 enum class ChangeCode;  // forward declare ChangeCode enumeration
 
-/**
-*@brief relay class:
- relay's are sensors and actuators.  They can read data from griddyn and then take actions on other
-* objects on a regular schedule or on a functional basis.
-**/
+/** @brief Sensor and actuator interface for simulation protection and control.
+ *
+ * Relays read simulation data and execute actions on other objects on a schedule or when
+ * conditions are satisfied.
+ * @ingroup gd_measurement
+ */
 class Relay: public GridPrimary, ObjectOperatorInterface {
   public:
     bool getFlag(std::string_view flag) const override;

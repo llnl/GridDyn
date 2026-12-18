@@ -517,7 +517,7 @@ protection, combined and partitioned converter DAE Jacobians, and short
 IEEE 14-bus runs for all four converter types. A full ANDES-to-GridDyn
 disturbance trajectory for these models remains open, as does a two-federate
 sag, trip, and recovery case using `DGPRCTExt.external_voltage`. See the
-[HELICS worklist](andes-compatibility.md#helics-opportunities).
+[HELICS worklist](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/andes-compatibility.md#helics-opportunities).
 
 Remote `igreg` currently selects the voltage used for droop and recovery
 while the generator remains electrically connected at its declared terminal

@@ -22,6 +22,7 @@ namespace sources {
         model_parameter multiplier = 1.0;  //!< a multiplier on the grabber value
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Construct a signal source with the supplied object name.
         GrabberSource(const std::string& objName = "grabbersource_#");
         ~GrabberSource();
 

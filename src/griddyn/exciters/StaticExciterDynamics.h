@@ -14,6 +14,7 @@ namespace griddyn::exciters::detail {
 template<index_t N>
 class StaticExciterDynamics: public ExciterBlockDynamics<N> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit StaticExciterDynamics(const std::string& name): ExciterBlockDynamics<N>(name)
     {
         this->offsets.local().local.algRoots = N + 2;
@@ -73,14 +74,19 @@ class StaticExciterDynamics: public ExciterBlockDynamics<N> {
     }
 
   protected:
+    /// Excitation signal and its linearized sensitivities.
     using Signal = ExciterSignal<N>;
+    /// Determine whether the specified limiter uses a takeover gate.
     [[nodiscard]] virtual bool usesTakeoverGate(ExciterLimiterSignal signal) const = 0;
+    /// Whether limiter inputs are interpreted as absolute signals.
     bool mAbsoluteLimiterInputs = false;
+    /// Initialize the shared static exciter dynamics.
     void initializeStaticDynamics(CoreTime time, std::uint32_t flags)
     {
         this->initializeBlockDynamics(time, flags);
         mUnderActive = mOverActive = false;
     }
+    /// Apply the underexcitation limiter gate to the input.
     Signal underGate(const Signal& input, const IOdata& inputs) const
     {
         const auto action = inputSignal<N>(inputs, exciterVuelInLocation);
@@ -89,6 +95,7 @@ class StaticExciterDynamics: public ExciterBlockDynamics<N> {
         }
         return mUnderActive ? addSignals(input, action) : input;
     }
+    /// Apply the overexcitation limiter gate to the input.
     Signal overGate(const Signal& input, const IOdata& inputs) const
     {
         const auto action = inputSignal<N>(inputs, exciterVoelInLocation);
@@ -97,6 +104,7 @@ class StaticExciterDynamics: public ExciterBlockDynamics<N> {
         }
         return mOverActive ? subtractSignals(input, action) : input;
     }
+    /// Evaluate the terminal voltage magnitude and its sensitivities.
     static Signal terminalMagnitude(const IOdata& inputs)
     {
         const auto direct = inputSignal<N>(inputs, exciterVdInLocation);

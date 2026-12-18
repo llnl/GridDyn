@@ -37,6 +37,7 @@ namespace griddyn::governors {
  */
 class GovernorHygov: public Governor {
   public:
+    /// Flags tracking gate position and velocity limits.
     enum HygovFlags {
         GATE_RATE_LIMITED = OBJECT_FLAG9,
         GATE_RATE_LIMIT_HIGH = OBJECT_FLAG10,
@@ -55,10 +56,13 @@ class GovernorHygov: public Governor {
     model_parameter Dturb = 0.2;  //!< turbine damping
     model_parameter qNL = 0.08;  //!< no-load flow at nominal head
     model_parameter h0 = 1.0;  //!< initial/head reference used by OpenIPSL
+    /// Whether a gate rate root transition is pending.
     bool rateRootTransitionPending = false;
+    /// Whether a gate position root transition is pending.
     bool positionRootTransitionPending = false;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorHygov(const std::string& objName = "govHygov_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     ~GovernorHygov() override;

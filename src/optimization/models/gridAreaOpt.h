@@ -21,23 +21,33 @@ class GridRelayOpt;
 
 class GridArea;
 
+/// Optimization wrapper for a network area and its constituent objects.
 class GridAreaOpt: public GridOptObject {
   public:
     const ModelDescription& getModelDescription() const override;
     using GridOptObject::set;
 
   protected:
+    /// Child optimization areas.
     std::vector<GridAreaOpt*> areaList;
+    /// Bus optimization objects in the area.
     std::vector<GridBusOpt*> busList;
+    /// Link optimization objects in the area.
     std::vector<GridLinkOpt*> linkList;
+    /// Relay optimization objects in the area.
     std::vector<GridRelayOpt*> relayList;
 
+    /// All optimization objects contained in the area.
     std::vector<GridOptObject*> objectList;
+    /// Underlying simulation area.
     GridArea* area = nullptr;
 
+    /// Search index for contained optimization object names.
     CoreObjectList optObList;  // a search index for object names
   public:
+    /// Construct an optimization object with the supplied object name.
     GridAreaOpt(const std::string& objName = "");
+    /// Construct the optimization wrapper for the supplied network object and name.
     GridAreaOpt(CoreObject* obj, const std::string& objName = "");
     ~GridAreaOpt();
 
@@ -46,16 +56,24 @@ class GridAreaOpt: public GridOptObject {
     // add components
 
     void add(CoreObject* obj) override;
+    /// Add a child optimization area.
     void add(GridAreaOpt* areaObj);
+    /// Add a bus optimization object.
     void add(GridBusOpt* bus);
+    /// Add a link optimization object.
     void add(GridLinkOpt* lnk);
+    /// Add a relay optimization object.
     void add(GridRelayOpt* relay);
 
     // remove components
     void remove(CoreObject* obj) override;
+    /// Remove a child optimization area.
     void remove(GridAreaOpt* areaObj);
+    /// Remove a bus optimization object.
     void remove(GridBusOpt* bus);
+    /// Remove a link optimization object.
     void remove(GridLinkOpt* lnk);
+    /// Remove a relay optimization object.
     void remove(GridRelayOpt* relay);
 
     virtual void dynObjectInitializeA(std::uint32_t flags) override;
@@ -111,6 +129,7 @@ class GridAreaOpt: public GridOptObject {
     virtual void
         setOffset(index_t offset, index_t constraintOffset, const OptimizationMode& oMode) override;
 
+    /// Set a parameter on the area members matching the supplied type.
     virtual void setAll(const std::string& type,
                         const std::string& param,
                         double val,
@@ -121,6 +140,7 @@ class GridAreaOpt: public GridOptObject {
     virtual double get(std::string_view param,
                        units::unit unitType = units::defunit) const override;
 
+    /// Check whether an object belongs to this area.
     virtual bool isMember(CoreObject* obj) const;
     // find components
 
@@ -130,6 +150,7 @@ class GridAreaOpt: public GridOptObject {
 
     virtual GridOptObject* getBus(index_t index) const override;
     virtual GridOptObject* getArea(index_t index) const override;
+    /// Return a child optimization area by index.
     GridOptObject* getGridArea(index_t index) const { return getArea(index); }
     virtual GridOptObject* getRelay(index_t index) const override;
     virtual GridOptObject* getLink(index_t index) const override;
@@ -137,6 +158,7 @@ class GridAreaOpt: public GridOptObject {
   protected:
 };
 
+/// Find the corresponding optimization area in another object hierarchy.
 GridAreaOpt* getMatchingArea(GridAreaOpt* area, GridOptObject* src, GridOptObject* sec);
 
 }  // namespace griddyn

@@ -104,40 +104,49 @@ struct ContinuationResult {
     }
 };
 
+/// Legacy sequence declaration for incrementing a single object parameter.
 class parameterSequence {
   public:
-    CoreObject* m_target;
-    std::string m_field;
-    double m_startValue;
-    double m_stepSize;
-    units::unit m_unitType = units::defunit;
+    CoreObject* m_target;  //!< Object whose parameter is selected for the sequence.
+    std::string m_field;  //!< Parameter name associated with the target object.
+    double m_startValue;  //!< Initial value of the parameter sequence.
+    double m_stepSize;  //!< Parameter increment for each step.
+    units::unit m_unitType = units::defunit;  //!< Units for the parameter values.
 
   protected:
-    int m_currentStep = 0;
-    CoreObject* m_obj = nullptr;
+    int m_currentStep = 0;  //!< Current index in the sequence.
+    CoreObject* m_obj = nullptr;  //!< Object resolved for parameter updates.
 
   public:
     parameterSequence();
+    /// Select the target object and parameter name for the sequence.
     bool setTarget(CoreObject* gdo, const std::string var = "");
+    /// Declare the initial-value and uniform-increment configuration operation.
     void setValue(double start, double step) const;
+    /// Advance to the next parameter step.
     void step();
+    /// Select a specific step in the sequence by index.
     void step(int stepNumber);
 };
 
+/// Legacy continuation sequence aggregating parameter changes and recorders.
 class ContinuationSequence {
   public:
+    /// Count of continuation sequence objects created.
     static int contCount;  // static variable counting the number of created lines
-    std::string name;
-    int id;
+    std::string name;  //!< Name identifying the sequence.
+    int id;  //!< Identifier for this sequence.
     std::vector<std::shared_ptr<parameterSequence>>
         SequenceList;  //!< vector storing sequence objects
     std::vector<std::shared_ptr<Recorder>> recordList;  //!< vector storing recorder objects
   protected:
-    int m_currentStep = 0;
+    int m_currentStep = 0;  //!< Current step index.
 
   public:
     ContinuationSequence();
+    /// Advance the grouped parameter sequences by one step.
     void step();
+    /// Advance the grouped parameter sequences to the specified step.
     void step(int StepNumber);
 };
 

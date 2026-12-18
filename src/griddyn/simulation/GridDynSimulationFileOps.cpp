@@ -1430,6 +1430,7 @@ void writeArray(CoreTime time,
         output.append(std::span(&view, 1));
     });
 }
+/// Append a diagnostic state snapshot and its derivative and residual arrays to the HDF5 file.
 void writeDiagnosticState(Hdf5DataFile& output,
                           CoreTime time,
                           std::uint64_t index,
@@ -1452,6 +1453,7 @@ void writeDiagnosticState(Hdf5DataFile& output,
     }
     output.append(records);
 }
+/// Append a labeled solver diagnostic vector to the HDF5 file.
 void writeDiagnosticVector(Hdf5DataFile& output,
                            CoreTime time,
                            std::uint32_t code,
@@ -1463,6 +1465,7 @@ void writeDiagnosticVector(Hdf5DataFile& output,
     const auto record = vectorRecord(time, diagnosticSource, code, index, mode, count, values);
     output.append(std::span(&record, 1));
 }
+/// Append the solver Jacobian and its dimensions and derivative coefficient to the HDF5 file.
 void writeDiagnosticJacobian(Hdf5DataFile& output,
                              CoreTime time,
                              std::uint64_t index,

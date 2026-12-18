@@ -436,6 +436,7 @@ GridOptObject* GridOptObject::getRelay(index_t /*index*/) const
     return nullptr;
 }
 
+/// Print the optimization variable names for the supplied object and mode.
 void printObjectiveStateNames(GridOptObject* obj, const OptimizationMode& oMode)
 {
     std::vector<std::string> sNames;

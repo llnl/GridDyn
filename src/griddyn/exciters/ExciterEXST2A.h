@@ -10,6 +10,7 @@ namespace griddyn::exciters {
 /** Modified IEEE ST2 with multiplicative compound-source excitation. */
 class ExciterEXST2A final: public ExciterCompound {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXST2A(const std::string& name = "exciterEXST2A_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

@@ -36,6 +36,7 @@ class ListMaintainer {
 
   public:
     ListMaintainer();
+    /// Set the thread count used for residual evaluation.
     void setResidualThreads(int threadCount);
     /** generate a list of the object that requires a preEx call*/
     void makePreList(const std::vector<GridPrimary*>& possObjs);
@@ -44,39 +45,48 @@ class ListMaintainer {
     /** append a set of objects to preexisting lists*/
     void appendList(const SolverMode& sMode, const std::vector<GridPrimary*>& possObjs);
 
+    /// Ask the active component list to assemble its Jacobian entries.
     void jacobianElements(const IOdata& inputs,
                           const StateData& stateDataValue,
                           MatrixData<double>& matrixDataValue,
                           const IOlocs& inputLocs,
                           const SolverMode& sMode);
+    /// Run pre-evaluation processing for the active components.
     void preEx(const IOdata& inputs, const StateData& stateDataValue, const SolverMode& sMode);
+    /// Evaluate residual contributions from components ready for immediate evaluation.
     void residual(const IOdata& inputs,
                   const StateData& stateDataValue,
                   double resid[],
                   const SolverMode& sMode);
+    /// Evaluate algebraic updates from components ready for immediate evaluation.
     void algebraicUpdate(const IOdata& inputs,
                          const StateData& stateDataValue,
                          double update[],
                          const SolverMode& sMode,
                          double alpha);
+    /// Evaluate derivatives from components ready for immediate evaluation.
     void derivative(const IOdata& inputs,
                     const StateData& stateDataValue,
                     double deriv[],
                     const SolverMode& sMode);
 
+    /// Evaluate residuals deferred until the immediate evaluation is complete.
     void delayedResidual(const IOdata& inputs,
                          const StateData& stateDataValue,
                          double resid[],
                          const SolverMode& sMode);
+    /// Evaluate state derivatives for components requiring delayed evaluation.
     void delayedDerivative(const IOdata& inputs,
                            const StateData& stateDataValue,
                            double deriv[],
                            const SolverMode& sMode);
+    /// Assemble Jacobian entries for components requiring delayed evaluation.
     void delayedJacobian(const IOdata& inputs,
                          const StateData& stateDataValue,
                          MatrixData<double>& matrixDataValue,
                          const IOlocs& inputLocs,
                          const SolverMode& sMode);
+    /// Evaluate algebraic updates for components requiring delayed evaluation.
     void delayedAlgebraicUpdate(const IOdata& inputs,
                                 const StateData& stateDataValue,
                                 double update[],
@@ -85,7 +95,9 @@ class ListMaintainer {
 
     /** check if a list is valid*/
     bool isListValid(const SolverMode& sMode) const;
+    /// Invalidate the cached execution lists for the specified solver mode.
     void invalidate(const SolverMode& sMode);
+    /// Invalidate cached execution lists for every solver mode.
     void invalidate();
 
     /** get a const iterator for the beginning of a list of particular SolverMode*/

@@ -62,7 +62,8 @@ class GridBus: public GridPrimary {
     /** @brief flags for the buses*/
 
     static std::atomic<count_t> busCount;  //!<  counter for the buses
-    static const int LOW_VOLTAGE_CHECK_FLAG = OBJECT_FLAG1;
+    static const int LOW_VOLTAGE_CHECK_FLAG =
+        OBJECT_FLAG1;  //!< Flag enabling the bus low-voltage check.
     // afix is a fixed angle bus for power flow
     /** @brief Power-flow equations: bit 0 fixes angle and bit 1 fixes voltage. */
     enum class BusType : char {
@@ -366,6 +367,7 @@ class GridBus: public GridPrimary {
      * sentinel. */
     virtual double getMaxGenReactive() const { return kBigNum; }
 
+    /// Return the cached net load real power on the bus.
     double getLoadReal() const { return S.loadP; }
     /** @brief get the reactive power GridLoad
      * @return the reactive power GridLoad

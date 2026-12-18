@@ -20,8 +20,11 @@ class CompoundEvent: public Event {
     std::vector<units::unit> units;  //!< vector of units corresponding to the changes
     std::vector<CoreObject*> targetObjects;  //!< the set of objects to target
   public:
+    /// Construct a compound event with a supplied name.
     explicit CompoundEvent(const std::string& eventName);
+    /// Construct a compound event scheduled at the specified time.
     explicit CompoundEvent(CoreTime time0 = 0.0);
+    /// Initialize grouped parameter changes from an event definition and object root.
     CompoundEvent(const EventInfo& gdEI, CoreObject* rootObject);
     virtual std::unique_ptr<Event> clone() const override;
 
@@ -32,6 +35,7 @@ class CompoundEvent: public Event {
     virtual ChangeCode trigger(CoreTime time) override;
 
     virtual void setValue(double val, units::unit newUnits = units::defunit) override;
+    /// Assign new values to the parameter operations in the compound event.
     virtual void setValue(const std::vector<double>& val);
     virtual std::string to_string() const override;
 

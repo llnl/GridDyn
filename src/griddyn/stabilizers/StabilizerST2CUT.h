@@ -93,6 +93,7 @@ namespace griddyn::stabilizers {
  */
 class StabilizerST2CUT: public Stabilizer {
   public:
+    /// Flags indicating output limiting and voltage gating.
     enum ST2CUTFlags {
         OUTPUT_LIMITED = OBJECT_FLAG5,
         OUTPUT_LIMIT_HIGH = OBJECT_FLAG6,
@@ -100,30 +101,53 @@ class StabilizerST2CUT: public Stabilizer {
     };
 
   protected:
+    /// Choose the first input signal.
     int mode1 = 1;
+    /// Remote bus identifier for the first input.
     int remoteBus1 = 0;
+    /// Choose the second input signal.
     int mode2 = 0;
+    /// Remote bus identifier for the second input.
     int remoteBus2 = 0;
+    /// First input channel gain.
     double K1 = 1.0;
+    /// Second input channel gain.
     double K2 = 1.0;
+    /// First input filter time constant (seconds).
     double T1 = 1.0;
+    /// Second input filter time constant (seconds).
     double T2 = 1.0;
+    /// Washout numerator time constant (seconds).
     double T3 = 1.0;
+    /// Washout denominator time constant (seconds).
     double T4 = 0.2;
+    /// First lead-lag numerator time constant (seconds).
     double T5 = 1.0;
+    /// First lead-lag denominator time constant (seconds).
     double T6 = 0.5;
+    /// Second lead-lag numerator time constant (seconds).
     double T7 = 1.0;
+    /// Second lead-lag denominator time constant (seconds).
     double T8 = 1.0;
+    /// Third lead-lag numerator time constant (seconds).
     double T9 = 1.0;
+    /// Third lead-lag denominator time constant (seconds).
     double T10 = 0.2;
+    /// Upper stabilizer output limit.
     double Lsmax = 0.3;
+    /// Lower stabilizer output limit.
     double Lsmin = -0.3;
+    /// Upper deviation threshold for terminal-voltage gating.
     double Vcu = 999.0;
+    /// Lower deviation threshold for terminal-voltage gating.
     double Vcl = -999.0;
+    /// Initial terminal voltage used for gating.
     double initialVoltage = 1.0;
+    /// Initial mechanical power reference.
     double initialPmech = 0.0;
 
   public:
+    /// Construct a power system stabilizer with the supplied object name.
     explicit StabilizerST2CUT(const std::string& objName = "pssST2CUT_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

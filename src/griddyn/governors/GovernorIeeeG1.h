@@ -42,30 +42,44 @@ namespace griddyn::governors {
  */
 class GovernorIeeeG1: public Governor {
   public:
+    /// Flags tracking governor valve limits.
     enum IEEEG1Flags {
         RATE_LIMITED = OBJECT_FLAG9,
         RATE_LIMIT_HIGH = OBJECT_FLAG10,
     };
 
+    /// Output index for the high-pressure turbine.
     static constexpr index_t hpOutput = 0;
+    /// Output index for the low-pressure turbine.
     static constexpr index_t lpOutput = 1;
 
   protected:
+    /// Valve opening rate.
     model_parameter Uo = 0.1;
+    /// Valve closing rate.
     model_parameter Uc = -0.1;
     model_parameter auxiliaryPower = 0.0;  //!< optional auxiliary reference input [pu]
+    /// Time constants of the four turbine stages (seconds).
     std::array<model_parameter, 4> turbineTime{{0.4, 8.0, 0.5, 0.05}};
+    /// Power fractions of the turbine stages for the two outputs.
     std::array<model_parameter, 8> powerFraction{{0.5, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0}};
 
+    /// Index of the lead-lag filter state.
     index_t leadLagState = kInvalidLocation;
+    /// Index of the valve state.
     index_t valveState = kInvalidLocation;
+    /// Indices of the turbine stage states.
     std::array<index_t, 4> turbineState{
         {kInvalidLocation, kInvalidLocation, kInvalidLocation, kInvalidLocation}};
+    /// Mechanical power targets supplied during initialization.
     std::array<double, 2> initializationTarget{{0.0, 0.0}};
+    /// Whether each output target has been supplied.
     std::array<bool, 2> initializationTargetSet{{false, false}};
+    /// Whether the model is in its initialization phase.
     bool initializationActive = false;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorIeeeG1(const std::string& objName = "govIeeeG1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

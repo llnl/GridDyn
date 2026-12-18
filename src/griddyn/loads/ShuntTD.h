@@ -21,13 +21,16 @@ namespace griddyn::loads {
 class ShuntTD: public ZipLoad {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Output indices for the shunt time-domain model.
     enum ShuntTDOutputs {
         VTA_OUTPUT = 2,
         VTB_OUTPUT = 3,
         VTC_OUTPUT = 4,
     };
 
+    /// Construct a load model with the supplied object name.
     explicit ShuntTD(const std::string& objName = "shuntTD_$");
+    /// Construct a named load with the supplied real and reactive power.
     ShuntTD(double realPower, double reactivePower, const std::string& objName = "shuntTD_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

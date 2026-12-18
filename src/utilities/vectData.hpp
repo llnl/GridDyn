@@ -19,6 +19,7 @@
 template<class Y = double>
 class vectData {
   public:
+    /// Pair of vector index and stored value.
     using vLoc = std::pair<index_t, Y>;
 
   private:
@@ -127,6 +128,7 @@ class vectData {
         return Y{0};
     }
 
+    /// Scale the entries in the specified index interval.
     void scale(Y factor, index_t start = 0, count_t count = 0x7FFFFFFF)
     {
         if (start >= dVec.size()) {

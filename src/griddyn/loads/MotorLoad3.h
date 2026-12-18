@@ -110,6 +110,7 @@ class MotorLoad3: public MotorLoad {
     virtual double getReactivePower(double voltage) const override;
     virtual double getRealPower() const override;
     virtual double getReactivePower() const override;
+    /// Update the motor currents from the solver inputs and states.
     virtual void
         updateCurrents(const IOdata& inputs, const StateData& stateData, const SolverMode& sMode);
 

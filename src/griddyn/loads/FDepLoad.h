@@ -29,6 +29,7 @@ class FDepLoad: public ExponentialLoad {
     GridBus* frequencyBus = nullptr;  //!< optional resolved local BusFreq source
 
   public:
+    /// Construct a load model with the supplied object name.
     explicit FDepLoad(const std::string& objName = "fdepLoad_$");
     /** constructor taking power arguments
 @param[in] realPower the real power of the load
@@ -53,6 +54,7 @@ class FDepLoad: public ExponentialLoad {
 
     /** @return the configured load-local frequency filter, or nullptr if none is configured. */
     GridBlock* getFrequencyFilter() { return frequencyFilter.get(); }
+    /// Return the frequency filter used by the load.
     const GridBlock* getFrequencyFilter() const { return frequencyFilter.get(); }
 
     /** Record a resolved local ANDES BusFreq source.
@@ -60,6 +62,7 @@ class FDepLoad: public ExponentialLoad {
      * callers should leave this unset to use the owning bus frequency.
      */
     void setLocalFrequencyBus(GridBus* source) { frequencyBus = source; }
+    /// Return the bus providing the frequency measurement.
     const GridBus* getFrequencyBus() const { return frequencyBus; }
 
     virtual void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

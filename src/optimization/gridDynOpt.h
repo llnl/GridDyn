@@ -25,9 +25,11 @@
 
 namespace griddyn {
 // definitions for defining solution mode
+/// Available optimization problem types.
 enum OptimizationType { DEFAULT_OPTIMIZATION, BIDSTACK, WATER, DCOPF, ACOPF };
 
 // additional flags the controlFlags bitset
+/// Operational flags for the optimization simulation.
 enum GridDynOptimizationFlags {
 
 };
@@ -35,6 +37,7 @@ enum GridDynOptimizationFlags {
 // for the status flags bitset
 
 // extra local flags
+/// Additional flags for optimization setup.
 enum GridDynOptimizationExtraFlags {
 
 };
@@ -43,6 +46,7 @@ class OptimizationData;
 class GridAreaOpt;
 class GridOptObject;
 
+/// GridDyn simulation with optimization problem assembly and optimizer management.
 class GridDynOptimization: public GridDynSimulation, public MatPowerCostCurveProvider {
   public:
     const ModelDescription& getModelDescription() const override;
@@ -51,22 +55,30 @@ class GridDynOptimization: public GridDynSimulation, public MatPowerCostCurvePro
     void executeOpfAction(const GridDynAction& action) override;
 
     // storageSpace for SUNDIALS solverInterface
+    /// Optimizer interfaces associated with the configured optimization modes.
     std::vector<std::shared_ptr<OptimizerInterface>> mOptimizerData;
+    /// Root area of the optimization object hierarchy.
     GridAreaOpt* mGridAreaOpt = nullptr;
+    /// Default optimization mode name.
     std::string mDefaultOptMode;
+    /// Default optimizer implementation name.
     std::string mDefaultOptimizerType = "basic";
     // ---------------solution mode-------------
     // total thread count
 
     // list of object to PreExecute
+    /// Number of optimization constraints.
     int mConstraintCount = 0;
+    /// Selected optimization problem type.
     OptimizationType mOptimizationMode;
 
   public:
+    /// Construct a named GridDyn optimization simulation.
     GridDynOptimization(const std::string& simName = "gridDynOptSim_#");
     ~GridDynOptimization();
     CoreObject* clone(CoreObject* obj) const override;
 
+    /// Select the optimization problem type.
     void setOptimizationMode(OptimizationType omode)
     {
         if (omode != DEFAULT_OPTIMIZATION) {
@@ -81,6 +93,7 @@ class GridDynOptimization: public GridDynSimulation, public MatPowerCostCurvePro
                        units::unit unitType = units::defunit) const override;
 
     void setFlag(std::string_view flag, bool val = true) override;
+    /// Set an optimization simulation flag.
     void setFlags(size_t param, int val);
     // void get(std::string param,int &val);
     // void get(std::string param, double &val);
@@ -92,33 +105,41 @@ class GridDynOptimization: public GridDynSimulation, public MatPowerCostCurvePro
     @param[in] obj the object for which to find the corresponding economic data
     */
     virtual GridOptObject* getOptimizationObject(CoreObject* obj = nullptr);
+    /// Create the optimization object hierarchy needed for the supplied simulation object.
     virtual GridOptObject* makeOptimizationObjectPath(CoreObject* obj);
     const MatPowerCostCurve* matPowerCostCurve(const Generator* generator,
                                                bool reactive = false) const override;
+    /// Set a generator cost curve for optimization.
     void setGeneratorCostCurve(Generator* generator,
                                const MatPowerCostCurve& curve,
                                bool reactive = false);
+    /// Return the optimizer interface associated with the supplied mode.
     std::shared_ptr<OptimizerInterface> getOptimizerInterface(const OptimizationMode& oMode);
+    /// Return the optimizer interface associated with the supplied mode for read-only access.
     std::shared_ptr<const OptimizerInterface>
         getOptimizerInterface(const OptimizationMode& oMode) const;
 
   protected:
+    /// Update or create the optimizer associated with the supplied mode.
     OptimizerInterface* updateOptimizer(const OptimizationMode& oMode);
 
     // SGS this was unused?
     // void updateOffsets (const OptimizationMode &oMode);
 
     // void pFlowJacobian(const double state[]);
+    /// Access the optimizer data for the supplied mode.
     OptimizerInterface* getOptimizerData(const OptimizationMode& oMode)
     {
         return (mOptimizerData[oMode.offsetIndex].get());
     }
 
+    /// Access the optimizer data for the supplied mode for read-only use.
     const OptimizerInterface* getOptimizerData(const OptimizationMode& oMode) const
     {
         return (mOptimizerData[oMode.offsetIndex].get());
     }
 
+    /// Set the maximum Jacobian storage size for the supplied mode.
     void setMaxJacSize(const OptimizationMode& oMode, count_t ssize)
     {
         mOptimizerData[oMode.offsetIndex]->initializeJacArray(ssize);
@@ -136,6 +157,7 @@ class GridDynOptimization: public GridDynSimulation, public MatPowerCostCurvePro
                                      int setupMode = 1,
                                      std::uint32_t flags = 0);
 
+    /// Assign optimization variable and constraint offsets.
     void setupOptOffsets(const OptimizationMode& oMode, int setupMode);
 };
 

@@ -22,6 +22,7 @@ Butcher tableau:
 */
 class Kutta4: public RungeKutta_Explicit {
   public:
+    /// Construct the integrator for the supplied equation.
     Kutta4(Equation* eq);
     virtual std::string GetName() { return "RK_Kutta_4"; };
 };

@@ -29,45 +29,67 @@ enum BdfStrat {
 
 /*!< Basic Vector structure for braid driver
  */
+/// XBraid vector containing integration history and auxiliary state.
 typedef struct _braid_Vector_struct {
     // Shell part
+    /// Previous time coordinates for multistep integration.
     griddyn::paradae::SMultiVector tprev;
+    /// Auxiliary state for the integration history.
     griddyn::paradae::SVector state;  // JBS:  This "state" is I believe related either only to BDF
                                       // or to root-finding.  Not a well named variable.
 
     // Vector part (this part contains actual "state" information)
     griddyn::paradae::SMultiVector xprev; /*!< This is only a list of Vectors when multistepping,
                                              otherwise it's just one vector */
+    /// Derivative at the most recent accepted time.
     griddyn::paradae::SVector dxprev;
 } my_Vector;
 
 /*!< Basic Application structure for braid driver
  * Simply wrap the ODEProblem class
  */
+/// Application data connecting the XBraid driver to an ODE problem.
 typedef struct _braid_App_struct {
     griddyn::paradae::ODEProblem* ode; /*!< Pointer to the main class ODEProblem */
+    /// Number of steps in the integration history.
     int nb_multisteps;
     int size_x; /*!< Size of the problem */
+    /// Size of the auxiliary state vector.
     int size_state;
+    /// Strategy for BDF multistep integration.
     BdfStrat bdf_strat;
     // bool do_bdf_uniform;
     // bool do_lowerorder; /*!< Do we lower the order of BDF method ? */
     int lowered_by_level; /*!< Lowered by how much each level ? */
+    /// Minimum permitted integration order.
     int min_order;
     // std::string do_interp;
+    /// Number of points on the initial time grid.
     int nb_initial;
+    /// Initial time grid.
     griddyn::paradae::Real* grid_initial;
+    /// Initial time grid passed to XBraid.
     griddyn::paradae::Real* braid_grid_initial;
+    /// Previous XBraid multigrid level.
     int prevlvl;
+    /// Initial vectors indexed by time.
     std::map<griddyn::paradae::Real, my_Vector> initial_vector;
+    /// Integration history and trial data.
     griddyn::paradae::DATA_Struct alloc_data;
+    /// Solution vector at the final integration time.
     my_Vector* solution_tfinal;
 
+    /// Initialize the application data for an ODE problem.
     _braid_App_struct(griddyn::paradae::ODEProblem* ode_);
+    /// Copy all vector history into the integration data structure.
     void setAllToDataStruct(braid_Vector u);
+    /// Copy the latest vector history entry into the integration data structure.
     void setLastToDataStruct(braid_Vector u);
+    /// Copy all integration data back into the XBraid vector.
     void setAllFromDataStruct(braid_Vector u);
+    /// Copy the latest integration data entry back into the XBraid vector.
     void setLastFromDataStruct(braid_Vector u);
+    /// Print the integration data for diagnostics.
     void dumpDataStruct();
 } Braid_App;
 

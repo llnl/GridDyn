@@ -41,43 +41,79 @@ namespace griddyn::governors {
  */
 class GovernorGgov1 final: public Governor {
   protected:
+    /// Droop signal selector.
     int Rselect = 1;
+    /// Fuel flow switch.
     int fuelFlag = 1;
+    /// Speed droop.
     model_parameter R = 0.04;
+    /// Electrical power filter time (seconds).
     model_parameter Tpelec = 1.0;
+    /// Maximum governor error.
     model_parameter maxerr = 0.05;
+    /// Minimum governor error.
     model_parameter minerr = -0.05;
+    /// Governor proportional gain.
     model_parameter Kpgov = 10.0;
+    /// Governor integral gain.
     model_parameter Kigov = 2.0;
+    /// Governor derivative gain.
     model_parameter Kdgov = 0.0;
+    /// Governor derivative filter time (seconds).
     model_parameter Tdgov = 1.0;
+    /// Actuator time constant (seconds).
     model_parameter Tact = 0.5;
+    /// Turbine gain.
     model_parameter Kturb = 1.5;
+    /// No-load fuel flow.
     model_parameter Wfnl = 0.2;
+    /// Turbine lag time (seconds).
     model_parameter Tb = 0.1;
+    /// Turbine lead time (seconds).
     model_parameter Tc = 0.0;
+    /// Engine delay (seconds).
     model_parameter Teng = 0.0;
+    /// Load limiter filter time (seconds).
     model_parameter Tfload = 3.0;
+    /// Load limiter proportional gain.
     model_parameter Kpload = 2.0;
+    /// Load limiter integral gain.
     model_parameter Kiload = 0.67;
+    /// Load reference.
     model_parameter Ldref = 1.0;
+    /// Speed sensitivity.
     model_parameter Dm = 0.0;
+    /// Valve opening rate.
     model_parameter Ropen = 0.1;
+    /// Valve closing rate.
     model_parameter Rclose = -0.1;
+    /// MW controller integral gain.
     model_parameter Kimw = 0.0;
+    /// Acceleration setpoint.
     model_parameter Aset = 0.1;
+    /// Acceleration limiter gain.
     model_parameter Ka = 10.0;
+    /// Acceleration filter time (seconds).
     model_parameter TaAccel = 0.1;
+    /// Turbine rating.
     model_parameter Trate = 0.0;
+    /// Speed deadband.
     model_parameter db = 0.0;
+    /// Temperature lead time (seconds).
     model_parameter Tsa = 4.0;
+    /// Temperature lag time (seconds).
     model_parameter Tsb = 5.0;
+    /// Upper ramp rate.
     model_parameter Rup = 99.0;
+    /// Lower ramp rate.
     model_parameter Rdown = -99.0;
+    /// Internal power reference.
     double powerReference = 0.0;
+    /// Initial overdrive adjustment for the valve command.
     double initialValveOverdrive = 0.0;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorGgov1(const std::string& objName = "govGgov1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

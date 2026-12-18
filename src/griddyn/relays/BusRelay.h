@@ -15,6 +15,7 @@ with a controllable delay time operates on undervoltage and underfrequency
 class BusRelay: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling bus relay operation.
     enum BusRelayFlags {
         NONDIRECTIONAL_FLAG = OBJECT_FLAG10,  //!< specify that the relay is non directional
     };
@@ -27,6 +28,7 @@ class BusRelay: public Relay {
     CoreTime mFrequencyDelay =
         timeZero;  //!< [s] period of time the frequency must be below limit to activate
   public:
+    /// Construct a named bus protection relay.
     explicit BusRelay(const std::string& objName = "busrelay_$");
     virtual CoreObject* clone(CoreObject* obj) const override;
     virtual void setFlag(std::string_view flag, bool val = true) override;

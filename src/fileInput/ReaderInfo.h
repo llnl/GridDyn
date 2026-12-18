@@ -44,17 +44,23 @@ class BasicReaderInfo {
 
     /** @brief virtual destructor*/
     virtual ~BasicReaderInfo() = default;
+    /// Enable the reader flag identified by its bit index.
     void setFlag(uint32_t flagID);
+    /// Check whether the specified reader flag is enabled.
     bool checkFlag(uint32_t flagID) const
     {
         return (flagID < 32) ? ((flags & (1 << flagID)) != 0) : false;
     }
+    /// Replace the entire reader flag bitmask.
     void setAllFlags(uint32_t newFlags) { flags = newFlags; }
+    /// Return the current reader flag bitmask.
     uint32_t getFlags() const { return flags; }
 };
 
+/// Default reader settings used when no options are supplied.
 const BasicReaderInfo defInfo = BasicReaderInfo();
 
+/// Set of field names ignored during reader parameter assignment.
 using ignoreListType = std::unordered_set<std::string>;
 /** @brief a class defining information to help manage the inputs files
  */
@@ -63,8 +69,10 @@ class ReaderInfo: public BasicReaderInfo {
     std::string sourceFile;  //!< current structured input file, including nested imports
     std::vector<std::shared_ptr<Collector>> collectors;  //!< stores the active recorders
     std::vector<std::shared_ptr<Event>> events;  //!< store the captured events
-    bool keepdefines = false;
-    bool captureFiles = false;
+    bool keepdefines =
+        false;  //!< Whether reader definitions should be retained across scope changes.
+    bool captureFiles = false;  //!< Whether the reader records the paths of the files it accesses.
+    /// Type used to identify the nested reader's definition scopes.
     using scopeID = std::uint64_t;
 
   private:

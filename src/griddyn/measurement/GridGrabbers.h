@@ -20,7 +20,7 @@ namespace griddyn {
 class gridCore;
 
 // TODO(phlpt): Make more of the parameters protected.
-/* class that grabs data from another object directly
+/** class that grabs data from another object directly
 @details there is a target object and a functional object that actually can extract data from that
 object it also includes a gain and bias to do a linear shift and scale on the object
 */
@@ -37,6 +37,7 @@ class GridGrabber: public ObjectOperatorInterface {
     double gain = 1.0;  //!< gain multiplier on the output data
     double bias = 0.0;  //!< bias shift on the output
   protected:
+    /// Apply unit conversion, gain, and bias to the sampled vector in place.
     void scaleVector(std::vector<double>& values, bool convertUnits = true) const;
     mutable std::string mDescription;  //!< a description of the grabber
     CoreObject* mObject = nullptr;  //!< the target core object to grab the data from
@@ -48,13 +49,15 @@ class GridGrabber: public ObjectOperatorInterface {
         mVectorDescriptionFunction;  //!< function to grab a vector of strings corresponding to the
                                      //!< vector of data
   public:
+    /// Construct a grabber for a field whose source object can be assigned later.
     explicit GridGrabber(std::string_view fld = {});
 
+    /// Construct a grabber for a field on the supplied object.
     GridGrabber(std::string_view fld, CoreObject* obj);
 
     virtual ~GridGrabber() = default;
     /** clone function
-     *@return a shared_ptr to another GridGrabber*/
+     *@return A unique pointer to the cloned GridGrabber*/
     virtual std::unique_ptr<GridGrabber> clone() const;
     /** cloneTo function
      *@param[in] ggb a pointer to another GridGrabber function to clone the data to
@@ -106,7 +109,9 @@ class GridGrabber: public ObjectOperatorInterface {
 class CustomGrabber: public GridGrabber {
   public:
     std::unique_ptr<GridGrabber> clone() const override;
+    /// Install a custom scalar retrieval function with the given field name.
     void setGrabberFunction(std::string_view fld, std::function<double(CoreObject*)> nfptr);
+    /// Install a custom vector retrieval function.
     void setGrabberFunction(std::function<void(CoreObject*, std::vector<double>&)> nVptr);
 
   protected:
@@ -136,6 +141,7 @@ class FunctionGrabber: public GridGrabber {
 
   public:
     FunctionGrabber() = default;
+    /// Construct a grabber that applies a named function to the supplied underlying grabber.
     FunctionGrabber(std::shared_ptr<GridGrabber> ggb, std::string_view func);
     virtual std::unique_ptr<GridGrabber> clone() const override;
     virtual void cloneTo(GridGrabber* ggb) const override;
@@ -164,9 +170,11 @@ class OpGrabber: public GridGrabber {
     function2_t mFunctionPtr = nullptr;  //!< the function pointer to the operation
     vector_function2_t mVectorFunctionPtr =
         nullptr;  //!< function pointer to a vector grab operation
+    /// Scratch arrays used when evaluating both sides of a vector operation.
     std::vector<double> mTempArray1, mTempArray2;  //!< temporary arrays for processing the data
   public:
     OpGrabber() = default;
+    /// Construct a grabber applying the specified binary operator to two underlying grabbers.
     OpGrabber(std::shared_ptr<GridGrabber> ggb1, std::shared_ptr<GridGrabber> ggb2, std::string op);
     virtual std::unique_ptr<GridGrabber> clone() const override;
     virtual void cloneTo(GridGrabber* ggb) const override;

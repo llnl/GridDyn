@@ -25,6 +25,7 @@ namespace loads {
     class GridLabDLoad: public RampLoad {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Construct a load model with the supplied object name.
         GridLabDLoad(const std::string& objName = "gridlabDLoad_$");
 
         virtual ~GridLabDLoad();

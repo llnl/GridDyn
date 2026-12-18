@@ -23,6 +23,7 @@ namespace sources {
             kBigNum;  //!< calculation for the maximum step size that should be taken in a timestep
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Construct a signal source with the supplied object name.
         BlockSource(const std::string& objName = "blocksource_#");
 
         virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

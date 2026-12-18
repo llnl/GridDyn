@@ -37,6 +37,7 @@ class GridOptObject: public CoreObject {
     OptimizationOffsetTable offsets;  //!< a table of offsets for the different solver modes
   protected:
   public:
+    /// Construct a named optimization object.
     GridOptObject(const std::string& objName = "optObject_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     /** Return the physical model object that owns this optimizer adapter's grid data. */
@@ -290,6 +291,7 @@ class GridOptObject: public CoreObject {
     @return the gridOptObject represented by the area index
     */
     virtual GridOptObject* getArea(index_t index) const;
+    /// Return the optimization area at the specified index.
     GridOptObject* getGridArea(index_t index) const { return getArea(index); }
 
     /** get a specific Link

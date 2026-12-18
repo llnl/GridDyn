@@ -207,6 +207,7 @@ namespace solvers {
         return SOLVER_CONVERGENCE_ERROR;
     }
 
+    /// Blend recent state iterates to damp oscillatory convergence.
     void cleanOscillations(const std::vector<double>& s1,
                            const std::vector<double>& s2,
                            std::vector<double>& s3,

@@ -51,14 +51,20 @@ class DcBusControls {
   public:
     /** @brief const*/
     explicit DcBusControls(DcBus* busToControl);
+    /// Check whether DC bus active-power controls are available.
     bool hasAdjustments() const;
+    /// Check whether the specified object participates in a DC bus adjustment.
     bool hasAdjustments(id_type_t sid) const;
 
+    /// Return the available upward power adjustment at the specified time.
     double getAdjustableCapacityUp(CoreTime time) const;
+    /// Return the available downward power adjustment at the specified time.
     double getAdjustableCapacityDown(CoreTime time) const;
 
+    /// Register an object for power control, optionally recomputing participation.
     void addControlObject(GridComponent* comp, bool update);
 
+    /// Remove an object from the control group and optionally update the controls.
     void removeControlObject(id_type_t oid, bool update);
 
     /** @brief  update the values used in voltage control*/
@@ -66,7 +72,9 @@ class DcBusControls {
     /** @brief  update the values used in power control*/
 
     void mergeBus(DcBus* mbus);
+    /// Remove the specified bus from the merged DC bus group.
     void unmergeBus(DcBus* mbus);
+    /// Check the merged bus structure and update its connectivity.
     void checkMerge();
 };
 

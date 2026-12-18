@@ -51,10 +51,12 @@ class AcBus: public GridBus {
     };
 
   protected:
+    /// Active reactive-power limit when the bus has departed from PV operation.
     enum class ReactiveLimit { NONE, LOWER, UPPER };
     count_t oCount = 0;  //!< counter for updates
     BusType prevType = BusType::PQ;  //!< previous type container if the type automatically changes
-    ReactiveLimit pvReactiveLimit = ReactiveLimit::NONE;
+    ReactiveLimit pvReactiveLimit = ReactiveLimit::NONE;  //!< Reactive-power limit that caused the
+                                                          //!< current PV-to-PQ transition, if any.
     DynBusType prevDynType =
         DynBusType::NORMAL;  //!< previous type container if the type automatically changes
     MatrixDataCompact<2, 3> partDeriv;  //!< structure containing the partial derivatives
@@ -73,7 +75,8 @@ class AcBus: public GridBus {
     model_parameter frequencyFilterFn = 60.0;  //!< optional nominal frequency [Hz]
     bool frequencyFilterConfigured = false;  //!< use the lag/washout frequency block
     double pFlowInitialVoltage = 1.0;  //!< original bus voltage before PV target initialization
-    bool pFlowInitialVoltageCaptured = false;
+    bool pFlowInitialVoltageCaptured = false;  //!< Whether the initial bus voltage has already been
+                                               //!< recorded for power-flow initialization.
     bool ignoreReactivePowerLimits =
         false;  //!< power-flow Q enforcement policy from initialization
 
@@ -84,8 +87,9 @@ class AcBus: public GridBus {
 
     BusControls busController;  //!< pointer to the eControls object
     // extra blocks and object for remote controlled buses and bus merging
-    MatrixDataTranslate<4> of;
-    index_t lastSmode = kInvalidLocation;
+    MatrixDataTranslate<4> of;  //!< Jacobian translation used for bus inputs and remote controls.
+    index_t lastSmode =
+        kInvalidLocation;  //!< Last solver mode index used to configure the Jacobian translation.
 
   public:
     /** @brief default constructor*/
@@ -109,6 +113,7 @@ class AcBus: public GridBus {
     using GridBus::remove;
     virtual void remove(CoreObject* obj) override;
 
+    /// Remove the supplied bus from the merged bus group.
     virtual void remove(AcBus* bus);
     // deal with control alerts
     virtual void alert(CoreObject* obj, int code) override;
@@ -396,6 +401,7 @@ class AcBus: public GridBus {
                                     busController.vControlLinks.size());
     }
 
+    /// Return the secondary components registered to regulate this bus voltage.
     std::span<GridSecondary* const> voltageControlObjects() const
     {
         return busController.vControlObjects;

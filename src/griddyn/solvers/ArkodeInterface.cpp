@@ -523,6 +523,7 @@ void ArkodeInterface::loadMaskElements()
 }
 
 // CVode C Functions
+/// Evaluate the GridDyn right-hand side for the ARKODE integrator.
 int arkodeFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, void* userData)
 {
     auto sd = reinterpret_cast<ArkodeInterface*>(userData);
@@ -551,6 +552,7 @@ int arkodeFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, void* userDa
     return ret;
 }
 
+/// Evaluate GridDyn root functions for ARKODE event detection.
 int arkodeRootFunc(sunrealtype time, N_Vector state, sunrealtype* gout, void* userData)
 {
     auto sd = reinterpret_cast<ArkodeInterface*>(userData);
@@ -560,6 +562,7 @@ int arkodeRootFunc(sunrealtype time, N_Vector state, sunrealtype* gout, void* us
     return FUNCTION_EXECUTION_SUCCESS;
 }
 
+/// Assemble the GridDyn right-hand-side Jacobian used by ARKODE.
 int arkodeJac(sunrealtype time,
               N_Vector state,
               N_Vector dstateDt,

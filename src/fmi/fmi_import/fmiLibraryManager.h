@@ -24,14 +24,20 @@ class FmiLibraryManager {
 
   public:
     ~FmiLibraryManager();
+    /// Load or retrieve the cached FMI library at the supplied location.
     std::shared_ptr<FmiLibrary> getLibrary(const std::string& libFile);
+    /// Create a model-exchange FMU instance using the supplied identifier.
     std::unique_ptr<Fmi2ModelExchangeObject>
         createModelExchangeInstance(const std::string& fmuIdentifier,
                                     const std::string& objectName);
+    /// Create a co-simulation FMU instance using the supplied identifier.
     std::unique_ptr<Fmi2CoSimObject> createCoSimulationInstance(const std::string& fmuIdentifier,
                                                                 const std::string& objectName);
+    /// Load FMU shortcuts from the supplied bookmark file.
     void loadBookmarkFile(const std::string& bookmarksFile);
+    /// Register a shortcut name for an FMU location.
     void addShortcut(const std::string& name, const std::string& fmuLocation);
+    /// Return the shared FMI library manager instance.
     static FmiLibraryManager& instance();
 
   private:

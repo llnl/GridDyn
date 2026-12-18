@@ -96,6 +96,7 @@ class GridSecondary: public GridComponent {
                               const StateData& stateDataValue,
                               const SolverMode& sMode) const override;
 
+    /// Return the bus associated with this secondary component.
     const GridBus* getBus() const { return bus; }
 
     /**

@@ -25,8 +25,10 @@ class RenewableGenerator: public Generator {
   public:
     /** Check whether this generator can join a shared plant before binding its devices. */
     void validateSharedPlantController() const;
+    /// Bind this generator's active and reactive reference increments to a shared plant controller.
     void setSharedPlantController(std::string plantName, index_t deviceIndex);
     const ModelDescription& getModelDescription() const override;
+    /// Construct a renewable generator host with the supplied name.
     explicit RenewableGenerator(const std::string& name = "renGen_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -37,6 +39,7 @@ class RenewableGenerator: public Generator {
     void remove(CoreObject* obj) override;
     CoreObject* find(std::string_view object) const override;
     CoreObject* getSubObject(std::string_view typeName, index_t num) const override;
+    /// Check whether the configured renewable model can follow an active-power schedule.
     bool supportsActivePowerSchedule() const;
     /** Allow structural edits before a new full dynamic initialization. */
     void resetSignalRoutesForDynamicInitialization();

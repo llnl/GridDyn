@@ -42,34 +42,49 @@ namespace {
 
 using gmlc::utilities::numeric_conversion;
 
+/// Register the no-operation message code and its text representation.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_IGNORE, "IGNORE", CommMessage::IGNORE_MESSAGE_TYPE);
+/// Register the connectivity-probe message.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_PING, "ping", CommMessage::PING_MESSAGE_TYPE);
+/// Register the response to a connectivity probe.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_REPLY, "reply", CommMessage::REPLY_MESSAGE_TYPE);
+/// Register the no-event relay notification.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_NO_EVENT, "NO EVENT", CommMessage::NO_EVENT);
+/// Register the notification of a locally detected fault.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_LOCAL_FAULT, "LOCAL FAULT", CommMessage::LOCAL_FAULT_EVENT);
+/// Register the notification of a fault detected at a remote relay.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_REMOTE_FAULT, "REMOTE FAULT", CommMessage::REMOTE_FAULT_EVENT);
+/// Register the breaker trip event.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_BREAKER_TRIP, "BREAKER TRIP", CommMessage::BREAKER_TRIP_EVENT);
+/// Register the breaker close event.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_BREAKER_CLOSE,
                       "BREAKER CLOSE",
                       CommMessage::BREAKER_CLOSE_EVENT);
+/// Register notification that a local fault has cleared.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_LOCAL_FAULT_CLEARED,
                       "LOCAL FAULT CLEARED",
                       CommMessage::LOCAL_FAULT_CLEARED);
+/// Register notification that a remote fault has cleared.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_REMOTE_FAULT_CLEARED,
                       "REMOTE FAULT CLEARED",
                       CommMessage::REMOTE_FAULT_CLEARED);
+/// Register the command to trip a circuit breaker.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_BREAKER_TRIP_COMMAND,
                       "BREAKER TRIP COMMAND",
                       CommMessage::BREAKER_TRIP_COMMAND);
+/// Register the command to close a circuit breaker.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_BREAKER_CLOSE_COMMAND,
                       "BREAKER CLOSE COMMAND",
                       CommMessage::BREAKER_CLOSE_COMMAND);
+/// Register the command to take a breaker out of service.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_BREAKER_OOS_COMMAND,
                       "BREAKER OOS COMMAND",
                       CommMessage::BREAKER_OOS_COMMAND);
+/// Register notification that an alarm has triggered.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_ALARM_TRIGGER_EVENT,
                       "ALARM TRIGGER EVENT",
                       CommMessage::ALARM_TRIGGER_EVENT);
+/// Register notification that an alarm has cleared.
 REGISTER_MESSAGE_TYPE(MESSAGE_TYPE_ALARM_CLEARED_EVENT,
                       "ALARM CLEARED EVENT",
                       CommMessage::ALARM_CLEARED_EVENT);
@@ -220,6 +235,7 @@ void CommMessage::fromVector(const std::vector<char>& data)
     fromByteArray(data.data(), data.size());
 }
 
+/// Decode an alarm code from its registered textual representation.
 std::uint32_t getAlarmCode(std::string_view alarmStr)
 {
     auto fnd = gAlarmCodeMap.find(alarmStr);

@@ -65,6 +65,7 @@ ChangeCode EventAdapter::execute(CoreTime cTime)
     return ChangeCode::NO_CHANGE;
 }
 
+/// Order event adapters by their next execution time.
 bool compareEventAdapters(const std::shared_ptr<EventAdapter>& e1,
                           const std::shared_ptr<EventAdapter>& e2)
 {

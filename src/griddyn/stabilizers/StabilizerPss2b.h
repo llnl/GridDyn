@@ -43,6 +43,7 @@ namespace griddyn::stabilizers {
  */
 class StabilizerPss2b final: public StabilizerPss2a {
   public:
+    /// Construct a power system stabilizer with the supplied object name.
     explicit StabilizerPss2b(const std::string& objName = "pssPSS2B_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;
@@ -69,6 +70,7 @@ class StabilizerPss2b final: public StabilizerPss2a {
                      const SolverMode& sMode) override;
 
   protected:
+    /// Select the PSS2B measurement signal and its linearized sensitivity.
     LinearValue selectedInput(const IOdata& inputs, int mode, bool first) const override;
 
   private:

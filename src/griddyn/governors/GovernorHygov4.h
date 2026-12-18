@@ -12,6 +12,7 @@ namespace griddyn::governors {
 /** ANDES HYGOV4 pilot servo, washout, gate, and water column. */
 class GovernorHygov4 final: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorHygov4(const std::string& name = "govHygov4_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

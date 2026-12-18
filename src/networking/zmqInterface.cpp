@@ -12,6 +12,7 @@
 #include <string>
 
 namespace griddyn {
+/// Register the ZeroMQ networking objects.
 void loadZMQLibrary()
 {
     static const bool loaded = []() {

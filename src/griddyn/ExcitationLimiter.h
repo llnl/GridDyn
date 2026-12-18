@@ -13,30 +13,44 @@
 
 namespace griddyn {
 
-inline constexpr index_t limiterFieldCurrentInLocation = 0;
-inline constexpr index_t limiterIdInLocation = 1;
-inline constexpr index_t limiterIqInLocation = 2;
-inline constexpr index_t limiterVdInLocation = 3;
-inline constexpr index_t limiterVqInLocation = 4;
-inline constexpr count_t limiterMachineInputCount = 5;
-inline constexpr index_t limiterFieldVoltageInLocation = 5;
-inline constexpr index_t limiterStabilizingFeedbackInLocation = 6;
-inline constexpr index_t limiterExciterFieldCurrentInLocation = 7;
-inline constexpr index_t limiterExciterFeedbackInLocation = 8;
-inline constexpr count_t excitationLimiterInputCount = 9;
+inline constexpr index_t limiterFieldCurrentInLocation =
+    0;  //!< Input slot for generator field-current feedback.
+inline constexpr index_t limiterIdInLocation = 1;  //!< Input slot for direct-axis stator current.
+inline constexpr index_t limiterIqInLocation =
+    2;  //!< Input slot for quadrature-axis stator current.
+inline constexpr index_t limiterVdInLocation = 3;  //!< Input slot for direct-axis terminal voltage.
+inline constexpr index_t limiterVqInLocation =
+    4;  //!< Input slot for quadrature-axis terminal voltage.
+inline constexpr count_t limiterMachineInputCount =
+    5;  //!< Number of inputs supplied by the machine to a limiter.
+inline constexpr index_t limiterFieldVoltageInLocation =
+    5;  //!< Input slot for exciter field voltage.
+inline constexpr index_t limiterStabilizingFeedbackInLocation =
+    6;  //!< Input slot for exciter stabilizing feedback.
+inline constexpr index_t limiterExciterFieldCurrentInLocation =
+    7;  //!< Input slot for exciter field-current feedback.
+inline constexpr index_t limiterExciterFeedbackInLocation =
+    8;  //!< Input slot for additional exciter feedback such as the underexcitation signal.
+inline constexpr count_t excitationLimiterInputCount =
+    9;  //!< Total number of slots in the limiter input frame.
 
 /** A generic, instantaneous limiter action; this is not a WECC OEL/UEL model. */
 class ExcitationLimiter: public GridSubModel {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Limiter roles for underexcitation or overexcitation control.
     enum class Role { UNDER, OVER };
 
+    /// Construct an excitation limiter with the supplied object name.
     explicit ExcitationLimiter(const std::string& objName = "limiter_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
+    /// Return the limiter's assigned excitation role.
     Role role() const { return limiterRole; }
+    /// Check whether the limiter model supports a requested role.
     virtual bool supportsRole(Role /*role*/) const { return true; }
     /** Extra exciter quantities required by this model's configured parameters. */
     virtual bool requiresExciterInput(index_t /*input*/) const { return false; }
+    /// Assign the limiter to the requested role.
     void setRole(Role role);
     void set(std::string_view param, std::string_view val) override;
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;

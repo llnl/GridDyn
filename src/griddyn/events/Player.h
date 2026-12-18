@@ -48,6 +48,7 @@ namespace events {
         virtual ChangeCode trigger(CoreTime time) override;
 
         virtual void set(std::string_view param, double val) override;
+        /// Set a player configuration property from text.
         virtual void set(std::string_view param, std::string_view val) override;
         void setTime(CoreTime time) override;
         /** set a time and value pair as part of the player

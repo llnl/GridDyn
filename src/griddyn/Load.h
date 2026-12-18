@@ -46,6 +46,7 @@ class GridLoad: public GridSecondary {
 
     /** Mark this load as a fixed shunt, which is not part of an IEELAL load template. */
     void setFixedShunt(bool val = true) { fixedShunt = val; }
+    /// Check whether the load represents a fixed shunt.
     bool isFixedShunt() const { return fixedShunt; }
 
     virtual double get(std::string_view param,

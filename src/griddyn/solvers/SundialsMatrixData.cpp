@@ -11,6 +11,7 @@
 #include <memory>
 
 namespace griddyn::solvers {
+/// Create a MatrixData adapter matching the supplied SUNDIALS matrix layout.
 std::unique_ptr<MatrixData<double>> makeSundialsMatrixData(SUNMatrix j)
 {
     switch (SUNMatGetID(j)) {

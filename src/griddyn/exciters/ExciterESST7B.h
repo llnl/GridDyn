@@ -10,6 +10,7 @@ namespace griddyn::exciters {
 /** PSLF ST7B variant with an explicit firing-control time constant. */
 class ExciterESST7B final: public ExciterST7B {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESST7B(const std::string& name = "exciterESST7B_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

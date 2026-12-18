@@ -47,20 +47,24 @@ class ThreeWindingTransformer: public Subsystem {
                              double resistance,
                              double reactance,
                              units::unit unitType = units::defunit);
+    /// Set the selected winding's tap ratio and phase shift.
     void setWindingTap(index_t winding,
                        double tap,
                        double phaseShift = 0.0,
                        units::unit phaseUnit = units::rad);
+    /// Set the selected winding's A, B, and C power ratings using the supplied units.
     void setWindingRatings(index_t winding,
                            double ratingA,
                            double ratingB = 0.0,
                            double ratingC = 0.0,
                            units::unit unitType = units::MW);
+    /// Enable or disable the selected winding.
     void setWindingStatus(index_t winding, bool enabled);
     /** Apply PSS/E magnetizing data to the first winding, the standard star equivalent. */
     void setMagnetizing(double conductance,
                         double susceptance,
                         units::unit unitType = units::defunit);
+    /// Specify the internal star bus voltage magnitude and phase angle.
     void setStarVoltageAngle(double voltage, double angle, units::unit angleUnit = units::rad);
     void followNetwork(int network, std::queue<GridBus*>& stk) override;
     void updateBus(GridBus* bus, index_t busnumber) override;

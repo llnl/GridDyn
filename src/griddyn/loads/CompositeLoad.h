@@ -30,6 +30,7 @@ namespace griddyn::loads {
 class CompositeLoad: public GridLoad {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit CompositeLoad(const std::string& objName = "loadComposition_$");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -41,8 +42,11 @@ class CompositeLoad: public GridLoad {
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
 
+    /// Return the number of constituent load models.
     count_t componentCount() const;
+    /// Return the constituent model at the supplied index.
     GridLoad* component(index_t index) const;
+    /// Set the constituent model reactive power base.
     void setComponentReactiveBase(index_t index, double reactivePower);
 
     double getRealPower(const IOdata& inputs,

@@ -256,6 +256,7 @@ void loadFile(CoreObject* parentObject,
     }
 }
 
+/// Attach an imported object to the designated parent, handling object-add errors.
 void addToParent(CoreObject* objectToAdd, CoreObject* parentObject)
 {
     try {

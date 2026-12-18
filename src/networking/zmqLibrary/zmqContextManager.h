@@ -37,11 +37,14 @@ class ZmqContextManager {
     ZmqContextManager(const std::string& contextName);
 
   public:
+    /// Retrieve a shared pointer to the named ZeroMQ context manager.
     static std::shared_ptr<ZmqContextManager>
         getContextPointer(const std::string& contextName = "");
 
+    /// Return the named ZeroMQ context.
     static zmq::context_t& getContext(const std::string& contextName = "");
 
+    /// Close the named ZeroMQ context.
     static void closeContext(const std::string& contextName = "");
     /** tell the context to free the pointer and leak the memory on delete
     @details You may ask why, well in windows systems when operating in a DLL if this context is
@@ -53,8 +56,10 @@ class ZmqContextManager {
     static bool setContextToLeakOnDelete(const std::string& contextName = "");
     virtual ~ZmqContextManager();
 
+    /// Return the context manager name.
     const std::string& getName() const { return name; }
 
+    /// Return a reference to the underlying ZeroMQ context.
     zmq::context_t& getBaseContext() const { return *zcontext; }
 };
 

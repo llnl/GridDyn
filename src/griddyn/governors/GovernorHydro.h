@@ -23,10 +23,13 @@ class GovernorHydro: public Governor {
   public:
   protected:
     model_parameter Tw = 1.0;  //!< [s] water starting time
+    /// Governor lead-lag filter.
     blocks::LeadLagKernel governorLeadLag;
+    /// Hydraulic waterway lead-lag realization.
     blocks::LeadLagKernel waterway;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorHydro(const std::string& objName = "govHydro_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

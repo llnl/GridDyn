@@ -25,6 +25,7 @@ namespace {
 }  // namespace
 static constexpr char linkComponentName[] = "link";
 // aP is the link element
+/// Locate or construct a link and resolve its terminal buses and parameters.
 Link* readLinkElement(std::shared_ptr<ReaderElement>& element,
                       ReaderInfo& ReaderInformation,
                       CoreObject* searchObject,

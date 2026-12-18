@@ -12,6 +12,7 @@
 namespace griddyn {
 class GridBus;
 namespace loads {
+    /// Phase selection or phase representation used by three-phase power queries.
     enum class PhaseType {
         ABC,
         PNZ,
@@ -22,6 +23,7 @@ conversions to positive sequence values.
     class ThreePhaseLoad: public GridLoad {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Flags controlling three-phase load behavior.
         enum ThreePhaseLoadFlags {
             USE_ABS_ANGLE = OBJECT_FLAG5,
             THREE_PHASE_OUTPUT = OBJECT_FLAG6,
@@ -37,7 +39,9 @@ conversions to positive sequence values.
         double Qc = 0.0;  //!<[pu] C Phase reactive power
         double multiplier = 1.0;  //!< phase multiplier for amplifying current inputs
       public:
+        /// Construct a load model with the supplied object name.
         explicit ThreePhaseLoad(const std::string& objName = "load_$");
+        /// Construct a named load with the supplied real and reactive power.
         ThreePhaseLoad(double realPower,
                        double reactivePower,
                        const std::string& objName = "load_$");
@@ -67,10 +71,12 @@ conversions to positive sequence values.
         virtual void
             setLoad(double Plevel, double Qlevel, units::unit unitType = units::defunit) override;
         // for saving the state
+        /// Evaluate real power by phase using the supplied solver state.
         virtual IOdata getRealPower3Phase(const IOdata& inputs,
                                           const StateData& sD,
                                           const SolverMode& sMode,
                                           PhaseType type = PhaseType::ABC) const;
+        /// Evaluate reactive power by phase using the supplied solver state.
         virtual IOdata getReactivePower3Phase(const IOdata& inputs,
                                               const StateData& sD,
                                               const SolverMode& sMode,
@@ -88,14 +94,22 @@ conversions to positive sequence values.
          */
         virtual IOdata getReactivePower3Phase(const IOdata& V,
                                               PhaseType type = PhaseType::ABC) const;
+        /// Return real power by phase from the current model state.
         virtual IOdata getRealPower3Phase(PhaseType type = PhaseType::ABC) const;
+        /// Return reactive power by phase from the current model state.
         virtual IOdata getReactivePower3Phase(PhaseType type = PhaseType::ABC) const;
 
+        /// Set the phase A real power.
         void setPa(double val);
+        /// Set the phase B real power.
         void setPb(double val);
+        /// Set the phase C real power.
         void setPc(double val);
+        /// Set the phase A reactive power.
         void setQa(double val);
+        /// Set the phase B reactive power.
         void setQb(double val);
+        /// Set the phase C reactive power.
         void setQc(double val);
 
         virtual const std::vector<stringVec>& inputNames() const override;

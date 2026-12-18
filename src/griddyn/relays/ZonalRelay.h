@@ -19,6 +19,7 @@ comparing to specific thresholds. This zonal relays runs off a single impedance 
 class ZonalRelay: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling zonal relay protection.
     enum ZonalRelayFlags {
         NONDIRECTIONAL_FLAG = OBJECT_FLAG10,
     };
@@ -33,6 +34,7 @@ class ZonalRelay: public Relay {
     count_t mConditionLevel = kInvalidCount;  //!< the level of condition that has been triggered
     int mAutoName = -1;  //!< storage for indicator of the type of autoname to use
   public:
+    /// Construct a named zonal protection relay.
     explicit ZonalRelay(const std::string& objName = "zonalRelay_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual void set(std::string_view param, std::string_view val) override;

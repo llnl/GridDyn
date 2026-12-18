@@ -27,6 +27,7 @@ class CoreOwningPtr {
     std::unique_ptr<X, RemoveFunction> ptr;  //!< the reference to the object
   public:
     constexpr CoreOwningPtr() noexcept: ptr(nullptr, removeReference) {}
+    /// Acquire an owning reference to the supplied object, if non-null.
     /*IMPLICIT*/ CoreOwningPtr(X* obj): ptr(obj, removeReference)
     {
         static_assert(std::is_base_of<CoreObject, X>::value,
@@ -35,12 +36,15 @@ class CoreOwningPtr {
             obj->addOwningReference();
         }
     }
+    /// Copy the pointer and acquire an additional owning reference.
     /*IMPLICIT*/ CoreOwningPtr(const CoreOwningPtr& optr): CoreOwningPtr(optr.get()) {}
+    /// Transfer an owning reference from a compatible CoreObject pointer type.
     template<class Y>
     /*IMPLICIT*/ CoreOwningPtr(CoreOwningPtr<Y>&& ref) noexcept: ptr(ref.release(), removeReference)
     {
     }
 
+    /// Replace the owned reference with one transferred from a compatible pointer type.
     template<class Y>
     CoreOwningPtr& operator=(CoreOwningPtr<Y>&& ref) noexcept
     {
@@ -48,28 +52,34 @@ class CoreOwningPtr {
         return *this;
     }
     CoreOwningPtr& operator=(const CoreOwningPtr& optr) = delete;
+    /// Clear the pointer and release its owning reference.
     CoreOwningPtr& operator=(std::nullptr_t /*null*/) noexcept
     {
         ptr = nullptr;
         return *this;
     }
+    /// Return the referenced object for member access.
     auto operator->() const noexcept
     {  // return pointer to class object
         return ptr.operator->();
     }
 
+    /// Return the raw pointer without releasing its owning reference.
     auto get() const noexcept
     {  // return pointer to object
         return (ptr.get());
     }
 
+    /// Check whether an object is referenced.
     explicit operator bool() const noexcept
     {  // test for non-null pointer
         return (static_cast<bool>(ptr));
     }
+    /// Transfer responsibility for releasing the owning reference to the caller.
     auto release() { return ptr.release(); }
 };
 
+/// Construct a CoreObject-derived instance and acquire its owning reference.
 template<typename X, typename... Args>
 CoreOwningPtr<X> makeOwningPtr(Args&&... args)
 {

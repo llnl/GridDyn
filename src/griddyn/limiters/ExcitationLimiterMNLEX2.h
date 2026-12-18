@@ -14,6 +14,7 @@ namespace griddyn::limiters {
 class ExcitationLimiterMNLEX2 final: public ExcitationLimiter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a limiter model with the supplied object name.
     explicit ExcitationLimiterMNLEX2(const std::string& objName = "mnlex2_#");
     using ExcitationLimiter::set;
     CoreObject* clone(CoreObject* obj = nullptr) const override;

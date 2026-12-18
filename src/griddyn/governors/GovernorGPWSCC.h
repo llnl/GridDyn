@@ -34,6 +34,7 @@ namespace griddyn::governors {
  */
 class GovernorGPWSCC final: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorGPWSCC(const std::string& objName = "govGPWSCC_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

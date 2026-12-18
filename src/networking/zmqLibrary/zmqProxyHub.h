@@ -32,20 +32,29 @@ namespace zmqlib {
 */
 class ZmqProxyHub {
   public:
+    /// Retrieve or create the named ZeroMQ proxy with the specified connections.
     static std::shared_ptr<ZmqProxyHub> getProxy(const std::string& proxyName,
                                                  const std::string& pairType = "pubsub",
                                                  const std::string& contextName = "");
 
     ~ZmqProxyHub();
 
+    /// Start the proxy message forwarding loop.
     void startProxy();
+    /// Stop the proxy message forwarding loop.
     void stopProxy();
+    /// Modify the incoming socket connection.
     void modifyIncomingConnection(SocketOperation operation, const std::string& connection);
+    /// Modify the outgoing socket connection.
     void modifyOutgoingConnection(SocketOperation operation, const std::string& connection);
 
+    /// Return the proxy name.
     const std::string& getName() const { return name; }
+    /// Return the primary incoming endpoint.
     const std::string& getIncomingConnection() const { return incomingPrimaryConnection; }
+    /// Return the primary outgoing endpoint.
     const std::string& getOutgoingConnection() const { return outgoingPrimaryConnection; }
+    /// Check whether the proxy is running.
     bool isRunning() const { return proxyRunning; }
 
   private:

@@ -15,6 +15,7 @@ namespace griddyn::exciters {
 /** Type 5 continuous rheostat with fast raise/lower contacts and a saturated field loop. */
 class ExciterIEEET5: public detail::ExciterBlockDynamics<2> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEEET5(const std::string& name = "exciterIEEET5_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -59,11 +60,15 @@ class ExciterIEEET5: public detail::ExciterBlockDynamics<2> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Determine whether the regulator is realized as a lag.
     virtual bool lagRegulator() const { return false; }
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
+    /// Copy shared type 5 excitation parameters to another model.
     void copyParametersTo(ExciterIEEET5& target) const;
+    /// Field-output ceiling.
     double mEfdmax = 6.0;
+    /// Field-output floor.
     double mEfdmin = 0.0;
 
   private:

@@ -57,30 +57,48 @@ namespace griddyn::exciters {
 class ExciterESST1A final: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking regulator limiter status.
     enum ESST1AFlags {
         AMPLIFIER_LIMITED = OBJECT_FLAG5,
         AMPLIFIER_LIMIT_HIGH = OBJECT_FLAG6,
     };
 
   protected:
+    /// Voltage measurement time constant (seconds).
     model_parameter Tr = 0.0;
+    /// Upper regulator input limit.
     model_parameter Vimax = 99.0;
+    /// Lower regulator input limit.
     model_parameter Vimin = -99.0;
+    /// Lead-lag denominator time constant (seconds).
     model_parameter Tb = 0.0;
+    /// Lead-lag numerator time constant (seconds).
     model_parameter Tc = 0.0;
+    /// Second lead-lag denominator time constant (seconds).
     model_parameter Tb1 = 0.0;
+    /// Second lead-lag numerator time constant (seconds).
     model_parameter Tc1 = 0.0;
+    /// Upper regulator output limit.
     model_parameter Vamax = 9.0;
+    /// Lower regulator output limit.
     model_parameter Vamin = -5.43;
+    /// Field current limiter reference.
     model_parameter Ilr = 4.4;
+    /// Field current limiter gain.
     model_parameter Klr = 4.54;
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.2;
+    /// Stabilizing feedback gain.
     model_parameter Kf = 0.03;
+    /// Feedback time constant (seconds).
     model_parameter Tf = 1.0;
+    /// Underexcitation limiter connection selector.
     int uelSelector = 1;
+    /// Supplementary voltage signal connection selector.
     int vosSelector = 1;
 
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESST1A(const std::string& objName = "exciterESST1A_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     bool providesLimiterFeedback(ExciterFeedbackSignal signal) const override;

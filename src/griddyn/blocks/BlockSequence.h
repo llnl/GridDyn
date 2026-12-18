@@ -30,6 +30,7 @@ class BlockSequence: public GridBlock {
     using GridBlock::set;
 
   protected:
+    /// Flags controlling the block sequence.
     enum SequenceFlags {
         DIFFERENTIAL_INPUT_ACTUAL =
             OBJECT_FLAG11,  //!< flag specifying that the outer input is differential
@@ -56,6 +57,7 @@ class BlockSequence: public GridBlock {
 
   public:
     virtual void add(CoreObject* obj) override;
+    /// Append a block to the sequence.
     virtual void add(GridBlock* blk);
 
     virtual void set(std::string_view param, std::string_view val) override;

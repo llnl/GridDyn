@@ -13,7 +13,9 @@ namespace griddyn::governors {
 /** Shared TGOV1 variants. State order: mechanical output, valve, turbine lag. */
 class GovernorTgov1Variant: public Governor {
   public:
+    /// Construct the governor with configurable deadband and reference normalization.
     GovernorTgov1Variant(bool deadband, bool normalizedReference, const std::string& name);
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTgov1Variant(const std::string& name);
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;
@@ -44,34 +46,52 @@ class GovernorTgov1Variant: public Governor {
     void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
   protected:
+    /// Whether the speed deadband is enabled.
     bool useDeadband;
+    /// Whether the power reference is normalized.
     bool normalized;
+    /// Lower deadband limit.
     double dbL = 0.0;
+    /// Upper deadband limit.
     double dbU = 0.0;
+    /// Turbine damping.
     double Dt = 0.0;
+    /// Auxiliary power.
     double paux = 0.0;
+    /// Offset applied to the initialized power reference.
     double referenceOffset = 0.0;
+    /// Evaluate the speed deviation after deadband processing.
     double speedSignal(const IOdata& inputs) const;
+    /// Evaluate the slope of the processed speed signal.
     double speedSlope(const IOdata& inputs) const;
+    /// Evaluate the commanded valve position.
     double valveCommand(const IOdata& inputs) const;
+    /// Evaluate the valve state derivative.
     double valveRate(const IOdata& inputs, const double* state) const;
+    /// Evaluate the mechanical power output.
     double output(const IOdata& inputs, const double* state) const;
 };
 
+/// TGOV1 governor with speed deadband.
 class GovernorTgov1DB final: public GovernorTgov1Variant {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTgov1DB(const std::string& name = "govTgov1DB_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;
 };
+/// TGOV1 governor with normalized power reference.
 class GovernorTgov1N final: public GovernorTgov1Variant {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTgov1N(const std::string& name = "govTgov1N_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;
 };
+/// TGOV1 governor with normalized reference and speed deadband.
 class GovernorTgov1NDB final: public GovernorTgov1Variant {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTgov1NDB(const std::string& name = "govTgov1NDB_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

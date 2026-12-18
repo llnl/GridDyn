@@ -23,6 +23,7 @@ enum class ObjectUpdateMode {
 /** exception class for use if the object failed to update*/
 class ObjectUpdateFailException: public std::exception {
   public:
+    /// Return the diagnostic message for an object update failure.
     virtual const char* what() const noexcept override { return "object update Fail"; }
 };
 
@@ -30,6 +31,7 @@ class ObjectUpdateFailException: public std::exception {
  * operation*/
 class AddFailureException: public std::exception {
   public:
+    /// Return the diagnostic message for an add operation failure.
     virtual const char* what() const noexcept override { return "add operation failed"; }
 };
 

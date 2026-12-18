@@ -20,6 +20,7 @@ Butcher tableau:
 */
 class Radau3: public RungeKutta_Implicit {
   public:
+    /// Construct the integrator for the supplied equation.
     Radau3(Equation* eq);
     virtual std::string GetName() { return "RK_Radau_3"; };
 };

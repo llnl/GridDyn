@@ -14,6 +14,7 @@ namespace griddyn::relays {
 class Breaker: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking breaker operation.
     enum BreakerFlags {
         NONDIRECTIONAL_FLAG = OBJECT_FLAG8,  //!< flag indicating that the detection should not
                                              //!< be based on direction
@@ -37,6 +38,7 @@ class Breaker: public Relay {
     std::uint16_t mRecloseAttempts = 0;  //!< reclose attempt counter
   protected:
     index_t m_terminal = 1;  //!< link terminal
+    /// Bus associated with the breaker.
     GridBus* mBus = nullptr;
 
   private:

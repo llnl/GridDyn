@@ -22,10 +22,13 @@ class IEELLoad: public GridLoad {
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit IEELLoad(const std::string& objName = "ieelLoad_$");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;
+    /// Set the IEEL characteristic parameters.
     void setIEELParameters(const IEELParameters& newParameters);
+    /// Return the IEEL characteristic parameters.
     const IEELParameters& getIEELParameters() const { return parameters; }
 
     using GridLoad::set;

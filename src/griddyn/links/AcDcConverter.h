@@ -23,12 +23,15 @@ namespace links {
     class AcDcConverter: public Link {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Converter-specific operating and state flags.
         enum InverterFlags {
             FIXED_POWER_CONTROL = OBJECT_FLAG6,
         };
+        /// Select rectifier, inverter, or bidirectional operation.
         enum class Mode { RECTIFIER, INVERTER, BIDIRECTIONAL };
 
       protected:
+        /// Select current, power, or voltage control for the converter.
         enum class ControlMode { CURRENT, POWER, VOLTAGE };
         model_parameter r = 0.0;  //!< [puOhm] per unit resistance
         model_parameter x = 0.001;  //!< [puOhm] per unit reactance
@@ -45,19 +48,22 @@ namespace links {
         model_parameter mp_controlKp = -0.97;  //!< proportional gain angle control
         model_parameter tD = 0.01;  //!< controller time delay
         model_parameter baseTap = 1.0;  //!< base l evel tap of the converter
-        double dirMult = 1.0;
+        double dirMult = 1.0;  //!< Sign multiplier for the configured power transfer direction.
         model_parameter minAngle = -kPI / 2.0;  //!< [rad] minimum tap angle
         model_parameter maxAngle = kPI / 2.0;  //!< [rad]  maximum tap angle
-        ControlMode controlMode = ControlMode::VOLTAGE;
+        ControlMode controlMode = ControlMode::VOLTAGE;  //!< Current converter control mode.
 
         CoreOwningPtr<blocks::PidBlock> firingAngleControl;  //!< block controlling firing angle
         CoreOwningPtr<blocks::PidBlock> powerLevelControl;  //!< block controlling power
         CoreOwningPtr<blocks::DelayBlock> controlDelay;  //!< delayblock for control of tap
 
       public:
+        /// Construct an AC/DC converter with default parameters.
         explicit AcDcConverter(const std::string& objName = "acdcConveter_$");
         // name will be based on opType
+        /// Construct an AC/DC converter in the supplied operating direction.
         AcDcConverter(Mode opType, const std::string& objName = "");
+        /// Construct the converter with the specified series resistance and reactance.
         AcDcConverter(double resistanceParameter,
                       double reactanceParameter,
                       const std::string& objName = "acdcConveter_$");

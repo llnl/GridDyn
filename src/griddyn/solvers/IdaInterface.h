@@ -63,12 +63,14 @@ class IdaInterface: public SundialsInterface {
     void setConstraints() override;
 
     // declare friend some helper functions
+    /// SUNDIALS callback for evaluating the DAE residual.
     friend int idaFunc(sunrealtype time,
                        N_Vector state,
                        N_Vector dstateDt,
                        N_Vector resid,
                        void* userData);
 
+    /// SUNDIALS callback used to assemble the combined DAE Jacobian.
     friend int idaJac(sunrealtype time,
                       sunrealtype cj,
                       N_Vector state,
@@ -80,6 +82,7 @@ class IdaInterface: public SundialsInterface {
                       N_Vector tmp2,
                       N_Vector tmp3);
 
+    /// SUNDIALS callback for checking DAE root functions.
     friend int idaRootFunc(sunrealtype time,
                            N_Vector state,
                            N_Vector dstateDt,
@@ -87,9 +90,12 @@ class IdaInterface: public SundialsInterface {
                            void* userData);
 
   protected:
+    /// Apply the configured iteration limit to IDA.
     void applyIterationLimit();
 
+    /// Prepare the state mask used for constrained initial-condition solves.
     void loadMaskElements();
+    /// Report initial-condition solve status and state changes for diagnostics.
     void logInitialConditionDiagnostics(
         CoreTime t0,
         CoreTime tstep0,
@@ -97,7 +103,9 @@ class IdaInterface: public SundialsInterface {
         int retval,
         const std::vector<double>* initialState = nullptr,
         const std::vector<double>* initialDerivative = nullptr) const;
+    /// Record diagnostics when a DAE integration attempt fails.
     void logIntegrationFailureDiagnostics(CoreTime time, int retval) const;
+    /// Record drift diagnostics for the current DAE state.
     void logIntegrationStateDrift(CoreTime time) const;
 };
 

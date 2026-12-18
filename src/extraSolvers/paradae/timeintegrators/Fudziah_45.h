@@ -27,6 +27,7 @@ Butcher tableau:
 */
 class Fudziah_45: public RungeKutta_DIRK {
   public:
+    /// Construct the integrator for the supplied equation, with optional variable time stepping.
     Fudziah_45(Equation* eq, bool variable_step = false);
     virtual std::string GetName() { return "RK_ImpFu_45"; };
 };

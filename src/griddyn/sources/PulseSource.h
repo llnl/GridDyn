@@ -36,6 +36,7 @@ class PulseSource: public Source {
     model_parameter shift = 0.0;  //!< storage for phase shift fraction (should be between 0 and 1)
 
   public:
+    /// Construct the named signal source with the supplied initial output.
     PulseSource(const std::string& objName = "pulseSource_#", double startVal = 0.0);
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

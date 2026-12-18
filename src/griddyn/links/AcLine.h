@@ -24,24 +24,36 @@ class LinkComputed {
 /** @brief structure containing information on the partial derivatives for the the link
 the seqID is also the index of the state data it was calculated from*/
 struct LinkPartialDerivatives {
-    double dP1dv1 = 0.0;
-    double dP1dt1 = 0.0;
-    double dQ1dv1 = 0.0;
-    double dQ1dt1 = 0.0;
-    double dQ1dv2 = 0.0;
-    double dP1dv2 = 0.0;
-    double dP1dt2 = 0.0;
-    double dQ1dt2 = 0.0;
+    double dP1dv1 =
+        0.0;  //!< Derivative of terminal 1 real power with respect to terminal 1 voltage.
+    double dP1dt1 = 0.0;  //!< Derivative of terminal 1 real power with respect to terminal 1 angle.
+    double dQ1dv1 =
+        0.0;  //!< Derivative of terminal 1 reactive power with respect to terminal 1 voltage.
+    double dQ1dt1 =
+        0.0;  //!< Derivative of terminal 1 reactive power with respect to terminal 1 angle.
+    double dQ1dv2 =
+        0.0;  //!< Derivative of terminal 1 reactive power with respect to terminal 2 voltage.
+    double dP1dv2 =
+        0.0;  //!< Derivative of terminal 1 real power with respect to terminal 2 voltage.
+    double dP1dt2 = 0.0;  //!< Derivative of terminal 1 real power with respect to terminal 2 angle.
+    double dQ1dt2 =
+        0.0;  //!< Derivative of terminal 1 reactive power with respect to terminal 2 angle.
 
-    double dP2dv1 = 0.0;
-    double dP2dt1 = 0.0;
-    double dQ2dv1 = 0.0;
-    double dQ2dt1 = 0.0;
-    double dQ2dv2 = 0.0;
-    double dP2dv2 = 0.0;
-    double dP2dt2 = 0.0;
-    double dQ2dt2 = 0.0;
-    index_t seqID = 0;
+    double dP2dv1 =
+        0.0;  //!< Derivative of terminal 2 real power with respect to terminal 1 voltage.
+    double dP2dt1 = 0.0;  //!< Derivative of terminal 2 real power with respect to terminal 1 angle.
+    double dQ2dv1 =
+        0.0;  //!< Derivative of terminal 2 reactive power with respect to terminal 1 voltage.
+    double dQ2dt1 =
+        0.0;  //!< Derivative of terminal 2 reactive power with respect to terminal 1 angle.
+    double dQ2dv2 =
+        0.0;  //!< Derivative of terminal 2 reactive power with respect to terminal 2 voltage.
+    double dP2dv2 =
+        0.0;  //!< Derivative of terminal 2 real power with respect to terminal 2 voltage.
+    double dP2dt2 = 0.0;  //!< Derivative of terminal 2 real power with respect to terminal 2 angle.
+    double dQ2dt2 =
+        0.0;  //!< Derivative of terminal 2 reactive power with respect to terminal 2 angle.
+    index_t seqID = 0;  //!< Evaluation sequence used to validate the cached derivatives.
 };
 
 /** @brief the class that links multiple nodes(buses) together
@@ -53,6 +65,7 @@ Each link has a disconnect switch at the "from" bus and the "to" bus
 class AcLine: public Link {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags specific to AC line and transformer behavior.
     enum AcLineFlags {
         // indicator that the angle slipped past 90 degree on a test
         ANGLE_SLIP_ON_TEST = OBJECT_FLAG10,
@@ -82,6 +95,7 @@ class AcLine: public Link {
 
     LinkFlows constLinkFlows;  //!< holder for previous steady state link flows
 
+    /// Type of the selected AC line calculation member function.
     using glMP = void (AcLine::*)();
     glMP flowCalc[APPROXIMATION_LEVELS];  //!< function pointers to power flow calculations
     glMP derivCalc[APPROXIMATION_LEVELS];  //!< function objects to the derivative calculations
@@ -210,11 +224,16 @@ class AcLine: public Link {
     virtual bool testAndTrip(int tripLevel) override;
 
   protected:
+    /// Return the per-unit shunt susceptance at terminal 1.
     double shuntB1() const { return mp_B1; }
+    /// Return the per-unit shunt conductance at terminal 1.
     double shuntG1() const { return mp_G1; }
+    /// Return the per-unit shunt susceptance at terminal 2.
     double shuntB2() const { return mp_B2; }
+    /// Return the per-unit shunt conductance at terminal 2.
     double shuntG2() const { return mp_G2; }
 
+    /// Recalculate series conductance and susceptance from the configured impedance.
     void setAdmit();
     // virtual void basePowerComp ();
     /** @brief calculations for fault conditions

@@ -30,6 +30,7 @@ class MatrixDataSparse: public MatrixData<ValueT> {
      * function to clear the data
      */
     void clear() override { data_.clear(); }
+    /// Append an entry with the supplied row, column, and value.
     void assign(index_t row, index_t col, ValueT num) override;
 
     /**
@@ -37,6 +38,7 @@ class MatrixDataSparse: public MatrixData<ValueT> {
      * @param[in] reserveSize the amount of space to reserve
      */
     void reserve(count_t reserveSize) override { data_.reserve(reserveSize); }
+    /// Return the number of stored entries.
     count_t size() const override { return static_cast<count_t>(data_.size()); }
     count_t capacity() const override { return static_cast<count_t>(data_.capacity()); }
     /**
@@ -51,7 +53,9 @@ class MatrixDataSparse: public MatrixData<ValueT> {
     void compact() override;
 
     MatrixElement<ValueT> element(index_t N) const override { return data_[N]; }
+    /// Return an iterator to the first sparse entry.
     auto begin() const noexcept { return data_.cbegin(); }
+    /// Return an iterator to the position after the last sparse entry.
     auto end() const noexcept { return data_.end(); }
     void start() override { cptr_ = data_.cbegin(); }
     MatrixElement<ValueT> next() override
@@ -189,13 +193,16 @@ class MatrixDataSparse: public MatrixData<ValueT> {
         @param[in] rowTest the row index to remove*/
     void filter(index_t rowTest = kNullLocation);
 
+    /// Cascade entries from the supplied matrix through the designated intermediate index.
     void cascade(MatrixDataSparse<ValueT>& a2, index_t element);
 
     using MatrixData<ValueT>::merge;
+    /// Append all entries of the supplied sparse matrix.
     void merge(MatrixDataSparse<ValueT>& a2)
     {
         data_.insert(data_.end(), a2.data_.begin(), a2.data_.end());
     }
+    /// Transpose the matrix by exchanging row and column indices.
     void transpose()
     {
         for (auto& dataElement : data_) {
@@ -205,6 +212,7 @@ class MatrixDataSparse: public MatrixData<ValueT> {
             //    std::get<adRow>(data_[kk]) = t1;
         }
     }
+    /// Multiply each column by the corresponding diagonal coefficient.
     void diagMultiply(std::vector<ValueT> diag)
     {
         for (auto& dataElement : data_) {
@@ -212,6 +220,7 @@ class MatrixDataSparse: public MatrixData<ValueT> {
         }
     }
 
+    /// Multiply the sparse matrix by the supplied vector.
     std::vector<ValueT> vectorMult(std::vector<ValueT> V);
 
   private:

@@ -40,6 +40,7 @@ namespace griddyn::genmodels {
  */
 class GenModelGENSAE final: public GenModelGENSAL {
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModelGENSAE(const std::string& objName = "gensae_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

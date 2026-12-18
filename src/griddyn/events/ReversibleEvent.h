@@ -24,8 +24,11 @@ namespace events {
         std::string undoString;  //!< the previous value for a string
         std::string newStringValue;  //!< the new value to set for a string
       public:
+        /// Construct a reversible event with the supplied name.
         explicit ReversibleEvent(const std::string& eventName);
+        /// Construct a reversible event scheduled at the specified time.
         explicit ReversibleEvent(CoreTime time0 = 0.0);
+        /// Initialize the event from its parsed definition and target root.
         ReversibleEvent(const EventInfo& gdEI, CoreObject* rootObject);
         virtual void updateEvent(const EventInfo& gdEI, CoreObject* rootObject) override;
         virtual ~ReversibleEvent();
@@ -39,11 +42,14 @@ namespace events {
 
         virtual bool setTarget(CoreObject* gdo, std::string_view var = {}) override;
 
+        /// Update the string value to be applied when the event is triggered.
         virtual void updateStringValue(const std::string& newStr);
 
         virtual void updateObject(CoreObject* gco,
                                   ObjectUpdateMode mode = ObjectUpdateMode::DIRECT) override;
+        /// Undo the event by restoring its saved original parameter value.
         virtual ChangeCode undo();
+        /// Read the current target parameter value.
         virtual double query();
     };
 }  // namespace events

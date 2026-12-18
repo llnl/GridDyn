@@ -20,6 +20,7 @@ Butcher tableau:
 */
 class ExpMidPoint: public RungeKutta_Explicit {
   public:
+    /// Construct the integrator for the supplied equation.
     ExpMidPoint(Equation* eq);
     virtual std::string GetName() { return "RK_ExpMidPoint_2"; };
 };

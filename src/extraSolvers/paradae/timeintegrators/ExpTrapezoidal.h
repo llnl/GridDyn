@@ -20,6 +20,7 @@ Butcher tableau:
 */
 class ExpTrapezoidal: public RungeKutta_Explicit {
   public:
+    /// Construct the integrator for the supplied equation.
     ExpTrapezoidal(Equation* eq);
     virtual std::string GetName() { return "RK_ExpTrap_2"; };
 };

@@ -15,12 +15,14 @@
 template<class ValueT>
 class MatrixElement {
   public:
+    /// Scalar value type stored in a matrix element.
     using value_t = ValueT;
 
     index_t row;  //!< row
     index_t col;  //!< column
     value_t data;  //!< value
     MatrixElement() = default;
+    /// Construct a matrix element at the supplied row and column with the given value.
     MatrixElement(index_t R, index_t C, value_t D) noexcept: row{R}, col{C}, data{std::move(D)} {}
 };
 
@@ -51,6 +53,7 @@ static bool compareCol(const MatrixElement<X>& A, const MatrixElement<X>& B)
 template<class ValueT = double>
 class MatrixData {
   public:
+    /// Scalar value type stored by the matrix.
     using value_t = ValueT;
 
   public:
@@ -162,6 +165,7 @@ class MatrixData {
         limitUpdate(rowLim, colLim);
     };
 
+    /// Return the number of entries represented by the matrix storage.
     virtual count_t size() const = 0;
     /**
      *  @brief get the current capacity

@@ -19,7 +19,8 @@ enum class ResetLevels;
  * simulations*/
 class faultResetRecovery {
   protected:
-    std::vector<double> initVolts;
+    std::vector<double>
+        initVolts;  //!< Voltage values saved before the fault-reset recovery attempts.
 
   public:
     /** @brief enumeration describing possible return options
@@ -55,6 +56,7 @@ class faultResetRecovery {
     @return the number of attempts
     */
     int attempts() const;
+    /// Check whether further fault-reset recovery attempts remain.
     bool hasMoreFixes() const;
 
     /** Seed low bus voltages before a fault recovery solve. */
@@ -65,8 +67,11 @@ class faultResetRecovery {
     GridDynSimulation* sim;  //!< the gridDynsimulation to work from
     std::shared_ptr<SolverInterface> solver;  //!< the SolverInterface to use
 
+    /// Reset low-voltage model state and handle resulting solver changes.
     int faultResetFix1();
+    /// Apply the supplied reset level and rebuild the state guess before retrying.
     int faultResetFix2(ResetLevels rlevel);
+    /// Retry recovery while incrementally raising the voltage state guesses.
     int faultResetFix3();
 };
 

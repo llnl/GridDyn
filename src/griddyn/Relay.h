@@ -104,6 +104,7 @@ class Relay: public GridPrimary, ObjectOperatorInterface {
     CoreTime m_nextSampleTime = maxTime;  //!< the next time to sample the conditions
 
   public:
+    /// Construct the relay with the supplied model name.
     explicit Relay(const std::string& objName = "relay_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

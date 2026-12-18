@@ -336,6 +336,7 @@ void SundialsInterface::kluReInit(SparseReinitMode sparseReInitModes, bool reset
 #endif
 }
 
+/// Check whether the SUNDIALS matrix has been prepared for numerical values.
 bool isSUNMatrixSetup(SUNMatrix j)
 {
     int id = SUNMatGetID(j);
@@ -505,6 +506,7 @@ namespace {
     }
 }  // namespace
 
+/// Copy GridDyn matrix entries into the corresponding SUNDIALS matrix storage.
 void matrixDataToSUNMatrix(MatrixData<double>& md, SUNMatrix j, count_t svsize)
 {
     int id = SUNMatGetID(j);
@@ -568,6 +570,7 @@ void matrixDataToSUNMatrix(MatrixData<double>& md, SUNMatrix j, count_t svsize)
 }
 
 // Error handling function for Sundials
+/// Route SUNDIALS error information to the associated GridDyn solver diagnostics.
 void sundialsErrorHandlerFunc(int line,
                               const char* function,
                               const char* file,
@@ -585,6 +588,7 @@ void sundialsErrorHandlerFunc(int line,
     sd->logMessage(errorCode, message);
 }
 
+/// Check whether the SUNDIALS matrix needs preparation before another Jacobian evaluation.
 bool matrixNeedsSetup(count_t callCount, SUNMatrix j)
 {
     switch (SUNMatGetID(j)) {
@@ -598,6 +602,7 @@ bool matrixNeedsSetup(count_t callCount, SUNMatrix j)
 }
 #define CHECK_JACOBIAN 0
 
+/// Assemble a solver Jacobian using the derivative coefficient supplied by SUNDIALS.
 int sundialsJac(sunrealtype time,
                 sunrealtype cj,
                 N_Vector state,

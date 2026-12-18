@@ -16,6 +16,7 @@ class TxLifeSpan: public Sensor {
   public:
     const ModelDescription& getModelDescription() const override;
     using Sensor::set;
+    /// Flags controlling the transformer lifespan model.
     enum LifespanModelFlags {
         USE_IE_CMETHOD = OBJECT_FLAG11,
         NO_DISCONNECT = OBJECT_FLAG12,  //!< flag indicating that the object should create a short
@@ -34,6 +35,7 @@ class TxLifeSpan: public Sensor {
     double mAgingAccelerationFactor = 0.0;
 
   public:
+    /// Construct a named transformer lifespan model.
     TxLifeSpan(const std::string& objName = "txlifeSpan_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual void set(std::string_view param, std::string_view val) override;

@@ -14,6 +14,7 @@ namespace griddyn::governors {
 /** ANDES HYGOVDB: HYGOV with a non-continuous speed dead zone in the controller. */
 class GovernorHygovDB final: public GovernorHygov {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorHygovDB(const std::string& name = "govHygovDB_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

@@ -93,6 +93,7 @@ class AdjustableTransformer: public AcLine {
     double prevValue = 0.0;
     // double baseValue;
   public:
+    /// Construct an adjustable transformer with default impedance and controls.
     explicit AdjustableTransformer(const std::string& objName = "adjTX_$");
     /** @brief default constructor
 @param[in] resistance  resistance of the link
@@ -119,16 +120,21 @@ which cases the parent of the link is searched for the bus*/
 
     ChangeCode
         powerFlowAdjust(const IOdata& inputs, std::uint32_t flags, CheckLevel level) override;
+    /// Candidate discrete voltage-control tap adjustment and its reversible evaluation data.
     struct VoltageStep {
-        AdjustableTransformer* transformer;
-        const GridBus* controlledBus;
-        double previous;
-        double next;
-        double voltage;
+        AdjustableTransformer* transformer;  //!< Transformer whose tap is being adjusted.
+        const GridBus* controlledBus;  //!< Bus whose voltage the transformer is regulating.
+        double previous;  //!< Original tap value before the candidate adjustment.
+        double next;  //!< Candidate tap value to be evaluated.
+        double voltage;  //!< Voltage of the controlled bus before the candidate adjustment.
 
+        /// Apply the candidate tap and refresh the associated transformer cache.
         void apply() const;
+        /// Restore the original tap and its cached power flows.
         void restore() const;
+        /// Return the voltage deviation outside the allowed control band.
         double voltageDeviation(double value) const;
+        /// Evaluate the change in terminal P/Q mismatches and restore the original tap.
         std::array<double, 4> terminalMismatchChange() const;
     };
     /** Propose a bounded discrete tap move for an active voltage controller. */

@@ -10,6 +10,7 @@
 #include <vector>
 
 namespace griddyn {
+/// MPI message tags used for ghost swing bus coupling.
 enum class MessageTags {
     MODEL_SPEC = 1,
     VOLTAGE_STEP = 2,
@@ -21,13 +22,19 @@ enum class MessageTags {
  */
 
 struct ThreePhaseValue {
+    /// Real components indexed by phase.
     double real[3];
+    /// Imaginary components indexed by phase.
     double imag[3];
 };
 
+/// Voltage message sent from transmission to distribution.
 struct VoltageMessage {
+    /// Three-phase voltage values carried by the message.
     ThreePhaseValue voltage[3];  // LEB: Start with 3 for now...grow later
+    /// Number of valid three-phase voltage values.
     int numThreePhaseVoltage;
+    /// Time increment associated with the voltage step.
     unsigned int deltaTime;
 };
 
@@ -35,7 +42,9 @@ struct VoltageMessage {
  * Current message sent from distribution to transmission.
  */
 struct CurrentMessage {
+    /// Three-phase current values carried by the message.
     ThreePhaseValue current[3];
+    /// Number of valid three-phase current values.
     int numThreePhaseCurrent;
 };
 
@@ -47,7 +56,9 @@ struct CurrentMessage {
 #    define PATH_MAX 128
 #endif
 
+/// Command-line data used to initialize a distribution model.
 typedef struct {
+    /// Null-terminated command-line argument buffer.
     char arguments[PATH_MAX * 4];
 } CommandLineMessage;
 

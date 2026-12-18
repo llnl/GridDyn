@@ -24,11 +24,13 @@ namespace sources {
         model_parameter maxRamp = kBigNum;  //!< the maximum rate of change of the source
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Flags controlling the communication-driven source.
         enum CommSourceFlags {
             USE_RAMP = OBJECT_FLAG3,  //!< indicator that the output should be interpolated
             NO_MESSAGE_REPLY =
                 OBJECT_FLAG4,  //!< indicator that there should be no response to commands
         };
+        /// Construct a signal source with the supplied object name.
         CommSource(const std::string& objName = "commSource_#");
 
         CoreObject* clone(CoreObject* obj = nullptr) const override;

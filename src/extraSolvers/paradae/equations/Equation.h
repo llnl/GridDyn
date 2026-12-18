@@ -92,8 +92,8 @@ class Equation {
     int nb_calls_root;
     /// Count of Jacobian evaluations recorded by the implementation.
     int nb_calls_jac;
-    /// Initial and final integration times.
-    Real t0, Tmax;
+    Real t0,  //!< Initial integration time.
+        Tmax;  //!< Final integration time.
     /// Equation name used in diagnostic output.
     std::string name;
     /// Initial values of the continuous state.

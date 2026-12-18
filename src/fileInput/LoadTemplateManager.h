@@ -30,7 +30,9 @@ class LoadTemplateManager {
     const LoadTemplateFactory* findTemplate(const GridBus* bus, const GridArea* rootArea) const;
 
   public:
+    /// Register a load replacement factory for the selected case, area, bus, or identifier scope.
     void setTemplate(LoadTemplateScope scope, index_t selector, LoadTemplateFactory factory);
+    /// Construct the applicable replacement for a load using its network context, if configured.
     std::unique_ptr<GridLoad> makeReplacement(const GridLoad& load, const GridArea* rootArea) const;
 };
 }  // namespace griddyn

@@ -656,6 +656,7 @@ void ZipLoad::ioPartialDerivatives(const IOdata& inputs,
     }
 }
 
+/// Compare the operating flags and ZIP power coefficients of two loads.
 bool compareLoad(ZipLoad* ld1, ZipLoad* ld2, bool /*printDiff*/)
 {
     bool cmp = true;

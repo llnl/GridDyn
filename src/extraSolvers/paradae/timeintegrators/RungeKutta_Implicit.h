@@ -15,8 +15,8 @@ class RungeKutta_Implicit;
 /// Newton adapter for the coupled stages of a fully implicit Runge–Kutta step.
 class Solver_App_IRK: public Solver_App_RK {
   protected:
-    /// End time and length of the attempted time step.
-    Real tn, dt;
+    Real tn,  //!< End time of the attempted step.
+        dt;  //!< Length of the attempted step.
     /// View of the continuous state at the start of the step.
     PVector x0;
     /// Coupling coefficients used to reconstruct stage states.

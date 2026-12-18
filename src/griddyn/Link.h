@@ -36,7 +36,7 @@ class LinkFlows {
     double P2 = 0.0;  //!< [puMW] power transferred from bus 2
     double Q1 = 0.0;  //!< [puMW] reactive power transferred from bus 1
     double Q2 = 0.0;  //!< [puMW] reactive power transferred from bus 2
-    index_t seqID = 0;
+    index_t seqID = 0;  //!< Sequence identifier for cached power-flow results.
 };
 
 /** @brief the basic class that links multiple nodes(buses) together
@@ -293,6 +293,7 @@ class Link: public GridPrimary {
     CoreObject* getSubObject(std::string_view typeName, index_t num) const override;
 
     // test for various conditions of overload and automatically trip the line if needed
+    /// Test whether a protection condition requires tripping the link.
     virtual bool testAndTrip(int tripLevel);
     // dynInitializeB power flow
   protected:
@@ -309,6 +310,7 @@ class Link: public GridPrimary {
   public:
     // for computing all the Jacobian elements at once
     using GridComponent::ioPartialDerivatives;
+    /// Assemble derivatives of terminal power flow with respect to the supplied input locations.
     virtual void ioPartialDerivatives(id_type_t busId,
                                       const StateData& sD,
                                       MatrixData<double>& md,
@@ -316,6 +318,8 @@ class Link: public GridPrimary {
                                       const SolverMode& sMode);
 
     using GridComponent::outputPartialDerivatives;
+    /// Assemble derivatives of the requested terminal's output values with respect to solver
+    /// states.
     virtual void outputPartialDerivatives(id_type_t busId,
                                           const StateData& sD,
                                           MatrixData<double>& md,
@@ -324,6 +328,7 @@ class Link: public GridPrimary {
     virtual IOdata getOutputs(const IOdata& inputs,
                               const StateData& stateData,
                               const SolverMode& sMode) const override;
+    /// Return the model outputs for the requested terminal and solver state.
     virtual IOdata getOutputs(id_type_t busId, const StateData& sD, const SolverMode& sMode) const;
     virtual void setState(CoreTime time,
                           const double state[],

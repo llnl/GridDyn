@@ -9,6 +9,7 @@ namespace griddyn::governors {
 /** Woodward electric hydro governor with PID, distribution valve and hydraulic turbine. */
 class GovernorWehgov final: public detail::GovernorBlockDynamics<7> {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorWehgov(const std::string& name = "govWehgov_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -16,13 +17,25 @@ class GovernorWehgov final: public detail::GovernorBlockDynamics<7> {
     void set(std::string_view parameter,
              double value,
              units::unit unitType = units::defunit) override;
+    /// Validate the WEHGOV parameter configuration.
     void validateParameters();
     void dynObjectInitializeA(CoreTime time, std::uint32_t flags) override;
     void dynObjectInitializeB(const IOdata& inputs, const IOdata& desired, IOdata& fields) override;
+    /// Evaluate the governor's block roots and the hydraulic opening or closing threshold.
+    /// @param inputs Governor signals at the evaluation point.
+    /// @param data Current solver state.
+    /// @param[out] roots Solver root array.
+    /// @param mode Solver mode used to locate states and roots.
     void rootTest(const IOdata& inputs,
                   const StateData& data,
                   double roots[],
                   const SolverMode& mode) override;
+    /// Apply hydraulic opening and closing transitions and update the governor limits.
+    /// @param inputs Governor signals at the evaluation point.
+    /// @param data Current solver state.
+    /// @param mode Solver mode used for the current evaluation.
+    /// @param level Requested depth of the root check.
+    /// @return Change code for any update to the model or solver configuration.
     ChangeCode rootCheck(const IOdata& inputs,
                          const StateData& data,
                          const SolverMode& mode,

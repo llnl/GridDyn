@@ -68,7 +68,7 @@ class ExciterEXAC1: public Exciter {
     model_parameter Kf = 0.1;
     /// Feedback time constant (seconds).
     model_parameter Tf = 1.0;
-    /// Rectifier commutating reactance coefficient.
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.1;
     /// Exciter demagnetizing coefficient.
     model_parameter Kd = 0.0;

@@ -49,7 +49,7 @@ class ExciterESST3A: public Exciter {
     model_parameter Ki = 0.1;
     /// Upper rectifier bridge voltage limit.
     model_parameter Vbmax = 18.0;
-    /// Rectifier commutating reactance coefficient.
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.1;
     /// Potential source reactance.
     model_parameter Xl = 0.01;

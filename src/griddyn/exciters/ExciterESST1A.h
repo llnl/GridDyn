@@ -86,7 +86,7 @@ class ExciterESST1A final: public Exciter {
     model_parameter Ilr = 4.4;
     /// Field current limiter gain.
     model_parameter Klr = 4.54;
-    /// Rectifier commutating reactance coefficient.
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.2;
     /// Stabilizing feedback gain.
     model_parameter Kf = 0.03;

@@ -63,7 +63,7 @@ class ExciterEXST1: public Exciter {
     model_parameter Tc = 1.0;
     /// Lead-lag denominator time constant (seconds).
     model_parameter Tb = 1.0;
-    /// Rectifier commutating reactance coefficient.
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.2;
     /// Stabilizing feedback gain.
     model_parameter Kf = 0.1;

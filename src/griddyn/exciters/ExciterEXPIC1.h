@@ -98,7 +98,7 @@ class ExciterEXPIC1 final: public Exciter {
     model_parameter Kp = 0.0;
     /// Current source coefficient.
     model_parameter Ki = 0.0;
-    /// Rectifier commutating reactance coefficient.
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.0;
     /// Exciter saturation curve.
     utilities::Saturation saturation{utilities::Saturation::SaturationType::CUTOFF_QUADRATIC};

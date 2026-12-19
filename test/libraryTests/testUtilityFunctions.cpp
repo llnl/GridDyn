@@ -121,16 +121,20 @@ TEST(GridRandomTests, SeededDistributionsMatchStandardLibrary)
 
     const auto check = [](Distribution type, auto defaultDistribution, auto parameterDistribution) {
         SCOPED_TRACE(static_cast<int>(type));
+        // Use the same deterministic sequence for the reference engine and GridRandom.
+        // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
         std::mt19937 engine(seed);
         GridRandom::setSeed(seed);
         EXPECT_DOUBLE_EQ(GridRandom::randNumber(type), defaultDistribution(engine));
 
+        // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
         engine.seed(seed);
         GridRandom::setSeed(seed);
         parameterDistribution.reset();
         EXPECT_DOUBLE_EQ(GridRandom::randNumber(type, first, second),
                          parameterDistribution(engine));
 
+        // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp)
         engine.seed(seed);
         GridRandom::setSeed(seed);
         parameterDistribution.reset();

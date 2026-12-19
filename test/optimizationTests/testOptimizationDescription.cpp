@@ -89,12 +89,12 @@ namespace {
 class InspectableGenOpt: public GridGenOpt {
   public:
     using GridGenOpt::GridGenOpt;
-    const std::vector<double>& coefficients(bool reactive = false) const
+    [[nodiscard]] const std::vector<double>& coefficients(bool reactive = false) const
     {
         return reactive ? Qcoeff : Pcoeff;
     }
-    double forecast() const { return m_forecast; }
-    double penalty() const { return m_penaltyCost; }
+    [[nodiscard]] double forecast() const { return m_forecast; }
+    [[nodiscard]] double penalty() const { return m_penaltyCost; }
 };
 }  // namespace
 
@@ -266,18 +266,18 @@ TEST(OptimizationDescriptionTests, NamedCostAliasesPreserveHigherOrderCoefficien
         std::size_t index;
         bool reactive;
     };
-    for (const auto& alias : std::array{Alias{"constantp", 0, false},
-                                        Alias{"constant", 0, false},
-                                        Alias{"linearp", 1, false},
-                                        Alias{"linear", 1, false},
-                                        Alias{"quadraticp", 2, false},
-                                        Alias{"quadp", 2, false},
-                                        Alias{"quadratic", 2, false},
-                                        Alias{"quad", 2, false},
-                                        Alias{"constantq", 0, true},
-                                        Alias{"linearq", 1, true},
-                                        Alias{"quadraticq", 2, true},
-                                        Alias{"quadq", 2, true}}) {
+    for (const auto& alias : std::array{Alias{.name = "constantp", .index = 0, .reactive = false},
+                                        Alias{.name = "constant", .index = 0, .reactive = false},
+                                        Alias{.name = "linearp", .index = 1, .reactive = false},
+                                        Alias{.name = "linear", .index = 1, .reactive = false},
+                                        Alias{.name = "quadraticp", .index = 2, .reactive = false},
+                                        Alias{.name = "quadp", .index = 2, .reactive = false},
+                                        Alias{.name = "quadratic", .index = 2, .reactive = false},
+                                        Alias{.name = "quad", .index = 2, .reactive = false},
+                                        Alias{.name = "constantq", .index = 0, .reactive = true},
+                                        Alias{.name = "linearq", .index = 1, .reactive = true},
+                                        Alias{.name = "quadraticq", .index = 2, .reactive = true},
+                                        Alias{.name = "quadq", .index = 2, .reactive = true}}) {
         SCOPED_TRACE(alias.name);
         model.set(alias.name, 7.0);
         EXPECT_DOUBLE_EQ(model.coefficients(alias.reactive)[alias.index], 7.0);

@@ -1708,22 +1708,26 @@ TEST(WSCCLoadTests, VoltageFrequencyCurvesAndAnalyticDerivatives)
                 SCOPED_TRACE(frequency);
                 const double evalVoltage = (std::max)(voltage, parameters.vmin);
                 const double lowVoltageScale = (voltage / evalVoltage) * (voltage / evalVoltage);
-                const double pVoltage = parameters.p1 * evalVoltage * evalVoltage +
-                    parameters.p2 * evalVoltage + parameters.p3;
-                const double qVoltage = parameters.q1 * evalVoltage * evalVoltage +
-                    parameters.q2 * evalVoltage + parameters.q3;
-                const double pFrequency = 1.0 + parameters.lpd * (frequency - 1.0);
-                const double qFrequency = 1.0 + parameters.lqd * (frequency - 1.0);
+                const double pVoltage = (parameters.p1 * evalVoltage * evalVoltage) +
+                    (parameters.p2 * evalVoltage) + parameters.p3;
+                const double qVoltage = (parameters.q1 * evalVoltage * evalVoltage) +
+                    (parameters.q2 * evalVoltage) + parameters.q3;
+                const double pFrequency = 1.0 + (parameters.lpd * (frequency - 1.0));
+                const double qFrequency = 1.0 + (parameters.lqd * (frequency - 1.0));
                 const double expectedP = nominalP * lowVoltageScale *
-                    (extended ? pVoltage + parameters.p4 * pFrequency : pVoltage * pFrequency);
+                    (extended ? pVoltage + (parameters.p4 * pFrequency) : pVoltage * pFrequency);
                 const double expectedQ = nominalQ * lowVoltageScale *
-                    (extended ? qVoltage + parameters.q4 * qFrequency : qVoltage * qFrequency);
+                    (extended ? qVoltage + (parameters.q4 * qFrequency) : qVoltage * qFrequency);
 
-                const auto realPower = [&load](double v, double f) {
-                    return load.getRealPower({v, 0.0, f}, emptyStateData, cLocalSolverMode);
+                const auto realPower = [&load](double testVoltage, double testFrequency) {
+                    return load.getRealPower({testVoltage, 0.0, testFrequency},
+                                             emptyStateData,
+                                             cLocalSolverMode);
                 };
-                const auto reactivePower = [&load](double v, double f) {
-                    return load.getReactivePower({v, 0.0, f}, emptyStateData, cLocalSolverMode);
+                const auto reactivePower = [&load](double testVoltage, double testFrequency) {
+                    return load.getReactivePower({testVoltage, 0.0, testFrequency},
+                                                 emptyStateData,
+                                                 cLocalSolverMode);
                 };
                 EXPECT_NEAR(realPower(voltage, frequency), expectedP, 1e-12);
                 EXPECT_NEAR(reactivePower(voltage, frequency), expectedQ, 1e-12);
@@ -1794,14 +1798,14 @@ TEST(ThreePhaseLoadTests, PhaseCurrentMagnitudesAndAnglesRoundTrip)
     for (const char phase : {'a', 'b', 'c'}) {
         SCOPED_TRACE(phase);
         const std::string suffix(1, phase);
-        const auto p = "p" + suffix;
-        const auto q = "q" + suffix;
+        const auto realPower = "p" + suffix;
+        const auto reactivePower = "q" + suffix;
         const auto magnitude = "imag" + suffix;
         const auto angle = "iangle" + suffix;
-        load->set(p, 0.8, units::puMW);
-        load->set(q, 0.3, units::puMW);
-        EXPECT_NEAR(load->get(p, units::puMW), 0.8, 1e-12);
-        EXPECT_NEAR(load->get(q, units::puMW), 0.3, 1e-12);
+        load->set(realPower, 0.8, units::puMW);
+        load->set(reactivePower, 0.3, units::puMW);
+        EXPECT_NEAR(load->get(realPower, units::puMW), 0.8, 1e-12);
+        EXPECT_NEAR(load->get(reactivePower, units::puMW), 0.3, 1e-12);
         EXPECT_NEAR(load->get("v" + suffix, units::puV), voltage, 1e-12);
         EXPECT_NEAR(std::hypot(load->get("vi" + suffix, units::puV),
                                load->get("vj" + suffix, units::puV)),
@@ -1812,18 +1816,18 @@ TEST(ThreePhaseLoadTests, PhaseCurrentMagnitudesAndAnglesRoundTrip)
         EXPECT_NEAR(load->get(magnitude, units::puA), currentMagnitude, 1e-12);
         const double currentAngle = load->get(angle, units::rad);
         load->set(magnitude, 2.0 * currentMagnitude, units::puA);
-        EXPECT_NEAR(load->get(p, units::puMW), 1.6, 1e-12);
-        EXPECT_NEAR(load->get(q, units::puMW), 0.6, 1e-12);
+        EXPECT_NEAR(load->get(realPower, units::puMW), 1.6, 1e-12);
+        EXPECT_NEAR(load->get(reactivePower, units::puMW), 0.6, 1e-12);
         EXPECT_NEAR(load->get(angle, units::rad), currentAngle, 1e-12);
 
         constexpr double rotation = 0.2;
         load->set(angle, currentAngle + rotation, units::rad);
         EXPECT_NEAR(load->get(magnitude, units::puA), 2.0 * currentMagnitude, 1e-12);
-        EXPECT_NEAR(load->get(p, units::puMW),
-                    1.6 * std::cos(rotation) - 0.6 * std::sin(rotation),
+        EXPECT_NEAR(load->get(realPower, units::puMW),
+                    (1.6 * std::cos(rotation)) - (0.6 * std::sin(rotation)),
                     1e-12);
-        EXPECT_NEAR(load->get(q, units::puMW),
-                    1.6 * std::sin(rotation) + 0.6 * std::cos(rotation),
+        EXPECT_NEAR(load->get(reactivePower, units::puMW),
+                    (1.6 * std::sin(rotation)) + (0.6 * std::cos(rotation)),
                     1e-12);
     }
     EXPECT_NEAR(load->getRealPower(), 3.0 * load->get("pa"), 1e-12);

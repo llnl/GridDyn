@@ -22,8 +22,8 @@ namespace {
 
     class SolverSettingsProbe: public SolverInterface {
       public:
-        const std::vector<index_t>& getMaskElements() const { return maskElements; }
-        int getBackendPrintLevel() const { return solverPrintLevel; }
+        [[nodiscard]] const std::vector<index_t>& getMaskElements() const { return maskElements; }
+        [[nodiscard]] int getBackendPrintLevel() const { return solverPrintLevel; }
     };
 
     TEST(SolverInterfaceTests, NamedApproximationsAndModeFlags)

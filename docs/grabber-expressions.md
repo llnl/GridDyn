@@ -327,16 +327,16 @@ index a voltage vector. Select a particular bus explicitly instead.
 ## Implementation and regression references
 
 The callable registry is in
-[`functionInterpreter.cpp`](../src/utilities/functionInterpreter.cpp).
-[`GrabberInterpreter.hpp`](../src/griddyn/measurement/GrabberInterpreter.hpp)
+[`functionInterpreter.cpp`](https://github.com/LLNL/GridDyn/blob/main/src/utilities/functionInterpreter.cpp).
+[`GrabberInterpreter.hpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/GrabberInterpreter.hpp)
 defines the shared grammar, and
-[`MeasurementExpression.hpp`](../src/griddyn/measurement/MeasurementExpression.hpp)
-and [`MeasurementMath.hpp`](../src/griddyn/measurement/MeasurementMath.hpp)
+[`MeasurementExpression.hpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/MeasurementExpression.hpp)
+and [`MeasurementMath.hpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/MeasurementMath.hpp)
 implement evaluation and local partials. C++ registry helpers such as
 `getInverse1ArgFunction()` are separate from the callable-name registry.
 
-[`testGrabberFunctions.cpp`](../test/componentTests/testGrabberFunctions.cpp)
+[`testGrabberFunctions.cpp`](https://github.com/LLNL/GridDyn/blob/main/test/componentTests/testGrabberFunctions.cpp)
 checks object/state parity, independent finite-difference Jacobians, branch
 conventions, broadcasting, empty vectors, malformed calls, and random-call
-policy. The [XML fixture](../test/test_files/recorder_tests/grabber_functions.xml)
+policy. The [XML fixture](https://github.com/LLNL/GridDyn/blob/main/test/test_files/recorder_tests/grabber_functions.xml)
 contains recorder examples using clamp, nested constants, and reductions.

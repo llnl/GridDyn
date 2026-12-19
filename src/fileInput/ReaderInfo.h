@@ -62,7 +62,8 @@ const BasicReaderInfo defInfo = BasicReaderInfo();
 
 /// Set of field names ignored during reader parameter assignment.
 using ignoreListType = std::unordered_set<std::string>;
-/** @brief a class defining information to help manage the inputs files
+/** @brief Configuration and context for reading simulation input files.
+ * @ingroup gd_configuration
  */
 class ReaderInfo: public BasicReaderInfo {
   public:

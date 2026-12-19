@@ -24,10 +24,10 @@ including structured parameter storage and behavior that stays in the models.
 
 ## One declaration per value
 
-[ModelParameter.hpp](../../src/core/ModelParameter.hpp) contains the member-binding
-templates. [ModelDescription.h](../../src/core/ModelDescription.h) defines metadata
+[ModelParameter.hpp](https://github.com/LLNL/GridDyn/blob/main/src/core/ModelParameter.hpp) contains the member-binding
+templates. [ModelDescription.h](https://github.com/LLNL/GridDyn/blob/main/src/core/ModelDescription.h) defines metadata
 and snapshots; ordinary implementation lives in
-[ModelDescription.cpp](../../src/core/ModelDescription.cpp).
+[ModelDescription.cpp](https://github.com/LLNL/GridDyn/blob/main/src/core/ModelDescription.cpp).
 
 Each class owns one function-local `static const ModelDescription`. All instances
 share the metadata, while values and defaults stay in existing C++ members.

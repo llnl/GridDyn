@@ -1,6 +1,6 @@
 # Shared controller signal math
 
-[SignalMath.h](../../src/griddyn/SignalMath.h) supplies scalar values and
+[SignalMath.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/SignalMath.h) supplies scalar values and
 analytic first derivatives for controller equations. Governor, exciter, and
 excitation-limiter helpers use this common representation. It complements
 [control signal routing](control-signal-routing.md): routing resolves model
@@ -27,9 +27,9 @@ The governor alias `GovernorSignal<N>` uses `Signal<N, 3>`. The exciter alias
 `ExciterSignal<N, A>` uses `Signal<N, exciterInputCount, A>` and defaults to
 one algebraic slot. Exciter helpers provide an `algebraicSignal` constructor
 when that slot is needed. Limiter signals use `excitationLimiterInputCount`
-inputs. See [GovernorSignalHelper.h](../../src/griddyn/governors/GovernorSignalHelper.h),
-[ExciterSignalHelper.h](../../src/griddyn/exciters/ExciterSignalHelper.h), and
-[LimiterDynamics.h](../../src/griddyn/limiters/LimiterDynamics.h).
+inputs. See [GovernorSignalHelper.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/governors/GovernorSignalHelper.h),
+[ExciterSignalHelper.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/exciters/ExciterSignalHelper.h), and
+[LimiterDynamics.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/limiters/LimiterDynamics.h).
 
 ## Equation operations
 

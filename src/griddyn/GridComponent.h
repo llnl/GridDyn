@@ -23,14 +23,14 @@ namespace griddyn {
 
 class Violation;
 
-/** @brief base object for GridDynSimulations
- * the basic object for creating a power system encapsulating some common functions and data that is
- *needed by all objects in the simulation and defining some common methods for use by all objects.
- *This object is not really intended to be instantiated directly and is mostly a common interface to
- *inheriting objects @see GridPrimary,
- *@see GridSecondary, and @see GridSubModel as it encapsulated common functionality between those
- *objects
- **/
+/** @brief Common simulation lifecycle interface for power-system components.
+ *
+ * Defines shared data and operations for network objects, bus-attached components, and
+ * submodels.
+ *
+ * @see GridPrimary, GridSecondary, GridSubModel
+ * @ingroup gd_network
+ */
 class GridComponent: public CoreObject {
   protected:
     /** Translate an object-local state slot into the selected solver vector. */

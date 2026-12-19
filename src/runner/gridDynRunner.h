@@ -25,8 +25,8 @@ class App;
 namespace griddyn {
 class GridDynSimulation;
 class ReaderInfo;
-/**
- * Build and run a GridDyn simulation.
+/** @brief Build and run a GridDyn simulation.
+ * @ingroup gd_simulation
  */
 class GriddynRunner {
   public:

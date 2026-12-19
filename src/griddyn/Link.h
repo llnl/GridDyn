@@ -39,12 +39,12 @@ class LinkFlows {
     index_t seqID = 0;  //!< Sequence identifier for cached power-flow results.
 };
 
-/** @brief the basic class that links multiple nodes(buses) together
-*  the base class for objects which connect other objects mainly buses
-it implements a trivial transport model Q=0, P1=Pset P2=-(Pset-LossFraction*Pset)
-
-Each link has a disconnect switch at the from bus and the to bus
-*/
+/** @brief Base class for connections between network nodes.
+ *
+ * The basic transport model sets Q to zero, P1 to Pset, and P2 to -(Pset - LossFraction * Pset).
+ * Both terminals have disconnect switches.
+ * @ingroup gd_network
+ */
 class Link: public GridPrimary {
   public:
     const ModelDescription& getModelDescription() const override;

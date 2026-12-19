@@ -17,7 +17,9 @@ class Fmi2CoSimObject;
 class OutputEstimator;
 
 namespace griddyn::fmi {
-/** class defining a subModel interacting with an FMU v2.0 object using cosimulation*/
+/** @brief Dynamic submodel backed by an FMI 2.0 co-simulation FMU.
+ * @ingroup gd_integrations
+ */
 class FmiCoSimSubModel: public GridSubModel {
   public:
     /// Flags controlling the FMI co-simulation submodel.

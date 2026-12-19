@@ -34,7 +34,12 @@ inline constexpr index_t limiterExciterFeedbackInLocation =
 inline constexpr count_t excitationLimiterInputCount =
     9;  //!< Total number of slots in the limiter input frame.
 
-/** A generic, instantaneous limiter action; this is not a WECC OEL/UEL model. */
+/** @brief Base implementation of a generic instantaneous excitation limiter.
+ *
+ * The generic model represents an instantaneous limiter action. Specific overexcitation and
+ * underexcitation characteristics are implemented by derived models.
+ * @ingroup gd_dynamics
+ */
 class ExcitationLimiter: public GridSubModel {
   public:
     const ModelDescription& getModelDescription() const override;

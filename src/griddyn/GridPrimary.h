@@ -42,12 +42,12 @@ enum PowerFlowAdjustmentInputLocations {
     PFLOW_ERROR_LOCATION = 4,
 };
 
-/** @brief base class for top level simulation objects including GridBus, Link, gridRelays, and
-GridArea GridPrimary class defines the interface for GridPrimary objects which are nominally objects
-that can be contained by a root object which is an area usually,  though there is no restriction in
-other classes also containing primary objects.
-
-**/
+/** @brief Base class for top-level network objects such as buses, links, relays, and areas.
+ *
+ * Primary components are normally contained by an area. Other owning objects may also contain
+ * primary components.
+ * @ingroup gd_network
+ */
 class GridPrimary: public GridComponent {
   public:
     const ModelDescription& getModelDescription() const override;

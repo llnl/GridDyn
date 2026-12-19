@@ -11,7 +11,7 @@ fifth mass.
 
 Add a `shaft` element to a dynamic generator with a synchronous machine model
 that has rotor states, such as `genrou`. A generator loaded from RAW and DYR
-files can also accept the shaft as an [XML import fragment](../../test/test_files/comparison_tests/ieee14_shaft5.xml)
+files can also accept the shaft as an [XML import fragment](https://github.com/LLNL/GridDyn/blob/main/test/test_files/comparison_tests/ieee14_shaft5.xml)
 before dynamic initialization.
 
 ```xml

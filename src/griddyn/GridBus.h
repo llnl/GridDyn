@@ -55,6 +55,7 @@ class busPowers {
  * voltage [pu], angle [rad], and frequency [pu of the system frequency].
  * Numeric setters/getters accept explicit units. With default units, basevoltage is kV,
  * voltage is pu, angle is rad, and real/reactive powers are on the system power base.
+ * @ingroup gd_network
  */
 class GridBus: public GridPrimary {
   public:

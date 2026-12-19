@@ -105,11 +105,12 @@ enum SolverFlags : int {
     IDA_IC_STOP_ON_FAILURE = 30,  //!< Stop initialization on an IDA initial-condition failure.
     IDA_INTEGRATION_DIAGNOSTICS = 31,  //!< Trace IDA integration callbacks.
 };
-/** @brief class defining the data related to a specific solver
- the SolverInterface class is the base class for solvers for the GridDyn power systems program
-a particular SolverInterface class will contain the interface and calls necessary to implement a
-particular solver methodology
-*/
+/** @brief Base interface for GridDyn numerical solvers.
+ *
+ * Derived implementations supply the configuration and calls needed to implement a particular
+ * solver method.
+ * @ingroup gd_solvers
+ */
 class SolverInterface: public HelperObject {
   public:
     /** Names and help text for a bit-backed Boolean solver setting. */

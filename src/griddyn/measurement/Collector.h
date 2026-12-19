@@ -36,7 +36,9 @@ class GridGrabberInfo {
 class GridGrabber;
 class StateGrabber;
 
-/** base class for capturing and storing data from a grid simulation */
+/** @brief Base class for capturing and storing simulation data.
+ * @ingroup gd_measurement
+ */
 class Collector: public HelperObject, public EventInterface, public ObjectOperatorInterface {
   protected:
     count_t mWarningCount = 0;  //!< counter for the number of warnings

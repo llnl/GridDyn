@@ -22,6 +22,7 @@ namespace griddyn {
  * This models a physical DC network, not the angle-based DC approximation of an AC network.
  * @note Controller registration/merging and local convergence recovery are not implemented
  * to the same extent as AcBus. Do not infer AC controller capabilities from inherited methods.
+ * @ingroup gd_network
  */
 class DcBus: public GridBus {
     friend class DcBusControls;

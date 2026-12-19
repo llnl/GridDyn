@@ -30,6 +30,7 @@ namespace blocks {
  * root-triggered engagement and `resetlevel` hysteresis.  State layout and
  * whether limits are active are fixed during dynamic initialization, so limit
  * flags must be changed before reinitializing the block.
+ * @ingroup gd_dynamics
  */
 class GridBlock: public GridSubModel {
   public:

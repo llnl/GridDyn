@@ -111,7 +111,7 @@ auto measurements = makeStateGrabbers(
 
 Successful value access does not imply solver derivatives are available;
 check `getJacobianMode()`. The
-[state/Jacobian reference](grabber-expressions.md#state-values-and-jacobians)
+[state/Jacobian reference](https://griddyn.readthedocs.io/en/latest/grabber-expressions.html#state-values-and-jacobians)
 explains derivative support, branch conventions, and sparse assembly.
 Composite state grabbers report their targets through `getObjects()`.
 

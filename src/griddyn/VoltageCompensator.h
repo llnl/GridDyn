@@ -32,7 +32,9 @@ inline constexpr int voltageCompensatorVqInLocation =
 inline constexpr count_t voltageCompensatorInputCount =
     voltageCompensatorMachineSignalBase + machineControllerSignalCount;
 
-/** Base class for algebraic voltage-sensing compensators attached to a generator. */
+/** @brief Base class for algebraic voltage-sensing compensators attached to a generator.
+ * @ingroup gd_dynamics
+ */
 class VoltageCompensator: public GridSubModel {
   public:
     const ModelDescription& getModelDescription() const override;

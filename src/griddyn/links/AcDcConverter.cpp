@@ -131,6 +131,8 @@ CoreObject* AcDcConverter::clone(CoreObject* obj) const
     if (nobj == nullptr) {
         return obj;
     }
+    nobj->r = r;
+    nobj->x = x;
     nobj->Idcmax = Idcmax;
     nobj->Idcmin = Idcmin;
     nobj->mp_Ki = mp_Ki;
@@ -240,7 +242,7 @@ void AcDcConverter::set(std::string_view param, double val, units::unit unitType
         powerLevelControl->set("omax", Idcmax);
     } else if ((param == "idcmin") || (param == "imin")) {
         Idcmin = val;
-        powerLevelControl->set("omax", Idcmin);
+        powerLevelControl->set("omin", Idcmin);
     } else if ((param == "gammamax") || (param == "alphamax") || (param == "anglemax") ||
                (param == "maxangle")) {
         maxAngle = val;
@@ -259,13 +261,13 @@ void AcDcConverter::set(std::string_view param, double val, units::unit unitType
         }
     } else if ((param == "ki") || (param == "igain") || (param == "i")) {
         mp_Ki = val;
-        firingAngleControl->set("i", dirMult * val);
+        firingAngleControl->set("i", -dirMult * val);
     } else if ((param == "kp") || (param == "pgain")) {
         mp_Kp = val;
-        firingAngleControl->set("p", dirMult * val);
+        firingAngleControl->set("p", -dirMult * val);
     } else if ((param == "t") || (param == "tp")) {
         mp_Ki = 1.0 / val;
-        firingAngleControl->set("i", val);
+        firingAngleControl->set("i", -dirMult * mp_Ki);
     } else if ((param == "controlki") || (param == "controli")) {
         mp_controlKi = val;
         powerLevelControl->set("i", val);
@@ -289,7 +291,7 @@ void AcDcConverter::pFlowObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*f
     } else {
         Idc = voltage1 / tap;
     }
-    angle = (voltage1 + ((3 / kPI) * x * Idc)) / (k3sq2 * voltage1);
+    angle = (voltage2 + ((3 / kPI) * x * Idc)) / (k3sq2 * voltage1);
     updateLocalCache();
     offsets.local().local.algSize = 1;
     offsets.local().local.jacSize = 4;
@@ -328,9 +330,9 @@ void AcDcConverter::dynObjectInitializeB(const IOdata& /*inputs*/,
     firingAngleControl->dynInitializeB(noInputs, {angle}, fieldSet);
     if (controlMode == ControlMode::VOLTAGE) {
         vTarget = B2->getVoltage();
-        powerLevelControl->dynInitializeB({vTarget}, noInputs, fieldSet);
+        powerLevelControl->dynInitializeB({0.0}, noInputs, fieldSet);
         if (tD > 0.0001) {
-            controlDelay->dynInitializeB(noInputs, fieldSet, fieldSet);
+            controlDelay->dynInitializeB({fieldSet[0]}, noInputs, fieldSet);
         }
     }
 }
@@ -380,7 +382,7 @@ linkInfo.Q1 = -std::sqrt(sr*sr - linkInfo.P1*linkInfo.P1);
     */
         if (busId == B2->getID()) {
             if (!opFlags[FIXED_TARGET_POWER]) {
-                matrixDataValue.assign(POUT_LOCATION, vLoc, dirMult * linkInfo.v1 / tap);
+                matrixDataValue.assign(POUT_LOCATION, vLoc, -dirMult * linkInfo.v1 / tap);
             }
         } else {
             const double temp =
@@ -390,7 +392,7 @@ linkInfo.Q1 = -std::sqrt(sr*sr - linkInfo.P1*linkInfo.P1);
                                        vLoc,
                                        -k3sq2sq * Pset * linkInfo.v1 / (linkInfo.v2 * temp));
             } else {
-                matrixDataValue.assign(POUT_LOCATION, vLoc, -dirMult * linkInfo.v2 / tap);
+                matrixDataValue.assign(POUT_LOCATION, vLoc, dirMult * linkInfo.v2 / tap);
                 matrixDataValue.assign(QOUT_LOCATION,
                                        vLoc,
                                        ((-1.0 / tap) * temp) -
@@ -476,7 +478,7 @@ void AcDcConverter::outputPartialDerivatives(id_type_t busId,
             if (!opFlags[FIXED_TARGET_POWER]) {
                 matrixDataValue.assignCheckCol(POUT_LOCATION,
                                                bus1VoltageOffset,
-                                               dirMult * linkInfo.v2 / tap);
+                                               -dirMult * linkInfo.v2 / tap);
             }
         } else {
             if (bus2VoltageOffset != kNullLocation) {
@@ -491,7 +493,7 @@ void AcDcConverter::outputPartialDerivatives(id_type_t busId,
                 } else {
                     matrixDataValue.assignCheckCol(POUT_LOCATION,
                                                    bus2VoltageOffset,
-                                                   -dirMult * linkInfo.v1 / tap);
+                                                   dirMult * linkInfo.v1 / tap);
                     matrixDataValue.assignCheckCol(QOUT_LOCATION,
                                                    bus2VoltageOffset,
                                                    (linkInfo.v1 / tap) * linkInfo.v2 / temp);

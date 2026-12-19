@@ -8,11 +8,13 @@
 
 #include "../gtestHelper.h"
 #include "utilities/zipUtilities.h"
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 static constexpr std::string_view zipTestDirectory{GRIDDYN_TEST_DIRECTORY "/zip_tests/"};
@@ -80,4 +82,41 @@ TEST(ZipUtilitiesTests, ZipRoundTrip)
     std::filesystem::remove(fileZeros);
     std::filesystem::remove(fileOnes);
     std::filesystem::remove(zipfile);
+}
+
+TEST(ZipUtilitiesTests, ZipFolderPreservesNestedPaths)
+{
+    const auto workingDirectory = std::filesystem::current_path();
+    const auto identifier = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto root = workingDirectory / ("zip_folder_round_trip_" + std::to_string(identifier));
+    ASSERT_TRUE(std::filesystem::create_directory(root));
+    const auto source = root / "source";
+    const auto archive = root / "folder.zip";
+    const auto extracted = root / "extracted";
+    struct Cleanup {
+        const std::filesystem::path& path;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{root};
+
+    EXPECT_EQ(utilities::zipFolder(archive.string(), (root / "missing").string()), -2);
+    std::filesystem::create_directories(source / "nested");
+    std::ofstream(source / "first.txt") << "first";
+    std::ofstream(source / "nested" / "second.txt") << "second";
+
+    ASSERT_EQ(utilities::zipFolder(archive.string(), source.string()), 0);
+    EXPECT_EQ(std::filesystem::current_path(), workingDirectory);
+    ASSERT_EQ(utilities::unzip(archive.string(), extracted.string()), 0);
+    EXPECT_EQ(std::filesystem::current_path(), workingDirectory);
+
+    std::string contents;
+    std::ifstream first(extracted / "first.txt");
+    ASSERT_TRUE(std::getline(first, contents));
+    EXPECT_EQ(contents, "first");
+    std::ifstream second(extracted / "nested" / "second.txt");
+    ASSERT_TRUE(std::getline(second, contents));
+    EXPECT_EQ(contents, "second");
 }

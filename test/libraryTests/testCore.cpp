@@ -11,6 +11,7 @@
 #include "core/ObjectFactory.hpp"
 #include "core/PropertyBuffer.h"
 #include "griddyn/Governor.h"
+#include "griddyn/GridComponent.h"
 #include "griddyn/exciters/ExciterIEEEtype1.h"
 #include "griddyn/genmodels/GenModel4.h"
 #include "griddyn/loads/FileLoad.h"
@@ -53,6 +54,43 @@ class ComponentFactoryProbe final: public ObjectFactory {
     std::string mDefaultObjectName;
 };
 }  // namespace
+
+TEST(CoreTests, GridComponentOperationFlags)
+{
+    GridComponent component("flags");
+    EXPECT_FALSE(component.getFlag("roots"));
+    EXPECT_FALSE(component.getFlag("constraints"));
+    EXPECT_FALSE(component.getFlag("unknown"));
+    EXPECT_TRUE(component.getFlag("enabled"));
+    EXPECT_FALSE(component.getFlag("pflow_initialized"));
+
+    component.setFlag("use_bus_frequency", true);
+    EXPECT_TRUE(component.getFlag("use_bus_frequency"));
+    EXPECT_TRUE(component.checkFlag(USES_BUS_FREQUENCY));
+    component.setFlag("use_bus_frequency", false);
+    EXPECT_FALSE(component.getFlag("use_bus_frequency"));
+    component.setFlag("error", true);
+    EXPECT_TRUE(component.getFlag("error"));
+    component.setFlag("error", false);
+    EXPECT_FALSE(component.getFlag("error"));
+
+    component.setFlag("connected", false);
+    EXPECT_FALSE(component.isConnected());
+    EXPECT_TRUE(component.getFlag("disconnected"));
+    component.setFlag("disconnected", false);
+    EXPECT_TRUE(component.isConnected());
+    EXPECT_FALSE(component.getFlag("disconnected"));
+
+    component.pFlowInitializeA(0.0, 0);
+    component.pFlowInitializeB();
+    EXPECT_TRUE(component.getFlag("pflow_initialized"));
+    EXPECT_TRUE(component.getFlag("powerflow_initialized"));
+    component.setFlag("SAMPLED_ONLY", true);
+    EXPECT_TRUE(component.getFlag("sampled_only"));
+    EXPECT_TRUE(component.getFlag("no_dynamics"));
+    component.setFlag("SAMPLED_ONLY", false);
+    EXPECT_FALSE(component.getFlag("sampled_only"));
+}
 
 TEST(CoreTests, CoreObject)
 {

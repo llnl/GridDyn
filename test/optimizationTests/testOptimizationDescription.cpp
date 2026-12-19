@@ -26,6 +26,65 @@
 
 using namespace griddyn;
 
+TEST(OptimizationDescriptionTests, ObjectiveNamesAndCountsFollowOffsets)
+{
+    GridOptObject object("model");
+    OptimizationMode mode;
+    mode.offsetIndex = 0;
+    auto& layout = object.offsets.getOffsets(mode);
+    layout.local.genSize = 2;
+    layout.local.qSize = 1;
+    layout.local.aSize = 1;
+    layout.local.vSize = 1;
+    layout.local.contSize = 1;
+    layout.local.intSize = 2;
+    layout.local.constraintsSize = 3;
+    layout.localLoad(true);
+    object.setOffset(0, 0, mode);
+
+    EXPECT_EQ(object.objSize(mode), 8_cnt);
+    EXPECT_EQ(object.contObjSize(mode), 6_cnt);
+    EXPECT_EQ(object.intObjSize(mode), 2_cnt);
+    EXPECT_EQ(object.genSize(mode), 2_cnt);
+    EXPECT_EQ(object.qSize(mode), 1_cnt);
+    EXPECT_EQ(object.vSize(mode), 1_cnt);
+    EXPECT_EQ(object.aSize(mode), 1_cnt);
+    EXPECT_EQ(object.constraintSize(mode), 3_cnt);
+
+    const auto& constObject = object;
+    EXPECT_EQ(constObject.objSize(mode), 8_cnt);
+    EXPECT_EQ(constObject.contObjSize(mode), 6_cnt);
+    EXPECT_EQ(constObject.intObjSize(mode), 2_cnt);
+    EXPECT_EQ(constObject.genSize(mode), 2_cnt);
+    EXPECT_EQ(constObject.qSize(mode), 1_cnt);
+    EXPECT_EQ(constObject.vSize(mode), 1_cnt);
+    EXPECT_EQ(constObject.aSize(mode), 1_cnt);
+    EXPECT_EQ(constObject.constraintSize(mode), 3_cnt);
+
+    stringVec names;
+    object.getObjectiveNames(names, mode, "");
+    EXPECT_EQ(names,
+              (stringVec{"model:angle_0",
+                         "model:voltage_0",
+                         "model:power_0",
+                         "model:power_1",
+                         "model:reactive_power_0",
+                         "model:continuous_0",
+                         "model:integer_0",
+                         "model:integer_1"}));
+
+    object.getObjectiveNames(names, mode, "area");
+    EXPECT_EQ(names,
+              (stringVec{"area::model:angle_0",
+                         "area::model:voltage_0",
+                         "area::model:power_0",
+                         "area::model:power_1",
+                         "area::model:reactive_power_0",
+                         "area::model:continuous_0",
+                         "area::model:integer_0",
+                         "area::model:integer_1"}));
+}
+
 namespace {
 class InspectableGenOpt: public GridGenOpt {
   public:

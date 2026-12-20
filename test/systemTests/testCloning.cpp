@@ -8,8 +8,13 @@
 #include "gmlc/utilities/vectorOps.hpp"
 #include "griddyn/GridBus.h"
 #include "griddyn/primary/AcBus.h"
+#include "griddyn/primary/DcBus.h"
 #include "griddyn/simulation/Diagnostics.h"
+#include "griddyn/solvers/SolverInterface.h"
+#include "utilities/Hdf5DataFile.h"
+#include "utilities/MatrixDataSparse.hpp"
 #include <cstdio>
+#include <filesystem>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
@@ -22,6 +27,109 @@ using namespace griddyn;
 using gmlc::utilities::countDiffs;
 
 class CloneTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(SimulationDiagnosticTests, ObjectEquivalenceReportsHierarchyDifferences)
+{
+    GridArea original("area");
+    GridArea equivalent("area");
+    GridArea missing("area");
+    GridArea wrongType("area");
+    original.add(new AcBus("bus"));
+    equivalent.add(new AcBus("bus"));
+    missing.add(new AcBus("other"));
+    wrongType.add(new DcBus("bus"));
+    GridArea empty("area");
+    GridArea differentName("otherArea");
+
+    testing::internal::CaptureStdout();
+    EXPECT_TRUE(checkObjectEquivalence(&original, &equivalent));
+    EXPECT_TRUE(checkObjectEquivalence(&original, &original));
+    EXPECT_FALSE(checkObjectEquivalence(nullptr, &original));
+    EXPECT_FALSE(checkObjectEquivalence(&original, original.getBus(0)));
+    EXPECT_FALSE(checkObjectEquivalence(&original, &differentName));
+    EXPECT_FALSE(checkObjectEquivalence(&original, &empty));
+    EXPECT_FALSE(checkObjectEquivalence(&original, &missing));
+    EXPECT_FALSE(checkObjectEquivalence(&original, &wrongType));
+    EXPECT_TRUE(checkObjectEquivalence(original.getBus(0), equivalent.getBus(0)));
+    const auto output = testing::internal::GetCapturedStdout();
+    EXPECT_NE(output.find("at least one object is null"), std::string::npos);
+    EXPECT_NE(output.find("different number of subobjects"), std::string::npos);
+    EXPECT_NE(output.find("does not have a subobject named bus"), std::string::npos);
+    EXPECT_NE(output.find("not matching type"), std::string::npos);
+}
+
+TEST(SimulationDiagnosticTests, PowerFlowStateAndJacobianReports)
+{
+    auto simulation = readSimXMLFile(GRIDDYN_TEST_DIRECTORY "/pFlow_tests/two_bus_example.xml");
+    const auto& mode = cPflowSolverMode;
+    EXPECT_EQ(residualCheck(simulation.get(), mode), -1);
+    EXPECT_EQ(algebraicCheck(simulation.get(), 0.0, mode), -1);
+    EXPECT_EQ(derivativeCheck(simulation.get(), 0.0, mode), -1);
+    ASSERT_EQ(simulation->pFlowInitialize(), 0);
+
+    testing::internal::CaptureStdout();
+    EXPECT_GT(residualCheck(simulation.get(), mode, -1.0, true), 0);
+    EXPECT_GT(algebraicCheck(simulation.get(), 0.0, mode, -1.0, true), 0);
+    const auto initialReport = testing::internal::GetCapturedStdout();
+    EXPECT_NE(initialReport.find("non zero resid"), std::string::npos);
+    EXPECT_NE(initialReport.find("mismatching updates"), std::string::npos);
+    ASSERT_EQ(simulation->powerflow(), 0);
+    EXPECT_EQ(residualCheck(simulation.get(), mode), 0);
+    EXPECT_NEAR(checkResid(simulation.get(), 0.0, mode).first, 0.0, 1e-5);
+
+    const auto solver = simulation->getSolverInterface(mode);
+    MatrixDataSparse<double> jacobian;
+    jacobian.setRowLimit(solver->size());
+    jacobian.setColLimit(solver->size());
+    ASSERT_EQ(simulation->jacobianFunction(0.0, solver->stateData(), nullptr, jacobian, 1.0, mode),
+              0);
+    jacobian.compact();
+    ASSERT_GT(jacobian.size(), 0);
+    testing::internal::CaptureStdout();
+    printStateSizes(simulation.get(), mode);
+    jacobianAnalysis(jacobian, simulation.get(), mode, 2);
+    const auto report = testing::internal::GetCapturedStdout();
+    EXPECT_NE(report.find("bus1::"), std::string::npos);
+    EXPECT_NE(report.find("bus2::"), std::string::npos);
+    EXPECT_NE(report.find("ssize="), std::string::npos);
+    EXPECT_NE(report.find("NNZ"), std::string::npos);
+}
+
+TEST(SimulationDiagnosticTests, SmallConvergenceSweepsRecordSamplesAndRestoreState)
+{
+    const auto file = std::filesystem::temp_directory_path() / "griddyn_diagnostic_sweep.h5";
+    for (int sweepMode : {0, 1, 2, 3}) {
+        SCOPED_TRACE(sweepMode);
+        auto simulation =
+            readSimXMLFile(GRIDDYN_TEST_DIRECTORY "/pFlow_tests/two_bus_dynamic_example.xml");
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        const auto& mode = cDaeSolverMode;
+        auto solver = simulation->getSolverInterface(mode);
+        const std::vector<double> original(solver->stateData(),
+                                           solver->stateData() + solver->size());
+        const auto printLevel = solver->get("printlevel");
+        dynamicSolverConvergenceTest(simulation.get(), mode, file.string(), 2, sweepMode);
+        EXPECT_EQ(std::vector<double>(solver->stateData(), solver->stateData() + solver->size()),
+                  original);
+        EXPECT_DOUBLE_EQ(solver->get("printlevel"), printLevel);
+        {
+            utilities::Hdf5DataFile output(file.string(),
+                                           utilities::Hdf5DataFile::OpenMode::READ_ONLY);
+            const auto records = output.readRecords();
+            ASSERT_GE(records.size(), 2);
+            EXPECT_EQ(records[0].code, 10U);
+            EXPECT_EQ(records[1].code, 11U);
+            EXPECT_EQ(output.readValues(records[0]).size(), 2U);
+            EXPECT_EQ(output.readValues(records[1]).size(), original.size());
+            if (sweepMode != 3) {
+                EXPECT_GT(records.size(), 2);
+                EXPECT_EQ(records[2].code, 0U);
+                EXPECT_EQ(output.readValues(records[2]).size(), original.size());
+            }
+        }
+        std::filesystem::remove(file);
+    }
+}
 
 TEST_F(CloneTests, RawRemoteVoltageGroupCloneUsesItsOwnRegulatedBus)
 {

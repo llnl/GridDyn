@@ -44,7 +44,7 @@ std::unique_ptr<Condition> makeCondition(std::string_view condString, CoreObject
 
     const char comparisonChar = cString[pos];
     const char comparisonSuffix = cString[pos + 1];
-    const std::string lhsBlock = gmlc::utilities::stringOps::trim(cString.substr(0, pos - 1));
+    const std::string lhsBlock = gmlc::utilities::stringOps::trim(cString.substr(0, pos));
     std::string rhsBlock =
         (comparisonSuffix == '=') ? cString.substr(pos + 2) : cString.substr(pos + 1);
 
@@ -68,7 +68,7 @@ std::unique_ptr<Condition> makeCondition(std::string_view condString, CoreObject
     return condition;
 }
 
-static const std::map<std::string_view, ComparisonType, std::less<std::string_view>> compStrMap{
+static const std::map<std::string_view, ComparisonType, std::less<>> COMP_STR_MAP{
     {">", ComparisonType::GT},
     {"gt", ComparisonType::GT},
     {">=", ComparisonType::GE},
@@ -90,8 +90,8 @@ static const std::map<std::string_view, ComparisonType, std::less<std::string_vi
 
 ComparisonType comparisonFromString(std::string_view compStr)
 {
-    const auto foundComparison = compStrMap.find(compStr);
-    return (foundComparison != compStrMap.end()) ? foundComparison->second :
+    const auto foundComparison = COMP_STR_MAP.find(compStr);
+    return (foundComparison != COMP_STR_MAP.end()) ? foundComparison->second :
                                                    ComparisonType::NULL_COMPARISON;
 }
 

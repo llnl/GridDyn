@@ -83,7 +83,7 @@ class Fuse: public Relay {
 
   private:
     /** helper calculation function to compute the i^2 t value based on a current*/
-    double I2Tequation(double current);
+    double I2Tequation(double current) const;
     /** actually blow the fuse
 @return a ChangeCode associated with the action to match a function signature*/
     ChangeCode blowFuse();

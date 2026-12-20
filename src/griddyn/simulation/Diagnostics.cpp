@@ -540,7 +540,7 @@ void dynamicSolverConvergenceTest(GridDynSimulation* gds,
     writeDiagnosticVector(
         output, gds->getSimulationTime(), 11, 0, sMode, vStates.size(), vStates.data());
     auto tempLevel = solverInterface->get("printlevel");
-    solverInterface->set("printLevel", "error");
+    solverInterface->set("printlevel", "error");
 
     switch (mode) {
         case 0:  // sequential all points
@@ -658,7 +658,7 @@ void dynamicSolverConvergenceTest(GridDynSimulation* gds,
         } break;
     }
 
-    solverInterface->set("printLevel", tempLevel);
+    solverInterface->set("printlevel", tempLevel);
     std::copy(baseState.begin(), baseState.begin() + ssize, state);
 }
 

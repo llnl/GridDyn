@@ -32,7 +32,7 @@ namespace {
 
     DPayloadFactory<ControlMessagePayload,
                     BASE_CONTROL_MESSAGE_NUMBER,
-                    BASE_CONTROL_MESSAGE_NUMBER + 16>
+                    ControlMessagePayload::CANCEL_FAIL>
         gControlPayloadFactory("control");
 }  // namespace
 

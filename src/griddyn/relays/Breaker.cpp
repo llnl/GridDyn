@@ -292,7 +292,7 @@ void Breaker::jacobianElements(const IOdata& /*inputs*/,
             auto* lnk = static_cast<Link*>(m_sourceObject);
             auto busId = mBus->getID();
             lnk->updateLocalCache(noInputs, stateDataRef, sMode);
-            out = lnk->getOutputs(busId, stateDataRef, sMode);
+            out = {lnk->getRealPower(busId), lnk->getReactivePower(busId)};
             lnk->outputPartialDerivatives(busId, stateDataRef, localJacobian, sMode);
             lnk->ioPartialDerivatives(busId, stateDataRef, localJacobian, inputLocs, sMode);
         }
@@ -312,15 +312,15 @@ void Breaker::jacobianElements(const IOdata& /*inputs*/,
         localJacobian.translateRow(QOUT_LOCATION, offset);
 
         localJacobian.assignCheck(offset, voltageOffset, -apparentPower / (voltage * voltage));
+        const auto clearingTime = static_cast<double>(mMinClearingTime);
         double dRdI;
         if (currentMagnitude > mLimit) {
-            dRdI = pow((mRecloserTap / (pow(currentMagnitude - mLimit, 1.5)) + mMinClearingTime),
-                       -2.0) *
+            dRdI =
+                pow(((mRecloserTap / pow(currentMagnitude - mLimit, 1.5)) + clearingTime), -2.0) *
                 (1.5 * mRecloserTap / (pow(currentMagnitude - mLimit, 2.5)));
         } else {
-            dRdI = -pow((mRecloserTap / (pow(mLimit - currentMagnitude + 1e-8, 1.5)) +
-                         mMinClearingTime),
-                        -2.0) *
+            dRdI = pow(((mRecloserTap / pow(mLimit - currentMagnitude + 1e-8, 1.5)) + clearingTime),
+                       -2.0) *
                 (1.5 * mRecloserTap / (pow(mLimit - currentMagnitude + 1e-8, 2.5)));
         }
 
@@ -360,14 +360,15 @@ void Breaker::residual(const IOdata& /*inputs*/,
             static_cast<Link*>(m_sourceObject)->updateLocalCache(noInputs, stateDataRef, sMode);
         }
         const double currentMagnitude = getConditionValue(0, stateDataRef, sMode);
+        const auto clearingTime = static_cast<double>(mMinClearingTime);
         double temp;
         if (currentMagnitude > mLimit) {
             temp = pow(currentMagnitude - mLimit, 1.5);
-            resid[offset] = 1.0 / (mRecloserTap / temp + mMinClearingTime) - *dst;
+            resid[offset] = (1.0 / ((mRecloserTap / temp) + clearingTime)) - *dst;
             assert(!std::isnan(resid[offset]));
         } else {
             temp = pow(mLimit - currentMagnitude + 1e-8, 1.5);
-            resid[offset] = -1.0 / (mRecloserTap / temp + mMinClearingTime) - *dst;
+            resid[offset] = (-1.0 / ((mRecloserTap / temp) + clearingTime)) - *dst;
             assert(!std::isnan(resid[offset]));
         }
     } else if (stateSize(sMode) > 0) {
@@ -384,14 +385,15 @@ void Breaker::guessState(const CoreTime /*time*/,
     if (mUseCti) {
         auto offset = offsets.getDiffOffset(sMode);
         const double currentMagnitude = getConditionValue(0);
+        const auto clearingTime = static_cast<double>(mMinClearingTime);
         state[offset] = mCti;
         double temp;
         if (currentMagnitude > mLimit) {
             temp = pow(currentMagnitude - mLimit, 1.5);
-            dstateDt[offset] = 1.0 / (mRecloserTap / temp + mMinClearingTime);
+            dstateDt[offset] = 1.0 / ((mRecloserTap / temp) + clearingTime);
         } else {
             temp = pow(mLimit - currentMagnitude + 1e-8, 1.5);
-            dstateDt[offset] = -1.0 / (mRecloserTap / temp + mMinClearingTime);
+            dstateDt[offset] = -1.0 / ((mRecloserTap / temp) + clearingTime);
         }
     } else if (stateSize(sMode) > 0) {
         auto offset = offsets.getDiffOffset(sMode);

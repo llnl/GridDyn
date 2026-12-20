@@ -17,6 +17,7 @@
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/primary/DcBus.h"
+#include "griddyn/primary/DcBusControls.h"
 #include "griddyn/primary/InfiniteBus.h"
 #include "griddyn/solvers/SolverInterface.h"
 #include "units/units.hpp"
@@ -790,6 +791,48 @@ TEST(DcBusTests, StateNamesRetainCallerPrefix)
     bus.getStateName(names, cPflowSolverMode, "area:");
     ASSERT_FALSE(names.empty());
     EXPECT_EQ(names[0], "area:dc:voltage");
+}
+
+TEST(DcBusTests, ControlGroupNormalizesParticipationAndSumsGeneratorCapacity)
+{
+    DcBus bus;
+    DcBusControls controls(&bus);
+    DynamicGenerator firstGenerator;
+    DynamicGenerator secondGenerator;
+    firstGenerator.set("pset", 0.6);
+    firstGenerator.set("pmax", 1.5);
+    firstGenerator.set("pmin", 0.1);
+    firstGenerator.set("participation", 2.0);
+    secondGenerator.set("pset", 0.4);
+    secondGenerator.set("pmax", 1.0);
+    secondGenerator.set("pmin", 0.2);
+    secondGenerator.set("participation", 1.0);
+    EXPECT_FALSE(controls.hasAdjustments());
+    EXPECT_FALSE(controls.hasAdjustments(firstGenerator.getID()));
+    controls.addControlObject(&firstGenerator, false);
+    controls.addControlObject(&secondGenerator, false);
+    controls.addControlObject(&firstGenerator, false);
+    controls.addControlObject(&bus, false);
+    ASSERT_EQ(controls.controlObjects.size(), 2U);
+    controls.updateControls();
+    EXPECT_TRUE(controls.hasAdjustments());
+    EXPECT_TRUE(controls.hasAdjustments(firstGenerator.getID()));
+    EXPECT_TRUE(controls.hasAdjustments(secondGenerator.getID()));
+    EXPECT_NEAR(firstGenerator.get("participation"), 2.0 / 3.0, 1e-12);
+    EXPECT_NEAR(secondGenerator.get("participation"), 1.0 / 3.0, 1e-12);
+    EXPECT_NEAR(controls.Pmax, 2.5, 1e-12);
+    EXPECT_NEAR(controls.Pmin, 0.3, 1e-12);
+    EXPECT_NEAR(controls.getAdjustableCapacityUp(0.0), 1.5, 1e-12);
+    EXPECT_NEAR(controls.getAdjustableCapacityDown(0.0), 0.7, 1e-12);
+    controls.removeControlObject(firstGenerator.getID(), true);
+    EXPECT_FALSE(controls.hasAdjustments(firstGenerator.getID()));
+    EXPECT_NEAR(controls.Pmax, 1.0, 1e-12);
+    EXPECT_NEAR(controls.Pmin, 0.2, 1e-12);
+    controls.removeControlObject(secondGenerator.getID(), true);
+    EXPECT_FALSE(controls.hasAdjustments());
+    EXPECT_DOUBLE_EQ(controls.Pmax, 0.0);
+    EXPECT_DOUBLE_EQ(controls.Pmin, 0.0);
+    controls.checkMerge();
 }
 
 TEST(BusTests, AcAndDcJacobiansMatchPowerBalanceResiduals)

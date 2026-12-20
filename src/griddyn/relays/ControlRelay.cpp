@@ -183,7 +183,7 @@ void ControlRelay::receiveMessage(std::uint64_t sourceID, std::shared_ptr<CommMe
                     rootSim->add(std::shared_ptr<EventAdapter>(std::move(fea)));
                 }
             } else {
-                auto gres = std::make_shared<CommMessage>(cm::SET_SCHEDULED);
+                auto gres = std::make_shared<CommMessage>(cm::GET_SCHEDULED);
                 gres->getPayload<cm>()->m_actionID = (messagePayload->m_actionID > 0) ?
                     messagePayload->m_actionID :
                     instructionCounter;
@@ -207,11 +207,11 @@ void ControlRelay::receiveMessage(std::uint64_t sourceID, std::shared_ptr<CommMe
             actnum = findAction(messagePayload->m_actionID);
 
             if (actnum != kNullLocation) {
-                if ((!actions[actnum].executed) &&
+                if ((!actions[actnum].executed) && (!actions[actnum].cancelled) &&
                     (actions[actnum].triggerTime >
                      actionDelay)) {  // can only cancel actions that have not executed and are
                                       // not closer than the actionDelay
-                    actions[actnum].executed = true;
+                    actions[actnum].cancelled = true;
                     auto gres = std::make_shared<CommMessage>(cm::CANCEL_SUCCESS);
                     gres->getPayload<cm>()->m_actionID = messagePayload->m_actionID;
                     commLink->transmit(sourceID, gres);
@@ -265,6 +265,9 @@ ChangeCode ControlRelay::executeAction(index_t actionNum)
     if (!cact.executed) {
         cact.executed = true;
         cact.executionTime = prevTime;
+        if (cact.cancelled) {
+            return ChangeCode::NOT_TRIGGERED;
+        }
 
         if (cact.measureAction) {
             auto findLoc = findMeasurement(cact.field);

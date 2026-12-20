@@ -49,6 +49,7 @@ namespace relays {
         double val = 0.0;  //!< the value associated with the change
         units::unit unitType = units::defunit;  //!< the units associated with the action
         bool executed = true;  //!< flag indicating the action is executed
+        bool cancelled = false;  //!< cancellation remains pending until the queued event runs
         bool measureAction = false;  //!< flag indicating the action is a measurement event
     };
 

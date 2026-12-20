@@ -9,14 +9,19 @@
 #include "core/ModelDescription.h"
 #include "fileInput/fileInput.h"
 #include "griddyn/GridBus.h"
+#include "griddyn/blocks/DelayBlock.h"
 #include "griddyn/comms/CommMessage.h"
 #include "griddyn/comms/CommunicationsCore.h"
 #include "griddyn/comms/Communicator.h"
 #include "griddyn/comms/ControlMessage.h"
 #include "griddyn/comms/SchedulerMessage.h"
 #include "griddyn/controllers/Scheduler.h"
+#include "griddyn/events/Event.h"
+#include "griddyn/events/EventQueue.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/loads/ZipLoad.h"
+#include "griddyn/measurement/Condition.h"
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/relays/Breaker.h"
 #include "griddyn/relays/BusRelay.h"
@@ -28,6 +33,9 @@
 #include "griddyn/relays/Sensor.h"
 #include "griddyn/relays/TimeOverCurrentRelay.h"
 #include "griddyn/relays/ZonalRelay.h"
+#include "griddyn/sources/CommSource.h"
+#include "utilities/MatrixDataSparse.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -39,6 +47,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // #include <crtdbg.h>
@@ -49,6 +58,391 @@
 using namespace griddyn;
 
 class RelayTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+namespace {
+using ControlPayload = comms::ControlMessagePayload;
+
+class CommunicationTestSimulation: public GridDynSimulation {
+  public:
+    void executeEventsAt(CoreTime time) { EvQ->executeEvents(time); }
+};
+
+std::shared_ptr<CommMessage> controlRequest(ControlPayload::ControlMessageType type,
+                                            std::string_view field,
+                                            double value = 0.0,
+                                            CoreTime time = timeZero,
+                                            std::uint64_t action = 0)
+{
+    auto message = std::make_shared<CommMessage>(type);
+    auto* payload = message->getPayload<ControlPayload>();
+    payload->m_field = field;
+    payload->m_value = value;
+    payload->m_time = time;
+    payload->m_actionID = action;
+    return message;
+}
+}  // namespace
+
+TEST(ControlRelayTests, ScheduledActionsCanBeCancelledAndDelayed)
+{
+    ZipLoad load;
+    load.set("p", 0.5);
+    CommunicationTestSimulation simulation;
+    auto* relay = new relays::ControlRelay("scheduledControl");
+    simulation.add(relay);
+    relay->setSource(&load);
+    relay->setSink(&load);
+    relay->set("commtype", "basic");
+    relay->set("commname", "scheduledControl");
+    relay->setFlag("comm_enabled", true);
+    relay->set("measurement", "p");
+    relay->set("delay", 0.1);
+    relay->pFlowInitializeA(0.0, 0);
+    relay->dynInitializeA(0.0, 0);
+    EXPECT_DOUBLE_EQ(relay->getMeasurement(0), 0.5);
+    const auto measurementName = load.getName() + ":p";
+    EXPECT_NE(relay->findMeasurement(measurementName), kNullLocation);
+    EXPECT_DOUBLE_EQ(relay->getMeasurement(measurementName), 0.5);
+    EXPECT_EQ(relay->getMeasurement(100), kNullVal);
+    EXPECT_EQ(relay->findMeasurement("missing"), kNullLocation);
+
+    auto client = makeCommunicator("", "scheduledControlClient", 0);
+    client->initialize();
+    std::uint64_t source = 0;
+    const auto expectReply = [&](ControlPayload::ControlMessageType type, std::uint64_t action) {
+        const auto reply = client->getMessage(source);
+        EXPECT_NE(reply, nullptr);
+        if (reply) {
+            EXPECT_EQ(reply->getMessageType(), type);
+            EXPECT_EQ(reply->getPayload<ControlPayload>()->m_actionID, action);
+        }
+    };
+
+    client->transmit("scheduledControl", controlRequest(ControlPayload::SET, "P", 0.6, 0.0, 9));
+    EXPECT_FALSE(client->messagesAvailable());
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.5);
+    simulation.executeEventsAt(0.1);
+    expectReply(ControlPayload::SET_SUCCESS, 9);
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.6);
+
+    client->transmit("scheduledControl", controlRequest(ControlPayload::SET, "P", 0.8, 1.0, 10));
+    expectReply(ControlPayload::SET_SCHEDULED, 10);
+    client->transmit("scheduledControl", controlRequest(ControlPayload::CANCEL, "", 0.0, 0.0, 10));
+    expectReply(ControlPayload::CANCEL_SUCCESS, 10);
+    client->transmit("scheduledControl", controlRequest(ControlPayload::CANCEL, "", 0.0, 0.0, 10));
+    expectReply(ControlPayload::CANCEL_FAIL, 10);
+    client->transmit("scheduledControl", controlRequest(ControlPayload::CANCEL, "", 0.0, 0.0, 99));
+    expectReply(ControlPayload::CANCEL_FAIL, 99);
+    client->transmit("scheduledControl", controlRequest(ControlPayload::SET, "p", 0.9, 2.0, 11));
+    expectReply(ControlPayload::SET_SCHEDULED, 11);
+    simulation.executeEventsAt(1.0);
+    EXPECT_FALSE(client->messagesAvailable());
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.6);
+    simulation.executeEventsAt(2.0);
+    expectReply(ControlPayload::SET_SUCCESS, 11);
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.9);
+
+    relay->set("delay", 0.0);
+    client->transmit("scheduledControl",
+                     controlRequest(ControlPayload::SET, "missing", 1.0, 0.0, 12));
+    expectReply(ControlPayload::SET_FAIL, 12);
+    relay->setFlag("noreply", true);
+    client->transmit("scheduledControl", controlRequest(ControlPayload::SET, "p", 0.7));
+    EXPECT_FALSE(client->messagesAvailable());
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.7);
+
+    client->transmit("scheduledControl",
+                     controlRequest(ControlPayload::GET, measurementName, 0.0, 3.0, 13));
+    expectReply(ControlPayload::GET_SCHEDULED, 13);
+    simulation.executeEventsAt(3.0);
+    const auto measured = client->getMessage(source);
+    ASSERT_NE(measured, nullptr);
+    EXPECT_EQ(measured->getMessageType(), ControlPayload::GET_RESULT);
+    EXPECT_DOUBLE_EQ(measured->getPayload<ControlPayload>()->m_value, 0.7);
+}
+
+TEST(ControlRelayTests, LinkCommandsUseTheConfiguredTerminal)
+{
+    AcBus sending;
+    AcBus receiving;
+    AcLine line(0.01, 0.1, "controlLine");
+    sending.setVoltageAngle(1.0, 0.05);
+    receiving.setVoltageAngle(0.98, 0.0);
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    line.updateLocalCache();
+    CommunicationTestSimulation simulation;
+    auto* relay = new relays::ControlRelay("terminalControl");
+    simulation.add(relay);
+    relay->setSource(&line);
+    relay->setSink(&line);
+    relay->set("terminal", 2.0);
+    relay->set("commtype", "basic");
+    relay->pFlowInitializeA(0.0, 0);
+    relay->dynInitializeA(0.0, 0);
+    auto client = makeCommunicator("", "terminalControlClient", 0);
+    client->initialize();
+    std::uint64_t sender = 0;
+    client->transmit("terminalControl", controlRequest(ControlPayload::GET, "real"));
+    auto reply = client->getMessage(sender);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::GET_RESULT);
+    EXPECT_NEAR(reply->getPayload<ControlPayload>()->m_value, line.getRealPower(2), 1e-12);
+    client->transmit("terminalControl",
+                     controlRequest(ControlPayload::SET, "breaker", 1.0, 0.0, 51));
+    reply = client->getMessage(sender);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::SET_SUCCESS);
+    EXPECT_FALSE(line.switchTest(1));
+    EXPECT_TRUE(line.switchTest(2));
+    const std::unique_ptr<CoreObject> clonedObject(relay->clone());
+    EXPECT_NE(dynamic_cast<relays::ControlRelay*>(clonedObject.get()), nullptr);
+}
+
+TEST(RelayUnitTests, DelayedMultiConditionTriggerUsesItsConfiguredAction)
+{
+    AcBus bus;
+    ZipLoad load;
+    Relay relay;
+    relay.add(&bus);
+    EXPECT_EQ(relay.getObject(), &bus);
+    EXPECT_EQ(relay.find("source"), &bus);
+    relay.setSink(&load);
+    EXPECT_EQ(relay.find("sink"), &load);
+    relay.setFlag("continuous", true);
+    relay.set("condition", "voltage>1.01");
+    relay.set("condition", "angle>0.01");
+    int executions = 0;
+    auto event = std::make_shared<Event>();
+    event->setTarget(&load, "p");
+    event->setValue(0.25);
+    relay.add(event);
+    relay.add(std::make_shared<FunctionEventAdapter>([&]() {
+        ++executions;
+        return ChangeCode::PARAMETER_CHANGE;
+    }));
+    relay.setActionMultiTrigger(1, {0, 1}, 0.1);
+    relay.dynInitializeA(0.0, 0);
+    EXPECT_NE(relay.getCondition(0), nullptr);
+    EXPECT_NE(relay.getAction(1), nullptr);
+    EXPECT_EQ(relay.getAction(100), nullptr);
+    EXPECT_EQ(relay.getCondition(100), nullptr);
+    EXPECT_FALSE(relay.checkCondition(100));
+    EXPECT_DOUBLE_EQ(relay.getConditionValue(100), kNullVal);
+    EXPECT_EQ(relay.getConditionStatus(100), Relay::ConditionStatus::DISABLED);
+    EXPECT_EQ(relay.triggerAction(100), ChangeCode::NOT_TRIGGERED);
+
+    bus.setVoltageAngle(1.04, 0.0);
+    relay.updateA(0.1);
+    EXPECT_EQ(executions, 0);
+    bus.setVoltageAngle(1.04, 0.02);
+    relay.updateA(0.2);
+    EXPECT_EQ(executions, 0);
+    relay.updateA(0.25);
+    EXPECT_EQ(executions, 0);
+    relay.updateA(0.3);
+    EXPECT_EQ(executions, 1);
+    EXPECT_EQ(relay.triggerAction(0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.25);
+
+    auto replacementCondition = std::shared_ptr<Condition>(makeCondition("voltage>1.1", &bus));
+    relay.updateCondition(replacementCondition, 0);
+    EXPECT_EQ(relay.getConditionStatus(0), Relay::ConditionStatus::ACTIVE);
+    EXPECT_FALSE(relay.checkCondition(0));
+    EXPECT_THROW(relay.updateCondition(replacementCondition, 100), InvalidParameterValue);
+    relay.setConditionLevel(0, 1.02);
+    EXPECT_TRUE(relay.checkCondition(0));
+    EXPECT_THROW(relay.updateAction(event, 100), InvalidParameterValue);
+    event->setValue(0.5);
+    relay.updateAction(event, 0);
+    EXPECT_EQ(relay.triggerAction(0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(load.get("p"), 0.5);
+    relay.removeAction(1);
+}
+
+TEST_F(RelayTests, SensorCommunicationReturnsSingleAndMultipleMeasurements)
+{
+    gds = readSimXMLFile(std::string(RELAY_TEST_DIRECTORY) + "test_relay_comms.xml");
+    ASSERT_EQ(gds->dynInitialize(), 0);
+    auto* sensor = dynamic_cast<Sensor*>(gds->find("sensor1"));
+    ASSERT_NE(sensor, nullptr);
+    auto client = makeCommunicator("", "sensorMeasurementsClient", 0);
+    client->initialize();
+    std::uint64_t source = 0;
+    client->transmit("sensor1", controlRequest(ControlPayload::GET, "Voltage"));
+    auto reply = client->getMessage(source);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::GET_RESULT);
+    EXPECT_DOUBLE_EQ(reply->getPayload<ControlPayload>()->m_value, sensor->get("voltage"));
+
+    auto request = controlRequest(ControlPayload::GET_MULTIPLE, "");
+    request->getPayload<ControlPayload>()->multiFields = {"Voltage", "Angle", "current1"};
+    client->transmit("sensor1", request);
+    reply = client->getMessage(source);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::GET_RESULT_MULTIPLE);
+    EXPECT_EQ(reply->getPayload<ControlPayload>()->multiValues,
+              (std::vector<double>{sensor->get("voltage"),
+                                   sensor->get("angle"),
+                                   sensor->get("current1")}));
+    request = controlRequest(ControlPayload::SET, "ts", 0.2, 0.0, 41);
+    request->getPayload<ControlPayload>()->m_units = "s";
+    client->transmit("sensor1", request);
+    reply = client->getMessage(source);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::SET_SUCCESS);
+    EXPECT_EQ(reply->getPayload<ControlPayload>()->m_actionID, 41);
+    EXPECT_NEAR(sensor->get("period"), 0.2, 1e-9);
+    client->transmit("sensor1", controlRequest(ControlPayload::SET, "unknown", 2.0, 0.0, 42));
+    reply = client->getMessage(source);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::SET_FAIL);
+    EXPECT_EQ(reply->getPayload<ControlPayload>()->m_actionID, 42);
+    EXPECT_NE(sensor->getGrabberSet(0), nullptr);
+    EXPECT_THROW(sensor->getGrabberSet(100), std::out_of_range);
+    std::vector<CoreObject*> objects;
+    sensor->getObjects(objects);
+    EXPECT_FALSE(objects.empty());
+}
+
+TEST(RelaySensorTests, SampledFilterAndProcessedOutputsTrackTheirInputs)
+{
+    AcBus bus;
+    bus.setVoltageAngle(1.0, 0.0);
+    Sensor sensor;
+    sensor.setSource(&bus);
+    sensor.setFlag("sampled", true);
+    sensor.set("ts", 0.1);
+    sensor.set("input", "voltage");
+    sensor.add(new blocks::DelayBlock(0.1, "voltageFilter"));
+    sensor.set("process", "0");
+    sensor.set("output", "input0,block0,blockderiv0,input0*2");
+    sensor.dynInitializeA(0.0, 0);
+    IOdata fieldSet;
+    sensor.dynInitializeB(noInputs, noInputs, fieldSet);
+    ASSERT_EQ(fieldSet.size(), 4U);
+    EXPECT_NEAR(fieldSet[0], 1.0, 1e-12);
+    EXPECT_NEAR(fieldSet[1], 1.0, 1e-12);
+    EXPECT_NEAR(fieldSet[2], 0.0, 1e-12);
+    EXPECT_NEAR(fieldSet[3], 2.0, 1e-12);
+    EXPECT_EQ(sensor.getOutputLoc(cDaeSolverMode, 0), kNullLocation);
+    EXPECT_EQ(sensor.getOutputLoc(cDaeSolverMode, 2), kNullLocation);
+    EXPECT_EQ(sensor.getOutputLoc(cDaeSolverMode, 3), kNullLocation);
+    EXPECT_EQ(sensor.getOutputLoc(cDaeSolverMode, 100), kNullLocation);
+    bus.setVoltageAngle(0.8, 0.0);
+    sensor.timestep(0.1, noInputs, cLocalSolverMode);
+    EXPECT_NEAR(sensor.getOutput(0), 0.8, 1e-12);
+    EXPECT_LT(sensor.getOutput(1), 1.0);
+    EXPECT_GT(sensor.getOutput(1), 0.8);
+    EXPECT_NEAR(sensor.getOutput(3), 1.6, 1e-12);
+    EXPECT_DOUBLE_EQ(sensor.getBlockDerivOutput(emptyStateData, cLocalSolverMode, 100), kNullVal);
+    EXPECT_DOUBLE_EQ(sensor.getOutput(100), kNullVal);
+}
+
+TEST(RelaySensorTests, DirectStateOutputsAndClonedMeasurementsCanBeRetargeted)
+{
+    AcBus originalBus;
+    AcBus replacementBus;
+    originalBus.setVoltageAngle(1.0, 0.0);
+    replacementBus.setVoltageAngle(0.9, 0.0);
+    Sensor sensor;
+    sensor.setSource(&originalBus);
+    sensor.set("input", "voltage");
+    sensor.set("output", "input0,input0*2");
+    const auto& mode = cDaeSolverMode;
+    originalBus.dynInitializeA(0.0, 0);
+    originalBus.stateSize(mode);
+    originalBus.setOffset(0, mode);
+    sensor.dynInitializeA(0.0, 0);
+    IOdata fieldSet;
+    sensor.dynInitializeB(noInputs, noInputs, fieldSet);
+    ASSERT_EQ(fieldSet.size(), 2U);
+    EXPECT_DOUBLE_EQ(sensor.getOutput(0), 1.0);
+    EXPECT_DOUBLE_EQ(sensor.getOutput(1), 2.0);
+    std::vector<double> state(originalBus.stateSize(mode), 0.0);
+    const auto voltageLoc = originalBus.getOutputLoc(mode, VOLTAGE_IN_LOCATION);
+    ASSERT_LT(voltageLoc, state.size());
+    state[voltageLoc] = 0.95;
+    const StateData stateData(0.0, state.data());
+    EXPECT_DOUBLE_EQ(sensor.getOutput(noInputs, stateData, mode, 0), 0.95);
+    EXPECT_DOUBLE_EQ(sensor.getInput(stateData, mode), 0.95);
+    MatrixDataSparse<double> jacobian;
+    sensor.outputPartialDerivatives(noInputs, stateData, jacobian, mode);
+    jacobian.compact();
+    EXPECT_DOUBLE_EQ(jacobian.at(0, voltageLoc), 1.0);
+
+    const std::unique_ptr<CoreObject> clonedObject(sensor.clone());
+    auto* cloned = dynamic_cast<Sensor*>(clonedObject.get());
+    ASSERT_NE(cloned, nullptr);
+    cloned->updateObject(&replacementBus);
+    EXPECT_DOUBLE_EQ(cloned->getOutput(0), 0.9);
+    EXPECT_DOUBLE_EQ(cloned->getOutput(1), 1.8);
+    EXPECT_DOUBLE_EQ(sensor.getOutput(0), 1.0);
+    std::vector<CoreObject*> objects;
+    cloned->getObjects(objects);
+    EXPECT_NE(std::ranges::find(objects, &replacementBus), objects.end());
+}
+
+TEST(CommSourceTests, ImmediateScheduledAndRampedMessages)
+{
+    CommunicationTestSimulation simulation;
+    sources::CommSource source("messageSource");
+    source.setParent(&simulation);
+    source.set("commname", "messageSource");
+    source.set("commtype", "basic");
+    source.set("level", 0.0);
+    source.pFlowInitializeA(0.0, 0);
+    auto client = makeCommunicator("", "messageSourceClient", 0);
+    client->initialize();
+    std::uint64_t sender = 0;
+    const auto getLevel = [&]() {
+        client->transmit("messageSource", controlRequest(ControlPayload::GET, "level"));
+        auto reply = client->getMessage(sender);
+        EXPECT_NE(reply, nullptr);
+        return reply ? reply->getPayload<ControlPayload>()->m_value : kNullVal;
+    };
+
+    client->transmit("messageSource", controlRequest(ControlPayload::SET, "level", 1.0, 0.0, 21));
+    auto reply = client->getMessage(sender);
+    ASSERT_NE(reply, nullptr);
+    EXPECT_EQ(reply->getMessageType(), ControlPayload::SET_SUCCESS);
+    EXPECT_EQ(reply->getPayload<ControlPayload>()->m_actionID, 21);
+    EXPECT_DOUBLE_EQ(getLevel(), 1.0);
+    EXPECT_DOUBLE_EQ(source.getOutput(), 1.0);
+
+    client->transmit("messageSource",
+                     controlRequest(ControlPayload::SET_SCHEDULED, "level", 2.0, 1.0));
+    EXPECT_FALSE(client->messagesAvailable());
+    EXPECT_DOUBLE_EQ(getLevel(), 1.0);
+    simulation.executeEventsAt(1.0);
+    EXPECT_DOUBLE_EQ(getLevel(), 2.0);
+    EXPECT_DOUBLE_EQ(source.getOutput(), 2.0);
+
+    source.setFlag("no_reply_message", true);
+    client->transmit("messageSource", controlRequest(ControlPayload::SET_SCHEDULED, "level", 0.0));
+    EXPECT_FALSE(client->messagesAvailable());
+    EXPECT_DOUBLE_EQ(getLevel(), 0.0);
+    source.receiveMessage(0, nullptr);
+    client->transmit("messageSource", controlRequest(ControlPayload::GET_MULTIPLE, ""));
+    EXPECT_FALSE(client->messagesAvailable());
+
+    source.set("maxramp", 2.0);
+    source.setFlag("ramp", true);
+    source.setLevel(2.0);
+    source.timestep(0.25, noInputs, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(getLevel(), 0.5);
+    source.timestep(1.0, noInputs, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(getLevel(), 2.0);
+    source.updateA(1.001);
+    source.setLevel(0.0);
+    source.timestep(1.25, noInputs, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(getLevel(), 1.5);
+    source.timestep(2.0, noInputs, cLocalSolverMode);
+    source.updateA(2.001);
+    EXPECT_DOUBLE_EQ(getLevel(), 0.0);
+    const std::unique_ptr<CoreObject> clonedObject(source.clone());
+    EXPECT_NE(dynamic_cast<sources::CommSource*>(clonedObject.get()), nullptr);
+}
 
 TEST(ProtectionRelayTests, BreakerClearsSustainedOverloadAndReclosesAfterTheDelay)
 {
@@ -133,6 +527,99 @@ TEST(ProtectionRelayTests, FuseTripsOnlyTheConfiguredTerminalOnSustainedOvercurr
     EXPECT_EQ(fuse.getConditionStatus(2), Relay::ConditionStatus::DISABLED);
     fuse.updateA(2.0);
     EXPECT_TRUE(line.switchTest(1));
+}
+
+TEST(ProtectionRelayTests, ThermalTripStatesAndJacobiansMatchCurrentChanges)
+{
+    AcBus sending;
+    AcBus receiving;
+    AcLine line(0.01, 0.1);
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    sending.setVoltageAngle(1.02, 0.12);
+    receiving.setVoltageAngle(0.98, 0.0);
+    const auto& mode = cDaeSolverMode;
+    sending.dynInitializeA(0.0, 0);
+    receiving.dynInitializeA(0.0, 0);
+    line.dynInitializeA(0.0, 0);
+    line.updateLocalCache();
+    const auto busStates = sending.stateSize(mode) + receiving.stateSize(mode);
+    const auto stateCount = busStates + 1;
+    sending.setOffset(0, mode);
+    receiving.setOffset(sending.stateSize(mode), mode);
+    const auto receivingAngle = receiving.getOutputLoc(mode, ANGLE_IN_LOCATION);
+    const auto sendingAngle = sending.getOutputLoc(mode, ANGLE_IN_LOCATION);
+    ASSERT_LT(receivingAngle, busStates);
+    ASSERT_LT(sendingAngle, busStates);
+
+    relays::Breaker breaker;
+    breaker.set("reclosertap", 1.0);
+    breaker.set("minclearingtime", 0.1);
+    relays::Fuse fuse;
+    fuse.set("i2t", 10.0);
+    fuse.set("minblowtime", 0.01);
+
+    for (auto* relay : std::array<Relay*, 2>{&breaker, &fuse}) {
+        SCOPED_TRACE(relay->getName());
+        line.updateLocalCache();
+        relay->setSource(&line);
+        relay->setSink(&line);
+        relay->set("limit", 0.5, units::puA);
+        relay->dynInitializeA(0.0, 0);
+        ASSERT_TRUE(relay->checkCondition(0));
+        if (relay == &fuse) {
+            EXPECT_EQ(relay->triggerAction(1), ChangeCode::JACOBIAN_CHANGE);
+        } else {
+            relay->updateA(0.1);
+        }
+        EXPECT_EQ(relay->getConditionStatus(1), Relay::ConditionStatus::ACTIVE);
+        ASSERT_EQ(relay->stateSize(mode), 1U);
+        EXPECT_GT(relay->localJacobianCount(mode), 0U);
+        relay->setOffset(busStates, mode);
+        std::vector<double> state(stateCount, 0.0);
+        std::vector<double> derivative(stateCount, 0.0);
+        state[sending.getOutputLoc(mode, VOLTAGE_IN_LOCATION)] = sending.getVoltage();
+        state[receiving.getOutputLoc(mode, VOLTAGE_IN_LOCATION)] = receiving.getVoltage();
+        state[sendingAngle] = sending.getAngle();
+        state[receivingAngle] = receiving.getAngle();
+        relay->guessState(0.0, state.data(), derivative.data(), mode);
+        EXPECT_GT(derivative[busStates], 0.0);
+        EXPECT_NEAR(state[busStates], (relay == &fuse) ? derivative[busStates] * 0.01 : 0.0, 1e-12);
+        StateData stateData(0.1, state.data(), derivative.data());
+        stateData.cj = 2.0;
+        std::vector<double> residual(stateCount, 0.0);
+        relay->residual(noInputs, stateData, residual.data(), mode);
+        EXPECT_NEAR(residual[busStates], 0.0, 1e-9);
+
+        for (double angle : {0.0, 0.11}) {
+            SCOPED_TRACE(angle);
+            state[receivingAngle] = angle;
+            MatrixDataSparse<double> jacobian;
+            relay->jacobianElements(noInputs, stateData, jacobian, {}, mode);
+            jacobian.compact();
+            constexpr double step = 1e-6;
+            for (index_t column = 0; column < stateCount; ++column) {
+                state[column] += step;
+                derivative[column] += stateData.cj * step;
+                relay->residual(noInputs, stateData, residual.data(), mode);
+                const double residualUp = residual[busStates];
+                state[column] -= 2.0 * step;
+                derivative[column] -= 2.0 * stateData.cj * step;
+                relay->residual(noInputs, stateData, residual.data(), mode);
+                const double residualDown = residual[busStates];
+                state[column] += step;
+                derivative[column] += stateData.cj * step;
+                EXPECT_NEAR(jacobian.at(busStates, column),
+                            (residualUp - residualDown) / (2.0 * step),
+                            1e-5)
+                    << "column " << column;
+            }
+        }
+        state[busStates] = 0.25;
+        relay->setState(0.1, state.data(), derivative.data(), mode);
+        relay->guessState(0.1, state.data(), derivative.data(), mode);
+        EXPECT_DOUBLE_EQ(state[busStates], 0.25);
+    }
 }
 
 TEST(ControlMessagePayloadTests, RoundTripsSetAndGetRequests)

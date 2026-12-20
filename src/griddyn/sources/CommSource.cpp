@@ -13,6 +13,7 @@
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include <cassert>
+#include <cmath>
 #include <memory>
 #include <string>
 
@@ -79,18 +80,18 @@ void CommSource::setLevel(double val)
 {
     if (opFlags[USE_RAMP]) {
         if (maxRamp > 0) {
-            const double deltaTime = (val - m_output) / maxRamp;
+            const double deltaTime = std::abs(val - m_output) / maxRamp;
             if (deltaTime > 0.0001) {
                 nextUpdateTime = prevTime + deltaTime;
                 alert(this, UPDATE_TIME_CHANGE);
                 mp_dOdt = (val > m_output) ? maxRamp : -maxRamp;
             } else {
-                m_output = val;
+                Source::setLevel(val);
                 mp_dOdt = 0.0;
             }
         }
     } else {
-        m_output = val;
+        Source::setLevel(val);
     }
 }
 

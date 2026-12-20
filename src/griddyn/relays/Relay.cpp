@@ -848,9 +848,11 @@ ChangeCode Relay::multiConditionCheckExecute(index_t conditionNumber,
 {
     ChangeCode eventReturn = ChangeCode::NO_CHANGE;
     // now check the multiCondition triggers
-    for (auto& mct : multiConditionTriggers[conditionNumber]) {
+    const auto& triggers = multiConditionTriggers[conditionNumber];
+    for (index_t triggerIndex = 0; std::cmp_less(triggerIndex, triggers.size()); ++triggerIndex) {
+        const auto& mct = triggers[triggerIndex];
         bool allTriggered = true;
-        for (auto& conditionNum : mct.multiConditions) {
+        for (const auto& conditionNum : mct.multiConditions) {
             if (cStates[conditionNum] != ConditionStatus::TRIGGERED) {
                 allTriggered = false;
                 break;
@@ -862,7 +864,7 @@ ChangeCode Relay::multiConditionCheckExecute(index_t conditionNumber,
                 eventReturn = std::max(iret, eventReturn);
             } else {
                 condChecks.emplace_back(conditionNumber,
-                                        mct.actionNum,
+                                        triggerIndex,
                                         conditionTriggerTime + mct.delayTime,
                                         true);
                 nextUpdateTime = std::min(nextUpdateTime, conditionTriggerTime + mct.delayTime);

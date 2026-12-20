@@ -61,7 +61,7 @@ Fuse::Fuse(const std::string& objName): Relay(objName), useI2T(extra_bool)
 
 CoreObject* Fuse::clone(CoreObject* obj) const
 {
-    auto nobj = cloneBase<Fuse, Relay>(this, obj);
+    auto* nobj = cloneBase<Fuse, Relay>(this, obj);
     if (nobj == nullptr) {
         return obj;
     }
@@ -121,30 +121,30 @@ void Fuse::set(std::string_view param, double val, units::unit unitType)
 
 void Fuse::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {
-    auto ge = std::make_shared<Event>();
+    auto tripEvent = std::make_shared<Event>();
 
     if (dynamic_cast<Link*>(m_sourceObject) != nullptr) {
         add(std::shared_ptr<Condition>(
             makeCondition("current" + std::to_string(m_terminal), ">=", limit, m_sourceObject)));
-        ge->setTarget(m_sinkObject, "switch" + std::to_string(m_terminal));
-        ge->setValue(1.0);
+        tripEvent->setTarget(m_sinkObject, "switch" + std::to_string(m_terminal));
+        tripEvent->setValue(1.0);
         bus = static_cast<Link*>(m_sourceObject)->getBus(m_terminal);
     } else {
         add(std::shared_ptr<Condition>(
             makeCondition("sqrt(p^2+q^2)/@bus:v", ">=", limit, m_sourceObject)));
         opFlags.set(NONLINK_SOURCE_FLAG);
-        ge->setTarget(m_sinkObject, "status");
-        ge->setValue(0.0);
+        tripEvent->setTarget(m_sinkObject, "status");
+        tripEvent->setValue(0.0);
         bus = static_cast<GridBus*>(m_sourceObject->find("bus"));
     }
 
-    add(std::move(ge));
+    add(std::move(tripEvent));
     // now make the Condition for the I2T condition
-    auto gc = std::make_unique<Condition>();
+    auto upperCondition = std::make_unique<Condition>();
     auto gc2 = std::make_unique<Condition>();
 
-    auto cg = std::make_unique<CustomGrabber>();
-    cg->setGrabberFunction("I2T", [this](CoreObject*) { return cI2T; });
+    auto energyGrabber = std::make_unique<CustomGrabber>();
+    energyGrabber->setGrabberFunction("I2T", [this](CoreObject*) { return cI2T; });
 
     auto cgst = std::make_unique<CustomStateGrabber>(this);
     cgst->setGrabberFunction(
@@ -153,17 +153,17 @@ void Fuse::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
         });
 
     // this one needs to be shared since I use it twice
-    auto gset = std::make_shared<GrabberSet>(std::move(cg), std::move(cgst));
-    gc->setConditionLHS(gset);
+    auto gset = std::make_shared<GrabberSet>(std::move(energyGrabber), std::move(cgst));
+    upperCondition->setConditionLHS(gset);
 
     gc2->setConditionLHS(std::move(gset));
-    gc->setConditionRHS(mp_I2T);
+    upperCondition->setConditionRHS(mp_I2T);
     gc2->setConditionRHS(-mp_I2T / 2.0);
 
-    gc->setComparison(ComparisonType::GT);
+    upperCondition->setComparison(ComparisonType::GT);
     gc2->setComparison(ComparisonType::LT);
 
-    add(std::shared_ptr<Condition>(std::move(gc)));
+    add(std::shared_ptr<Condition>(std::move(upperCondition)));
     add(std::shared_ptr<Condition>(std::move(gc2)));
     setConditionStatus(1, ConditionStatus::DISABLED);
     setConditionStatus(2, ConditionStatus::DISABLED);
@@ -226,8 +226,8 @@ ChangeCode Fuse::setupFuseEvaluation()
 
     opFlags.set(OVERLIMIT_FLAG);
     setConditionStatus(0, ConditionStatus::DISABLED);
-    double I = getConditionValue(0);
-    cI2T = I2Tequation(I) * minBlowTime;
+    const double current = getConditionValue(0);
+    cI2T = I2Tequation(current) * static_cast<double>(minBlowTime);
     if (cI2T > mp_I2T) {
         return blowFuse();
     }
@@ -259,7 +259,7 @@ count_t Fuse::localJacobianCount(const SolverMode& sMode) const
 void Fuse::timestep(CoreTime time, const IOdata& /*inputs*/, const SolverMode& /*sMode*/)
 {
     if (limit < kBigNum / 2.0) {
-        double val = getConditionValue(0);
+        const double val = getConditionValue(0);
         if (val > limit) {
             opFlags.set(FUSE_BLOWN_FLAG);
             disable();
@@ -305,7 +305,7 @@ void Fuse::jacobianElements(const IOdata& /*inputs*/,
             auto* lnk = static_cast<Link*>(m_sourceObject);
             auto busId = bus->getID();
             lnk->updateLocalCache(noInputs, stateDataRef, sMode);
-            out = lnk->getOutputs(busId, stateDataRef, sMode);
+            out = {lnk->getRealPower(busId), lnk->getReactivePower(busId)};
             lnk->outputPartialDerivatives(busId, stateDataRef, localJacobian, sMode);
             lnk->ioPartialDerivatives(busId, stateDataRef, localJacobian, inputLocs, sMode);
         }
@@ -349,9 +349,9 @@ void Fuse::setState(CoreTime time,
     prevTime = time;
 }
 
-double Fuse::I2Tequation(double current)
+double Fuse::I2Tequation(double current) const
 {
-    return (current * current - limit * limit);
+    return (current * current) - (limit * limit);
 }
 
 void Fuse::residual(const IOdata& /*inputs*/,

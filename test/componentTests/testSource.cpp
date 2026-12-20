@@ -10,6 +10,7 @@
 #include "fileInput/readElement.h"
 #include "griddyn/controllers/ReserveDispatcher.h"
 #include "griddyn/controllers/Scheduler.h"
+#include "griddyn/generators/IsocController.h"
 #include "griddyn/sources/FileSource.h"
 #include "griddyn/sources/sourceTypes.h"
 #include <cstdio>
@@ -22,6 +23,53 @@ class SourceTests: public GridDynSimulationTestFixture, public ::testing::Test {
 
 using namespace griddyn;
 using namespace griddyn::sources;
+
+TEST(IsocControllerTests, FrequencyStepsDeadbandAndOutputLimits)
+{
+    class InspectableController: public IsocController {
+      public:
+        [[nodiscard]] double output() const { return m_output; }
+    };
+    InspectableController controller;
+    controller.set("deadband", 0.01);
+    controller.set("upstep", -0.2);
+    controller.set("downstep", 0.1);
+    controller.set("upperiod", 0.5);
+    controller.set("downperiod", 0.25);
+    controller.setLimits(0.3, -0.3);
+    controller.dynInitializeA(0.0, 0);
+    IOdata fieldSet(1);
+    controller.dynInitializeB({-0.02}, {0.0}, fieldSet);
+    EXPECT_DOUBLE_EQ(fieldSet[0], 0.0);
+    controller.activate(0.0);
+    EXPECT_NEAR(controller.getNextUpdateTime(), 0.5, 1e-9);
+    controller.timestep(0.5, {-0.02}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(controller.output(), 0.1);
+    controller.timestep(0.75, {-0.02}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(controller.output(), 0.2);
+    controller.timestep(1.0, {-0.02}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(controller.output(), 0.3);
+    controller.timestep(1.25, {0.02}, cLocalSolverMode);
+    EXPECT_NEAR(controller.output(), 0.1, 1e-12);
+    controller.timestep(1.75, {0.0}, cLocalSolverMode);
+    EXPECT_NEAR(controller.output(), 0.1, 1e-12);
+    controller.setLevel(-2.0);
+    EXPECT_DOUBLE_EQ(controller.output(), -0.3);
+    controller.set("m_output", 0.15);
+    EXPECT_DOUBLE_EQ(controller.output(), 0.15);
+    controller.setFreq(0.02);
+    controller.updateA(2.25);
+    EXPECT_NEAR(controller.output(), -0.05, 1e-12);
+    controller.deactivate();
+    EXPECT_DOUBLE_EQ(controller.output(), 0.0);
+    EXPECT_EQ(controller.getNextUpdateTime(), maxTime);
+    const std::unique_ptr<CoreObject> clonedObject(controller.clone());
+    const auto* cloned = dynamic_cast<const IsocController*>(clonedObject.get());
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_DOUBLE_EQ(cloned->get("deadband"), 0.01);
+    EXPECT_DOUBLE_EQ(cloned->get("upstep"), -0.2);
+    EXPECT_DOUBLE_EQ(cloned->get("downstep"), 0.1);
+}
 
 TEST(SchedulerTests, RampModesStartAndFinishAtTheirScheduledTimes)
 {

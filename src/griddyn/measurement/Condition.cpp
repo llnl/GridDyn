@@ -92,7 +92,7 @@ ComparisonType comparisonFromString(std::string_view compStr)
 {
     const auto foundComparison = COMP_STR_MAP.find(compStr);
     return (foundComparison != COMP_STR_MAP.end()) ? foundComparison->second :
-                                                   ComparisonType::NULL_COMPARISON;
+                                                     ComparisonType::NULL_COMPARISON;
 }
 
 std::string to_string(ComparisonType comp)

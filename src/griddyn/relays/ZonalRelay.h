@@ -29,9 +29,9 @@ class ZonalRelay: public Relay {
     index_t m_terminal = 1;  //!< the side of the line to connect 1=from side 2=to side, 3+ for
                              //!< multiterminal devices
     double mResetMargin = 0.01;  //!<! the reset margin for clearing a fault
-    std::vector<double> mZoneLevels;  //!< the level of impedance to trigger
-    std::vector<CoreTime> mZoneDelays;  //!< the delay upon which to act for the relay
-    count_t mConditionLevel = kInvalidCount;  //!< the level of condition that has been triggered
+    std::vector<double> mZoneLevels{0.8, 1.5};  //!< the level of impedance to trigger
+    std::vector<CoreTime> mZoneDelays{timeZero, timeOneSecond};  //!< the delay upon which to act
+    count_t mConditionLevel = kNullLocation;  //!< the level of condition that has been triggered
     int mAutoName = -1;  //!< storage for indicator of the type of autoname to use
   public:
     /// Construct a named zonal protection relay.

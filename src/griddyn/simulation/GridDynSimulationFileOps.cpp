@@ -426,14 +426,15 @@ static void cdfLinkPrint(std::ostream& output, int areaNumber, AcLine* link)
     double stepSize = 0.0;
     if (dynamic_cast<links::AdjustableTransformer*>(link) != nullptr) {
         auto* adjustableLink = static_cast<links::AdjustableTransformer*>(link);
-        type = adjustableLink->getInt("control_mode");
-        switch (type) {
-            case 0:
+        using ControlMode = links::AdjustableTransformer::ControlMode;
+        const auto mode = static_cast<ControlMode>(adjustableLink->getInt("control_mode"));
+        switch (mode) {
+            case ControlMode::MANUAL_CONTROL:
                 type = 1;
                 maxVal = 0.0;
                 minVal = 0.0;
                 break;
-            case 1:
+            case ControlMode::VOLTAGE_CONTROL:
                 type = 2;
                 maxVal = adjustableLink->get("vmax");
                 minVal = adjustableLink->get("vmin");
@@ -441,7 +442,7 @@ static void cdfLinkPrint(std::ostream& output, int areaNumber, AcLine* link)
                 maxAdj = adjustableLink->get("maxtap");
                 stepSize = adjustableLink->get("stepsize");
                 break;
-            case 2:
+            case ControlMode::MVAR_CONTROL:
                 type = 3;
                 maxVal = adjustableLink->get("qmax", units::MW);
                 minVal = adjustableLink->get("qmin", units::MW);
@@ -449,18 +450,21 @@ static void cdfLinkPrint(std::ostream& output, int areaNumber, AcLine* link)
                 maxAdj = adjustableLink->get("maxtap");
                 stepSize = adjustableLink->get("stepsize");
                 break;
-            case 3:
+            case ControlMode::MW_CONTROL:
                 type = 4;
                 maxVal = adjustableLink->get("pmax", units::MW);
                 minVal = adjustableLink->get("pmin", units::MW);
-                minAdj = adjustableLink->get("mintapangle");
-                maxAdj = adjustableLink->get("maxtapangle");
-                stepSize = adjustableLink->get("stepsize");
+                minAdj = adjustableLink->get("mintapangle", units::deg);
+                maxAdj = adjustableLink->get("maxtapangle", units::deg);
+                stepSize = degreesFromRadians(adjustableLink->get("stepsize"));
                 break;
             default:
                 break;
         }
-        controlBus = adjustableLink->getInt("controlbusid");
+        const auto controlBusId = adjustableLink->get("controlbusid");
+        if (controlBusId > 0 && controlBusId <= std::numeric_limits<int>::max()) {
+            controlBus = static_cast<int>(controlBusId);
+        }
     } else if (link->getTap() != 1.0) {
         type = 1;
     } else if (link->getTapAngle() != 0.0) {

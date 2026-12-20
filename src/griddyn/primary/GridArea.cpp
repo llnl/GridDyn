@@ -1610,7 +1610,7 @@ count_t GridArea::getLinkBus(stringVec& names, index_t start, int busNumber) con
         cnt += area->getLinkBus(names, start + cnt, busNumber);
     }
     auto lsize = static_cast<index_t>(m_Links.size());
-    ensureSizeAtLeast(names, static_cast<std::size_t>(start) + lsize);
+    ensureSizeAtLeast(names, static_cast<std::size_t>(start) + cnt + lsize);
     auto nmloc = names.begin() + start + cnt;
     for (auto* link : m_Links) {
         auto* bus = link->getBus(busNumber);

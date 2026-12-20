@@ -126,10 +126,7 @@ CoreObject* Scheduler::clone(CoreObject* obj) const
     return nobj;
 }
 
-Scheduler::~Scheduler()
-{
-    clearSchedule();
-}
+Scheduler::~Scheduler() = default;
 
 void Scheduler::setTarget(double target)
 {
@@ -214,12 +211,12 @@ void Scheduler::updateA(CoreTime time)
 
 double Scheduler::predict(CoreTime time)
 {
-    double out = m_output;
-    if (time >= nextUpdateTime) {
-        out = (pTarget.front()).target;
-        out = std::clamp(out, pMin, pMax);
+    for (auto target = pTarget.rbegin(); target != pTarget.rend(); ++target) {
+        if (target->time <= time) {
+            return std::clamp(target->target, pMin, pMax);
+        }
     }
-    return out;
+    return m_output;
 }
 
 void Scheduler::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
@@ -230,6 +227,9 @@ void Scheduler::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
         [this](std::uint64_t sourceID, const std::shared_ptr<CommMessage>& message) {
             receiveMessage(sourceID, message);
         });
+    if (!cManager.getName().empty() || cManager.id() != 0) {
+        commLink->initialize();
+    }
     prevTime = time0;
 }
 

@@ -491,7 +491,7 @@ bool AdjustableTransformer::controlDisabled(std::uint32_t flags) const
 {
     const auto flag = (cMode == ControlMode::MW_CONTROL) ? DISABLE_PHASE_SHIFTER_CONTROL :
                                                            DISABLE_TRANSFORMER_RATIO_CONTROL;
-    return CHECK_CONTROLFLAG(flags, flag);
+    return CHECK_CONTROLFLAG(flags, static_cast<unsigned int>(flag));
 }
 
 void AdjustableTransformer::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)
@@ -546,7 +546,7 @@ void AdjustableTransformer::pFlowObjectInitializeA(CoreTime time0, std::uint32_t
     // A manually held/imported tap is an operating-point value, which may
     // contain source-file rounding relative to the automatic tap-step grid.
     if (cMode != ControlMode::MANUAL_CONTROL && !holdPowerFlowTap &&
-        !CHECK_CONTROLFLAG(flags, DISABLE_TRANSFORMER_RATIO_CONTROL) &&
+        !CHECK_CONTROLFLAG(flags, static_cast<unsigned int>(DISABLE_TRANSFORMER_RATIO_CONTROL)) &&
         !opFlags[NO_PFLOW_ADJUSTMENTS]) {
         tap = getValidTapRatio(tap);
     }
@@ -689,9 +689,9 @@ ChangeCode AdjustableTransformer::powerFlowAdjust(const IOdata& /*inputs*/,
                                                   CheckLevel /*level*/)
 {
     if (holdPowerFlowTap || controlDisabled(flags) ||
-        CHECK_CONTROLFLAG(flags, DISABLE_LINK_ADJUSTMENTS) ||
-        (CHECK_CONTROLFLAG(flags, DISABLE_TAP_CHANGER_ADJUSTMENTS) && (!opFlags[CONTINUOUS_FLAG]) &&
-         (cMode != ControlMode::MANUAL_CONTROL))) {
+        CHECK_CONTROLFLAG(flags, static_cast<unsigned int>(DISABLE_LINK_ADJUSTMENTS)) ||
+        (CHECK_CONTROLFLAG(flags, static_cast<unsigned int>(DISABLE_TAP_CHANGER_ADJUSTMENTS)) &&
+         (!opFlags[CONTINUOUS_FLAG]) && (cMode != ControlMode::MANUAL_CONTROL))) {
         return ChangeCode::NO_CHANGE;
     }
     auto ret = ChangeCode::NO_CHANGE;
@@ -1252,7 +1252,7 @@ void AdjustableTransformer::MWJac(const StateData& /*sD*/,
     matrixDataRef.assignCheckCol(offset, bus1VoltageOffset, temp);
 
     // dP1/dA2
-    temp = (-tvg * sinTheta1) - (tvb * cosTheta1);
+    temp = (-tvg * sinTheta1) + (tvb * cosTheta1);
     matrixDataRef.assignCheckCol(offset, bus2AngleOffset, temp);
 
     // dP1/dV2

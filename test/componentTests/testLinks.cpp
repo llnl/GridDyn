@@ -13,6 +13,7 @@
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/ThreeWindingTransformer.h"
 #include "griddyn/primary/AcBus.h"
+#include "griddyn/simulation/Contingency.h"
 #include "griddyn/simulation/Diagnostics.h"
 #include <cmath>
 #include <gtest/gtest.h>
@@ -29,6 +30,49 @@
 using namespace griddyn;
 
 class LinkTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(LinkRatingTests, ReportsOverloadsAtEitherTerminalAndSelectsTransferLimit)
+{
+    GridBus sending;
+    GridBus receiving;
+    sending.setVoltageAngle(1.0, 0.1);
+    receiving.setVoltageAngle(0.8, -0.2);
+    Link line;
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    line.set("pset", 0.8);
+    line.set("lossfraction", 0.05);
+    line.set("ratinga", 0.85);
+    line.set("ratingb", 0.9);
+    line.set("erating", 0.92);
+    line.updateLocalCache();
+    EXPECT_NEAR(line.getCurrent(1), 0.8, 1e-12);
+    EXPECT_NEAR(line.getCurrent(2), 0.95, 1e-12);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.92);
+    EXPECT_NEAR(line.remainingCapacity(), 0.12, 1e-12);
+
+    std::vector<Violation> violations;
+    line.pFlowCheck(violations);
+    ASSERT_EQ(violations.size(), 3U);
+    EXPECT_EQ(violations[0].violationCode, MVA_EXCEED_RATING_A);
+    EXPECT_EQ(violations[1].violationCode, MVA_EXCEED_RATING_B);
+    EXPECT_EQ(violations[2].violationCode, MVA_EXCEED_ERATING);
+    EXPECT_NEAR(violations[0].level, 0.95, 1e-12);
+    EXPECT_DOUBLE_EQ(violations[0].limit, 0.85);
+    EXPECT_NEAR(violations[0].percentViolation, (0.95 - 0.85) / 0.85 * 100.0, 1e-12);
+    line.set("erating", 0.0);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.9);
+    line.set("ratingb", 0.0);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.85);
+    line.set("ratinga", 0.0);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), kBigNum);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(1), 0.1);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(2), -0.2);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(emptyStateData, cLocalSolverMode, 2), -0.2);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(999999), kNullVal);
+    line.disconnect();
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.0);
+}
 
 TEST_F(LinkTests, TextStatusDistinguishesEnablementFromConnectivity)
 {

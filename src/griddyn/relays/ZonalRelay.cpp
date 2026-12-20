@@ -91,7 +91,7 @@ void ZonalRelay::set(std::string_view param, std::string_view val)
                 throw(InvalidParameterValue(param));
             }
         }
-        Relay::set("zones", static_cast<double>(dvals.size()), units::defunit);
+        set("zones", static_cast<double>(dvals.size()), units::defunit);
         mZoneLevels = std::move(dvals);
     } else if (param == "delay") {
         auto dvals = gmlc::utilities::str2vector<CoreTime>(std::string{val}, negTime);
@@ -240,10 +240,12 @@ void ZonalRelay::actionTaken(index_t actionNum,
             cManager.send(relayEvent);
         }
     }
-    for (index_t kk = conditionNum + 1; kk < mZoneCount; ++kk) {
-        setConditionStatus(kk, ConditionStatus::DISABLED);
+    if (conditionNum < mZoneCount) {
+        for (index_t kk = conditionNum + 1; kk < mZoneCount; ++kk) {
+            setConditionStatus(kk, ConditionStatus::DISABLED);
+        }
+        mConditionLevel = std::min(conditionNum, mConditionLevel);
     }
-    mConditionLevel = std::min(conditionNum, mConditionLevel);
 }
 
 void ZonalRelay::conditionTriggered(index_t conditionNum, CoreTime /*triggerTime*/)
@@ -351,8 +353,9 @@ std::string ZonalRelay::generateAutoName(int code)
             // do nothing
     }
     // check if there are multiple lines in parallel
-    if (!autoname.empty()) {
-        auto reverseIter = m_sourceObject->getName().rbegin();
+    const auto& sourceName = m_sourceObject->getName();
+    if (!autoname.empty() && sourceName.size() >= 2) {
+        auto reverseIter = sourceName.rbegin();
         if (*(reverseIter + 1) == '_') {
             if ((*reverseIter >= 'a') && (*reverseIter <= 'z')) {
                 autoname.push_back('_');

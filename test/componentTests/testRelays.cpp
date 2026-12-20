@@ -544,6 +544,7 @@ TEST(ProtectionRelayTests, ThermalTripStatesAndJacobiansMatchCurrentChanges)
     line.dynInitializeA(0.0, 0);
     line.updateLocalCache();
     const auto busStates = sending.stateSize(mode) + receiving.stateSize(mode);
+    const auto stateCount = busStates + 1;
     sending.setOffset(0, mode);
     receiving.setOffset(sending.stateSize(mode), mode);
     const auto receivingAngle = receiving.getOutputLoc(mode, ANGLE_IN_LOCATION);
@@ -575,8 +576,8 @@ TEST(ProtectionRelayTests, ThermalTripStatesAndJacobiansMatchCurrentChanges)
         ASSERT_EQ(relay->stateSize(mode), 1U);
         EXPECT_GT(relay->localJacobianCount(mode), 0U);
         relay->setOffset(busStates, mode);
-        std::vector<double> state(busStates + 1, 0.0);
-        std::vector<double> derivative(busStates + 1, 0.0);
+        std::vector<double> state(stateCount, 0.0);
+        std::vector<double> derivative(stateCount, 0.0);
         state[sending.getOutputLoc(mode, VOLTAGE_IN_LOCATION)] = sending.getVoltage();
         state[receiving.getOutputLoc(mode, VOLTAGE_IN_LOCATION)] = receiving.getVoltage();
         state[sendingAngle] = sending.getAngle();
@@ -586,7 +587,7 @@ TEST(ProtectionRelayTests, ThermalTripStatesAndJacobiansMatchCurrentChanges)
         EXPECT_NEAR(state[busStates], (relay == &fuse) ? derivative[busStates] * 0.01 : 0.0, 1e-12);
         StateData stateData(0.1, state.data(), derivative.data());
         stateData.cj = 2.0;
-        std::vector<double> residual(busStates + 1, 0.0);
+        std::vector<double> residual(stateCount, 0.0);
         relay->residual(noInputs, stateData, residual.data(), mode);
         EXPECT_NEAR(residual[busStates], 0.0, 1e-9);
 
@@ -597,7 +598,7 @@ TEST(ProtectionRelayTests, ThermalTripStatesAndJacobiansMatchCurrentChanges)
             relay->jacobianElements(noInputs, stateData, jacobian, {}, mode);
             jacobian.compact();
             constexpr double step = 1e-6;
-            for (index_t column = 0; column < state.size(); ++column) {
+            for (index_t column = 0; column < stateCount; ++column) {
                 state[column] += step;
                 derivative[column] += stateData.cj * step;
                 relay->residual(noInputs, stateData, residual.data(), mode);

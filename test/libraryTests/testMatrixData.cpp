@@ -12,16 +12,133 @@
 
 #include "../gtestHelper.h"
 #include "griddyn/gridDynDefinitions.hpp"
+#include "griddyn/solvers/SundialsMatrixData.h"
 #include "utilities/MatrixDataCompact.hpp"
 #include "utilities/MatrixDataFilter.hpp"
 #include "utilities/MatrixDataOrdered.hpp"
 #include "utilities/MatrixDataSparse.hpp"
 #include "utilities/MatrixDataSparseSM.hpp"
 #include "utilities/matrixOps.h"
+#include <algorithm>
+#include <array>
 #include <gtest/gtest.h>
 #include <iostream>
+#include <memory>
 #include <random>
+#include <type_traits>
 #include <vector>
+
+namespace {
+class SundialsMatrixAdapterTests: public ::testing::Test {
+  protected:
+    SUNContext context = nullptr;
+    using Matrix = std::unique_ptr<std::remove_pointer_t<SUNMatrix>, decltype(&SUNMatDestroy)>;
+
+    void SetUp() override { ASSERT_EQ(SUNContext_Create(SUN_COMM_NULL, &context), 0); }
+    void TearDown() override { SUNContext_Free(&context); }
+};
+}  // namespace
+
+TEST_F(SundialsMatrixAdapterTests, SparseRowAndColumnIterationSkipsEmptyMajorIndices)
+{
+    using namespace griddyn::solvers;
+    for (const auto ordering : {CSR_MAT, CSC_MAT}) {
+        SCOPED_TRACE(ordering);
+        const bool byRow = ordering == CSR_MAT;
+        const index_t rows = byRow ? 4 : 3;
+        const index_t columns = byRow ? 3 : 4;
+        Matrix matrix(SUNSparseMatrix(rows, columns, 5, ordering, context), SUNMatDestroy);
+        ASSERT_NE(matrix, nullptr);
+        const std::array<sunindextype, 5> pointers{0, 0, 2, 2, 3};
+        const std::array<sunindextype, 3> indices{0, 2, 1};
+        std::copy(pointers.begin(), pointers.end(), SM_INDEXPTRS_S(matrix.get()));
+        std::copy(indices.begin(), indices.end(), SM_INDEXVALS_S(matrix.get()));
+        auto adapter = makeSundialsMatrixData(matrix.get());
+        ASSERT_NE(adapter, nullptr);
+        if (byRow) {
+            auto* rowAdapter = dynamic_cast<SundialsMatrixDataSparseRow*>(adapter.get());
+            ASSERT_NE(rowAdapter, nullptr);
+            rowAdapter->setMatrix(matrix.get());
+        } else {
+            auto* columnAdapter = dynamic_cast<SundialsMatrixDataSparseColumn*>(adapter.get());
+            ASSERT_NE(columnAdapter, nullptr);
+            columnAdapter->setMatrix(matrix.get());
+        }
+        EXPECT_EQ(adapter->rowLimit(), rows);
+        EXPECT_EQ(adapter->colLimit(), columns);
+        EXPECT_EQ(adapter->size(), 3U);
+        EXPECT_EQ(adapter->capacity(), 5U);
+        const std::array<index_t, 3> major{1, 1, 3};
+        const std::array<index_t, 3> minor{0, 2, 1};
+        adapter->clear();
+        for (index_t index = 0; index < 3; ++index) {
+            const auto row = byRow ? major[index] : minor[index];
+            const auto col = byRow ? minor[index] : major[index];
+            adapter->assign(row, col, static_cast<double>(index + 1));
+            adapter->assign(row, col, 0.5);
+        }
+        adapter->assign(0, 0, 99.0);
+        EXPECT_DOUBLE_EQ(adapter->at(0, 0), 0.0);
+        EXPECT_DOUBLE_EQ(adapter->at(rows, columns), 0.0);
+        EXPECT_DOUBLE_EQ(adapter->at(-1, 0), 0.0);
+        EXPECT_DOUBLE_EQ(adapter->at(0, -1), 0.0);
+        adapter->start();
+        for (index_t index = 0; index < 3; ++index) {
+            const auto row = byRow ? major[index] : minor[index];
+            const auto col = byRow ? minor[index] : major[index];
+            const double expected = static_cast<double>(index + 1) + 0.5;
+            EXPECT_DOUBLE_EQ(adapter->at(row, col), expected);
+            const auto element = adapter->element(index);
+            ASSERT_TRUE(adapter->moreData());
+            const auto next = adapter->next();
+            EXPECT_EQ(element.row, row);
+            EXPECT_EQ(element.col, col);
+            EXPECT_DOUBLE_EQ(element.data, expected);
+            EXPECT_EQ(next.row, row);
+            EXPECT_EQ(next.col, col);
+            EXPECT_DOUBLE_EQ(next.data, expected);
+        }
+        EXPECT_FALSE(adapter->moreData());
+        adapter->clear();
+        EXPECT_EQ(adapter->size(), 3U);
+        EXPECT_TRUE(std::equal(pointers.begin(), pointers.end(), SM_INDEXPTRS_S(matrix.get())));
+        EXPECT_TRUE(std::equal(indices.begin(), indices.end(), SM_INDEXVALS_S(matrix.get())));
+        EXPECT_DOUBLE_EQ(adapter->at(1, 1), 0.0);
+    }
+}
+
+TEST_F(SundialsMatrixAdapterTests, RectangularDenseMatrixUsesColumnMajorStorage)
+{
+    using namespace griddyn::solvers;
+    Matrix matrix(SUNDenseMatrix(2, 3, context), SUNMatDestroy);
+    ASSERT_NE(matrix, nullptr);
+    auto adapter = makeSundialsMatrixData(matrix.get());
+    ASSERT_NE(adapter, nullptr);
+    auto* dense = dynamic_cast<SundialsMatrixDataDense*>(adapter.get());
+    ASSERT_NE(dense, nullptr);
+    dense->setMatrix(matrix.get());
+    EXPECT_EQ(adapter->size(), 6U);
+    EXPECT_EQ(adapter->capacity(), 6U);
+    adapter->clear();
+    adapter->assign(1, 2, 4.0);
+    adapter->assign(0, 1, 2.0);
+    adapter->assign(1, 2, 1.0);
+    EXPECT_DOUBLE_EQ(adapter->at(1, 2), 5.0);
+    EXPECT_DOUBLE_EQ(adapter->at(0, 1), 2.0);
+    adapter->start();
+    for (index_t index = 0; index < 6; ++index) {
+        const index_t row = index % 2;
+        const index_t col = index / 2;
+        ASSERT_TRUE(adapter->moreData());
+        const auto element = adapter->next();
+        EXPECT_EQ(element.row, row);
+        EXPECT_EQ(element.col, col);
+        EXPECT_DOUBLE_EQ(element.data, adapter->at(row, col));
+    }
+    EXPECT_FALSE(adapter->moreData());
+    adapter->clear();
+    EXPECT_DOUBLE_EQ(adapter->at(1, 2), 0.0);
+}
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 TEST(MatrixDataTests, BlockCompute)

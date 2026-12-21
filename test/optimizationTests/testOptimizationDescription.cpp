@@ -356,3 +356,74 @@ TEST(OptimizationDescriptionTests, SimulationToleranceUsesSharedParameterStorage
     EXPECT_DOUBLE_EQ(simulation.get("optimtol"), 2e-7);
     EXPECT_NO_THROW(simulation.set("# comment", "ignored"));
 }
+
+TEST(OptimizationDescriptionTests, NestedAreaAdaptersResolveMembersAndApplyBulkParameters)
+{
+    GridAreaOpt root("root");
+    auto* region = new GridAreaOpt("region");
+    region->setUserID(10);
+    auto* directBus = new GridBusOpt("direct_bus");
+    directBus->setUserID(20);
+    auto* nestedBus = new GridBusOpt("nested_bus");
+    nestedBus->setUserID(21);
+    auto* link = new GridLinkOpt("interface");
+    link->setUserID(30);
+    auto* relay = new GridRelayOpt("protection");
+    relay->setUserID(40);
+    auto* generator = new GridGenOpt("generator");
+    generator->setUserID(50);
+    auto* load = new GridLoadOpt("load");
+    load->setUserID(60);
+    root.add(static_cast<CoreObject*>(region));
+    root.add(static_cast<CoreObject*>(directBus));
+    region->add(static_cast<CoreObject*>(nestedBus));
+    root.add(static_cast<CoreObject*>(link));
+    root.add(static_cast<CoreObject*>(relay));
+    nestedBus->add(static_cast<CoreObject*>(generator));
+    nestedBus->add(static_cast<CoreObject*>(load));
+    directBus->add(static_cast<CoreObject*>(link));
+    root.add(relay);
+    nestedBus->add(load);
+
+    EXPECT_TRUE(root.isMember(directBus));
+    EXPECT_EQ(root.get("areacount"), 1.0);
+    EXPECT_EQ(root.get("buscount"), 1.0);
+    EXPECT_EQ(root.get("linkcount"), 1.0);
+    EXPECT_EQ(root.get("relaycount"), 1.0);
+    EXPECT_EQ(root.getSubObject("area", 1), region);
+    EXPECT_EQ(root.getSubObject("bus", 1), directBus);
+    EXPECT_EQ(root.getSubObject("link", 1), link);
+    EXPECT_EQ(root.getSubObject("relay", 1), relay);
+    EXPECT_EQ(root.getSubObject("unknown", 1), nullptr);
+    EXPECT_EQ(directBus->getSubObject("link", 1), link);
+    EXPECT_EQ(nestedBus->getSubObject("generator", 1), generator);
+    EXPECT_EQ(nestedBus->getSubObject("load", 1), load);
+    EXPECT_EQ(root.find("root"), &root);
+    EXPECT_EQ(root.find("generator"), generator);
+    EXPECT_EQ(root.find("load"), load);
+    EXPECT_EQ(root.find("missing"), nullptr);
+    EXPECT_EQ(root.findByUserID("area", 10), region);
+    EXPECT_EQ(root.findByUserID("bus", 21), nestedBus);
+    EXPECT_EQ(root.findByUserID("link", 30), link);
+    EXPECT_EQ(root.findByUserID("relay", 40), relay);
+    EXPECT_EQ(root.findByUserID("gen", 50), generator);
+    EXPECT_EQ(root.findByUserID("load", 60), load);
+    EXPECT_EQ(root.findByUserID("bus", 200), nullptr);
+
+    root.setAll("area", "period", 2.0, units::second);
+    root.setAll("bus", "period", 3.0, units::second);
+    root.setAll("link", "period", 4.0, units::second);
+    root.setAll("relay", "period", 5.0, units::second);
+    root.setAll("generator", "period", 6.0, units::second);
+    root.setAll("load", "period", 7.0, units::second);
+    EXPECT_DOUBLE_EQ(root.get("period", units::second), 2.0);
+    EXPECT_DOUBLE_EQ(region->get("period", units::second), 2.0);
+    EXPECT_DOUBLE_EQ(directBus->get("period", units::second), 3.0);
+    EXPECT_DOUBLE_EQ(link->get("period", units::second), 4.0);
+    EXPECT_DOUBLE_EQ(relay->get("period", units::second), 5.0);
+    EXPECT_DOUBLE_EQ(generator->get("period", units::second), 6.0);
+    EXPECT_DOUBLE_EQ(load->get("period", units::second), 7.0);
+    CoreObject unsupported;
+    EXPECT_THROW(root.add(&unsupported), UnrecognizedObjectException);
+    EXPECT_THROW(nestedBus->add(&unsupported), UnrecognizedObjectException);
+}

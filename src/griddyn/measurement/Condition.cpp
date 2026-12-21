@@ -161,6 +161,8 @@ void Condition::cloneTo(Condition* cond) const
     cond->mConstRHS = mConstRHS;
     cond->mCurrentMargin = mCurrentMargin;
     cond->mUseMargin = mUseMargin;
+    cond->mComparison = mComparison;
+    cond->mEvalFunction = mEvalFunction;
 
     if (mConditionLHS) {
         if (cond->mConditionLHS) {
@@ -168,14 +170,18 @@ void Condition::cloneTo(Condition* cond) const
         } else {
             cond->mConditionLHS = mConditionLHS->clone();
         }
+    } else {
+        cond->mConditionLHS.reset();
     }
 
-    if (!mConstRHS) {
+    if (!mConstRHS && mConditionRHS) {
         if (cond->mConditionRHS) {
             mConditionRHS->cloneTo(cond->mConditionRHS.get());
         } else {
             cond->mConditionRHS = mConditionRHS->clone();
         }
+    } else {
+        cond->mConditionRHS.reset();
     }
 }
 

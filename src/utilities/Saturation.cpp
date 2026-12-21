@@ -95,14 +95,11 @@ void Saturation::setParam(double firstInput,
                           double secondSaturation)
 {
     switch (type) {
-        case SaturationType::QUADRATIC: {
-            const double ssv = sqrt(firstSaturation / secondSaturation);
-            A = -(secondInput * ssv - firstInput) / (firstInput - ssv);
-            B = firstSaturation / ((firstInput - A) * (firstInput - A));
-        } break;
+        case SaturationType::QUADRATIC:
         case SaturationType::CUTOFF_QUADRATIC: {
-            if ((firstInput < 0.0) || (secondInput <= 0.0) || (firstSaturation < 0.0) ||
-                (secondSaturation <= 0.0)) {
+            if ((firstSaturation < 0.0) || (secondSaturation <= 0.0) ||
+                ((type == SaturationType::CUTOFF_QUADRATIC) &&
+                 ((firstInput < 0.0) || (secondInput <= 0.0)))) {
                 A = 0.0;
                 B = 0.0;
                 break;

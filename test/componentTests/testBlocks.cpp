@@ -11,10 +11,12 @@
 #include "gmlc/utilities/TimeSeriesMulti.hpp"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "griddyn/Relay.h"
+#include "griddyn/blocks/DeadbandBlock.h"
 #include "griddyn/blocks/RampLimiter.h"
 #include "griddyn/blocks/ValueLimiter.h"
 #include "griddyn/blocks/blockLibrary.h"
 #include "griddyn/simulation/Diagnostics.h"
+#include "utilities/MatrixDataCompact.hpp"
 #include <cmath>
 #include <cstdio>
 #include <gtest/gtest.h>
@@ -37,6 +39,54 @@ class BlockTests: public GridDynSimulationTestFixture, public ::testing::Test {}
 class BlockCompareTests:
     public GridDynSimulationTestFixture,
     public ::testing::TestWithParam<int> {};
+
+TEST(DeadbandBlockTests, RampedAndShiftedOutputsHaveMatchingJacobiansAndRoots)
+{
+    for (bool shifted : {false, true}) {
+        SCOPED_TRACE(shifted);
+        DeadbandBlock block(0.2);
+        block.set("gain", 2.0);
+        block.set("ramp", 0.1);
+        block.setFlag("shifted", shifted);
+        block.dynInitializeA(0.0, 0);
+        IOdata fieldSet;
+        block.dynInitializeB({0.0}, {}, fieldSet);
+        ASSERT_EQ(block.stateSize(cDaeSolverMode), 1U);
+        block.setOffset(0, cDaeSolverMode);
+        block.setRootOffset(0, cDaeSolverMode);
+
+        double root = 0.0;
+        block.rootTest({0.1}, emptyStateData, &root, cDaeSolverMode);
+        EXPECT_GT(root, 0.0);
+        for (double sign : {1.0, -1.0}) {
+            SCOPED_TRACE(sign);
+            EXPECT_DOUBLE_EQ(block.step(1.0, 0.0), 0.0);
+            block.rootTest({0.25 * sign}, emptyStateData, &root, cDaeSolverMode);
+            EXPECT_LT(root, 0.0);
+            const double input = 0.25 * sign;
+            const double expected = (shifted ? 0.1 : 0.3) * sign;
+            EXPECT_NEAR(block.step(2.0, input), expected, 1e-12);
+            double update = 0.0;
+            block.blockAlgebraicUpdate(input, emptyStateData, &update, cDaeSolverMode);
+            EXPECT_NEAR(update, expected, 1e-12);
+            MatrixDataCompact<2, 2> jacobian;
+            block.blockJacobianElements(input, 0.0, emptyStateData, jacobian, 1, cDaeSolverMode);
+            EXPECT_DOUBLE_EQ(jacobian.at(0, 0), -1.0);
+            EXPECT_NEAR(jacobian.at(0, 1), shifted ? 2.0 : 6.0, 1e-12);
+            block.rootTest({input}, emptyStateData, &root, cDaeSolverMode);
+            EXPECT_GT(root, 0.0);
+            EXPECT_NEAR(block.step(3.0, 0.4 * sign), (shifted ? 0.4 : 0.8) * sign, 1e-12);
+            block.rootTest({0.4 * sign}, emptyStateData, &root, cDaeSolverMode);
+            EXPECT_GT(root, 0.0);
+            if (!shifted) {
+                block.rootTrigger(3.5, {0.2 * sign}, {1}, cDaeSolverMode);
+                block.rootTest({0.15 * sign}, emptyStateData, &root, cDaeSolverMode);
+                EXPECT_GT(root, 0.0);
+            }
+            EXPECT_DOUBLE_EQ(block.step(4.0, 0.0), 0.0);
+        }
+    }
+}
 
 TEST(BlockFactoryTests, ParsesConstructorsGainsAndTrailingParameters)
 {

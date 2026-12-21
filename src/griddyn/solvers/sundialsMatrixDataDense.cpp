@@ -40,8 +40,8 @@ count_t SundialsMatrixDataDense::capacity() const
 }
 MatrixElement<double> SundialsMatrixDataDense::element(index_t n) const
 {
-    return {n % static_cast<index_t>(SM_COLUMNS_D(J)),
-            n / static_cast<index_t>(SM_COLUMNS_D(J)),
+    return {n % static_cast<index_t>(SM_ROWS_D(J)),
+            n / static_cast<index_t>(SM_ROWS_D(J)),
             SM_DATA_D(J)[n]};
 }
 

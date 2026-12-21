@@ -426,7 +426,8 @@ double Link::get(std::string_view param, unit unitType) const
         val = ratingA;
     } else if (param == "ratingb") {
         val = ratingB;
-    } else if (param == "erating") {
+    } else if ((param == "ratinge") || (param == "emergency_rating") || (param == "erating") ||
+               (param == "ratingc")) {
         val = Erating;
     } else if (param == "loss") {
         val = convert(getLoss(), puMW, unitType, systemBasePower);

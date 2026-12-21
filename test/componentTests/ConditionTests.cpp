@@ -240,6 +240,46 @@ TEST(ConditionTests, RetargetsBothSidesOfAnExpression)
     }
 }
 
+TEST(ConditionTests, ClonesPreserveComparisonMarginAndIndependentTargets)
+{
+    GridBus original;
+    original.setVoltageAngle(0.9, 0.8);
+    GridBus replacement;
+    replacement.setVoltageAngle(0.5, 0.7);
+    Condition condition(std::make_shared<GrabberSet>("voltage", &original));
+    condition.setConditionRHS(std::make_shared<GrabberSet>("angle", &original));
+    condition.setComparison(ComparisonType::LE);
+    condition.setMargin(0.05);
+    condition.useMargin(true);
+    auto cloned = condition.clone();
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_FALSE(cloned->checkCondition());
+    EXPECT_NEAR(cloned->evalCondition(), 0.15, 1e-12);
+    cloned->updateObject(&replacement);
+    EXPECT_TRUE(cloned->checkCondition());
+    EXPECT_TRUE(cloned->checkCondition(emptyStateData, cLocalSolverMode));
+    EXPECT_NEAR(cloned->evalCondition(emptyStateData, cLocalSolverMode), -0.15, 1e-12);
+    EXPECT_DOUBLE_EQ(cloned->getVal(2, emptyStateData, cLocalSolverMode), 0.7);
+    EXPECT_EQ(condition.getObject(), &original);
+    EXPECT_FALSE(condition.checkCondition());
+
+    // Reuse the clone with a constant RHS and a different comparison operator.
+    condition.setConditionRHS(0.85);
+    condition.setComparison(ComparisonType::GT);
+    condition.cloneTo(cloned.get());
+    EXPECT_TRUE(cloned->checkCondition());
+    EXPECT_DOUBLE_EQ(cloned->getVal(2, emptyStateData, cLocalSolverMode), 0.85);
+    EXPECT_TRUE(cloned->checkCondition(emptyStateData, cLocalSolverMode));
+    std::vector<CoreObject*> objects;
+    cloned->getObjects(objects);
+    ASSERT_FALSE(objects.empty());
+    for (const auto* object : objects) {
+        EXPECT_EQ(object, &original);
+    }
+    Condition emptyCondition;
+    EXPECT_EQ(emptyCondition.getObject(), nullptr);
+}
+
 TEST(CompoundConditionTests, CountBasedModesEvaluateTheirTruthTables)
 {
     using Mode = CompoundCondition::CompoundMode;

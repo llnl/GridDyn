@@ -17,6 +17,7 @@
 #include "griddyn/sources/sourceTypes.h"
 #include <cstdio>
 #include <gtest/gtest.h>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 #include <utility>
@@ -91,6 +92,55 @@ TEST(SchedulerTests, PredictsSortedTargetsAndProcessesScheduleMessages)
     EXPECT_THROW(scheduler.setTarget(times, targets), InvalidParameterValue);
     times.clear();
     EXPECT_NO_THROW(scheduler.setTarget(times, targets));
+}
+
+TEST(SchedulerTests, RegulationLimitsPredictionAndCloneFollowAsymmetricRampRates)
+{
+    SchedulerReg scheduler(0.6, 0.0, "regulation");
+    scheduler.set("rating", 100.0, units::MW);
+    scheduler.set("max", 1.5, units::puMW);
+    scheduler.set("min", 0.1, units::puMW);
+    scheduler.set("rampup", 0.05, units::puMW / units::s);
+    scheduler.set("rampdown", 0.04, units::puMW / units::s);
+    scheduler.set("regupfrac", 0.2);
+    scheduler.set("regdownfrac", 0.1);
+    scheduler.set("regenabled", 1.0);
+    EXPECT_NEAR(scheduler.getMax(), 1.3, 1e-12);
+    EXPECT_NEAR(scheduler.getMin(), 0.2, 1e-12);
+    EXPECT_THROW(scheduler.set("regfrac", 1.1), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("rampdown", -0.01), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("reserve", 2.0, units::puMW), InvalidParameterValue);
+    EXPECT_THROW(scheduler.setReg(std::numeric_limits<double>::infinity()), InvalidParameterValue);
+    scheduler.dynInitializeA(0.0, 0);
+    IOdata fieldSet;
+    scheduler.dynInitializeB(noInputs, {0.6, 0.0, 0.05}, fieldSet);
+    scheduler.updateA(0.0);
+    scheduler.setReg(0.4);
+    EXPECT_NEAR(scheduler.getRegTarget(), 0.2, 1e-12);
+    const double startingRegulation = scheduler.getReg();
+    EXPECT_NEAR(scheduler.getRamp(), 0.05, 1e-12);
+    EXPECT_NEAR(scheduler.getRampTime(), (0.2 - startingRegulation) / 0.05, 1e-10);
+    const double predicted = scheduler.predict(1.0);
+    scheduler.updateA(1.0);
+    EXPECT_NEAR(scheduler.getReg(), startingRegulation + 0.05, 1e-12);
+    EXPECT_NEAR(scheduler.predict(1.0), predicted, 1e-12);
+
+    scheduler.setReg(-0.5);
+    EXPECT_NEAR(scheduler.getRegTarget(), -0.1, 1e-12);
+    EXPECT_NEAR(scheduler.getRamp(), -0.04, 1e-12);
+    EXPECT_NEAR(scheduler.getRampTime(), (scheduler.getReg() + 0.1) / 0.04, 1e-10);
+    std::unique_ptr<CoreObject> schedulerCopy(scheduler.clone());
+    auto* cloned = dynamic_cast<SchedulerReg*>(schedulerCopy.get());
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_TRUE(cloned->getRegEnabled());
+    EXPECT_NEAR(cloned->getRegTarget(), -0.1, 1e-12);
+    EXPECT_NEAR(cloned->getRegUpAvailable(), 0.2, 1e-12);
+    EXPECT_NEAR(cloned->getRegDownAvailable(), 0.1, 1e-12);
+    cloned->set("regenabled", 0.0);
+    EXPECT_FALSE(cloned->getRegEnabled());
+    EXPECT_TRUE(scheduler.getRegEnabled());
+    EXPECT_NEAR(cloned->getMax(), 1.5, 1e-12);
+    EXPECT_NEAR(cloned->getMin(), 0.1, 1e-12);
 }
 
 TEST(SchedulerMessageTests, RoundTripsTargetsAndRejectsMalformedPayloads)

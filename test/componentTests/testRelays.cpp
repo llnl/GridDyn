@@ -923,6 +923,71 @@ TEST(ZonalRelayTests, IndexedSettersUseTheEntireSuffix)
     EXPECT_EQ(relay.mZoneDelays.at(10), CoreTime(2.0));
 }
 
+TEST(ZonalRelayTests, ZoneListsAndProtectionMessagesOperateTheSelectedTerminal)
+{
+    AcBus sending("zone-source");
+    AcBus receiving("zone-destination");
+    AcLine line(0.01, 0.1, "zone-line_a");
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    GridDynSimulation simulation("zone-protection");
+    auto* relay = new relays::ZonalRelay;
+    simulation.add(relay);
+    relay->setSource(&line);
+    relay->setSink(&line);
+    relay->set("terminal", 2.0);
+    relay->set("autoname", 1.0);
+    relay->set("levels", "0.8,1.5,2.0");
+    relay->set("delay", "0,0.25,0.5");
+    EXPECT_THROW(relay->set("levels", "0.8,-1.0"), InvalidParameterValue);
+    EXPECT_THROW(relay->set("delay", "0.1,0.2"), InvalidParameterValue);
+    EXPECT_THROW(relay->set("delay", "0,-0.1,0.2"), InvalidParameterValue);
+    relay->set("commdest", "zone-protection-client");
+    relay->set("commtype", "basic");
+    relay->setFlag("comm_enabled", true);
+    auto client = makeCommunicator("basic", "zone-protection-client", 0);
+    client->initialize();
+    relay->pFlowInitializeA(0.0, 0);
+    relay->dynInitializeA(0.0, 0);
+    const std::string relayName = "zone-destination_zone-source_a";
+    EXPECT_EQ(relay->getName(), relayName);
+    ASSERT_NE(relay->getCondition(0), nullptr);
+    ASSERT_NE(relay->getCondition(1), nullptr);
+    ASSERT_NE(relay->getCondition(2), nullptr);
+    EXPECT_EQ(relay->getCondition(3), nullptr);
+    relay->setRootOffset(0, cDaeSolverMode);
+
+    std::uint64_t source = 0;
+    const auto expectMessage = [&](std::uint32_t type) {
+        const auto message = client->getMessage(source);
+        ASSERT_NE(message, nullptr);
+        EXPECT_EQ(message->getMessageType(), type);
+    };
+    relay->rootTrigger(1.0, noInputs, {0, 1, 0}, cDaeSolverMode);
+    expectMessage(CommMessage::REMOTE_FAULT_EVENT);
+    EXPECT_FALSE(line.switchTest(2));
+    EXPECT_EQ(relay->getNextUpdateTime(), 1.25);
+    relay->rootTrigger(1.1, noInputs, {1, 0, 0}, cDaeSolverMode);
+    expectMessage(CommMessage::LOCAL_FAULT_EVENT);
+    expectMessage(CommMessage::BREAKER_TRIP_EVENT);
+    EXPECT_FALSE(line.switchTest(1));
+    EXPECT_TRUE(line.switchTest(2));
+    EXPECT_EQ(relay->getConditionStatus(1), Relay::ConditionStatus::DISABLED);
+    EXPECT_EQ(relay->getConditionStatus(2), Relay::ConditionStatus::DISABLED);
+
+    client->transmit(relayName, std::make_shared<CommMessage>(CommMessage::BREAKER_CLOSE_COMMAND));
+    EXPECT_FALSE(line.switchTest(2));
+    client->transmit(relayName, std::make_shared<CommMessage>(CommMessage::BREAKER_TRIP_COMMAND));
+    expectMessage(CommMessage::BREAKER_TRIP_EVENT);
+    EXPECT_TRUE(line.switchTest(2));
+    client->transmit(relayName, std::make_shared<CommMessage>(CommMessage::BREAKER_OOS_COMMAND));
+    EXPECT_EQ(relay->getConditionStatus(0), Relay::ConditionStatus::DISABLED);
+    EXPECT_EQ(relay->getConditionStatus(1), Relay::ConditionStatus::DISABLED);
+    EXPECT_EQ(relay->getConditionStatus(2), Relay::ConditionStatus::DISABLED);
+    const std::unique_ptr<CoreObject> copy(relay->clone());
+    EXPECT_NE(dynamic_cast<relays::ZonalRelay*>(copy.get()), nullptr);
+}
+
 TEST(TimeOverCurrentRelayTests, IECAndIEEECharacteristics)
 {
     relays::TimeOverCurrentRelay relay("toc");

@@ -20,6 +20,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <memory>
+#include <new>
 #include <set>
 #include <string>
 #include <string_view>
@@ -83,7 +84,127 @@ class FaultResetTestSolver: public griddyn::SolverInterface {
         return result;
     }
 };
+
+class SolverConfigurationProbe: public griddyn::SolverInterface {
+  public:
+    using SolverInterface::checkFlag;
+    [[nodiscard]] const auto& mask() const { return maskElements; }
+    [[nodiscard]] int backendPrintLevel() const { return solverPrintLevel; }
+};
 }  // namespace
+
+TEST(SolverConfigurationTests, ParsesMasksApproximationsAndModeFlags)
+{
+    using namespace griddyn;
+    SolverConfigurationProbe solver;
+    solver.set("mask", " 1; 4 ,invalid, , 9;2x");
+    EXPECT_EQ(solver.mask(), (std::vector<index_t>{1, 4, 9}));
+    solver.setMaskElements({2, 3});
+    solver.addMaskElements({5, 7});
+    solver.set("maskelement", 11.0);
+    EXPECT_EQ(solver.mask(), (std::vector<index_t>{2, 3, 5, 7, 11}));
+    solver.setFlag("mask", true);
+    EXPECT_TRUE(solver.getFlag("mask"));
+
+    struct ApproximationCase {
+        const char* name;
+        ApproxKeyMask mask;
+    };
+    for (const auto& entry :
+         {ApproximationCase{.name = "normal", .mask = ApproxKeyMask::NONE},
+          ApproximationCase{.name = "simple", .mask = ApproxKeyMask::SIMPLIFIED},
+          ApproximationCase{.name = "small_angle", .mask = ApproxKeyMask::SM_ANGLE},
+          ApproximationCase{.name = "small_angle_decoupled",
+                            .mask = ApproxKeyMask::SM_ANGLE_DECOUPLED},
+          ApproximationCase{.name = "simplified_decoupled",
+                            .mask = ApproxKeyMask::SIMPLIFIED_DECOUPLED},
+          ApproximationCase{.name = "small_angle_simplified",
+                            .mask = ApproxKeyMask::SIMPLIFIED_SM_ANGLE},
+          ApproximationCase{.name = "decoupled", .mask = ApproxKeyMask::DECOUPLED},
+          ApproximationCase{.name = "linear", .mask = ApproxKeyMask::LINEAR},
+          ApproximationCase{.name = "fdpf", .mask = ApproxKeyMask::FAST_DECOUPLED}}) {
+        SCOPED_TRACE(entry.name);
+        solver.set("approx", entry.name);
+        EXPECT_DOUBLE_EQ(solver.get("approx"), static_cast<double>(entry.mask));
+    }
+    solver.set("approx", "normal");
+    solver.setFlag("r", true);
+    solver.setFlag("angle", true);
+    solver.setFlag("coupling", true);
+    EXPECT_DOUBLE_EQ(solver.get("approx"), static_cast<double>(ApproxKeyMask::FAST_DECOUPLED));
+    EXPECT_THROW(solver.set("approx", "invalid"), InvalidParameterValue);
+
+    solver.setFlag("powerflow", true);
+    auto mode = solver.getSolverMode();
+    EXPECT_TRUE(mode.algebraic);
+    EXPECT_FALSE(mode.dynamic);
+    EXPECT_FALSE(mode.differential);
+    solver.setFlag("dae", true);
+    solver.setFlag("local", true);
+    solver.setFlag("extended", true);
+    solver.setFlag("dc", true);
+    solver.set("index", 5.0);
+    solver.set("pair", 6.0);
+    mode = solver.getSolverMode();
+    EXPECT_TRUE(mode.algebraic);
+    EXPECT_TRUE(mode.differential);
+    EXPECT_TRUE(mode.dynamic);
+    EXPECT_TRUE(mode.local);
+    EXPECT_TRUE(mode.extended_state);
+    EXPECT_TRUE(mode.approx[DC]);
+    EXPECT_EQ(mode.offsetIndex, 5);
+    EXPECT_EQ(mode.pairedOffsetIndex, 6);
+    solver.setFlag("primary", true);
+    solver.setFlag("ac", true);
+    EXPECT_FALSE(solver.getSolverMode().extended_state);
+    EXPECT_FALSE(solver.getSolverMode().approx[DC]);
+    EXPECT_THROW(solver.setFlag("unknown", false), UnrecognizedParameter);
+}
+
+TEST(SolverConfigurationTests, HandlesPrintLevelsAndBackendFailureCodes)
+{
+    using namespace griddyn;
+    SolverConfigurationProbe solver;
+    for (const auto& [level, expected] : {std::pair{"trap", 0.0},
+                                          std::pair{"none", 0.0},
+                                          std::pair{"error", 1.0},
+                                          std::pair{"debug", 2.0}}) {
+        solver.set("printlevel", level);
+        EXPECT_DOUBLE_EQ(solver.get("printlevel"), expected);
+    }
+    for (double level : {0.0, 1.0, 2.0}) {
+        solver.set("printlevel", level);
+        EXPECT_DOUBLE_EQ(solver.get("printlevel"), level);
+    }
+    EXPECT_THROW(solver.set("printlevel", "invalid"), InvalidParameterValue);
+    EXPECT_THROW(solver.set("printlevel", 3.0), InvalidParameterValue);
+    solver.set("solverprintlevel", "none");
+    EXPECT_EQ(solver.backendPrintLevel(), 0);
+    solver.set("solverprintlevel", "log");
+    EXPECT_EQ(solver.backendPrintLevel(), 1);
+    solver.set("solverprintlevel", "debug");
+    EXPECT_EQ(solver.backendPrintLevel(), 2);
+    solver.set("solverprintlevel", "trace");
+    EXPECT_EQ(solver.backendPrintLevel(), 3);
+    EXPECT_THROW(solver.set("solverprintlevel", "invalid"), InvalidParameterValue);
+    EXPECT_THROW(solver.set("solverprintlevel", -1.0), InvalidParameterValue);
+    solver.set("solverprintlevel", 2.0);
+    EXPECT_EQ(solver.backendPrintLevel(), 2);
+
+    int code = 0;
+    EXPECT_NO_THROW(solver.checkFlag(&code, "backend", 0, false));
+    EXPECT_NO_THROW(solver.checkFlag(&code, "backend", 1, false));
+    EXPECT_THROW(solver.checkFlag(nullptr, "backend", 0, false), std::bad_alloc);
+    code = -7;
+    try {
+        solver.checkFlag(&code, "backend", 1, false);
+        FAIL() << "negative backend status was accepted";
+    }
+    catch (const SolverException& error) {
+        EXPECT_EQ(error.code(), -7);
+        EXPECT_STREQ(error.what(), "backend failed (error code -7)");
+    }
+}
 
 TEST(SimulationRootTests, EachInterpolatedRootCallbackRefreshesCachedInputs)
 {

@@ -13,6 +13,7 @@
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/ThreeWindingTransformer.h"
 #include "griddyn/primary/AcBus.h"
+#include "griddyn/simulation/Contingency.h"
 #include "griddyn/simulation/Diagnostics.h"
 #include <cmath>
 #include <gtest/gtest.h>
@@ -29,6 +30,49 @@
 using namespace griddyn;
 
 class LinkTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(LinkRatingTests, ReportsOverloadsAtEitherTerminalAndSelectsTransferLimit)
+{
+    GridBus sending;
+    GridBus receiving;
+    sending.setVoltageAngle(1.0, 0.1);
+    receiving.setVoltageAngle(0.8, -0.2);
+    Link line;
+    line.updateBus(&sending, 1);
+    line.updateBus(&receiving, 2);
+    line.set("pset", 0.8);
+    line.set("lossfraction", 0.05);
+    line.set("ratinga", 0.85);
+    line.set("ratingb", 0.9);
+    line.set("erating", 0.92);
+    line.updateLocalCache();
+    EXPECT_NEAR(line.getCurrent(1), 0.8, 1e-12);
+    EXPECT_NEAR(line.getCurrent(2), 0.95, 1e-12);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.92);
+    EXPECT_NEAR(line.remainingCapacity(), 0.12, 1e-12);
+
+    std::vector<Violation> violations;
+    line.pFlowCheck(violations);
+    ASSERT_EQ(violations.size(), 3U);
+    EXPECT_EQ(violations[0].violationCode, MVA_EXCEED_RATING_A);
+    EXPECT_EQ(violations[1].violationCode, MVA_EXCEED_RATING_B);
+    EXPECT_EQ(violations[2].violationCode, MVA_EXCEED_ERATING);
+    EXPECT_NEAR(violations[0].level, 0.95, 1e-12);
+    EXPECT_DOUBLE_EQ(violations[0].limit, 0.85);
+    EXPECT_NEAR(violations[0].percentViolation, (0.95 - 0.85) / 0.85 * 100.0, 1e-12);
+    line.set("erating", 0.0);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.9);
+    line.set("ratingb", 0.0);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.85);
+    line.set("ratinga", 0.0);
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), kBigNum);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(1), 0.1);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(2), -0.2);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(emptyStateData, cLocalSolverMode, 2), -0.2);
+    EXPECT_DOUBLE_EQ(line.getBusAngle(999999), kNullVal);
+    line.disconnect();
+    EXPECT_DOUBLE_EQ(line.getMaxTransfer(), 0.0);
+}
 
 TEST_F(LinkTests, TextStatusDistinguishesEnablementFromConnectivity)
 {
@@ -153,6 +197,73 @@ TEST_F(LinkTests, ThreeWindingTransformerSolves)
     requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
     EXPECT_TRUE(loadA->isConnected());
     EXPECT_TRUE(loadB->isConnected());
+}
+
+TEST_F(LinkTests, ThreeWindingConfigurationAndFaultsApplyToIndividualLegs)
+{
+    gds = std::make_unique<GridDynSimulation>();
+    auto* source = new AcBus("sending");
+    auto* first = new AcBus("receiving_a");
+    auto* second = new AcBus("receiving_b");
+    source->set("type", "slk");
+    source->set("p", 0.6);
+    first->set("load p", 0.25);
+    second->set("load p", 0.2);
+    gds->add(source);
+    gds->add(first);
+    gds->add(second);
+    auto* transformer = new links::ThreeWindingTransformer("three_leg");
+    gds->add(transformer);
+    transformer->set("primary", "sending");
+    transformer->set("secondary", "receiving_a");
+    transformer->set("tertiary", "receiving_b");
+    EXPECT_THROW(transformer->set("secondary", "missing"), InvalidParameterValue);
+    transformer->set("r", 0.005);
+    transformer->set("x", 0.08);
+    transformer->set("x2", 0.1);
+    transformer->setWindingTap(1, 1.02, 0.01);
+    transformer->setWindingRatings(2, 0.5, 0.6, 0.7, units::puMW);
+    transformer->set("b", 0.001);
+    transformer->set("g", 0.002);
+    transformer->setStarVoltageAngle(0.98, 0.02);
+    EXPECT_DOUBLE_EQ(transformer->get("r1"), 0.005);
+    EXPECT_DOUBLE_EQ(transformer->get("x2"), 0.1);
+    EXPECT_DOUBLE_EQ(transformer->get("x3"), 0.08);
+    EXPECT_DOUBLE_EQ(transformer->get("tap1"), 1.02);
+    EXPECT_DOUBLE_EQ(transformer->get("tapangle1", units::rad), 0.01);
+    EXPECT_DOUBLE_EQ(transformer->get("ratinga2", units::puMW), 0.5);
+    EXPECT_DOUBLE_EQ(transformer->get("ratingb2", units::puMW), 0.6);
+    EXPECT_DOUBLE_EQ(transformer->get("ratingc2", units::puMW), 0.7);
+    EXPECT_THROW(transformer->setWindingStatus(4, true), InvalidParameterValue);
+    EXPECT_THROW(transformer->set("z", 1.0), UnrecognizedParameter);
+    auto* primary = transformer->getLink(0);
+    auto* secondary = transformer->getLink(1);
+    ASSERT_NE(primary, nullptr);
+    ASSERT_NE(secondary, nullptr);
+    EXPECT_EQ(primary->getBus(1), source);
+    EXPECT_EQ(secondary->getBus(1), first);
+    EXPECT_EQ(transformer->getLink(2)->getBus(1), second);
+    EXPECT_EQ(transformer->getSubObject("area", 0), transformer->getArea(0));
+    EXPECT_NEAR(transformer->getBus(0)->getVoltage(), 0.98, 1e-12);
+    transformer->setWindingStatus(2, false);
+    EXPECT_FALSE(secondary->isEnabled());
+    transformer->setWindingStatus(2, true);
+    EXPECT_TRUE(secondary->isEnabled());
+    ASSERT_EQ(gds->powerflow(), FUNCTION_EXECUTION_SUCCESS);
+    const double primaryQ = primary->getReactivePower(1);
+    const double secondaryQ = secondary->getReactivePower(1);
+
+    transformer->set("fault", 0.2);
+    transformer->updateLocalCache();
+    EXPECT_GT(primary->getReactivePower(1), primaryQ + 1.0);
+    EXPECT_NEAR(secondary->getReactivePower(1), secondaryQ, 1e-8);
+    transformer->set("fault", 0.5);
+    transformer->updateLocalCache();
+    EXPECT_NEAR(primary->getReactivePower(1), primaryQ, 1e-8);
+    EXPECT_GT(secondary->getReactivePower(1), secondaryQ + 1.0);
+    transformer->set("fault", 2.0);
+    transformer->updateLocalCache();
+    EXPECT_NEAR(secondary->getReactivePower(1), secondaryQ, 1e-8);
 }
 
 TEST_F(LinkTests, LinkTestSwitches)

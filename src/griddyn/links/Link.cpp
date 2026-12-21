@@ -166,7 +166,7 @@ void Link::followNetwork(int network, std::queue<GridBus*>& stk)
 
 void Link::pFlowCheck(std::vector<Violation>& violationVector)
 {
-    const double mva = std::max(getCurrent(0), getCurrent(1));
+    const double mva = std::max(getCurrent(1), getCurrent(2));
     if (mva > ratingA) {
         Violation viol(getName(), MVA_EXCEED_RATING_A);
         viol.level = mva;
@@ -426,7 +426,8 @@ double Link::get(std::string_view param, unit unitType) const
         val = ratingA;
     } else if (param == "ratingb") {
         val = ratingB;
-    } else if (param == "erating") {
+    } else if ((param == "ratinge") || (param == "emergency_rating") || (param == "erating") ||
+               (param == "ratingc")) {
         val = Erating;
     } else if (param == "loss") {
         val = convert(getLoss(), puMW, unitType, systemBasePower);
@@ -863,11 +864,12 @@ Link* getMatchingLink(Link* lnk, GridPrimary* src, GridPrimary* sec)
 bool compareLink(Link* lnk1, Link* lnk2, bool cmpBus, bool printDiff)
 {
     if (cmpBus) {
-        bool ret = compareBus(lnk1->getBus(1), lnk2->getBus(1), printDiff);
-        ret = ret && compareBus(lnk1->getBus(2), lnk2->getBus(2), printDiff);
-        return ret;
+        if (!compareBus(lnk1->getBus(1), lnk2->getBus(1), true, printDiff) ||
+            !compareBus(lnk1->getBus(2), lnk2->getBus(2), true, printDiff)) {
+            return false;
+        }
     }
-    if (typeid(lnk1) != typeid(lnk2)) {
+    if (typeid(*lnk1) != typeid(*lnk2)) {
         if (printDiff) {
             std::println("Links are of different types");
         }

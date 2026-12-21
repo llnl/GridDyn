@@ -8,6 +8,8 @@
 #include "core/CoreExceptions.h"
 #include "core/ModelDescription.h"
 #include "fileInput/readElement.h"
+#include "griddyn/comms/Communicator.h"
+#include "griddyn/comms/SchedulerMessage.h"
 #include "griddyn/controllers/ReserveDispatcher.h"
 #include "griddyn/controllers/Scheduler.h"
 #include "griddyn/generators/IsocController.h"
@@ -15,7 +17,11 @@
 #include "griddyn/sources/sourceTypes.h"
 #include <cstdio>
 #include <gtest/gtest.h>
+#include <limits>
 #include <memory>
+#include <stdexcept>
+#include <utility>
+#include <vector>
 
 #define SOURCE_TEST_DIRECTORY GRIDDYN_TEST_DIRECTORY "/source_tests/"
 
@@ -23,6 +29,152 @@ class SourceTests: public GridDynSimulationTestFixture, public ::testing::Test {
 
 using namespace griddyn;
 using namespace griddyn::sources;
+
+TEST(SchedulerTests, PredictsSortedTargetsAndProcessesScheduleMessages)
+{
+    using Payload = comms::SchedulerMessagePayload;
+    Scheduler scheduler(0.5);
+    scheduler.set("commname", "coverageScheduler");
+    scheduler.set("commtype", "basic");
+    scheduler.set("base", 50.0, units::MW);
+    scheduler.set("min", 10.0, units::MW);
+    scheduler.set("max", 100.0, units::MW);
+    EXPECT_DOUBLE_EQ(scheduler.get("min", units::MW), 10.0);
+    EXPECT_DOUBLE_EQ(scheduler.get("max", units::MW), 100.0);
+    EXPECT_DOUBLE_EQ(scheduler.getMin(), 0.2);
+    EXPECT_DOUBLE_EQ(scheduler.getMax(), 2.0);
+    scheduler.dynInitializeA(0.0, 0);
+    IOdata fields;
+    scheduler.dynInitializeB(noInputs, {0.5}, fields);
+    auto client = makeCommunicator("basic", "coverageSchedulerClient", 0);
+    client->initialize();
+    const auto transmit = [&](Payload::SchedulerMessageType type,
+                              std::vector<double> times,
+                              std::vector<double> targets) {
+        auto message = std::make_shared<CommMessage>(type);
+        auto* payload = message->getPayload<Payload>();
+        ASSERT_NE(payload, nullptr);
+        payload->loadMessage(std::move(times), std::move(targets));
+        client->transmit("coverageScheduler", message);
+    };
+    transmit(Payload::ADD_TARGETS, {3.0, 1.0, 2.0}, {1.75, 0.8, 3.0});
+    EXPECT_EQ(scheduler.getNextUpdateTime(), 1.0);
+    EXPECT_DOUBLE_EQ(scheduler.getTarget(), 0.8);
+    EXPECT_DOUBLE_EQ(scheduler.predict(0.5), 0.5);
+    EXPECT_DOUBLE_EQ(scheduler.predict(2.5), 2.0);
+    EXPECT_DOUBLE_EQ(scheduler.predict(3.0), 1.75);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 0.5);
+    scheduler.updateA(2.5);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 2.0);
+    EXPECT_EQ(scheduler.getNextUpdateTime(), 3.0);
+    scheduler.updateA(3.0);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 1.75);
+    EXPECT_EQ(scheduler.getNextUpdateTime(), maxTime);
+    EXPECT_DOUBLE_EQ(scheduler.predict(maxTime), 1.75);
+
+    scheduler.setTarget(7.0, 1.2);
+    scheduler.setTarget(6.0, 1.4);
+    scheduler.setTarget(8.0, 0.9);
+    transmit(Payload::UPDATE_TARGETS, {5.0}, {0.1});
+    EXPECT_EQ(scheduler.getNextUpdateTime(), 5.0);
+    scheduler.updateA(5.0);
+    EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 0.2);
+    EXPECT_EQ(scheduler.getNextUpdateTime(), maxTime);
+    scheduler.setTarget(7.0, 1.0);
+    transmit(Payload::CLEAR_TARGETS, {}, {});
+    EXPECT_EQ(scheduler.getNextUpdateTime(), maxTime);
+    EXPECT_DOUBLE_EQ(scheduler.getTarget(), 0.2);
+    transmit(Payload::REGISTER_DISPATCHER, {}, {});
+    transmit(Payload::STARTUP, {}, {});
+    transmit(Payload::SHUTDOWN, {}, {});
+    std::vector<double> times{1.0};
+    std::vector<double> targets;
+    EXPECT_THROW(scheduler.setTarget(times, targets), InvalidParameterValue);
+    times.clear();
+    EXPECT_NO_THROW(scheduler.setTarget(times, targets));
+}
+
+TEST(SchedulerTests, RegulationLimitsPredictionAndCloneFollowAsymmetricRampRates)
+{
+    SchedulerReg scheduler(0.6, 0.0, "regulation");
+    scheduler.set("rating", 100.0, units::MW);
+    scheduler.set("max", 1.5, units::puMW);
+    scheduler.set("min", 0.1, units::puMW);
+    scheduler.set("rampup", 0.05, units::puMW / units::s);
+    scheduler.set("rampdown", 0.04, units::puMW / units::s);
+    scheduler.set("regupfrac", 0.2);
+    scheduler.set("regdownfrac", 0.1);
+    scheduler.set("regenabled", 1.0);
+    EXPECT_NEAR(scheduler.getMax(), 1.3, 1e-12);
+    EXPECT_NEAR(scheduler.getMin(), 0.2, 1e-12);
+    EXPECT_THROW(scheduler.set("regfrac", 1.1), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("rampdown", -0.01), InvalidParameterValue);
+    EXPECT_THROW(scheduler.set("reserve", 2.0, units::puMW), InvalidParameterValue);
+    EXPECT_THROW(scheduler.setReg(std::numeric_limits<double>::infinity()), InvalidParameterValue);
+    scheduler.dynInitializeA(0.0, 0);
+    IOdata fieldSet;
+    scheduler.dynInitializeB(noInputs, {0.6, 0.0, 0.05}, fieldSet);
+    scheduler.updateA(0.0);
+    scheduler.setReg(0.4);
+    EXPECT_NEAR(scheduler.getRegTarget(), 0.2, 1e-12);
+    const double startingRegulation = scheduler.getReg();
+    EXPECT_NEAR(scheduler.getRamp(), 0.05, 1e-12);
+    EXPECT_NEAR(scheduler.getRampTime(), (0.2 - startingRegulation) / 0.05, 1e-10);
+    const double predicted = scheduler.predict(1.0);
+    scheduler.updateA(1.0);
+    EXPECT_NEAR(scheduler.getReg(), startingRegulation + 0.05, 1e-12);
+    EXPECT_NEAR(scheduler.predict(1.0), predicted, 1e-12);
+
+    scheduler.setReg(-0.5);
+    EXPECT_NEAR(scheduler.getRegTarget(), -0.1, 1e-12);
+    EXPECT_NEAR(scheduler.getRamp(), -0.04, 1e-12);
+    EXPECT_NEAR(scheduler.getRampTime(), (scheduler.getReg() + 0.1) / 0.04, 1e-10);
+    std::unique_ptr<CoreObject> schedulerCopy(scheduler.clone());
+    auto* cloned = dynamic_cast<SchedulerReg*>(schedulerCopy.get());
+    ASSERT_NE(cloned, nullptr);
+    EXPECT_TRUE(cloned->getRegEnabled());
+    EXPECT_NEAR(cloned->getRegTarget(), -0.1, 1e-12);
+    EXPECT_NEAR(cloned->getRegUpAvailable(), 0.2, 1e-12);
+    EXPECT_NEAR(cloned->getRegDownAvailable(), 0.1, 1e-12);
+    cloned->set("regenabled", 0.0);
+    EXPECT_FALSE(cloned->getRegEnabled());
+    EXPECT_TRUE(scheduler.getRegEnabled());
+    EXPECT_NEAR(cloned->getMax(), 1.5, 1e-12);
+    EXPECT_NEAR(cloned->getMin(), 0.1, 1e-12);
+}
+
+TEST(SchedulerMessageTests, RoundTripsTargetsAndRejectsMalformedPayloads)
+{
+    using Payload = comms::SchedulerMessagePayload;
+    const Payload schedule({1.25, 4.0}, {0.75, -0.5});
+    for (auto type : {Payload::ADD_TARGETS,
+                      Payload::UPDATE_TARGETS,
+                      Payload::UPDATE_RESERVES,
+                      Payload::UPDATE_REGULATION_RESERVE,
+                      Payload::USE_RESERVE,
+                      Payload::UPDATE_REGULATION_TARGET}) {
+        const auto text = schedule.to_string(type, 0);
+        Payload decoded;
+        decoded.from_string(type, 0, text, 0);
+        EXPECT_EQ(decoded.m_time, schedule.m_time);
+        EXPECT_EQ(decoded.m_target, schedule.m_target);
+    }
+    Payload decoded;
+    const Payload startup({2.5}, {});
+    for (auto type : {Payload::STARTUP, Payload::SHUTDOWN}) {
+        decoded.from_string(type, 0, startup.to_string(type, 0), 0);
+        EXPECT_EQ(decoded.m_time, startup.m_time);
+        EXPECT_TRUE(decoded.m_target.empty());
+        EXPECT_THROW(Payload{}.to_string(type, 0), std::invalid_argument);
+    }
+    EXPECT_THROW(decoded.from_string(Payload::ADD_TARGETS, 0, "1@bad", 0), std::invalid_argument);
+    EXPECT_THROW(decoded.from_string(Payload::ADD_TARGETS, 0, "1@2 3", 0), std::invalid_argument);
+    EXPECT_THROW(decoded.from_string(Payload::ADD_TARGETS, 0, "1@2", 5), std::invalid_argument);
+    EXPECT_THROW(decoded.from_string(Payload::STARTUP, 0, "", 0), std::invalid_argument);
+    const Payload mismatched({1.0}, {});
+    EXPECT_THROW(mismatched.to_string(Payload::UPDATE_TARGETS, 0), std::invalid_argument);
+    EXPECT_TRUE(decoded.to_string(Payload::CLEAR_TARGETS, 0).empty());
+}
 
 TEST(IsocControllerTests, FrequencyStepsDeadbandAndOutputLimits)
 {

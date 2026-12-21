@@ -36,6 +36,7 @@
 #include "griddyn/simulation/Diagnostics.h"
 #include "utilities/MatrixDataSparse.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
@@ -1605,6 +1606,65 @@ TEST(AggregateLoadTests, PowerAndVoltageDerivativesIncludeConnectedChildren)
                 firstLoadRealPower,
                 1e-10);
     EXPECT_NEAR(aggregate.getReactivePower(inputs, emptyStateData, cLocalSolverMode), 0.1, 1e-10);
+}
+
+TEST(CompositeLoadTests, RemovedComponentsKeepAllocationAndReactiveBasesAligned)
+{
+    AcBus bus;
+    auto* load = new CompositeLoad("composition");
+    load->setLoad(0.9, 0.3);
+    load->set("component1", "zip");
+    load->set("component2", "zip");
+    load->set("component3", "zip");
+    ASSERT_EQ(load->componentCount(), 3U);
+    load->set("componentfraction1", 0.25);
+    load->set("fraction2", 0.1);
+    load->setComponentReactiveBase(2, 0.24);
+    load->remove(load->component(1));
+    ASSERT_EQ(load->componentCount(), 2U);
+    EXPECT_DOUBLE_EQ(load->get("fraction1"), 0.25);
+    EXPECT_DOUBLE_EQ(load->get("fraction2"), -1.0);
+    EXPECT_EQ(load->component(-1), nullptr);
+    EXPECT_EQ(load->component(2), nullptr);
+    EXPECT_THROW(load->set("component4", "zip"), InvalidParameterValue);
+    EXPECT_THROW(load->set("component3", "unknown load"), InvalidParameterValue);
+    EXPECT_THROW(load->set("fraction1", 1.1), InvalidParameterValue);
+    EXPECT_THROW(load->setComponentReactiveBase(2, 0.2), InvalidParameterValue);
+    bus.add(load);
+    load->pFlowInitializeA(0.0, 0);
+    load->pFlowInitializeB();
+    EXPECT_NEAR(load->component(0)->getRealPower(1.0), 0.225, 1e-12);
+    EXPECT_NEAR(load->component(1)->getRealPower(1.0), 0.675, 1e-12);
+    EXPECT_NEAR(load->getRealPower(), 0.9, 1e-12);
+    EXPECT_NEAR(load->getReactivePower(), 0.315, 1e-12);
+    EXPECT_THROW(load->set("fraction1", 0.5), InvalidParameterValue);
+    load->component(0)->disconnect();
+    const IOdata inputs{1.0, 0.0, 1.0};
+    EXPECT_NEAR(load->getRealPower(inputs, emptyStateData, cLocalSolverMode), 0.675, 1e-12);
+    EXPECT_NEAR(load->getReactivePower(inputs, emptyStateData, cLocalSolverMode), 0.24, 1e-12);
+    EXPECT_NEAR(load->getReactivePower(), 0.24, 1e-12);
+    load->disconnect();
+    EXPECT_DOUBLE_EQ(load->getRealPower(1.0), 0.0);
+    EXPECT_DOUBLE_EQ(load->getReactivePower(1.0), 0.0);
+    EXPECT_DOUBLE_EQ(load->getReactivePower(), 0.0);
+}
+
+TEST(CompositeLoadTests, RejectsUnbalancedAndMissingComponentFractions)
+{
+    for (const auto& fractions :
+         {std::array{0.6, 0.6, -1.0}, std::array{0.2, 0.3, -1.0}, std::array{0.5, 0.5, 0.1}}) {
+        AcBus bus;
+        auto* load = new CompositeLoad;
+        load->add(new ZipLoad);
+        load->add(new ZipLoad);
+        load->set("fraction1", fractions[0]);
+        load->set("fraction2", fractions[1]);
+        if (fractions[2] >= 0.0) {
+            load->set("fraction3", fractions[2]);
+        }
+        bus.add(load);
+        EXPECT_THROW(load->pFlowInitializeA(0.0, 0), InvalidParameterValue);
+    }
 }
 
 TEST_F(LoadTests, Simple3PhaseLoadTest)

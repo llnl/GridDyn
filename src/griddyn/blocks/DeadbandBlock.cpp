@@ -361,13 +361,13 @@ void DeadbandBlock::rootTest(const IOdata& inputs,
                         mTolerance;
                 } else {
                     roots[rootOffset] = std::min(mDeadbandLow - inputWithBias,
-                                                 inputWithBias - mDeadbandLow - mRampUpBand) +
+                                                 inputWithBias - mDeadbandLow + mRampUpBand) +
                         mTolerance;
                 }
                 break;
             case DeadbandState::RAMP_DOWN:
                 if (opFlags[DB_TRIGGER_HIGH]) {
-                    roots[rootOffset] = std::min(inputWithBias - mResetHigh - mRampDownBand,
+                    roots[rootOffset] = std::min(inputWithBias - mResetHigh + mRampDownBand,
                                                  mResetHigh - inputWithBias) +
                         mTolerance;
                 } else {

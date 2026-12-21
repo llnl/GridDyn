@@ -102,3 +102,38 @@ TEST(SaturationTests, StringTypeAndInverse)
     EXPECT_EQ(saturation.getType(), Saturation::SaturationType::CUTOFF_SCALED_QUADRATIC);
     EXPECT_NEAR(saturation.inv(saturation.compute(1.1)), 1.1, 1e-12);
 }
+
+TEST(SaturationTests, AlternativeCurvesFitReferencePointsAndInvert)
+{
+    using Type = Saturation::SaturationType;
+    for (const auto* name : {"quadratic", "scaled_quadratic", "exponential", "linear"}) {
+        SCOPED_TRACE(name);
+        Saturation saturation(name);
+        saturation.setParam(0.1, 0.3);
+        EXPECT_NEAR(saturation(1.0), 0.1, 1e-12);
+        EXPECT_NEAR(saturation.compute(1.2), 0.3, 1e-12);
+        saturation.setParam(2.0, 0.1, 3.0, 0.4);
+        EXPECT_NEAR(saturation.compute(2.0), 0.1, 1e-12);
+        EXPECT_NEAR(saturation.compute(3.0), 0.4, 1e-12);
+        constexpr double input = 2.5;
+        constexpr double step = 1e-6;
+        const auto evaluation = saturation.evaluate(input);
+        EXPECT_NEAR(saturation.inv(evaluation.value), input, 1e-12);
+        EXPECT_NEAR(evaluation.derivative,
+                    (saturation(input + step) - saturation(input - step)) / (2.0 * step),
+                    1e-8);
+        Saturation moved;
+        moved = std::move(saturation);
+        EXPECT_NEAR(moved(input), evaluation.value, 1e-12);
+        EXPECT_NEAR(moved.deriv(input), evaluation.derivative, 1e-12);
+        moved.setType(Type::NONE);
+        EXPECT_DOUBLE_EQ(moved(input), 0.0);
+        EXPECT_DOUBLE_EQ(moved.deriv(input), 0.0);
+        EXPECT_DOUBLE_EQ(moved.inv(1.0), 0.5);
+    }
+
+    Saturation quadratic(Type::QUADRATIC);
+    quadratic.setParam(-2.0, 0.1, -1.0, 0.4);
+    EXPECT_NEAR(quadratic(-2.0), 0.1, 1e-12);
+    EXPECT_NEAR(quadratic(-1.0), 0.4, 1e-12);
+}

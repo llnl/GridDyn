@@ -13,6 +13,9 @@
 #include "griddyn/controllers/Scheduler.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/generators/RenewableGenerator.h"
+#include "griddyn/links/AcLine.h"
+#include "griddyn/loads/ZipLoad.h"
+#include "griddyn/primary/AcBus.h"
 #include "griddyn/relays/Sensor.h"
 #include "griddyn/renewables/DistributedConverter.h"
 #include "griddyn/simulation/GridSimulation.h"
@@ -29,6 +32,85 @@
 using namespace griddyn;
 
 class AreaTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(AreaTopologyTests, MatchingObjectsFollowNestedAreaAndLocalIndices)
+{
+    GridArea original("original");
+    auto* region = new GridArea("region");
+    auto* district = new GridArea("district");
+    original.add(region);
+    region->add(district);
+    auto* mainBus = new AcBus("main");
+    auto* firstBus = new AcBus("first");
+    auto* secondBus = new AcBus("second");
+    original.add(mainBus);
+    district->add(firstBus);
+    district->add(secondBus);
+    auto* localLink = new AcLine(0.01, 0.1, "local");
+    localLink->updateBus(firstBus, 1);
+    localLink->updateBus(secondBus, 2);
+    district->add(localLink);
+    auto* mainLink = new AcLine(0.02, 0.2, "mainLink");
+    mainLink->updateBus(mainBus, 1);
+    mainLink->updateBus(firstBus, 2);
+    original.add(mainLink);
+
+    std::unique_ptr<CoreObject> clonedObject(original.clone());
+    auto* cloned = dynamic_cast<GridArea*>(clonedObject.get());
+    ASSERT_NE(cloned, nullptr);
+    auto* clonedRegion = cloned->getGridArea(0);
+    ASSERT_NE(clonedRegion, nullptr);
+    auto* clonedDistrict = clonedRegion->getGridArea(0);
+    ASSERT_NE(clonedDistrict, nullptr);
+    EXPECT_EQ(getMatchingGridArea(region, &original, cloned), clonedRegion);
+    EXPECT_EQ(getMatchingGridArea(district, &original, cloned), clonedDistrict);
+    EXPECT_EQ(getMatchingBus(mainBus, &original, cloned), cloned->getBus(0));
+    EXPECT_EQ(getMatchingBus(firstBus, &original, cloned), clonedDistrict->getBus(0));
+    EXPECT_EQ(getMatchingBus(secondBus, &original, cloned), clonedDistrict->getBus(1));
+    EXPECT_EQ(getMatchingLink(mainLink, &original, cloned), cloned->getLink(0));
+    EXPECT_EQ(getMatchingLink(localLink, &original, cloned), clonedDistrict->getLink(0));
+    EXPECT_EQ(clonedDistrict->getLink(0)->getBus(2), clonedDistrict->getBus(1));
+    EXPECT_EQ(cloned->getLink(0)->getBus(2), clonedDistrict->getBus(0));
+
+    GridArea unrelated;
+    AcBus detachedBus;
+    AcLine detachedLink;
+    EXPECT_EQ(getMatchingGridArea(&original, &original, cloned), nullptr);
+    EXPECT_EQ(getMatchingGridArea(district, &unrelated, cloned), nullptr);
+    EXPECT_EQ(getMatchingBus(&detachedBus, &original, cloned), nullptr);
+    EXPECT_EQ(getMatchingBus(firstBus, &unrelated, cloned), nullptr);
+    EXPECT_EQ(getMatchingLink(&detachedLink, &original, cloned), nullptr);
+    EXPECT_EQ(getMatchingLink(localLink, &unrelated, cloned), nullptr);
+
+    stringVec linkBusNames{"prefix"};
+    EXPECT_EQ(original.getLinkBus(linkBusNames, 1, 1), 2);
+    EXPECT_EQ(linkBusNames, (stringVec{"prefix", "first", "main"}));
+    EXPECT_EQ(original.getLinkBus(linkBusNames, 1, 2), 2);
+    EXPECT_EQ(linkBusNames, (stringVec{"prefix", "second", "first"}));
+    firstBus->setVoltageAngle(1.0, 0.05);
+    secondBus->setVoltageAngle(1.0, -0.07);
+    mainBus->setVoltageAngle(1.0, 0.1);
+    std::vector<double> angles{1.0};
+    EXPECT_EQ(original.getAngle(angles, nullptr, cLocalSolverMode, 1), 3);
+    EXPECT_EQ(angles, (std::vector<double>{1.0, 0.05, -0.07, 0.1}));
+
+    auto* load = new ZipLoad;
+    firstBus->add(load);
+    original.setAll("load", "p", 0.7);
+    EXPECT_DOUBLE_EQ(load->get("p"), 0.7);
+    district->setAll("bus", "voltage", 1.03);
+    EXPECT_DOUBLE_EQ(firstBus->getVoltage(), 1.03);
+    EXPECT_DOUBLE_EQ(secondBus->getVoltage(), 1.03);
+    district->setAll("link", "r", 0.04);
+    EXPECT_DOUBLE_EQ(localLink->get("r"), 0.04);
+    EXPECT_DOUBLE_EQ(mainLink->get("r"), 0.02);
+    EXPECT_EQ(district->find("second"), secondBus);
+    district->remove(localLink);
+    EXPECT_EQ(district->getLink(0), nullptr);
+    localLink->updateBus(nullptr, 1);
+    localLink->updateBus(nullptr, 2);
+    delete localLink;
+}
 
 TEST(CoreObjectExceptionTests, RetainsObjectContextAfterUnwinding)
 {

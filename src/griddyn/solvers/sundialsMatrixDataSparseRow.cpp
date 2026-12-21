@@ -57,9 +57,9 @@ MatrixElement<double> SundialsMatrixDataSparseRow::element(index_t n) const
 {
     MatrixElement<double> ret{};
     ret.col = static_cast<index_t>(SM_INDEXVALS_S(J)[n]);
-    auto res =
-        std::lower_bound(SM_INDEXPTRS_S(J), &(SM_INDEXPTRS_S(J)[rowLimit()]), static_cast<int>(n));
-    ret.row = static_cast<index_t>(*res - 1);
+    const auto* pointers = SM_INDEXPTRS_S(J);
+    const auto* row = std::upper_bound(pointers, pointers + rowLimit() + 1, n);
+    ret.row = static_cast<index_t>(row - pointers - 1);
     ret.data = SM_DATA_S(J)[n];
     return ret;
 }
@@ -72,23 +72,19 @@ void SundialsMatrixDataSparseRow::start()
 
 MatrixElement<double> SundialsMatrixDataSparseRow::next()
 {
+    while (cur >= SM_INDEXPTRS_S(J)[crow + 1]) {
+        ++crow;
+    }
     MatrixElement<double> ret{crow,
                               static_cast<index_t>(SM_INDEXVALS_S(J)[cur]),
                               SM_DATA_S(J)[cur]};
     ++cur;
-    if (static_cast<int>(cur) >= SM_INDEXPTRS_S(J)[crow + 1]) {
-        ++crow;
-        if (crow > rowLimit()) {
-            --cur;
-            --crow;
-        }
-    }
     return ret;
 }
 
 double SundialsMatrixDataSparseRow::at(index_t rowN, index_t colN) const
 {
-    if (static_cast<int>(rowN) > SM_ROWS_S(J)) {
+    if (rowN < 0 || rowN >= rowLimit() || colN < 0 || colN >= colLimit()) {
         return 0.0;
     }
     int sti = SM_INDEXPTRS_S(J)[rowN];

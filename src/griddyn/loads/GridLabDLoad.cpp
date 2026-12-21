@@ -417,7 +417,7 @@ void GridLabDLoad::preEx(const IOdata& inputs, const StateData& stateData, const
         }
     } else {
         if (cDetail == CouplingDetail::single) {
-            if ((voltage > Vprev + 0.5 * spread) || (voltage < Vprev - 0.5 * spread)) {
+            if ((voltage > Vprev + (0.5 * spread)) || (voltage < Vprev - (0.5 * spread))) {
                 runGridLabA(stateData.time, inputs);
             }
         } else if (cDetail == CouplingDetail::VDep) {
@@ -425,7 +425,7 @@ void GridLabDLoad::preEx(const IOdata& inputs, const StateData& stateData, const
                 run2GridLabA(stateData.time, inputs);
             }
         } else {
-            if ((voltage > Vprev + 1.5 * spread) || (voltage < Vprev - 1.5 * spread)) {
+            if ((voltage > Vprev + (1.5 * spread)) || (voltage < Vprev - (1.5 * spread))) {
                 run3GridLabA(stateData.time, inputs);
             }
         }
@@ -451,7 +451,7 @@ void GridLabDLoad::runGridLabA(CoreTime time, const IOdata& inputs)
     auto elapsedTime = time - m_lastCallTime;
     unsigned int tInt = 0;
     // get the right timer interval
-    if (elapsedTime > (timeOneSecond)) {
+    if (elapsedTime > timeOneSecond) {
         tInt = static_cast<int>(elapsedTime.seconds());
         m_lastCallTime += static_cast<double>(tInt);
     }
@@ -653,8 +653,8 @@ std::vector<double> GridLabDLoad::run2GridLabB(bool unbalancedAlert)
     std::vector<double> retP(4);
     retP[2] = (realPower2 - realPower1) / (voltage2 - voltage1);
     retP[3] = (reactivePower2 - reactivePower1) / (voltage2 - voltage1);
-    retP[0] = realPower1 - voltage1 * retP[2];
-    retP[1] = reactivePower1 - voltage1 * retP[3];
+    retP[0] = realPower1 - (voltage1 * retP[2]);
+    retP[1] = reactivePower1 - (voltage1 * retP[3]);
 
 #ifdef SGS_DEBUG
     std::cout << "SGS : GridLabDLoad::run2GridLabB P = " << retP[0] << " [1] = " << retP[1] << '\n';
@@ -832,17 +832,18 @@ Yq = LV[5];
         (std::abs(firstFitTerm - secondFitTerm) < 0.0001))  // we are pretty well linear here
     {
         retP[4] = 0;
-        retP[0] = realPower1 - voltage1 * (firstFitTerm + secondFitTerm) / 2;
+        retP[0] = realPower1 - (voltage1 * (firstFitTerm + secondFitTerm) / 2);
         retP[2] = (firstFitTerm + secondFitTerm) / 2.0;
     } else {
-        quadraticFitTerm = ((voltage2 - voltage1) * (realPower3 - realPower1) +
-                            (voltage1 - voltage3) * (realPower2 - realPower1)) /
-            ((voltage1 - voltage3) * (voltageSquared2 - voltageSquared1) +
-             (voltageSquared1 - voltageSquared3) * (voltage1 - voltage2));
-        secondFitTerm = (realPower2 - realPower1 + voltageSquared1 * quadraticFitTerm -
-                         voltageSquared2 * quadraticFitTerm) /
+        quadraticFitTerm = (((voltage2 - voltage1) * (realPower3 - realPower1)) +
+                            ((voltage1 - voltage3) * (realPower2 - realPower1))) /
+            (((voltage1 - voltage3) * (voltageSquared2 - voltageSquared1)) +
+             ((voltageSquared1 - voltageSquared3) * (voltage1 - voltage2)));
+        secondFitTerm = (realPower2 - realPower1 + (voltageSquared1 * quadraticFitTerm) -
+                         (voltageSquared2 * quadraticFitTerm)) /
             (voltage2 - voltage1);
-        firstFitTerm = realPower1 - voltage1 * secondFitTerm - voltageSquared1 * quadraticFitTerm;
+        firstFitTerm =
+            realPower1 - (voltage1 * secondFitTerm) - (voltageSquared1 * quadraticFitTerm);
 
         retP[0] = firstFitTerm;
         retP[2] = secondFitTerm;
@@ -854,19 +855,19 @@ Yq = LV[5];
     if ((opFlags[LINEARIZE_TRIPLE]) ||
         (std::abs(firstFitTerm - secondFitTerm) < 0.0001))  // we are pretty well linear here
     {
-        retP[1] = reactivePower1 - voltage1 * (firstFitTerm + secondFitTerm) / 2;
+        retP[1] = reactivePower1 - (voltage1 * (firstFitTerm + secondFitTerm) / 2);
         retP[3] = (firstFitTerm + secondFitTerm) / 2.0;
         retP[5] = 0;
     } else {
-        quadraticFitTerm = ((voltage2 - voltage1) * (reactivePower3 - reactivePower1) +
-                            (voltage1 - voltage3) * (reactivePower2 - reactivePower1)) /
-            ((voltage1 - voltage3) * (voltageSquared2 - voltageSquared1) +
-             (voltageSquared1 - voltageSquared3) * (voltage1 - voltage2));
-        secondFitTerm = (reactivePower2 - reactivePower1 + voltageSquared1 * quadraticFitTerm -
-                         voltageSquared2 * quadraticFitTerm) /
+        quadraticFitTerm = (((voltage2 - voltage1) * (reactivePower3 - reactivePower1)) +
+                            ((voltage1 - voltage3) * (reactivePower2 - reactivePower1))) /
+            (((voltage1 - voltage3) * (voltageSquared2 - voltageSquared1)) +
+             ((voltageSquared1 - voltageSquared3) * (voltage1 - voltage2)));
+        secondFitTerm = (reactivePower2 - reactivePower1 + (voltageSquared1 * quadraticFitTerm) -
+                         (voltageSquared2 * quadraticFitTerm)) /
             (voltage2 - voltage1);
         firstFitTerm =
-            reactivePower1 - voltage1 * secondFitTerm - voltageSquared1 * quadraticFitTerm;
+            reactivePower1 - (voltage1 * secondFitTerm) - (voltageSquared1 * quadraticFitTerm);
 
         retP[1] = firstFitTerm;
         retP[3] = secondFitTerm;
@@ -1016,7 +1017,7 @@ void GridLabDLoad::rootTest(const IOdata& inputs,
 {
     const int rootOffset = offsets.getRootOffset(sMode);
     const double voltage = inputs[VOLTAGE_IN_LOCATION];
-    roots[rootOffset] = spread * triggerBound - std::abs(voltage - Vprev);
+    roots[rootOffset] = (spread * triggerBound) - std::abs(voltage - Vprev);
 
     // printf("time=%f root =%12.10f\n", time,roots[rootOffset]);
 }

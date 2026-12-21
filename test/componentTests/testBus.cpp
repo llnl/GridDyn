@@ -209,6 +209,7 @@ TEST(AcBusConvergenceTests, LocalAndSolverStateCorrectionsReducePowerMismatch)
     auto* slack = new AcBus("slack");
     auto* demand = new ConvergenceProbe("demand");
     slack->set("type", "slk");
+    slack->setVoltageAngle(1.0, 0.0);
     slack->add(new Generator);
     demand->add(new ZipLoad(0.5, 0.2));
     simulation.add(slack);
@@ -217,8 +218,11 @@ TEST(AcBusConvergenceTests, LocalAndSolverStateCorrectionsReducePowerMismatch)
     line->updateBus(slack, 1);
     line->updateBus(demand, 2);
     simulation.add(line);
-    simulation.pFlowInitialize();
-    auto state = simulation.getState(cPflowSolverMode);
+    ASSERT_EQ(simulation.pFlowInitialize(), FUNCTION_EXECUTION_SUCCESS);
+    const auto stateCount = simulation.stateSize(cPflowSolverMode);
+    ASSERT_GT(stateCount, 0);
+    std::vector<double> state(stateCount, 0.0);
+    simulation.guessState(0.0, state.data(), nullptr, cPflowSolverMode);
     const auto voltage = demand->getOutputLoc(cPflowSolverMode, VOLTAGE_IN_LOCATION);
     const auto angle = demand->getOutputLoc(cPflowSolverMode, ANGLE_IN_LOCATION);
     ASSERT_NE(voltage, kNullLocation);
@@ -226,10 +230,11 @@ TEST(AcBusConvergenceTests, LocalAndSolverStateCorrectionsReducePowerMismatch)
     ASSERT_LT(voltage, std::ssize(state));
     ASSERT_LT(angle, std::ssize(state));
     StateData data(0.0, state.data());
+    EXPECT_DOUBLE_EQ(slack->getVoltage(data, cPflowSolverMode), 1.0);
+    EXPECT_DOUBLE_EQ(slack->getAngle(data, cPflowSolverMode), 0.0);
     for (auto mode : {ConvergeMode::SINGLE_ITERATION,
                       ConvergeMode::LOCAL_ITERATION,
-                      ConvergeMode::FORCE_STRONG_ITERATION,
-                      ConvergeMode::HIGH_ERROR_ONLY}) {
+                      ConvergeMode::FORCE_STRONG_ITERATION}) {
         SCOPED_TRACE(static_cast<int>(mode));
         state[voltage] = 0.9;
         state[angle] = 0.15;
@@ -240,6 +245,18 @@ TEST(AcBusConvergenceTests, LocalAndSolverStateCorrectionsReducePowerMismatch)
         EXPECT_TRUE(std::isfinite(state[voltage]));
         EXPECT_GT(state[voltage], 0.0);
     }
+
+    // Exercise the high-error voltage correction with an initially high voltage.
+    state[voltage] = 1.2;
+    state[angle] = -0.05;
+    const double highInitialError = demand->computeError(data, cPflowSolverMode);
+    ASSERT_GT(highInitialError, 2.0);
+    demand->converge(
+        0.0, state.data(), nullptr, cPflowSolverMode, ConvergeMode::HIGH_ERROR_ONLY, 1e-8);
+    EXPECT_LT(demand->computeError(data, cPflowSolverMode), highInitialError);
+    EXPECT_TRUE(std::isfinite(state[voltage]));
+    EXPECT_GT(state[voltage], 0.0);
+
     state[voltage] = 0.5;
     state[angle] = -0.05;
     demand->converge(

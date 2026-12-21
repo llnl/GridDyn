@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <list>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -211,9 +212,9 @@ void Scheduler::updateA(CoreTime time)
 
 double Scheduler::predict(CoreTime time)
 {
-    for (auto target = pTarget.rbegin(); target != pTarget.rend(); ++target) {
-        if (target->time <= time) {
-            return std::clamp(target->target, pMin, pMax);
+    for (const auto& target : std::views::reverse(pTarget)) {
+        if (target.time <= time) {
+            return std::clamp(target.target, pMin, pMax);
         }
     }
     return m_output;

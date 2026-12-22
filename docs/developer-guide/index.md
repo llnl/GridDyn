@@ -75,6 +75,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [ACTIVSg25k dynamic model audit](activsg25k-dynamics-audit.md)
 - [GenModel8 review](genmodel8-review.md)
 - [IDA initial-condition diagnostics](ida-initial-condition-diagnostics.md)
+- [Model consistency review (December 2026)](model-review-2026-12.md)
 - [Partitioned solver performance benchmark](partitioned-solver-performance-benchmark.md)
 - [Power-flow validation follow-ups](powerflow-validation-followups.md)
 

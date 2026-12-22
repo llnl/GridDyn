@@ -58,7 +58,15 @@ class GovernorIeeeSimple: public Governor {
                              const IOdata& inputs,
                              const std::vector<int>& rootMask,
                              const SolverMode& sMode) override;
-    // virtual void setTime(CoreTime time){prevTime=time;};
+
+  protected:
+    /** Return the valve (power) rate before rate and position limits are applied.
+     * @param[in] inputs Governor inputs.
+     * @param[in] diffState Differential states with the valve state first.
+     */
+    virtual double valveDemandRate(const IOdata& inputs, const double diffState[]) const;
+    /** Recompute any algebraic outputs from the local states after an explicit step. */
+    virtual void updateExplicitOutputs() {}
 };
 
 }  // namespace griddyn::governors

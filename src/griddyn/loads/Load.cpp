@@ -15,6 +15,7 @@
 #include <cmath>
 #include <complex>
 #include <iostream>
+#include <numbers>
 #include <string>
 
 namespace griddyn {
@@ -247,6 +248,14 @@ void GridLoad::checkFaultChange()
 {
     if ((opFlags[POWERFLOW_INITIALIZED]) && (bus->getVoltage() < 0.05)) {
         alert(this, POTENTIAL_FAULT_CHANGE);
+    }
+}
+
+void GridLoad::useDefaultLatchUpdatePeriod()
+{
+    if ((updatePeriod == maxTime) && (systemBaseFrequency > 0.0)) {
+        // systemBaseFrequency is in rad/s, so half of one cycle is pi / omega seconds.
+        updatePeriod = std::numbers::pi / systemBaseFrequency;
     }
 }
 

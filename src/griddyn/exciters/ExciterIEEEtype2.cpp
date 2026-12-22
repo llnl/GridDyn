@@ -194,7 +194,7 @@ void ExciterIEEEtype2::rootTest(const IOdata& inputs,
                                 double roots[],
                                 const SolverMode& sMode)
 {
-    const auto offset = offsets.getAlgOffset(sMode);
+    const auto offset = offsets.getDiffOffset(sMode);
     const int rootOffset = offsets.getRootOffset(sMode);
     const double* exciterState = stateData.state + offset;
 

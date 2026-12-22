@@ -14,6 +14,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Bus models](bus-models.md)
 - [Model parameters and declarations](model-parameters.md)
 - [Composite load framework](composite-load-framework.md)
+- [Load protection latch updates](load-protection-latch-updates.md)
 - [Control signal routing](control-signal-routing.md)
 - [Shared controller signal math](signal-math.md)
 - [Renewable generator architecture](renewable-generator-architecture-refinement.md)

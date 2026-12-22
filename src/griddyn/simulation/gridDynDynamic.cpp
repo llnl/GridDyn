@@ -1008,6 +1008,15 @@ bool GridDynSimulation::dynamicCheckAndReset(const SolverMode& sMode, ChangeCode
 int GridDynSimulation::generateDaeDynamicInitialConditions(const SolverMode& sMode)
 {
     auto dynData = getSolverInterface(sMode);
+    // Copy a solved initial condition back to the components. A later run() call seeds its
+    // initial-condition solve from component values, and stale pre-event voltages there can put
+    // the Newton solve on the wrong branch.
+    const auto publishSolvedState = [this, &dynData, &sMode](int result) {
+        if (result == FUNCTION_EXECUTION_SUCCESS) {
+            setState(currentTime, dynData->stateData(), dynData->derivData(), sMode);
+        }
+        return result;
+    };
     int retval = FUNCTION_EXECUTION_FAILURE;
     // check and deal with voltage Reset
     if (opFlags[RESET_VOLTAGE_FLAG]) {
@@ -1018,7 +1027,7 @@ int GridDynSimulation::generateDaeDynamicInitialConditions(const SolverMode& sMo
             if (retval == FUNCTION_EXECUTION_SUCCESS) {
                 retval = checkAlgebraicRoots(dynData);
                 if (retval == FUNCTION_EXECUTION_SUCCESS) {
-                    return retval;
+                    return publishSolvedState(retval);
                 }
             }
         }
@@ -1085,7 +1094,7 @@ int GridDynSimulation::generateDaeDynamicInitialConditions(const SolverMode& sMo
             if (retval == FUNCTION_EXECUTION_SUCCESS) {
                 retval = checkAlgebraicRoots(dynData);
                 if (retval == FUNCTION_EXECUTION_SUCCESS) {
-                    return retval;
+                    return publishSolvedState(retval);
                 }
             }
         }
@@ -1094,7 +1103,7 @@ int GridDynSimulation::generateDaeDynamicInitialConditions(const SolverMode& sMo
     if ((consolePrintLevel >= PrintLevel::TRACE) || (logPrintLevel >= PrintLevel::TRACE)) {
         dynData->logSolverStats(PrintLevel::TRACE, true);
     }
-    return retval;
+    return publishSolvedState(retval);
 }
 
 int GridDynSimulation::generatePartitionedDynamicInitialConditions(const SolverMode& sModeAlg,

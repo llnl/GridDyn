@@ -183,6 +183,19 @@ void ElectronicLoad::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
     validateTripParameters();
     GridLoad::dynObjectInitializeA(time0, flags);
     minimumVoltage = std::max(voltageTripComplete, (bus == nullptr) ? 1.0 : bus->getVoltage());
+    // With Frcel == 1 the minimum-voltage hold has no effect on the trip characteristic.
+    if (recoveryFraction < 1.0) {
+        useDefaultLatchUpdatePeriod();
+    }
+}
+
+void ElectronicLoad::updateMinimumVoltage(double voltage)
+{
+    // Lowering the hold while V <= Vmin leaves tripFactor unchanged, so a sampled update keeps
+    // the solver residual continuous at the current point.
+    if (std::isfinite(voltage)) {
+        minimumVoltage = std::max(voltageTripComplete, std::min(minimumVoltage, voltage));
+    }
 }
 
 void ElectronicLoad::timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode)
@@ -195,8 +208,14 @@ void ElectronicLoad::timestep(CoreTime time, const IOdata& inputs, const SolverM
     if (inputs.empty() && bus != nullptr) {
         voltage = bus->getVoltage();
     }
-    if (std::isfinite(voltage)) {
-        minimumVoltage = std::max(voltageTripComplete, std::min(minimumVoltage, voltage));
+    updateMinimumVoltage(voltage);
+}
+
+void ElectronicLoad::updateA(CoreTime time)
+{
+    GridLoad::updateA(time);
+    if (isConnected() && (bus != nullptr)) {
+        updateMinimumVoltage(bus->getVoltage());
     }
 }
 

@@ -48,6 +48,12 @@ class MotorDLoad: public GridLoad {
                      const std::vector<int>& rootMask,
                      const SolverMode& sMode) override;
     void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
+    /** Sample the protection voltage into the contactor and inverse-time stall latches.
+    @details Updates are armed at a half-cycle period by default when contactor protection or
+    the inverse-time stall (Tstall < 0) is configured. The contactor uses a continuous play
+    operator, so a sampled update never changes the residual at the current point. A completed
+    inverse-time stall is held pending and applied through a root so the solver resets.*/
+    void updateA(CoreTime time) override;
     void residual(const IOdata& inputs,
                   const StateData& stateData,
                   double resid[],
@@ -91,6 +97,10 @@ class MotorDLoad: public GridLoad {
     bool isUndervoltageTripped() const { return undervoltageTripped; }
     /// Return the voltage at the stall characteristic breakpoint.
     double stallBreakVoltage() const { return stallBreak; }
+    /// Return the held contactor online fraction from the most recent latch update.
+    double contactorHeldFraction() const { return contactorFraction; }
+    /// Report whether a completed inverse-time stall is waiting for its root to apply it.
+    bool isInverseTimeStallPending() const { return inverseStallPending; }
 
     /** CMPLDW run-state equations, in per unit on the Motor D MVA base. */
     static MotorDPower characteristicPower(double activePowerBase,
@@ -126,7 +136,8 @@ class MotorDLoad: public GridLoad {
     MotorDPower modelPower(double voltage,
                            double frequency,
                            double thermalFractionA,
-                           double thermalFractionB) const;
+                           double thermalFractionB,
+                           double contactorOnlineFraction) const;
     /// Evaluate the thermally available motor fraction.
     double thermalFraction(double temperature) const;
     /// Compute the thermal heating rate for running or stalled operation.
@@ -147,8 +158,20 @@ class MotorDLoad: public GridLoad {
     double memberStateValue(index_t index) const;
     /// Update contactor status using the measured voltage.
     void updateContactor(double voltage);
-    /// Update the inverse-time stall protection using time and voltage.
-    void updateInverseTimeStall(CoreTime time, double voltage);
+    /** Evaluate the contactor online fraction at a measured voltage.
+    @details Play-operator hysteresis: the held fraction clamped between the reconnect curve
+    (Vc2on..Vc1on) and the drop-out curve (Vc2off..Vc1off).*/
+    double contactorFractionAt(double voltage) const;
+    /// Return the derivative of contactorFractionAt with respect to the measured voltage.
+    double contactorFractionDerivative(double voltage) const;
+    /// Return the protection voltage from stored model and bus values.
+    double storedMeasuredVoltage(double terminalVoltage) const;
+    /** Update the inverse-time stall protection using time and voltage.
+    @param applyStall apply a completed stall immediately (explicit stepping); otherwise hold it
+    pending until rootTrigger applies it.*/
+    void updateInverseTimeStall(CoreTime time, double voltage, bool applyStall);
+    /// Set the stall flags for a completed inverse-time stall.
+    void applyInverseTimeStall();
 
   private:
     double loadFactor = 0.85;  //!< LFm: load MW / motor MVA rating
@@ -190,8 +213,8 @@ class MotorDLoad: public GridLoad {
     CoreTime tripStart1 = timeZero;
     CoreTime tripStart2 = timeZero;
     double contactorFraction = 1.0;
-    double previousContactorVoltage = 1.0;
     bool inverseTimeActive = false;
+    bool inverseStallPending = false;
     CoreTime inverseTimeStart = timeZero;
     double inverseTimeCycles = 0.0;
     double inverseTimeAccumulation = 0.0;

@@ -158,19 +158,6 @@ void ExciterIEEEtype1::residual(const IOdata& inputs,
     }
 }
 
-void ExciterIEEEtype1::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
-{
-    derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
-    const double timeStep = time - prevTime;  // convert from a CoreTime
-    m_state[0] += timeStep * m_dstate_dt[0];
-    m_state[1] += timeStep * m_dstate_dt[1];
-    m_state[2] += timeStep * m_dstate_dt[2];
-    if (Tr > 0.0) {
-        m_state[3] += timeStep * m_dstate_dt[3];
-    }
-    prevTime = time;
-}
-
 void ExciterIEEEtype1::derivative(const IOdata& inputs,
                                   const StateData& stateData,
                                   double deriv[],

@@ -172,14 +172,19 @@ void GovernorSteamTCSR::derivative(const IOdata& inputs,
     const auto* state = locations.diffStateLoc;
     auto* dst = locations.destDiffLoc;
     const double speedDeviation = inputs[govOmegaInLocation] - Wref;
-    const double unrestrictedRate = (effectivePowerSetpoint(inputs) - state[valveState] -
-                                     (K * state[filterState]) - ((K * T2 * speedDeviation) / T1)) /
-        T3;
-    dst[valveState] = opFlags[POWER_LIMITED] ? 0.0 : std::clamp(unrestrictedRate, Pdown, Pup);
+    dst[valveState] =
+        opFlags[POWER_LIMITED] ? 0.0 : std::clamp(valveDemandRate(inputs, state), Pdown, Pup);
     dst[filterState] = (-state[filterState] + ((1.0 - (T2 / T1)) * speedDeviation)) / T1;
     dst[chestState] = (state[valveState] - state[chestState]) / Tch;
     dst[reheatState] = (state[chestState] - state[reheatState]) / Trh;
     dst[crossoverState] = (state[reheatState] - state[crossoverState]) / Tco;
+}
+
+void GovernorSteamTCSR::updateExplicitOutputs()
+{
+    const auto* state = m_state.data() + offsets.getDiffOffset(cLocalSolverMode);
+    m_state[offsets.getAlgOffset(cLocalSolverMode) + outputState] = (Fch * state[chestState]) +
+        (Fip * state[reheatState]) + (Flp * state[crossoverState]);
 }
 
 void GovernorSteamTCSR::jacobianElements(const IOdata& inputs,
@@ -205,10 +210,7 @@ void GovernorSteamTCSR::jacobianElements(const IOdata& inputs,
         return;
     }
     const auto* state = locations.diffStateLoc;
-    const double speedDeviation = inputs[govOmegaInLocation] - Wref;
-    const double unrestrictedRate = (effectivePowerSetpoint(inputs) - state[valveState] -
-                                     (K * state[filterState]) - ((K * T2 * speedDeviation) / T1)) /
-        T3;
+    const double unrestrictedRate = valveDemandRate(inputs, state);
     const bool rateLimited =
         opFlags[POWER_LIMITED] || (unrestrictedRate <= Pdown) || (unrestrictedRate >= Pup);
     matrixData.assign(diff + valveState,

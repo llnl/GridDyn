@@ -91,6 +91,7 @@ bool compareEventAdapters(const std::shared_ptr<EventAdapter>& e1,
                           const std::shared_ptr<EventAdapter>& e2);
 
 // TODO(pt): try to merge this adapter with the shared_ptr one
+/// Adapt a concrete event interface to the queue's event adapter interface.
 template<class Y>
 class EventTypeAdapter: public EventAdapter {
     static_assert(std::is_base_of<EventInterface, Y>::value,
@@ -101,6 +102,7 @@ class EventTypeAdapter: public EventAdapter {
 
   public:
     EventTypeAdapter() = default;
+    /// Wrap the event and derive its scheduling mode and next trigger time.
     explicit EventTypeAdapter(Y* ge): m_eventObj(ge)
     {
         m_nextTime = ge->nextTriggerTime();
@@ -173,6 +175,7 @@ class EventTypeAdapter: public EventAdapter {
     virtual int eventCode() const override { return m_eventObj->eventCode(); }
 };
 
+/// Adapter retaining shared ownership of an event interface.
 template<class Y>
 class EventTypeAdapter<std::shared_ptr<Y>>: public EventAdapter {
     static_assert(std::is_base_of<EventInterface, Y>::value,
@@ -183,6 +186,7 @@ class EventTypeAdapter<std::shared_ptr<Y>>: public EventAdapter {
 
   public:
     EventTypeAdapter() = default;
+    /// Wrap a shared event object and initialize its execution timing.
     explicit EventTypeAdapter(std::shared_ptr<Y> ge): m_eventObj(std::move(ge))
     {
         m_nextTime = m_eventObj->nextTriggerTime();
@@ -259,6 +263,7 @@ class EventTypeAdapter<std::shared_ptr<Y>>: public EventAdapter {
 
 class CoreObject;
 
+/// Adapt a CoreObject with periodic update behavior to the event queue.
 template<>
 class EventTypeAdapter<CoreObject>: public EventAdapter {
   private:
@@ -267,6 +272,7 @@ class EventTypeAdapter<CoreObject>: public EventAdapter {
 
   public:
     EventTypeAdapter() = default;
+    /// Wrap the CoreObject and initialize its update time.
     explicit EventTypeAdapter(CoreObject* gco): targetObject(gco)
     {
         m_nextTime = targetObject->getNextUpdateTime();
@@ -325,12 +331,14 @@ class EventTypeAdapter<CoreObject>: public EventAdapter {
 
     virtual int eventCode() const override { return evCode_; }
 
+    /// Return the object associated with the adapter.
     CoreObject* getTarget() const { return targetObject; }
 };
 /** eventAdapter with a custom function call
  */
 class FunctionEventAdapter: public EventAdapter {
   public:
+    /// Callable returning the type of model-state change produced by an event.
     using ccode_function_t = std::function<ChangeCode()>;
 
   private:

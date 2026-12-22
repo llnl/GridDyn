@@ -13,6 +13,7 @@ namespace griddyn::exciters {
 /** IEEE ST3 exciter: compound rectifier source and a single field-voltage regulator. */
 class ExciterEXST3 final: public detail::ExciterBlockDynamics<3> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXST3(const std::string& name = "exciterEXST3_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

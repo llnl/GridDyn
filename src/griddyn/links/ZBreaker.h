@@ -21,6 +21,7 @@ class ZBreaker: public Link {
   public:
     const ModelDescription& getModelDescription() const override;
     using Link::set;
+    /// Construct a zero-impedance breaker link.
     ZBreaker(const std::string& objName = "zbreaker_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     // parameter set functions
@@ -48,6 +49,7 @@ class ZBreaker: public Link {
                          id_type_t fixedTerminal = 0,
                          units::unit = units::defunit) override;
 
+    /// Update the bus merge state to reflect the breaker's connection status.
     virtual void coordinateMergeStatus();
 
   protected:

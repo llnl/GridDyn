@@ -15,12 +15,16 @@
 #include <vector>
 
 namespace griddyn {
-inline constexpr int govOmegaInLocation = 0;
-inline constexpr int govpSetInLocation = 1;
-inline constexpr int govElectricalPowerInLocation = 2;
-/** @brief class defining the interface for a governor
- the governor class is a really basic governor it includes two time constants
-and takes as input the frequency and power setting*/
+inline constexpr int govOmegaInLocation = 0;  //!< Input slot for machine speed.
+inline constexpr int govpSetInLocation = 1;  //!< Input slot for the mechanical power reference.
+inline constexpr int govElectricalPowerInLocation =
+    2;  //!< Input slot for the electrical power feedback.
+/** @brief Base interface and basic implementation for turbine governor models.
+ *
+ * The basic governor accepts frequency and mechanical power reference signals and uses two time
+ * constants.
+ * @ingroup gd_dynamics
+ */
 class Governor: public GridSubModel {
   public:
     /** @brief flags for governor control*/
@@ -76,6 +80,7 @@ class Governor: public GridSubModel {
      * its model-specific initialization error.
      */
     bool adjustInitialUpperLimit(double initialValue, std::string_view limitName);
+    /// Return the supplied power reference including any initialization overdrive.
     double effectivePowerSetpoint(const IOdata& inputs) const;
     /** Resolve legacy valve-limit names for models that use the shared governor limits. */
     static std::string_view canonicalValveLimitName(std::string_view param);

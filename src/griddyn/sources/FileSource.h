@@ -32,6 +32,7 @@ class FileSource: public RampSource {
     index_t m_column = 0;  //!< the column of the file to use
     // 4 byte structure hole here
   public:
+    /// Construct the source using a file and a selected data column.
     FileSource(const std::string& fileName = "", int column = 0);
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -40,6 +41,7 @@ class FileSource: public RampSource {
     virtual void
         set(std::string_view param, double val, units::unit unitType = units::defunit) override;
 
+    /// Set the input file and data column, returning the load status.
     int setFile(const std::string& fileName, index_t column);
     virtual void pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
 

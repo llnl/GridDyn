@@ -19,21 +19,22 @@ namespace griddyn {
 class StateData;
 class SolverMode;
 
-// Keep route-local Jacobian markers outside ordinary solver locations.
+/// Upper bound used to allocate route-local pseudo columns for derivative translation.
 inline constexpr index_t kControlSignalPseudoLocationBase = kInvalidLocation / 2;
 
 /** One contribution to the derivative of a routed controller signal. */
 struct ControlSignalDerivative {
-    index_t location;
-    double value;
+    index_t location;  //!< Solver location of the variable contributing to the derivative.
+    double value;  //!< Partial derivative with respect to that variable.
 };
 
 /** Current values and optional location/chain-rule data for one host evaluation. */
 struct ControlSignalContext {
-    const IOdata& hostInputs;
-    const IOlocs* hostInputLocs;
-    const StateData& stateData;
-    const SolverMode& solverMode;
+    const IOdata& hostInputs;  //!< Current values in the host model's input frame.
+    const IOlocs* hostInputLocs;  //!< Optional solver locations for the host inputs.
+    const StateData& stateData;  //!< State and derivative data for the current solve evaluation.
+    const SolverMode& solverMode;  //!< Mode determining how the solver states are indexed.
+    /// Optional sparse chain-rule terms for each host input.
     const std::vector<std::vector<ControlSignalDerivative>>* hostInputDerivatives = nullptr;
 };
 
@@ -43,16 +44,18 @@ struct ControlSignalContext {
  * previously sampled value would break implicit controller feedback.
  */
 struct ControlSignalRoute {
+    /// Callable that evaluates a source signal from current solver data.
     using ValueReader = std::function<double(const ControlSignalContext&)>;
+    /// Callable that appends the source signal's derivatives to an output vector.
     using DerivativeReader =
         std::function<void(const ControlSignalContext&, std::vector<ControlSignalDerivative>&)>;
 
-    index_t inputIndex = 0;
-    ValueReader value;
-    DerivativeReader derivatives;
-    double gain = 1.0;
-    double offset = 0.0;
-    std::string sourceName;
+    index_t inputIndex = 0;  //!< Index of the destination input in the controller.
+    ValueReader value;  //!< Callback for reading the current source value.
+    DerivativeReader derivatives;  //!< Callback for obtaining sparse source derivatives.
+    double gain = 1.0;  //!< Scale factor applied to the source signal and its derivatives.
+    double offset = 0.0;  //!< Constant added after scaling the source signal.
+    std::string sourceName;  //!< Name identifying the configured source.
 };
 
 /**
@@ -61,10 +64,15 @@ struct ControlSignalRoute {
  * scaled connections use local pseudo columns that are expanded by assign().
  */
 struct ControlSignalInputLocations {
-    IOlocs locations;
-    std::vector<std::vector<ControlSignalDerivative>> derivatives;
+    IOlocs locations;  //!< Input locations passed to the submodel, including any route-local pseudo
+                       //!< columns.
+    std::vector<std::vector<ControlSignalDerivative>>
+        derivatives;  //!< Sparse chain-rule terms for translated input columns, indexed by model
+                      //!< input.
+    /// Check whether any input requires translation from a local column to solver locations.
     bool needsTranslation() const { return translated; }
 
+    /// Append a derivative contribution, expanding any local pseudo column by the chain rule.
     void appendExpanded(index_t column,
                         double value,
                         std::vector<ControlSignalDerivative>& terms) const
@@ -84,6 +92,7 @@ struct ControlSignalInputLocations {
         terms.push_back({column, value});
     }
 
+    /// Assemble a contribution into the solver Jacobian, expanding local input columns when needed.
     void assign(MatrixData<double>& matrix, index_t row, index_t column, double value) const
     {
         if (needsTranslation() && std::cmp_greater_equal(column, 0) &&
@@ -110,11 +119,13 @@ struct ControlSignalInputLocations {
 /** Reusable, resolved routing and linear signal math for a submodel's inputs. */
 class ControlSignalRouting {
   public:
+    /// Remove all configured routes and reset the destination input count.
     void clear()
     {
         routes.clear();
         routeInputCount = 0;
     }
+    /// Add a resolved source route, rejecting duplicate or invalid destination indices.
     void add(ControlSignalRoute route)
     {
         if (std::cmp_less(route.inputIndex, 0) ||
@@ -129,7 +140,9 @@ class ControlSignalRouting {
         routeInputCount = std::max(routeInputCount, static_cast<std::size_t>(route.inputIndex) + 1);
         routes.push_back(std::move(route));
     }
+    /// Check whether the routing contains any bindings.
     bool empty() const { return routes.empty(); }
+    /// Return the registered input routes.
     const std::vector<ControlSignalRoute>& bindings() const { return routes; }
 
     /** Bind a model input to one slot in a host's current signal frame. */
@@ -169,6 +182,7 @@ class ControlSignalRouting {
         add(std::move(route));
     }
 
+    /// Evaluate each route using the current state, returning kNullVal for unavailable inputs.
     IOdata values(const ControlSignalContext& context) const
     {
         IOdata result(routeInputCount, kNullVal);
@@ -193,6 +207,7 @@ class ControlSignalRouting {
         }
     }
 
+    /// Build the solver location map and sparse chain-rule terms for the current evaluation.
     ControlSignalInputLocations inputLocations(const ControlSignalContext& context) const
     {
         ControlSignalInputLocations result;

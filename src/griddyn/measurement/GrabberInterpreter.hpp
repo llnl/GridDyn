@@ -50,6 +50,7 @@ class GrabberInterpreter {
     std::function<Grabber(std::string_view, CoreObject*)> mCreateGrabber;
 
   public:
+    /// Construct an interpreter with the factory used to resolve individual measurement fields.
     explicit GrabberInterpreter(std::function<Grabber(std::string_view, CoreObject*)> factory):
         mCreateGrabber(std::move(factory))
     {
@@ -57,6 +58,7 @@ class GrabberInterpreter {
 
     // Recursive descent follows the nesting and precedence of the expression.
     // NOLINTNEXTLINE(misc-no-recursion)
+    /// Interpret a measurement expression against the supplied model object.
     Grabber interpretGrabberBlock(std::string_view command, CoreObject* obj)
     {
         command = trim(command);

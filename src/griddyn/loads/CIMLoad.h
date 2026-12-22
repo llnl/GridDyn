@@ -70,6 +70,7 @@ namespace griddyn::loads {
 class CIM5: public MotorLoad5 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit CIM5(const std::string& objName = "cim5_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using MotorLoad5::set;
@@ -79,6 +80,7 @@ class CIM5: public MotorLoad5 {
     double mechPower(double slip) const override;
     double dmechds(double slip) const override;
     double saturationFactor(double erpp, double empp) const override;
+    /// Compute the CIM5 saturation multiplier derivatives.
     void saturationFactorDerivatives(double erpp,
                                      double empp,
                                      double& derivativeErpp,
@@ -126,6 +128,7 @@ class CIM5: public MotorLoad5 {
 class CIM6: public MotorLoad5 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit CIM6(const std::string& objName = "cim6_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using MotorLoad5::set;
@@ -135,6 +138,7 @@ class CIM6: public MotorLoad5 {
     double mechPower(double slip) const override;
     double dmechds(double slip) const override;
     double saturationFactor(double erpp, double empp) const override;
+    /// Compute the CIM6 saturation multiplier derivatives.
     void saturationFactorDerivatives(double erpp,
                                      double empp,
                                      double& derivativeErpp,

@@ -35,6 +35,7 @@ class GovernorSteamNR: public GovernorIeeeSimple {
   protected:
     model_parameter Tch = 0.0;  //!< [s] steam-chest time constant
   public:
+    /// Construct a governor model with the supplied object name.
     GovernorSteamNR(const std::string& objName = "govSteamNR_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual ~GovernorSteamNR();

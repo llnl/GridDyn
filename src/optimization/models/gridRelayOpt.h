@@ -18,16 +18,20 @@ class GridBusOpt;
 
 class Relay;
 
+/// Optimization wrapper for a network relay.
 class GridRelayOpt: public GridOptObject {
   public:
     const ModelDescription& getModelDescription() const override;
     using GridOptObject::set;
 
   protected:
+    /// Underlying simulation relay.
     Relay* relay = nullptr;
 
   public:
+    /// Construct an optimization object with the supplied object name.
     GridRelayOpt(const std::string& objName = "");
+    /// Construct the optimization wrapper for the supplied network object and name.
     GridRelayOpt(CoreObject* obj, const std::string& objName = "");
     ~GridRelayOpt();
 
@@ -39,9 +43,13 @@ class GridRelayOpt: public GridOptObject {
     // remove components
     virtual void remove(CoreObject* obj) override;
 
+    /// Return the total number of optimization variables for the mode.
     virtual count_t objSize(const OptimizationMode& oMode);
+    /// Return the number of continuous optimization variables.
     virtual count_t contObjSize(const OptimizationMode& oMode);
+    /// Return the number of integer optimization variables.
     virtual count_t intObjSize(const OptimizationMode& oMode);
+    /// Return the number of optimization constraints.
     virtual count_t constraintSize(const OptimizationMode& oMode);
 
     virtual void dynObjectInitializeA(std::uint32_t flags) override;

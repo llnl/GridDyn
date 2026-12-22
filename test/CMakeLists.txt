@@ -27,6 +27,7 @@ set(library_gtest_sources
     libraryTests/testModelParameters.cpp
     libraryTests/testGridParameter.cpp
     libraryTests/testMatrixData.cpp
+    libraryTests/testUtilityFunctions.cpp
     libraryTests/testZipUtilities.cpp
     libraryTests/testOperatingBounds.cpp
     libraryTests/testSaturation.cpp

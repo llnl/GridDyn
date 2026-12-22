@@ -20,6 +20,7 @@
 namespace griddyn {
 void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& ReaderInfoRef);
 
+/// Load a structured input file using the selected reader element implementation.
 template<class RX>
 CoreObject* loadElementFile(CoreObject* parentObject, const std::string& fileName, ReaderInfo* ri)
 {

@@ -122,7 +122,7 @@ double FrequencySensitiveLoad::get(std::string_view param, unit unitType) const
     return (subLoad != nullptr) ? subLoad->get(param, unitType) : GridLoad::get(param, unitType);
 }
 
-void FrequencySensitiveLoad::set(std::string_view param, double val, unit unitType)
+void FrequencySensitiveLoad::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(
             FrequencySensitiveLoad::getModelDescription().trySet(*this, param, val, unitType))) {

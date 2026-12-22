@@ -15,6 +15,7 @@ namespace griddyn {
 class REGCA1: public TerminalElectricalModel {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a current-source converter with default REGCA1 settings.
     explicit REGCA1(const std::string& name = "REGCA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using TerminalElectricalModel::set;
@@ -54,10 +55,13 @@ class REGCA1: public TerminalElectricalModel {
                                   const SolverMode& sMode) override;
 
   protected:
+    /// Calculate terminal real and reactive power from the currents and terminal voltage.
     virtual std::array<double, 2>
         powerInjection(const IOdata& inputs, double activeCurrent, double reactiveCurrent) const;
+    /// Determine the initial real and reactive power in the converter current reference frame.
     virtual std::array<double, 2> initialCurrentFramePower(const IOdata& inputs,
                                                            const IOdata& desiredOutput) const;
+    /// Assemble the derivatives of terminal power with respect to the converter states and inputs.
     virtual void powerJacobian(const IOdata& inputs,
                                const double state[],
                                MatrixData<double>& matrixData,
@@ -65,7 +69,9 @@ class REGCA1: public TerminalElectricalModel {
                                const SolverMode& sMode,
                                index_t alg,
                                index_t currentOffset) const;
+    /// Evaluate the voltage-dependent gain applied to active current.
     double lowVoltageGain(double voltage) const;
+    /// Evaluate the slope of the active current gain with respect to terminal voltage.
     double lowVoltageGainSlope(double voltage) const;
 
   private:

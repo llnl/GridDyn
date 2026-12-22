@@ -174,6 +174,7 @@ void Communicator::disconnect()
 {
     CommunicationsCore::instance()->unregisterCommunicator(this);
 }
+/// Create the configured communicator type using the supplied name and identifier.
 std::unique_ptr<Communicator> makeCommunicator(const std::string& commType,
                                                const std::string& commName,
                                                const std::uint64_t commId)

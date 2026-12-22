@@ -19,6 +19,7 @@ comparing to specific thresholds. This zonal relays runs off a single impedance 
 class ZonalRelay: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling zonal relay protection.
     enum ZonalRelayFlags {
         NONDIRECTIONAL_FLAG = OBJECT_FLAG10,
     };
@@ -28,11 +29,12 @@ class ZonalRelay: public Relay {
     index_t m_terminal = 1;  //!< the side of the line to connect 1=from side 2=to side, 3+ for
                              //!< multiterminal devices
     double mResetMargin = 0.01;  //!<! the reset margin for clearing a fault
-    std::vector<double> mZoneLevels;  //!< the level of impedance to trigger
-    std::vector<CoreTime> mZoneDelays;  //!< the delay upon which to act for the relay
-    count_t mConditionLevel = kInvalidCount;  //!< the level of condition that has been triggered
+    std::vector<double> mZoneLevels{0.8, 1.5};  //!< the level of impedance to trigger
+    std::vector<CoreTime> mZoneDelays{timeZero, timeOneSecond};  //!< the delay upon which to act
+    count_t mConditionLevel = kNullLocation;  //!< the level of condition that has been triggered
     int mAutoName = -1;  //!< storage for indicator of the type of autoname to use
   public:
+    /// Construct a named zonal protection relay.
     explicit ZonalRelay(const std::string& objName = "zonalRelay_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual void set(std::string_view param, std::string_view val) override;

@@ -151,7 +151,7 @@ through both readers.
 
 ## Validation
 
-[testPSS2BESAC2A.cpp](../../test/componentTests/testPSS2BESAC2A.cpp)
+[testPSS2BESAC2A.cpp](https://github.com/LLNL/GridDyn/blob/main/test/componentTests/testPSS2BESAC2A.cpp)
 checks equation values, equilibrium, variable ramp orders including the
 maximum active orders, Jacobian allocation bounds,
 input/output clipping, all rectifier segments, the moving field ceiling,
@@ -164,7 +164,7 @@ IDA and partitioned CVODE. Initialization regressions reject nonfinite used
 signals. External OpenIPSL trajectory comparisons remain pending.
 
 See the equation comments in
-[StabilizerPss2b.h](../../src/griddyn/stabilizers/StabilizerPss2b.h) and
-[ExciterESAC2A.h](../../src/griddyn/exciters/ExciterESAC2A.h), the
+[StabilizerPss2b.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/stabilizers/StabilizerPss2b.h) and
+[ExciterESAC2A.h](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/exciters/ExciterESAC2A.h), the
 [ESST2A notes](esst2a-model.md), and
 [control signal routing](control-signal-routing.md).

@@ -46,6 +46,7 @@ namespace griddyn::solvers {
  * GridDyn solver factory before a solver type is looked up by name. */
 void ensureSundialsFactories();
 
+/// Return the raw data array for the supplied SUNDIALS vector.
 inline double* nvecdata([[maybe_unused]] bool omp, N_Vector data)
 {
     return (data != nullptr) ? NVECTOR_DATA(omp, data) : nullptr;
@@ -97,20 +98,22 @@ class SundialsInterface: public SolverInterface {
     // Temporary, opt-in performance instrumentation.  It is enabled only for a
     // paired solver when PARTITIONED_DIAGNOSTICS_FLAG is set, so the normal
     // solver path does not pay for the clock reads.
-    count_t performanceResidualCalls = 0;
-    count_t performanceJacobianCalls = 0;
-    count_t performanceRhsCalls = 0;
-    count_t performanceAlgebraicCalls = 0;
-    count_t performanceDerivativeCalls = 0;
-    double performanceSolveTime = 0.0;
-    double performanceResidualTime = 0.0;
-    double performanceJacobianTime = 0.0;
-    double performanceModelJacobianTime = 0.0;
-    double performanceRhsTime = 0.0;
-    double performanceAlgebraicTime = 0.0;
-    double performanceDerivativeTime = 0.0;
+    count_t performanceResidualCalls = 0;  //!< Recorded residual evaluation count.
+    count_t performanceJacobianCalls = 0;  //!< Recorded Jacobian evaluation count.
+    count_t performanceRhsCalls = 0;  //!< Recorded right-hand-side evaluation count.
+    count_t performanceAlgebraicCalls = 0;  //!< Recorded algebraic update count.
+    count_t performanceDerivativeCalls = 0;  //!< Recorded derivative evaluation count.
+    double performanceSolveTime = 0.0;  //!< Accumulated solver execution time in seconds.
+    double performanceResidualTime = 0.0;  //!< Accumulated residual evaluation time in seconds.
+    double performanceJacobianTime = 0.0;  //!< Accumulated Jacobian callback time in seconds.
+    double performanceModelJacobianTime =
+        0.0;  //!< Accumulated model Jacobian evaluation time in seconds.
+    double performanceRhsTime = 0.0;  //!< Accumulated right-hand-side evaluation time in seconds.
+    double performanceAlgebraicTime = 0.0;  //!< Accumulated algebraic update time in seconds.
+    double performanceDerivativeTime = 0.0;  //!< Accumulated derivative evaluation time in seconds.
 
   public:
+    /// Construct the shared SUNDIALS solver interface with the supplied diagnostic name.
     explicit SundialsInterface(const std::string& objName = "sundials");
     /** @brief constructor loading the SolverInterface structure*
 @param[in] gds  the GridDynSimulation to link with
@@ -142,6 +145,7 @@ class SundialsInterface: public SolverInterface {
 */
     void* getSolverMem() const { return solverMem; }
 
+    /// Callback that assembles a solver Jacobian with SUNDIALS derivative scaling.
     friend int sundialsJac(sunrealtype time,
                            sunrealtype cj,
                            N_Vector state,
@@ -152,8 +156,11 @@ class SundialsInterface: public SolverInterface {
                            N_Vector tmp2);
 
   protected:
+    /// Reinitialize sparse KLU storage, optionally clearing the Jacobian structure.
     virtual void kluReInit(SparseReinitMode sparseReinitMode, bool resetJacobian = true);
+    /// Register the GridDyn error handler with the SUNDIALS context.
     void registerErrorHandler();
+    /// Release the SUNDIALS linear solver and its associated resources.
     void freeLinearSolver();
 };
 

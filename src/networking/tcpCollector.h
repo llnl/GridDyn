@@ -12,6 +12,7 @@
 #include <string>
 
 namespace griddyn::tcpLib {
+/// Collector that transmits recorded data over TCP.
 class TcpCollector: public Collector {
   private:
     std::string server;
@@ -19,7 +20,9 @@ class TcpCollector: public Collector {
     std::shared_ptr<gmlc::networking::TcpConnection> connection;
 
   public:
+    /// Construct the collector with the supplied start time and collection period.
     TcpCollector(CoreTime time0 = timeZero, CoreTime period = timeOneSecond);
+    /// Construct a named TCP collector.
     explicit TcpCollector(const std::string& name);
     ~TcpCollector();
 

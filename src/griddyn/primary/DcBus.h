@@ -22,6 +22,7 @@ namespace griddyn {
  * This models a physical DC network, not the angle-based DC approximation of an AC network.
  * @note Controller registration/merging and local convergence recovery are not implemented
  * to the same extent as AcBus. Do not infer AC controller capabilities from inherited methods.
+ * @ingroup gd_network
  */
 class DcBus: public GridBus {
     friend class DcBusControls;
@@ -29,6 +30,7 @@ class DcBus: public GridBus {
   public:
     const ModelDescription& getModelDescription() const override;
     using GridBus::set;
+    /// Operation flags specific to DC buses.
     enum BusFlags {
         USE_AUTOGEN = OBJECT_FLAG2,  //!< indicator if the bus is using an autogen
         SLAVE_BUS = OBJECT_FLAG3,  //!< indicator that the bus is a slave Bus
@@ -38,15 +40,16 @@ class DcBus: public GridBus {
 
   protected:
     double vTarget = 1.0;  //!< a target voltage
-    double participation = 1.0;
+    double participation = 1.0;  //!< Participation factor used for active-power adjustment.
     DcBusControls busController;  //!< local DC controller bookkeeping
     BusType prevType = BusType::PQ;  //!< previous type container if the type automatically changes
     DynBusType prevDynType =
         DynBusType::NORMAL;  //!< previous type container if the type automatically changes
     double dVdP = 0.0;  //!< storage for the dVdP terms from all the secondary objects
-    MatrixDataTranslate<1> of;
+    MatrixDataTranslate<1> of;  //!< Jacobian translation for the DC bus's voltage input.
 
   public:
+    /// Construct a DC bus with the supplied object name.
     explicit DcBus(const std::string& objName = "dcBus_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -156,6 +159,7 @@ class DcBus: public GridBus {
     virtual int propogatePower(bool makeSlack = false) override;
 
   protected:
+    /// Recalculate active-power balance and the required control adjustments.
     void computePowerAdjustments();
 };
 

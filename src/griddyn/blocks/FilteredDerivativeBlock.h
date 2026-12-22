@@ -26,11 +26,12 @@ class FilteredDerivativeBlock: public GridBlock {
     model_parameter mT2 = 0.1;  //!< filter on the derivative of block 1
   public:
     const ModelDescription& getModelDescription() const override;
-    //!< default constructor
+    /// Construct a filtered derivative block with the supplied object name.
     explicit FilteredDerivativeBlock(const std::string& objName = "filtDerivBlock_#");
     /** alternate constructor to add in the time constant
 @param[in] preDerivativeTimeConstant  the time constant for the prederivative filter
 @param[in] derivativeFilterTimeConstant the time constant for the derivative filter
+@param[in] objName Name of the new object.
 */
     FilteredDerivativeBlock(double preDerivativeTimeConstant,
                             double derivativeFilterTimeConstant,

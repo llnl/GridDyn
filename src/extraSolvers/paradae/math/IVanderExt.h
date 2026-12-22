@@ -11,6 +11,7 @@
 #include "Vector.h"
 
 namespace griddyn::paradae {
+/// Extended inverse Vandermonde matrix for interpolation of integration history.
 class IVanderExt: public DenseMatrix {
     void Build2();
     void Build3();
@@ -20,7 +21,9 @@ class IVanderExt: public DenseMatrix {
     void Derivate(DenseMatrix& M) const;
 
   public:
+    /// Construct the extended interpolation matrix for order n.
     IVanderExt(int n);
+    /// Interpolate state history and derivatives to a different time step.
     void Interp(const SMultiVector& xn,
                 const Vector& dx,
                 SMultiVector& new_xn,

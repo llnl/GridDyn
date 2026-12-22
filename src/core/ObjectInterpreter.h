@@ -37,6 +37,7 @@ class ObjectInfo {
             @param[in] obj the object used as the basis for the search if needed
             */
     void loadInfo(std::string_view istring, const CoreObject* obj);
+    /// Populate interpreter metadata from the specified field expression and reference object.
     void LoadInfo(std::string_view istring, const CoreObject* obj)  // NOLINT
     {
         loadInfo(istring, obj);

@@ -107,7 +107,7 @@ The power-flow JSON checkpoint remains a separate, intentionally narrow API. It
 uses state names and bus names to validate the destination, and gives explicit
 bus voltage/angle values precedence where those values overlap the solver
 vector. It does not capture the simulation's parameters or runtime history. The
-Python interface documents this scope in [python-interface.md](../python-interface.md#power-flow-solution-checkpoints).
+Python interface documents this scope in [python-interface.md](https://griddyn.readthedocs.io/en/latest/python-interface.html#power-flow-solution-checkpoints).
 
 ## What a complete dynamic checkpoint still needs
 
@@ -138,7 +138,7 @@ Python interface documents this scope in [python-interface.md](../python-interfa
   data before mutating the destination. Persistent output needs a versioned
   manifest and a clear complete-checkpoint publication boundary.
 
-The [scripted checkpoint commands](../command-interface.md#checkpoint-commands) use
+The [scripted checkpoint commands](https://griddyn.readthedocs.io/en/latest/command-interface.html#checkpoint-commands) use
 these same APIs and restore boundaries. `checkpoint` writes a capture and
 `rollback` restores the last frame from an explicit file. `load state` copies
 solver buffers at the `SOLVER_STATE_ONLY` level.

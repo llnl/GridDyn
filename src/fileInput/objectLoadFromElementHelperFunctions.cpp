@@ -13,6 +13,7 @@
 #include <string>
 
 namespace griddyn {
+/// Resolve the parent specified by an input element, using the alternate name when needed.
 CoreObject* getParent(std::shared_ptr<ReaderElement>& element,
                       ReaderInfo& ReaderInformation,
                       CoreObject* parentObject,

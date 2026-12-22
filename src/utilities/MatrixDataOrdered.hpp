@@ -43,6 +43,7 @@ class MatrixDataOrdered: public MatrixData<ValueT> {
         }
     }
 
+    /// Insert the value at the specified ordered coordinate.
     void assign(index_t row, index_t col, ValueT num) override
     {
         auto key = KeyOrder<index_t, M>::order(row, col);
@@ -80,6 +81,7 @@ class MatrixDataOrdered: public MatrixData<ValueT> {
             dvk.reserve(rcount);
         }
     }
+    /// Return the number of stored entries.
     virtual count_t size() const override { return count; }
     virtual count_t capacity() const override
     {
@@ -161,5 +163,6 @@ class MatrixDataOrdered: public MatrixData<ValueT> {
         return ValueT(0);
     }
 
+    /// Return the stored entries for the specified primary matrix index.
     const std::vector<std::pair<index_t, ValueT>>& getSet(index_t N) const { return dVec[N]; }
 };

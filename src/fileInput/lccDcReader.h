@@ -14,6 +14,7 @@
 
 namespace griddyn {
 
+/// Construct and attach an LCC DC line with rectifier and inverter bus connections.
 inline links::LccDcLine* addLccDcLine(CoreObject* parent,
                                       GridBus* rectifier,
                                       GridBus* inverter,

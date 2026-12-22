@@ -58,8 +58,10 @@ class CvodeInterface: public SundialsInterface {
     void set(std::string_view param, double val) override;
 
     // declare friend some helper functions
+    /// SUNDIALS callback for evaluating the CVODE right-hand side.
     friend int cvodeFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, void* userData);
 
+    /// SUNDIALS callback for assembling the CVODE Jacobian.
     friend int cvodeJac(sunrealtype time,
                         N_Vector state,
                         N_Vector dstateDt,
@@ -69,11 +71,14 @@ class CvodeInterface: public SundialsInterface {
                         N_Vector tmp2,
                         N_Vector tmp3);
 
+    /// SUNDIALS callback for CVODE root evaluation.
     friend int cvodeRootFunc(sunrealtype time, N_Vector state, sunrealtype* gout, void* userData);
 
   protected:
+    /// Apply the configured integration iteration limit to CVODE.
     void applyIterationLimit();
 
+    /// Populate the state mask used to modify solver evaluations.
     void loadMaskElements();
 };
 

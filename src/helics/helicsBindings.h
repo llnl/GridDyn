@@ -22,16 +22,23 @@ enum class ChangeCode;
 namespace helicsLib {
     class HelicsCommEndpoint;
 
+    /// Bind HELICS publications, inputs, and messaging endpoints to GridDyn objects.
     class HelicsBindings {
       public:
         HelicsBindings();
         ~HelicsBindings();
 
+        /// Resolve federate interfaces against the supplied model.
         void bind(helics::CombinationFederate& federate, CoreObject& model);
+        /// Validate the configured HELICS communicators.
         void validateCommunicators() const;
+        /// Publish the current values from mapped model objects.
         void publishValues() const;
+        /// Send queued messages through HELICS.
         void sendMessages() const;
+        /// Apply received HELICS updates at the supplied simulation time.
         ChangeCode applyUpdates(CoreTime time) const;
+        /// Determine whether the bindings include incoming updates or communicators.
         bool hasInputs() const { return !incomingUpdates.empty() || !communicators.empty(); }
 
       private:

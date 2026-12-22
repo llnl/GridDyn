@@ -10,11 +10,13 @@ namespace griddyn::exciters {
 /** IEET5A lag regulator, initial-voltage fast contacts, and field-output limits. */
 class ExciterIEET5A final: public ExciterIEEET5 {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEET5A(const std::string& name = "exciterIEET5A_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
 
   protected:
+    /// Indicate that the regulator is realized as a lag.
     bool lagRegulator() const override { return true; }
 };
 }  // namespace griddyn::exciters

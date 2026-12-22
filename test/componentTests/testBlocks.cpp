@@ -11,10 +11,13 @@
 #include "gmlc/utilities/TimeSeriesMulti.hpp"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "griddyn/Relay.h"
+#include "griddyn/blocks/DeadbandBlock.h"
 #include "griddyn/blocks/RampLimiter.h"
 #include "griddyn/blocks/ValueLimiter.h"
 #include "griddyn/blocks/blockLibrary.h"
 #include "griddyn/simulation/Diagnostics.h"
+#include "utilities/MatrixDataCompact.hpp"
+#include <cmath>
 #include <cstdio>
 #include <gtest/gtest.h>
 #include <iostream>
@@ -36,6 +39,139 @@ class BlockTests: public GridDynSimulationTestFixture, public ::testing::Test {}
 class BlockCompareTests:
     public GridDynSimulationTestFixture,
     public ::testing::TestWithParam<int> {};
+
+TEST(DeadbandBlockTests, RampedAndShiftedOutputsHaveMatchingJacobiansAndRoots)
+{
+    for (bool shifted : {false, true}) {
+        SCOPED_TRACE(shifted);
+        DeadbandBlock block(0.2);
+        block.set("gain", 2.0);
+        block.set("ramp", 0.1);
+        block.setFlag("shifted", shifted);
+        block.dynInitializeA(0.0, 0);
+        IOdata fieldSet;
+        block.dynInitializeB({0.0}, {}, fieldSet);
+        ASSERT_EQ(block.stateSize(cDaeSolverMode), 1U);
+        block.setOffset(0, cDaeSolverMode);
+        block.setRootOffset(0, cDaeSolverMode);
+
+        double root = 0.0;
+        block.rootTest({0.1}, emptyStateData, &root, cDaeSolverMode);
+        EXPECT_GT(root, 0.0);
+        for (double sign : {1.0, -1.0}) {
+            SCOPED_TRACE(sign);
+            EXPECT_DOUBLE_EQ(block.step(1.0, 0.0), 0.0);
+            block.rootTest({0.25 * sign}, emptyStateData, &root, cDaeSolverMode);
+            EXPECT_LT(root, 0.0);
+            const double input = 0.25 * sign;
+            const double expected = (shifted ? 0.1 : 0.3) * sign;
+            EXPECT_NEAR(block.step(2.0, input), expected, 1e-12);
+            double update = 0.0;
+            block.blockAlgebraicUpdate(input, emptyStateData, &update, cDaeSolverMode);
+            EXPECT_NEAR(update, expected, 1e-12);
+            MatrixDataCompact<2, 2> jacobian;
+            block.blockJacobianElements(input, 0.0, emptyStateData, jacobian, 1, cDaeSolverMode);
+            EXPECT_DOUBLE_EQ(jacobian.at(0, 0), -1.0);
+            EXPECT_NEAR(jacobian.at(0, 1), shifted ? 2.0 : 6.0, 1e-12);
+            block.rootTest({input}, emptyStateData, &root, cDaeSolverMode);
+            EXPECT_GT(root, 0.0);
+            EXPECT_NEAR(block.step(3.0, 0.4 * sign), (shifted ? 0.4 : 0.8) * sign, 1e-12);
+            block.rootTest({0.4 * sign}, emptyStateData, &root, cDaeSolverMode);
+            EXPECT_GT(root, 0.0);
+            if (!shifted) {
+                block.rootTrigger(3.5, {0.2 * sign}, {1}, cDaeSolverMode);
+                block.rootTest({0.15 * sign}, emptyStateData, &root, cDaeSolverMode);
+                EXPECT_GT(root, 0.0);
+            }
+            EXPECT_DOUBLE_EQ(block.step(4.0, 0.0), 0.0);
+        }
+    }
+}
+
+TEST(BlockFactoryTests, ParsesConstructorsGainsAndTrailingParameters)
+{
+    auto basic = make_block("2*basic() bias=0.5, simplified");
+    ASSERT_NE(basic, nullptr);
+    EXPECT_EQ(basic->getModelDescription().name(), "GridBlock");
+    EXPECT_DOUBLE_EQ(basic->get("gain"), 2.0);
+    EXPECT_DOUBLE_EQ(basic->get("bias"), 0.5);
+
+    for (const auto* description : {"der()", "3*Derivative (0.2)"}) {
+        const auto block = make_block(description);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(block->getModelDescription().name(), "DerivativeBlock");
+    }
+    const auto derivative = make_block("3*derivative(0.2)");
+    ASSERT_NE(derivative, nullptr);
+    EXPECT_DOUBLE_EQ(derivative->get("t1"), 0.2);
+    EXPECT_DOUBLE_EQ(derivative->get("gain"), 3.0);
+
+    const auto integral = make_block("4 * integrator()");
+    ASSERT_NE(integral, nullptr);
+    EXPECT_EQ(integral->getModelDescription().name(), "IntegralBlock");
+    EXPECT_DOUBLE_EQ(integral->get("gain"), 4.0);
+
+    for (const auto* description : {"control()", "control(0.5)", "2*control(0.5,0.25)"}) {
+        const auto block = make_block(description);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(block->getModelDescription().name(), "ControlBlock");
+    }
+    const auto control = make_block("2*control(0.5,0.25)");
+    ASSERT_NE(control, nullptr);
+    EXPECT_DOUBLE_EQ(control->get("t1"), 0.5);
+    EXPECT_DOUBLE_EQ(control->get("t2"), 0.25);
+    EXPECT_DOUBLE_EQ(control->get("gain"), 2.0);
+
+    for (const auto* description : {"delay()", "2*delay(0.3)"}) {
+        const auto block = make_block(description);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(block->getModelDescription().name(), "DelayBlock");
+    }
+    const auto delay = make_block("2*delay(0.3)");
+    ASSERT_NE(delay, nullptr);
+    EXPECT_DOUBLE_EQ(delay->get("gain"), 2.0);
+    delay->dynInitializeA(0.0, 0);
+    IOdata delayFields;
+    delay->dynInitializeB({0.0}, {}, delayFields);
+    EXPECT_NEAR(delay->step(0.01, 1.0), 0.01 / 0.3, 1e-12);
+    EXPECT_DOUBLE_EQ(delay->step(2.0, 1.0), 2.0);
+
+    for (const auto* description : {"deadband()", "2*deadband(0.1)"}) {
+        const auto block = make_block(description);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(block->getModelDescription().name(), "DeadbandBlock");
+    }
+    for (const auto* description : {"pid()", "pid(2)", "pid(2,3)", "4*pid(2,3,0.2)"}) {
+        const auto block = make_block(description);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(block->getModelDescription().name(), "PidBlock");
+    }
+    const auto pid = make_block("4*pid(2,3,0.2)");
+    ASSERT_NE(pid, nullptr);
+    EXPECT_DOUBLE_EQ(pid->get("p"), 2.0);
+    EXPECT_DOUBLE_EQ(pid->get("i"), 3.0);
+    EXPECT_DOUBLE_EQ(pid->get("gain"), 4.0);
+
+    for (const auto* description : {"function(abs)", "function() function=abs"}) {
+        auto block = make_block(description);
+        ASSERT_NE(block, nullptr);
+        EXPECT_EQ(block->getModelDescription().name(), "FunctionBlock");
+        block->dynInitializeA(0.0, 0);
+        IOdata fieldSet;
+        block->dynInitializeB({-1.0}, {}, fieldSet);
+        EXPECT_DOUBLE_EQ(block->getBlockOutput(), 1.0);
+    }
+    auto scaledFunction = make_block("2*function(sin)");
+    ASSERT_NE(scaledFunction, nullptr);
+    scaledFunction->dynInitializeA(0.0, 0);
+    IOdata fieldSet;
+    scaledFunction->dynInitializeB({0.25}, {}, fieldSet);
+    EXPECT_NEAR(scaledFunction->getBlockOutput(), std::sin(0.5), 1e-12);
+
+    EXPECT_EQ(make_block("unknown(1.0)"), nullptr);
+    EXPECT_EQ(make_block("delay"), nullptr);
+    EXPECT_EQ(make_block("delay(0.1"), nullptr);
+}
 
 TEST_F(BlockTests, TestGainBlock)
 {

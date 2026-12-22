@@ -35,6 +35,7 @@ class ObjectFactory {
     @param[in] typeNames  the names of the specific types of objects this factor builds
     */
     ObjectFactory(std::string_view component, std::span<const std::string_view> typeNames);
+    /// Register the factory under each name in a vector of type aliases.
     ObjectFactory(std::string_view component, const stringVec& typeNames);
 
     /** @brief make and object   abstract function
@@ -62,6 +63,7 @@ class ObjectFactory {
 // component factory is a template class that inherits from cFactory to actually to the construction
 // of a specific object
 
+/// Mapping from registered type names to their object factories.
 using cMap = std::map<std::string, ObjectFactory*, std::less<>>;
 
 /** @brief a factory containing a mapping of specific object factories for a specific component
@@ -70,24 +72,35 @@ class ComponentFactory {
   public:
     std::string name;  //!< name of the component
     ComponentFactory();
+    /// Construct a registry for the named component category.
     explicit ComponentFactory(std::string component);
     ~ComponentFactory();
+    /// Return the registered model names for this category.
     stringVec getTypeNames();
+    /// Make a named object of the requested type, falling back to the configured default.
     CoreObject* makeObject(std::string_view type, std::string_view objectName);
+    /// Make an object of the requested type, with a default name and type fallback.
     CoreObject* makeObject(std::string_view type);
+    /// Make an object using the configured default factory, or nullptr if no default exists.
     CoreObject* makeObject();
+    /// Register or replace the factory associated with the supplied type name.
     void registerFactory(std::string_view typeName, ObjectFactory* oFac);
+    /// Register a factory using its own name as the key.
     void registerFactory(ObjectFactory* oFac);
+    /// Set the default to a registered type, or clear the default with an empty name.
     void setDefault(std::string_view type);
+    /// Check whether the requested type name has been registered.
     bool isValidType(std::string_view typeName) const;
+    /// Resolve an exact type name, or the default entry for an empty name.
     ObjectFactory* getFactory(std::string_view typeName);
 
   protected:
-    cMap m_factoryMap;
-    std::string mDefaultType;
+    cMap m_factoryMap;  //!< Factories registered by type name.
+    std::string mDefaultType;  //!< Type name used for default construction.
 };
 
 // create a high level object factory for the CoreObject class
+/// Mapping from component categories to shared registries of their type factories.
 using fMap = std::map<std::string, std::shared_ptr<ComponentFactory>, std::less<>>;
 /** @brief central location for building objects and storing factories for making all the gridDyn
  component core object Factory class  intended to be a singleton it contains a map from strings to

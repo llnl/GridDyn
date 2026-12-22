@@ -23,24 +23,30 @@
 // #include <cereal/archives/json.hpp>
 
 namespace griddyn {
+/// Transparent string hash for message type name lookup without copying string views.
 struct CommMessageStringHash {
-    using is_transparent = void;
+    using is_transparent = void;  //!< Enable heterogeneous lookup by string view.
 
+    /// Hash the supplied message type name.
     std::size_t operator()(std::string_view value) const noexcept
     {
         return std::hash<std::string_view>{}(value);
     }
 };
 
+/// Abstract base for structured communication message payloads.
 class CommPayload {
   public:
     virtual ~CommPayload() = default;
 
+    /// Archive the common payload base, which has no serialized fields.
     template<class Archive>
     void serialize(Archive& /*ar*/)
     {
     }
+    /// Encode the payload for the specified message type and code as text.
     virtual std::string to_string(uint32_t type, uint32_t code) const = 0;
+    /// Decode a textual payload beginning at the supplied string offset.
     virtual void from_string(uint32_t type,
                              uint32_t code,
                              std::string_view fromString,
@@ -59,6 +65,7 @@ class CommMessage {
         REPLY_MESSAGE_TYPE = 2,  //!< a message responding to a ping
         UNKNOWN_MESSAGE_TYPE = 0xFFFFFFFF,  //!< I don't know what this message means
     };
+    /// Message codes for relay events, breaker commands, and alarm notifications.
     enum RelayMessageType : std::uint32_t {
         NO_EVENT = BASE_RELAY_MESSAGE_NUMBER,
         LOCAL_FAULT_EVENT = BASE_RELAY_MESSAGE_NUMBER + 3,
@@ -76,13 +83,17 @@ class CommMessage {
 
     /**constructor from a message type */
     CommMessage() = default;
+    /// Construct a message with the supplied type and the default code.
     explicit CommMessage(std::uint32_t type);
+    /// Construct a message with a specified type and associated code.
     CommMessage(std::uint32_t type, std::uint32_t code);
     /** get the message type*/
     std::uint32_t getMessageType() const { return m_messageType; }
     /** explicitly set the message type of a message object*/
     void setMessageType(std::uint32_t type) { m_messageType = type; }
 
+    /// Retrieve the payload as the requested type. Raw and vector payloads require compatible
+    /// storage.
     template<class payLoadType>
     payLoadType* getPayload()
     {
@@ -99,23 +110,28 @@ class CommMessage {
         }
     }
 
+    /// Return the shared structured payload pointer.
     auto getPayloadPointer() { return payload; }
 
+    /// Assign a shared structured payload, or clear the payload when the pointer is null.
     void setPayload(std::shared_ptr<CommPayload> ptr)
     {
         ptype = (ptr) ? PayloadType::shared : PayloadType::none;
         payload = std::move(ptr);
     }
+    /// Copy a vector of bytes into message-owned storage.
     void setPayload(const std::vector<char>& vec)
     {
         payload_V = vec;
         ptype = PayloadType::vector;
     }
+    /// Move a vector of bytes into message-owned storage.
     void setPayload(std::vector<char>&& vec)
     {
         payload_V = std::move(vec);
         ptype = PayloadType::vector;
     }
+    /// Reference a caller-owned buffer. The caller manages the lifetime of the supplied bytes.
     void setPayload(void* data, size_t dsize)
     {
         payloadData = data;
@@ -156,7 +172,7 @@ class CommMessage {
   private:
     std::uint32_t m_messageType = IGNORE_MESSAGE_TYPE;  //!< the actual type of the message
   public:
-    std::uint32_t code = 0xFFFFFFFF;
+    std::uint32_t code = 0xFFFFFFFF;  //!< Message-specific code carried with the message type.
 
   private:
     enum class PayloadType : uint8_t { none = 0, shared = 1, vector = 2, raw = 3 };
@@ -166,6 +182,7 @@ class CommMessage {
     size_t payloadSize = 0;  //!< blob size;
     std::vector<char> payload_V;  // payload as a vector
   public:
+    /// Serialize message metadata and the selected payload representation to an archive.
     template<class Archive>
     void save(Archive& ar) const
     {
@@ -188,6 +205,7 @@ class CommMessage {
                 }
         }
     }
+    /// Restore message metadata and payload data from an archive.
     template<class Archive>
     void load(Archive& ar)
     {
@@ -220,6 +238,7 @@ class CommMessage {
 };
 
 // defining a number of alarm codes
+/// Alarm classifications used by alarm messages.
 enum AlarmCode {
     OVERCURRENT_ALARM = 101,
     UNDERCURRENT_ALARM = 102,
@@ -237,6 +256,7 @@ std::uint32_t getAlarmCode(std::string_view alarmStr);
 // component factory is a template class that inherits from cFactory to actually to the construction
 // of a specific object
 
+/// Registry of message type names and numeric codes.
 class MessageTypeRegistry {
   public:
     /** destructor*/
@@ -248,7 +268,9 @@ class MessageTypeRegistry {
     @param[in] type the message type to store in the registry*/
     void registerType(std::string_view name, std::uint32_t type);
 
+    /// Return the code registered for the supplied message type name.
     uint32_t getType(std::string_view name) const;
+    /// Return the name registered for the supplied numeric message type.
     std::string getTypeString(int32_t type) const;
 
   private:
@@ -260,16 +282,19 @@ class MessageTypeRegistry {
     std::unordered_map<uint32_t, std::string> typeMapB;  //!< the map of the strings and types
 };
 
+/// Register a message name and type code during construction.
 class TypeRegister {
   private:
     std::uint32_t type_;
 
   public:
+    /// Add the supplied name and number to the message type registry.
     TypeRegister(std::string_view name, std::uint32_t type): type_(type)
     {
         MessageTypeRegistry::instance().registerType(name, type);
     };
     // implicit conversion
+    /// Convert the registration to its stored numeric message type.
     operator uint32_t() { return type_; }
 };
 
@@ -292,6 +317,7 @@ class PayloadFactory {
     /** check if a given message type is within the valid range of a specific message object*/
     virtual bool inRange(std::uint32_t) const { return true; }
 
+    /// Return the width of the type-code range accepted by the factory.
     virtual std::uint32_t range() const
     {
         return 0xFFFFFFF0;
@@ -300,6 +326,7 @@ class PayloadFactory {
 
 // TODO(phlpt): Merge with the coreTypeFactory and related templates if the extra message-specific
 // functions required create a high level object factory for the coreMessageFactory class
+/// Mapping from message type names to payload construction factories.
 typedef std::unordered_map<std::string, PayloadFactory*, CommMessageStringHash, std::equal_to<>>
     mfMap;
 /** core message factory class for building messages of a specified type
@@ -351,6 +378,7 @@ class DPayloadFactory: public PayloadFactory {
                   "factory class must have CommMessage as base");
 
   public:
+    /// Construct a payload factory and register its type name.
     explicit DPayloadFactory(std::string_view typeName): PayloadFactory(typeName)
     {
         CorePayloadFactory::instance().registerFactory(typeName, this);
@@ -369,6 +397,7 @@ class DPayloadFactory: public PayloadFactory {
     {
         return ((code >= minCodeValue) && (code <= maxCodeValue));
     }
+    /// Return the difference between the maximum and minimum accepted type codes.
     virtual std::uint32_t range() const override { return (maxCodeValue - minCodeValue); }
 };
 

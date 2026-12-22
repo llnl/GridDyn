@@ -97,21 +97,31 @@ enum class PrintLevel : int {
 /// a type used for an id code of an object
 using id_type_t = std::int64_t;
 
+/// Sentinel for an invalid object identifier.
 constexpr auto invalid_id_value = std::numeric_limits<id_type_t>::min();
+/// Simulation time representation with a resolution of one nanosecond.
 using CoreTime = TimeRepresentation<count_time<9>>;
+/// Collection of text strings used in property and name queries.
 using stringVec = std::vector<std::string>;
 
 /** commonly used time expressions*/
 constexpr CoreTime maxTime = CoreTime::maxVal();
+/// Smallest representable simulation time.
 constexpr CoreTime negTime = CoreTime::minVal();
+/// Zero-valued simulation time.
 constexpr CoreTime timeZero = CoreTime::zeroVal();
 
+/// Simulation duration of one second.
 constexpr CoreTime timeOneSecond(1.0);
 
+/// Simulation duration of one day, in seconds.
 constexpr CoreTime kDayLength(86400.0f);
+/// Small time increment used for simulation comparisons.
 constexpr CoreTime kSmallTime(1e-7);
+/// Short time interval used for event and solver operations.
 constexpr CoreTime kShortTime(1e-6);
 
+/// Construct a simulation time from a literal number of seconds.
 constexpr CoreTime operator""_t(long double val)
 {
     return CoreTime(val);
@@ -125,6 +135,7 @@ inline bool isValidIndex(index_t index, const std::vector<VX>& vector_obj)
     return (index < static_cast<count_t>(vector_obj.size()));
 }
 #else
+/// Check whether a signed index falls within a vector's valid index range.
 template<class VX>
 inline bool isValidIndex(index_t index, const std::vector<VX>& vector_obj)
 {
@@ -132,6 +143,7 @@ inline bool isValidIndex(index_t index, const std::vector<VX>& vector_obj)
 }
 #endif
 
+/// Check whether an integral index falls within a vector's valid index range.
 template<class IND, class VX>
 inline bool isValidIndex(IND index, const std::vector<VX>& vector_obj)
 {

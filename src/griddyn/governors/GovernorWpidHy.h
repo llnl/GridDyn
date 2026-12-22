@@ -13,6 +13,7 @@ namespace griddyn::governors {
 /** Woodward PID hydro governor, following OpenIPSL PSSE.TG.WPIDHY. */
 class GovernorWpidHy final: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorWpidHy(const std::string& name = "govWpidHy_#");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;

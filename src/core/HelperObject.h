@@ -26,6 +26,7 @@ class HelperObject {
     /** @brief default constructor*/
     HelperObject() noexcept;
 
+    /// Construct a helper with the supplied object name.
     explicit HelperObject(std::string objectName);
 
     // don't allow copy constructors and assignment operator as they would introduce all sorts of
@@ -35,6 +36,7 @@ class HelperObject {
     /** @brief default destructor  so it can be overridden*/
     virtual ~HelperObject();
 
+    /// Assign a string-valued helper parameter.
     virtual void set(std::string_view param, std::string_view val);
     /**
      * @brief sets a numeric parameter of an object

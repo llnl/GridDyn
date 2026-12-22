@@ -19,6 +19,7 @@ Butcher tableau:
 */
 class ForwardEuler: public RungeKutta_Explicit {
   public:
+    /// Construct the integrator for the supplied equation.
     ForwardEuler(Equation* eq);
     virtual std::string GetName() { return "RK_FEuler_1"; };
 };

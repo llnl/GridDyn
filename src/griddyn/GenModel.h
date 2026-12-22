@@ -11,16 +11,19 @@
 #include <string>
 #include <vector>
 namespace griddyn {
+/// Input slot for the generator field voltage.
 constexpr index_t genModelEftInLocation = 2;
+/// Input slot for the generator mechanical power.
 constexpr index_t genModelPmechInLocation = 3;
 
 class GridBus;
 
-/** @brief model simulation implementing a generator model into GridDyn
- the GenModel implements a very basic generator model with 4 states the real and reactive
-currents as algebraic states and the generator rotational speed and angle otherwise known as the
-second order model
-*/
+/** @brief Base synchronous generator model interface and basic second-order machine.
+ *
+ * The basic generator model uses two algebraic current states and the differential rotor speed
+ * and angle states.
+ * @ingroup gd_dynamics
+ */
 class GenModel: public GridSubModel {
   public:
     /** @brief set of flags used by genModels for variations in computation
@@ -71,9 +74,11 @@ class GenModel: public GridSubModel {
 
     virtual count_t outputDependencyCount(index_t num, const SolverMode& sMode) const override;
     // TODO(phlpt): Split these into separate value and offset accessors.
+    /// Return machine frequency for the supplied solver state and optionally its state location.
     virtual double getFreq(const StateData& stateDataValue,
                            const SolverMode& sMode,
                            index_t* freqOffset = nullptr) const;
+    /// Return machine angle for the supplied solver state and optionally its state location.
     virtual double getAngle(const StateData& stateDataValue,
                             const SolverMode& sMode,
                             index_t* angleOffset = nullptr) const;

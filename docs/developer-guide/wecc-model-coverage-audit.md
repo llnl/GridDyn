@@ -138,7 +138,7 @@ Do not treat similarly named models as equivalents: REGCP1 is not WECC REGC_B; R
 The catalog marks REPC_B unapproved on 2026-01-29 and fully retired on
 2026-08-23. GridDyn implements a shared REPC_B plant controller for a
 restricted PSLF DYD record. This retired entry sits outside the approved-model
-counts. [Renewable plant routing](renewable-generator-architecture-refinement.md#shared-plant-control)
+counts. [Renewable plant routing](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/renewable-generator-architecture-refinement.md#shared-plant-control)
 
 ## Other approved models
 

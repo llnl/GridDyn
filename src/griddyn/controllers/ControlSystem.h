@@ -25,6 +25,7 @@ class ControlSystem: public GridSubModel {
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the control system with the supplied object name.
     explicit ControlSystem(const std::string& objName = "control_system_#");
     virtual ~ControlSystem();
 
@@ -35,6 +36,7 @@ class ControlSystem: public GridSubModel {
                                       IOdata& fieldSet) override;
 
     virtual void add(CoreObject* obj) override;
+    /// Attach a control block to the control system.
     virtual void add(GridBlock* blk);
 
     virtual void set(std::string_view param, std::string_view val) override;

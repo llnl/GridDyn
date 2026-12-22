@@ -25,16 +25,24 @@ namespace griddyn::exciters {
  */
 class ExciterEXAC2 final: public ExciterEXAC1 {
   protected:
+    /// Upper amplifier output limit.
     model_parameter Vamax = 8.0;
+    /// Lower amplifier output limit.
     model_parameter Vamin = 0.0;
+    /// Field voltage limiter reference.
     model_parameter Vlr = 0.0;
+    /// Field voltage limiter gain.
     model_parameter Kl = 1.0;
+    /// Exciter feedback gain Kh.
     model_parameter Kh = 1.0;
+    /// Exciter feedback gain Kb.
     model_parameter Kb = 1.0;
+    /// Initialized limiter reference.
     double vlr0 = 0.0;
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXAC2(const std::string& objName = "exciterEXAC2_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     bool supportsLimiterSignal(ExciterLimiterSignal /*signal*/) const override { return false; }
@@ -44,12 +52,19 @@ class ExciterEXAC2 final: public ExciterEXAC1 {
                               IOdata& fieldSet) override;
 
   protected:
+    /// Evaluate the AC2 regulator target.
     double regulatorTarget(const IOdata& inputs, const double state[]) const override;
+    /// Return the active upper regulator limit.
     double regulatorUpperLimit() const override;
+    /// Return the active lower regulator limit.
     double regulatorLowerLimit() const override;
+    /// Adjust the initial upper regulator limit for the AC2 variant.
     bool adjustRegulatorInitialUpperLimit(double initialValue) override;
+    /// Determine the AC2 regulator state at initialization.
     double initialRegulatorState(double vfe) const override;
+    /// Determine the AC2 reference offset at initialization.
     double referenceOffset(double vfe) const override;
+    /// Compute the AC2 regulator target sensitivities.
     void regulatorTargetDerivatives(const IOdata& inputs,
                                     const double state[],
                                     double& regulatorDerivative,

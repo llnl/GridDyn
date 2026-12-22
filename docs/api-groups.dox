@@ -1,0 +1,82 @@
+/**
+@defgroup gd_simulation Simulation lifecycle
+@brief Simulation construction, initialization, execution, and command dispatch.
+
+The system-level entry point is @ref griddyn::GridDynSimulation.
+@ref griddyn::GriddynRunner provides the executable and embedding lifecycle,
+including initialization from command-line arguments.
+
+See the [command interface](command-interface.md) and the
+[build instructions](building.md) for supported operations and configuration.
+*/
+
+/**
+@defgroup gd_network Network and component objects
+@brief The object hierarchy and electrical network components.
+
+@ref griddyn::CoreObject supplies names, ownership, and parameter access.
+@ref griddyn::GridComponent extends that interface with the simulation lifecycle.
+Areas contain buses and links, and buses host loads and generators.
+
+The [bus model reference](developer-guide/bus-models.md) describes topology,
+measurement conventions, and the AC and DC bus implementations.
+*/
+
+/**
+@defgroup gd_configuration Input and model configuration
+@brief Case readers, parameter access, and model descriptions.
+
+@ref griddyn::ReaderInfo describes options and context used when reading a
+network or simulation. @ref griddyn::ModelDescription supplies the shared
+parameter and state metadata of a model.
+
+See [GridDyn XML inputs](xml-input.md) and the
+[model parameter guide](developer-guide/model-parameters.md).
+*/
+
+/**
+@defgroup gd_dynamics Dynamic models and control
+@brief Generator, machine controller, control block, and signal interfaces.
+
+@ref griddyn::GridSubModel defines a common interface for dynamic models.
+Machine models connect to governors, exciters, stabilizers, voltage
+compensators, and limiters through the dynamic generator. Control blocks and
+sources provide reusable signal operations.
+
+The [developer guide](developer-guide/index.md) links the model implementation
+references, equations, and validation notes.
+*/
+
+/**
+@defgroup gd_solvers Solvers and numerical interfaces
+@brief Solver configuration, state access, and equation assembly.
+
+@ref griddyn::SolverMode identifies the active part of the simulation equations.
+@ref griddyn::StateData provides a view of the current solver data, and
+@ref griddyn::OffsetTable locates component states within a solver layout.
+@ref griddyn::SolverInterface provides the shared numerical solver interface.
+*/
+
+/**
+@defgroup gd_measurement Measurements, events, and protection
+@brief Collectors, recorders, signal grabbers, relays, and event scheduling.
+
+Collectors and grabbers expose simulation values. Recorders save samples,
+relays evaluate measurements and take actions, and the event queue schedules
+discrete operations during a simulation.
+
+See [Recorders and grabbers](recorders-and-grabbers.md) and the
+[field and selector reference](grabber-fields.md).
+*/
+
+/**
+@defgroup gd_integrations Optimization and external simulation
+@brief Optional interfaces for optimization and coupled simulation.
+
+This includes the optimization simulation, FMI model-exchange and
+co-simulation wrappers, HELICS runner, and MPI transmission-distribution
+coupling. Availability depends on the enabled CMake features.
+
+See [Building GridDyn](building.md) for optional build dependencies and the
+[capabilities guide](capabilities.md) for the supported workflows.
+*/

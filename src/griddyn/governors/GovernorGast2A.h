@@ -15,6 +15,7 @@ namespace griddyn::governors {
 /** GAST2A gas turbine with combustion delays and low-value speed/temperature selection. */
 class GovernorGast2A final: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorGast2A(const std::string& name = "govGAST2A_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

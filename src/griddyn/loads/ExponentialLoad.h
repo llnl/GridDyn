@@ -18,6 +18,7 @@ class ExponentialLoad: public GridLoad {
     model_parameter alphaQ = 0.0;  //!< the voltage exponent parameter for the reactive power output
 
   public:
+    /// Construct a load model with the supplied object name.
     explicit ExponentialLoad(const std::string& objName = "expLoad_$");
     /** constructor taking power arguments
 @param[in] realPower the real power of the load

@@ -13,6 +13,7 @@ namespace griddyn {
 class WTARA1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the aerodynamic model for pitch-dependent mechanical power.
     explicit WTARA1(const std::string& name = "WTARA1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;

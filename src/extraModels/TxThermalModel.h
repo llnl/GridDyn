@@ -15,6 +15,7 @@ namespace griddyn::extra {
 class TxThermalModel: public Sensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling transformer thermal model behavior.
     enum ThermalModelFlags {
         AUTO_PARAMETER_LOAD = OBJECT_FLAG10,
         ENABLE_PARAMETER_UPDATES = OBJECT_FLAG11,

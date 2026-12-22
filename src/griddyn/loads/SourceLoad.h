@@ -19,6 +19,7 @@ eventually will replace most of the shaped loads*/
     class SourceLoad: public ZipLoad {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Source locations for the load inputs.
         enum SourceLoc {
             P_SOURCE = 0,
             Q_SOURCE = 1,
@@ -29,6 +30,7 @@ eventually will replace most of the shaped loads*/
             R_SOURCE = 6,
             X_SOURCE = 7,
         };
+        /// Select the type of source that supplies the load profile.
         enum class SourceType {
             OTHER,
             PULSE,
@@ -42,13 +44,17 @@ eventually will replace most of the shaped loads*/
         SourceType sType = SourceType::OTHER;
 
       public:
+        /// Construct a load model with the supplied object name.
         explicit SourceLoad(const std::string& objName = "sourceLoad_$");
+        /// Construct the named load with the specified source type.
         SourceLoad(SourceType type, const std::string& objName = "sourceLoad_$");
         virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 
         virtual void add(CoreObject* obj) override;
+        /// Add a source to the load.
         virtual void add(Source* src);
         virtual void remove(CoreObject* obj) override;
+        /// Remove a source from the load.
         virtual void remove(Source* src);
 
         virtual void set(std::string_view param, std::string_view val) override;

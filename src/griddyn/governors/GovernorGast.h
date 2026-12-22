@@ -37,12 +37,17 @@ namespace griddyn::governors {
  */
 class GovernorGast final: public Governor {
   protected:
+    /// Speed droop.
     model_parameter R = 0.05;
+    /// Ambient temperature load limit.
     model_parameter AT = 1.0;
+    /// Temperature control gain.
     model_parameter KT = 2.0;
+    /// Turbine damping.
     model_parameter Dt = 0.0;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorGast(const std::string& objName = "govGast_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

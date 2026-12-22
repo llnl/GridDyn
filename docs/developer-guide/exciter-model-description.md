@@ -1,6 +1,6 @@
 # Worked dynamic model: SEXS exciter
 
-[ExciterSEXS](../../src/griddyn/exciters/ExciterSEXS.cpp) is a compact dynamic example
+[ExciterSEXS](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/exciters/ExciterSEXS.cpp) is a compact dynamic example
 with a lead-lag regulator, an upper/lower regulator limiter and a field lag.
 Its numerical equations and limiter transitions remain in the existing class.
 

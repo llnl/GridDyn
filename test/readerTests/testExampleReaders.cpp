@@ -36,6 +36,7 @@
 #include "griddyn/links/DcLink.h"
 #include "griddyn/loads/MotorLoad.h"
 #include "griddyn/loads/ZipLoad.h"
+#include "griddyn/primary/AcBus.h"
 #include "griddyn/primary/DcBus.h"
 #include "griddyn/relays/Pmu.h"
 #include "griddyn/renewables/WTPTA1.h"
@@ -1186,13 +1187,13 @@ TEST_P(GovernorRootTest, Gast2aTakesOverOnTemperatureAndReleases)
     const auto& hot = governor->getStates();
     ASSERT_GT(hot[temperature], temperatureLimit);
     EXPECT_LT(hot[integral], initialIntegral - 0.1);
-    EXPECT_LT(hot[integral] + temperatureGain * (temperatureLimit - hot[temperature]),
+    EXPECT_LT(hot[integral] + (temperatureGain * (temperatureLimit - hot[temperature])),
               hot[speedRequest]);
 
     ASSERT_EQ(simulation->run(1.8), 0);
     const auto& cool = governor->getStates();
     ASSERT_LT(cool[temperature], temperatureLimit);
-    EXPECT_GT(cool[integral] + temperatureGain * (temperatureLimit - cool[temperature]),
+    EXPECT_GT(cool[integral] + (temperatureGain * (temperatureLimit - cool[temperature])),
               cool[speedRequest]);
 }
 
@@ -2274,6 +2275,142 @@ TEST(ExampleReaderTests, ExportRawRoundTripByExtension)
     }
 
     std::filesystem::remove(exported);
+}
+
+TEST(ExampleReaderTests, ExportRawRemoteRegulationAndInterAreaTransfers)
+{
+    const auto exported =
+        std::filesystem::temp_directory_path() / "griddyn_raw_remote_roundtrip.raw";
+    const auto inputDir = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "input_tests";
+    for (const auto* source : {"raw_remote_voltage_group.raw", "raw_interarea_transfer.raw"}) {
+        SCOPED_TRACE(source);
+        auto original = std::make_unique<griddyn::GridDynSimulation>();
+        griddyn::loadFile(original, (inputDir / source).string());
+        griddyn::stringVec warnings;
+        ASSERT_TRUE(griddyn::saveRawCase(original.get(), exported.string(), &warnings));
+        auto imported = std::make_unique<griddyn::GridDynSimulation>();
+        griddyn::loadFile(imported, exported.string());
+        std::filesystem::remove(exported);
+        EXPECT_EQ(imported->getInt("totalbuscount"), original->getInt("totalbuscount"));
+        EXPECT_EQ(imported->getInt("gencount"), original->getInt("gencount"));
+        if (!original->getInterAreaTransfers().empty()) {
+            const auto& transfers = imported->getInterAreaTransfers();
+            ASSERT_EQ(transfers.size(), 1U);
+            EXPECT_EQ(transfers.front().fromAreaID, 1);
+            EXPECT_EQ(transfers.front().toAreaID, 2);
+            EXPECT_EQ(transfers.front().transferID, "T1");
+            EXPECT_DOUBLE_EQ(transfers.front().scheduledMW, -37.5);
+        } else {
+            for (index_t busNumber : {3, 4}) {
+                auto* originalBus =
+                    dynamic_cast<griddyn::GridBus*>(original->findByUserID("bus", busNumber));
+                auto* importedBus =
+                    dynamic_cast<griddyn::GridBus*>(imported->findByUserID("bus", busNumber));
+                ASSERT_NE(originalBus, nullptr);
+                ASSERT_NE(importedBus, nullptr);
+                ASSERT_EQ(importedBus->getInt("gencount"), originalBus->getInt("gencount"));
+                for (index_t index = 0; index < originalBus->getInt("gencount"); ++index) {
+                    const auto* expected = originalBus->getGen(index);
+                    const auto* actual = importedBus->getGen(index);
+                    EXPECT_NEAR(actual->get("vcontrolfrac"), expected->get("vcontrolfrac"), 1e-12);
+                    EXPECT_NEAR(actual->get("vtarget"), expected->get("vtarget"), 1e-12);
+                }
+            }
+            auto* regulated = dynamic_cast<griddyn::AcBus*>(imported->findByUserID("bus", 2));
+            ASSERT_NE(regulated, nullptr);
+            ASSERT_EQ(imported->pFlowInitialize(), 0);
+            EXPECT_EQ(regulated->voltageControlCount(), 3);
+        }
+    }
+}
+
+TEST(ExampleReaderTests, ExportRawTransformerRetainsTapAndMagnetizingAdmittance)
+{
+    const auto source = std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "input_tests" /
+        "raw_transformer_magnetizing.raw";
+    const auto exported =
+        std::filesystem::temp_directory_path() / "griddyn_raw_transformer_roundtrip.raw";
+    auto original = std::make_unique<griddyn::GridDynSimulation>();
+    griddyn::loadFile(original, source.string());
+    auto* transformer = dynamic_cast<griddyn::AcLine*>(original->getLink(0));
+    ASSERT_NE(transformer, nullptr);
+    transformer->set("tap", 1.05);
+    transformer->set("tapangle", 5.0, units::deg);
+    griddyn::stringVec warnings;
+    ASSERT_TRUE(griddyn::saveRawCase(original.get(), exported.string(), &warnings));
+    auto imported = std::make_unique<griddyn::GridDynSimulation>();
+    griddyn::loadFile(imported, exported.string());
+    std::filesystem::remove(exported);
+    ASSERT_EQ(imported->getInt("totallinkcount"), original->getInt("totallinkcount"));
+    std::vector<griddyn::Link*> importedLinks;
+    imported->getLinkVector(importedLinks);
+    ASSERT_EQ(importedLinks.size(), 2U);
+    for (index_t index = 0; index < 2; ++index) {
+        auto* originalLink = dynamic_cast<griddyn::AcLine*>(original->getLink(index));
+        ASSERT_NE(originalLink, nullptr);
+        const auto match = std::ranges::find_if(importedLinks, [originalLink](const auto* link) {
+            return link->getBus(1)->getUserID() == originalLink->getBus(1)->getUserID() &&
+                link->getBus(2)->getUserID() == originalLink->getBus(2)->getUserID();
+        });
+        ASSERT_NE(match, importedLinks.end());
+        auto* importedLink = dynamic_cast<griddyn::AcLine*>(*match);
+        ASSERT_NE(importedLink, nullptr);
+        for (const auto* field : {"r", "x", "tap", "tapangle", "g1", "b1"}) {
+            EXPECT_NEAR(importedLink->get(field), originalLink->get(field), 1.0e-10) << field;
+        }
+    }
+}
+
+TEST(ExampleReaderTests, ExportWarningsForUnsupportedNetworkElements)
+{
+    griddyn::GridDynSimulation simulation;
+    const auto rawOutput = std::filesystem::temp_directory_path() / "griddyn_export_warning.raw";
+    const auto pyOutput = std::filesystem::temp_directory_path() / "griddyn_export_warning.py";
+    griddyn::stringVec warnings;
+    EXPECT_FALSE(griddyn::saveRawCase(nullptr, rawOutput.string(), &warnings));
+    EXPECT_FALSE(griddyn::saveRawCase(&simulation, rawOutput.string(), &warnings));
+    EXPECT_FALSE(griddyn::savePyPowerCase(&simulation, pyOutput.string(), &warnings));
+    auto* firstBus = new griddyn::AcBus("first");
+    auto* secondBus = new griddyn::AcBus("second");
+    auto* dcBus = new griddyn::DcBus("standaloneDC");
+    simulation.add(firstBus);
+    simulation.add(secondBus);
+    simulation.add(dcBus);
+    firstBus->setUserID(1);
+    secondBus->setUserID(1);
+    auto* load = new griddyn::ZipLoad("currentLoad");
+    load->set("p", 0.2);
+    load->set("ip", 0.1);
+    firstBus->add(load);
+    auto* unsupported = new griddyn::links::DcLink(0.01, 0.01);
+    unsupported->updateBus(dcBus, 1);
+    auto* otherDc = new griddyn::DcBus("otherDC");
+    simulation.add(otherDc);
+    unsupported->updateBus(otherDc, 2);
+    simulation.add(unsupported);
+    ASSERT_TRUE(griddyn::savePyPowerCase(&simulation, pyOutput.string(), &warnings));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("constant-current") != std::string::npos;
+    }));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("standalone DC bus") != std::string::npos;
+    }));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("unique bus ID") != std::string::npos;
+    }));
+    auto importedPy = std::make_unique<griddyn::GridDynSimulation>();
+    griddyn::loadFile(importedPy, pyOutput.string());
+    EXPECT_EQ(importedPy->getInt("totalbuscount"), 2);
+    EXPECT_EQ(importedPy->getInt("totallinkcount"), 0);
+    ASSERT_TRUE(griddyn::saveRawCase(&simulation, rawOutput.string(), &warnings));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("unique RAW bus number") != std::string::npos;
+    }));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("no supported RAW representation") != std::string::npos;
+    }));
+    std::filesystem::remove(pyOutput);
+    std::filesystem::remove(rawOutput);
 }
 
 TEST(ExampleReaderTests, ExportActivsG500ToRawRoundTripPreservesPowerFlow)

@@ -9,6 +9,7 @@
 DOXYFILE_ENCODING = UTF-8
 PROJECT_NAME = GridDyn
 PROJECT_NUMBER = @GRIDDYN_VERSION@
+PROJECT_BRIEF = Power-system simulation C++ reference
 PROJECT_LOGO = "@CMAKE_CURRENT_SOURCE_DIR@/docgen/images/griddyn.ico"
 OUTPUT_DIRECTORY = "@DOXYGEN_OUTPUT_DIR@"
 OUTPUT_LANGUAGE = English
@@ -18,16 +19,18 @@ QUIET = YES
 WARNINGS = YES
 WARN_IF_UNDOCUMENTED = YES
 WARN_IF_DOC_ERROR = YES
+WARN_IF_INCOMPLETE_DOC = YES
 WARN_NO_PARAMDOC = NO
+WARN_AS_ERROR = FAIL_ON_WARNINGS_PRINT
 WARN_FORMAT = "$file:$line: $text"
 WARN_LOGFILE = "@CMAKE_CURRENT_BINARY_DIR@/doxygen_warnings.log"
 
-# Scan maintained source and documentation; tests and old presentations are not
-# part of the generated API reference.
+# Scan the source and guides. The MyST index is the Sphinx landing page;
+# mainpage.dox provides the API reference landing page.
 INPUT = "@CMAKE_CURRENT_SOURCE_DIR@/src" "@CMAKE_CURRENT_SOURCE_DIR@/docs"
 INPUT_ENCODING = UTF-8
 RECURSIVE = YES
-EXCLUDE = "@CMAKE_CURRENT_SOURCE_DIR@/src/test" "@CMAKE_CURRENT_SOURCE_DIR@/docs/presentations"
+EXCLUDE = "@CMAKE_CURRENT_SOURCE_DIR@/src/test" "@CMAKE_CURRENT_SOURCE_DIR@/docs/presentations" "@CMAKE_CURRENT_SOURCE_DIR@/docs/index.md"
 EXCLUDE_PATTERNS = */test/* */presentations/*
 EXCLUDE_SYMBOLS = zmq, json_gd
 IMAGE_PATH = "@CMAKE_CURRENT_SOURCE_DIR@/docgen/images"
@@ -41,7 +44,7 @@ HIDE_UNDOC_MEMBERS = NO
 HIDE_UNDOC_CLASSES = NO
 BUILTIN_STL_SUPPORT = YES
 STRIP_CODE_COMMENTS = YES
-CASE_SENSE_NAMES = YES
+CASE_SENSE_NAMES = SYSTEM
 
 # Generate the HTML reference only. MathJax renders the formulas in the pages.
 GENERATE_HTML = YES
@@ -50,14 +53,16 @@ HTML_FILE_EXTENSION = .html
 HTML_EXTRA_STYLESHEET = "@CMAKE_CURRENT_SOURCE_DIR@/docs/extra_doxygen_style.css"
 HTML_DYNAMIC_SECTIONS = YES
 USE_MATHJAX = YES
-ALPHABETICAL_INDEX = NO
+ALPHABETICAL_INDEX = YES
+IGNORE_PREFIX = _
 DISABLE_INDEX = NO
-GENERATE_TREEVIEW = NO
+GENERATE_TREEVIEW = YES
 SEARCHENGINE = YES
+HTML_COLORSTYLE = TOGGLE
 GENERATE_LATEX = NO
 REFERENCED_BY_RELATION = YES
 REFERENCES_RELATION = YES
-REFERENCES_LINK_SOURCE = YES
+REFERENCES_LINK_SOURCE = NO
 SOURCE_BROWSER = NO
 
 # Graphviz is optional and is not required for the normal documentation build.

@@ -670,7 +670,7 @@ void Generator::setFlag(std::string_view flag, bool val)
     }
 }
 
-void Generator::set(std::string_view param, double val, unit unitType)
+void Generator::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(Generator::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

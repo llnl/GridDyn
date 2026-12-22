@@ -21,6 +21,7 @@ Butcher tableau:
 */
 class FE_ExpTrap_12: public RungeKutta_Explicit {
   public:
+    /// Construct the integrator for the supplied equation, with optional variable time stepping.
     FE_ExpTrap_12(Equation* eq, bool variable_step = false);
     virtual std::string GetName() { return "RK_ExpFE_12"; };
 };

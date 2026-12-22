@@ -15,6 +15,7 @@ namespace griddyn::governors {
 /** PSS/E TGOV3 steam governor with turbine and intercept-valve dynamics. */
 class GovernorTgov3: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTgov3(const std::string& objName = "govTGOV3_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

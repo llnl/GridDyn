@@ -32,4 +32,4 @@ ANDES's [published `psse-dyr.yaml`](https://github.com/CURRENT/andes/blob/master
 GridDyn's ANDES JSON reader imports a subset of native network and dynamic
 records. Native JSON mappings for these six governors remain open. The
 GridDyn schemas above are implemented in its DYR reader. See the
-[ANDES compatibility roadmap](andes-compatibility.md#current-priorities).
+[ANDES compatibility roadmap](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/andes-compatibility.md#current-priorities).

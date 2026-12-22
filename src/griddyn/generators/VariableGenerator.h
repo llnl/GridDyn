@@ -24,11 +24,14 @@ class VariableGenerator: public DynamicGenerator {
     model_parameter mp_Vmax = kBigNum;  //!< [pu] the maximum operating voltage
   public:
     const ModelDescription& getModelDescription() const override;
-    //!< @brief new submodel locations for the extra variable generator block extends the ones
-    //!< defined in Generator
-    enum ExtraBlockLocations { SOURCE_LOC = 5, CONTROL_BLOCK_LOC = 6 };
+    /// Reserved submodel slots for the external source and its control block.
+    enum ExtraBlockLocations {
+        SOURCE_LOC = 5,  //!< Variable generation source.
+        CONTROL_BLOCK_LOC = 6  //!< Control block for the source output.
+    };
     /** @brief default constructor*/
     explicit VariableGenerator(const std::string& objName = "varGen_$");
+    /// Construct a variable generator with the selected dynamic model combination.
     VariableGenerator(DynModel dynModel, const std::string& objName = "varGen_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -72,9 +75,11 @@ class VariableGenerator: public DynamicGenerator {
     virtual CoreObject* getSubObject(std::string_view typeName, index_t num) const override;
 
   protected:
+    /// Evaluate the active-power request including the variable source's output.
     virtual double pSetControlUpdate(const IOdata& inputs,
                                      const StateData& stateDataValue,
                                      const SolverMode& sMode) override;
+    /// Return the solver location of the variable generator's active-power control.
     virtual index_t pSetLocation(const SolverMode& sMode) override;
 };
 

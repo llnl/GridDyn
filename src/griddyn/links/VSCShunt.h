@@ -24,6 +24,8 @@ namespace links {
     class VSCShunt final: public AcDcConverter {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Select which combination of active power, reactive power, and terminal voltages is
+        /// controlled.
         enum class Control { PQ = 0, PV = 1, VQ = 2, VV = 3 };
 
       private:
@@ -56,6 +58,7 @@ namespace links {
         void updateFlows(double dcVoltage, double dcReferenceVoltage);
 
       public:
+        /// Construct a voltage-source converter shunt with the supplied object name.
         explicit VSCShunt(const std::string& objName = "vscshunt_$");
 
         CoreObject* clone(CoreObject* obj = nullptr) const override;

@@ -469,6 +469,7 @@ void Sensor::generateInputGrabbers()
         dataSources[ii] = std::make_shared<GrabberSet>(istr, targetObj, opFlags[SAMPLED_ONLY]);
     }
 }
+/// Alias for the control message payload type.
 using cm = comms::ControlMessagePayload;
 void Sensor::receiveMessage(std::uint64_t sourceID, std::shared_ptr<CommMessage> message)
 {

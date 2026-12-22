@@ -24,6 +24,7 @@ namespace griddyn::loads {
  */
 class MotorLoadDQ: public GridLoad {
   public:
+    /// Construct a load model with the supplied object name.
     explicit MotorLoadDQ(const std::string& objName = "motor_dq_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 

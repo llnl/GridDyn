@@ -53,20 +53,27 @@ it inherits from gridDynRunner and adds some extra features necessary for execut
 
         virtual CoreTime Step(CoreTime time) override;
         virtual void StepAsync(CoreTime time) override;
+        /// Finalize the FMI runner and release its simulation resources.
         virtual void Finalize() override;
 
       private:
         using GriddynRunner::Reset;
 
       public:
+        /// Reset the FMI runner to its initial state and return the status.
         virtual int Reset() override;
 
+        /// Return the FMI runner identifier.
         id_type_t getId() const;
 
+        /// Set a real-valued FMI variable identified by its value reference.
         virtual bool setValue(index_t valueReference, double inputValue);
+        /// Set a string-valued FMI variable identified by its value reference.
         virtual bool setStringValue(index_t valueReference, const char* stringValue);
+        /// Read the real-valued FMI variable identified by its value reference.
         virtual double getValue(index_t valueReference);
 
+        /// Select FMI message logging categories.
         void setLoggingCategories(std::bitset<7> logCat) { mLoggingCategories = logCat; }
         /** check whether the runner is set to run asynchronously*/
         bool runAsynchronously() const { return mRunAsync; }
@@ -83,6 +90,7 @@ it inherits from gridDynRunner and adds some extra features necessary for execut
         /** locate a value reference from a name*/
         index_t findVR(const std::string& varName) const;
 
+        /// Forward a message to the FMI logger at the supplied level.
         void logger(int level, const std::string& logMessage);
 
       private:
@@ -90,9 +98,13 @@ it inherits from gridDynRunner and adds some extra features necessary for execut
         fmi2CallbackLogger loggerFunc = nullptr;  // reference to the logger function
         fmi2StepFinished stepFinished = nullptr;  //!< reference to a step finished function
       public:
+        /// FMI component handle.
         fmi2Component fmiComp = nullptr;
+        /// FMI instance identifier.
         std::string identifier;
+        /// Directory for recorded simulation data.
         std::string recordDirectory;
+        /// Location of the FMU resources.
         std::string mResourceLocation;
     };
 

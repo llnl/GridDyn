@@ -10,6 +10,7 @@ namespace griddyn::exciters {
 /** ST7C adds the thyristor firing lag and exports the limited reference VFB. */
 class ExciterST7C final: public ExciterST7B {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterST7C(const std::string& name = "exciterST7C_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

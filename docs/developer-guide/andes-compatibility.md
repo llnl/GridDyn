@@ -29,7 +29,7 @@ or an external trajectory comparison.
    `Fault`. Report skipped populated sections first. Use that case to add
    and verify native device attachment, initialization, fault application,
    and fault clearing. Native XLSX loading remains open. See the
-   [ANDES JSON reader](../../src/fileInput/gridReadAndes.cpp).
+   [ANDES JSON reader](https://github.com/LLNL/GridDyn/blob/main/src/fileInput/gridReadAndes.cpp).
 2. **Exercise HELICS with a distributed energy resource (DER) disturbance.**
    Use the existing `DGPRCTExt` external-voltage input and verify trip timing,
    reconnection, and converter power recovery in a two-federate case.
@@ -43,12 +43,12 @@ or an external trajectory comparison.
 
 ## Analysis capabilities
 
-| ANDES workflow                        | GridDyn support and remaining work                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Power flow and time-domain simulation | Both are available. Match models, bases, events, and selected outputs before comparing solutions.                                                                                                                                                                                                                                             |
-| Continuation power flow (`CPF`)       | GridDyn traces AC loading curves, locates the nose, and handles supported generator Q-limit events. The dedicated ANDES `run_qv()` workflow for reactive injection at a selected bus remains open. See the [GridDyn continuation API](../python-interface.md#continuation-power-flow).                                                        |
-| Small-signal analysis (`EIG`)         | GridDyn exports an initialized Jacobian. DAE reduction, eigenvalues, participation factors, and parameter sweeps remain open. See the [GridDyn export command](../command-interface.md#results-and-checks) and [ANDES eigenanalysis example](https://docs.andes.app/en/stable/tutorials/02-first-simulation.html).                            |
-| AC state estimation (`SE`)            | GridDyn can supply simulated telemetry to an estimator running as a HELICS peer. The deferred GridDyn plan uses sparse weighted least squares and SUNDIALS/KLU. See the [GridDyn state estimation plan](state-estimation-plan.md) and [ANDES state-estimation tutorial](https://docs.andes.app/en/stable/tutorials/12-state-estimation.html). |
+| ANDES workflow                        | GridDyn support and remaining work                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Power flow and time-domain simulation | Both are available. Match models, bases, events, and selected outputs before comparing solutions.                                                                                                                                                                                                                                                          |
+| Continuation power flow (`CPF`)       | GridDyn traces AC loading curves, locates the nose, and handles supported generator Q-limit events. The dedicated ANDES `run_qv()` workflow for reactive injection at a selected bus remains open. See the [GridDyn continuation API](https://griddyn.readthedocs.io/en/latest/python-interface.html#continuation-power-flow).                             |
+| Small-signal analysis (`EIG`)         | GridDyn exports an initialized Jacobian. DAE reduction, eigenvalues, participation factors, and parameter sweeps remain open. See the [GridDyn export command](https://griddyn.readthedocs.io/en/latest/command-interface.html#results-and-checks) and [ANDES eigenanalysis example](https://docs.andes.app/en/stable/tutorials/02-first-simulation.html). |
+| AC state estimation (`SE`)            | GridDyn can supply simulated telemetry to an estimator running as a HELICS peer. The deferred GridDyn plan uses sparse weighted least squares and SUNDIALS/KLU. See the [GridDyn state estimation plan](state-estimation-plan.md) and [ANDES state-estimation tutorial](https://docs.andes.app/en/stable/tutorials/12-state-estimation.html).              |
 
 ## HELICS opportunities
 
@@ -56,8 +56,8 @@ The HELICS runner exchanges values and messages at time grants. It also
 supports GridDyn queries and action commands. The integration suite covers
 peer exchange, Connector-selected interfaces, command handling, and relay
 messaging. All 12 HELICS-labeled tests passed in the local release build
-during the December review. See the [HELICS guide](../building.md#build-and-run-with-helics)
-and [integration tests](../../test/helicsTests/testHelicsConfig.cpp).
+during the December review. See the [HELICS guide](https://griddyn.readthedocs.io/en/latest/building.html#build-and-run-with-helics)
+and [integration tests](https://github.com/LLNL/GridDyn/blob/main/test/helicsTests/testHelicsConfig.cpp).
 
 | Use case                           | Starting point and remaining work                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -68,6 +68,8 @@ and [integration tests](../../test/helicsTests/testHelicsConfig.cpp).
 
 ANDES v2.0.0 uses CURRENT DiME for its streaming interface. Running ANDES
 itself as a HELICS peer would require an adapter.
+
+<a id="power-flow-model-mapping"></a>
 
 ## Power-flow model mapping
 
@@ -879,7 +881,7 @@ For any new task working on PR 2 through PR 6:
    affected test targets. Update the PR status and evidence in this document
    before merging.
 
-See the [repository build notes](../../AGENTS.md#build-notes) for the current
+See the [repository build notes](https://github.com/LLNL/GridDyn/blob/main/AGENTS.md#build-notes) for the current
 Windows build command and the conditional MSBuild environment workaround.
 
 ## GENROU equation and implementation notes
@@ -1223,7 +1225,7 @@ As of 2026-10-18, the supplied RAW and DYR load together in a power-flow-only
 run with exit code 0. This verifies import and attachment, not dynamic
 initialization or a time-domain result. The three static input results,
 including the unresolved MATPOWER reactive-balance mismatch, are recorded in
-the [ACTIVSg70k validation assessment](activsg-dyr-compatibility-plan.md#activsg70k-static-dyr-and-raw-assessment).
+the [ACTIVSg70k validation assessment](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/activsg-dyr-compatibility-plan.md#activsg70k-raw-dyr-and-initialization-assessment).
 
 The DYR has 40,418 records in 22 model families. The record counts below
 describe the pre-renewable-integration scan; they are a historical baseline,
@@ -1288,16 +1290,18 @@ times must be compared separately. Solver differences can justify reviewed
 tolerance changes, but cannot justify a phase shift, wrong limiter transition,
 wrong model attachment, or a different post-event equilibrium.
 
+<a id="current-reference-cases"></a>
+
 ## Current reference cases
 
-| Case                                                                                                  | Coverage                                                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kundur_vsc_pflow`                                                                                    | 10-bus AC network, DC resistor, PQ/VQ VSC controls, and AC/DC coupling.                                                                                                                                                           |
-| `two_bus_pflow`                                                                                       | Minimal AC Slack/PQ/Line power flow.                                                                                                                                                                                              |
-| `shunt_pflow`                                                                                         | Fixed conductance/susceptance shunt with non-system `Sn`/`Vn` bases.                                                                                                                                                              |
-| `jumper_pflow`                                                                                        | Active and inactive zero-impedance jumpers in a loaded AC network.                                                                                                                                                                |
-| `vsc_resistor_pflow`                                                                                  | Minimal AC/DC `VSCShunt` plus DC resistance power flow.                                                                                                                                                                           |
-| `ieee14_genrou`                                                                                       | Five PSS/e DYR GENROU attachments and initialized machine states/inputs.                                                                                                                                                          |
-| `ieee14_fault`                                                                                        | Fourteen common-time samples of all five GENROU speeds, TGOV1 valves/powers, ESST3A/EXST1 field voltages, and all fourteen bus voltages; bus 9 fault applies at 1.0 s and clears at 1.1 s, with a consistent post-clear residual. |
-| `ieee14_ieeeg1_pulse`                                                                                 | IEEE 14-bus auxiliary-reference pulse with valve rate, valve position, four turbine stages, and five machine speeds.                                                                                                              |
-| [Two-bus renewable and grid-forming fault references](../../test/reference/renewable_fault/README.md) | Selected converter, plant, wind, grid-forming, and ROCOF trajectories against the frozen ANDES checkout.                                                                                                                          |
+| Case                                                                                                                                      | Coverage                                                                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kundur_vsc_pflow`                                                                                                                        | 10-bus AC network, DC resistor, PQ/VQ VSC controls, and AC/DC coupling.                                                                                                                                                           |
+| `two_bus_pflow`                                                                                                                           | Minimal AC Slack/PQ/Line power flow.                                                                                                                                                                                              |
+| `shunt_pflow`                                                                                                                             | Fixed conductance/susceptance shunt with non-system `Sn`/`Vn` bases.                                                                                                                                                              |
+| `jumper_pflow`                                                                                                                            | Active and inactive zero-impedance jumpers in a loaded AC network.                                                                                                                                                                |
+| `vsc_resistor_pflow`                                                                                                                      | Minimal AC/DC `VSCShunt` plus DC resistance power flow.                                                                                                                                                                           |
+| `ieee14_genrou`                                                                                                                           | Five PSS/e DYR GENROU attachments and initialized machine states/inputs.                                                                                                                                                          |
+| `ieee14_fault`                                                                                                                            | Fourteen common-time samples of all five GENROU speeds, TGOV1 valves/powers, ESST3A/EXST1 field voltages, and all fourteen bus voltages; bus 9 fault applies at 1.0 s and clears at 1.1 s, with a consistent post-clear residual. |
+| `ieee14_ieeeg1_pulse`                                                                                                                     | IEEE 14-bus auxiliary-reference pulse with valve rate, valve position, four turbine stages, and five machine speeds.                                                                                                              |
+| [Two-bus renewable and grid-forming fault references](https://github.com/LLNL/GridDyn/blob/main/test/reference/renewable_fault/README.md) | Selected converter, plant, wind, grid-forming, and ROCOF trajectories against the frozen ANDES checkout.                                                                                                                          |

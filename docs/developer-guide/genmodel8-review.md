@@ -16,7 +16,7 @@ does not change generator equations or claim an external trajectory match.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [OpenIPSL PSAT Order6](https://github.com/OpenIPSL/OpenIPSL/blob/9a595ebfe42696650108dbaa47b112cf7afb24e1/OpenIPSL/Electrical/Machines/PSAT/Order6.mo) and its [base machine](https://github.com/OpenIPSL/OpenIPSL/blob/9a595ebfe42696650108dbaa47b112cf7afb24e1/OpenIPSL/Electrical/Machines/PSAT/BaseClasses/baseMachine.mo) | `9a595ebfe42696650108dbaa47b112cf7afb24e1` | Four rotor-state equations, the additional `Taa` term, steady-state initialization, and generator dq conventions                                      |
 | [PowerDynamics SauerPaiMachine](https://github.com/JuliaEnergy/PowerDynamics.jl/blob/93792632ae7862f9c0fdaf681763c9c89b4cece4/src/Library/Machines/SauerPaiMachine.jl)                                                                                                                                                         | `93792632ae7862f9c0fdaf681763c9c89b4cece4` | An independent source implementation with optional stator dynamics, rotor-frame speed terms, electrical torque, and explicit flux/current constraints |
-| [GridDyn GenModel8](../../src/griddyn/genmodels/GenModel8.cpp)                                                                                                                                                                                                                                                                 | Current working tree                       | The actual equations and initialization evaluated by the diagnostic                                                                                   |
+| [GridDyn GenModel8](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/genmodels/GenModel8.cpp)                                                                                                                                                                                                                             | Current working tree                       | The actual equations and initialization evaluated by the diagnostic                                                                                   |
 
 The two external reference files were clean in their local checkouts.
 OpenIPSL Order6 treats stator currents algebraically and does not validate
@@ -198,7 +198,7 @@ test full stator-flux coupling or nonzero-`Taa` equilibrium.
 
 ## Reproduce and proceed
 
-The standalone [GenModel8Audit source](../../test/diagnostics/genModel8Audit.cpp)
+The standalone [GenModel8Audit source](https://github.com/LLNL/GridDyn/blob/main/test/diagnostics/genModel8Audit.cpp)
 is excluded from the default build and is not registered as a passing CTest
 test. Build and run it explicitly:
 

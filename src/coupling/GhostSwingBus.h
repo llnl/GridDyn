@@ -15,7 +15,9 @@
  *      Author: banks12
  */
 
+/// Placeholder for a swing bus represented on a remote partition.
 class GhostSwingBus {
-  private:
   public:
+    /// Construct an empty ghost swing bus.
+    GhostSwingBus();
 };

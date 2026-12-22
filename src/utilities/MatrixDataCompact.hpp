@@ -26,12 +26,14 @@ class MatrixDataCompact: public MatrixData<ValueT> {
     MatrixDataCompact(): MatrixData<ValueT>(R, C) {}
 
     virtual void clear() override { dVec.fill(0); }
+    /// Assign the value at the specified row and column.
     virtual void assign(index_t row, index_t col, ValueT num) override
     {
         // in column major order
         dVec[col * R + row] += num;
     }
 
+    /// Return the number of entries in the fixed-size matrix.
     virtual count_t size() const override { return R * C; }
     virtual count_t capacity() const override { return R * C; }
     virtual void limitUpdate(index_t newRowLimit, index_t newColLimit) final override
@@ -67,12 +69,16 @@ class MatrixDataCompact: public MatrixData<ValueT> {
     }
 
     virtual ValueT at(index_t rowN, index_t colN) const override { return dVec[colN * R + rowN]; }
+    /// Return an iterator to the first matrix entry.
     auto begin() { return MatrixIteratorCompact(this, 0); }
+    /// Return an iterator to the position after the last matrix entry.
     auto end() { return MatrixIteratorCompact(this, R * C); }
 
   protected:
+    /// Iterator over the fixed-size matrix entries.
     class MatrixIteratorCompact {
       public:
+        /// Construct an iterator at the specified entry index.
         explicit MatrixIteratorCompact(const MatrixDataCompact<R, C, ValueT>* MatrixData,
                                        index_t start = 0): mDC(MatrixData), counter(start)
         {
@@ -82,6 +88,7 @@ class MatrixDataCompact: public MatrixData<ValueT> {
             }
         }
 
+        /// Advance to the next matrix entry.
         virtual MatrixIteratorCompact& operator++()
         {
             ++counter;
@@ -93,6 +100,7 @@ class MatrixDataCompact: public MatrixData<ValueT> {
             return *this;
         }
 
+        /// Return the matrix element at the current iterator position.
         virtual MatrixElement<ValueT> operator*() const { return {Rctr, Cctr, mDC->dVec[counter]}; }
 
       private:

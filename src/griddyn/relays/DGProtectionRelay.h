@@ -21,6 +21,7 @@ class DGProtectionRelay: public Relay {
     void setFlag(std::string_view flag, bool val) override;
     bool getFlag(std::string_view flag) const override;
     using Relay::set;
+    /// Construct the named protection relay with optional external voltage measurement.
     DGProtectionRelay(bool externalVoltage, const std::string& name);
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
@@ -28,6 +29,7 @@ class DGProtectionRelay: public Relay {
     void updateA(CoreTime time) override;
 
   protected:
+    /// Copy the protection parameters to the target relay.
     void copyParametersTo(DGProtectionRelay* out) const;
     void actionTaken(index_t actionNum,
                      index_t conditionNum,
@@ -54,15 +56,19 @@ class DGProtectionRelay: public Relay {
     count_t configuredConditions = 0;
 };
 
+/// Distributed generation protection relay using bus measurements.
 class DGPRCT1 final: public DGProtectionRelay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named distributed generation protection relay.
     explicit DGPRCT1(const std::string& name = "DGPRCT1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };
+/// Distributed generation protection relay using an external voltage measurement.
 class DGPRCTExt final: public DGProtectionRelay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named distributed generation protection relay with external voltage measurement.
     explicit DGPRCTExt(const std::string& name = "DGPRCTExt_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };

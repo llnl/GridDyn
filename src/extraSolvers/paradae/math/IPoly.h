@@ -12,6 +12,7 @@
 #include "Vector.h"
 
 namespace griddyn::paradae {
+/// Interpolate a trajectory and its derivatives for event location inside a step.
 class IPoly {
     // y values and associated times
     PMultiVector tyy;
@@ -27,14 +28,20 @@ class IPoly {
     Real min_time, max_time;
 
   public:
+    /// Build an interpolant from the supplied state samples and their times.
     IPoly(const PMultiVector& tyy_, const PMultiVector& yy_);
+    /// Build an interpolant using state samples and additional derivative constraints.
     IPoly(const PMultiVector& tyy_,
           const PMultiVector& yy_,
           const PMultiVector& typ_,
           const PMultiVector yp_);
+    /// Assemble interpolation coefficients from the sample data.
     void Build();
+    /// Evaluate the interpolated state at the requested time.
     void GetValueY(Real t, Vector& y);
+    /// Evaluate the derivative of the interpolated state at the requested time.
     void GetValueDY(Real t, Vector& yp);
+    /// Return the number of components in each interpolated state.
     inline int GetXSize() { return nx; };
 };
 }  // namespace griddyn::paradae

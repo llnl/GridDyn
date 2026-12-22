@@ -18,12 +18,12 @@ class OperatingBoundary;
 namespace griddyn {
 class Scheduler;
 class GridSubModel;
-/**
-@ brief class describing a generator unit
- a generator is a power production unit in GridDyn.  the base generator class implements methods set
-forth in the GridSecondary class and inherits from that class it has mechanics for dealing with the
-power flow solution modes of a generator with no dynamics
-*/
+/** @brief Power-producing unit with the common generator interface.
+ *
+ * The base model handles the steady-state power-flow behavior of a generator without machine
+ * dynamics.
+ * @ingroup gd_network
+ */
 class Generator: public GridSecondary {
   public:
     const ModelDescription& getModelDescription() const override;
@@ -89,12 +89,17 @@ class Generator: public GridSecondary {
     model_parameter m_Rs = 0.0;  //!< the real part of the generator impedance
     model_parameter m_Xs = 1.0;  //!< generator impedance defined on Mbase;
     GridBus* remoteBus = nullptr;  //!< the bus for remote control
-    std::unique_ptr<utilities::OperatingBoundary> bounds;
-    std::vector<double> capabilityPowerPoints;
-    std::vector<double> capabilityQminPoints;
-    std::vector<double> capabilityQmaxPoints;
+    std::unique_ptr<utilities::OperatingBoundary>
+        bounds;  //!< Optional operating boundary for the generator's P/Q capability.
+    std::vector<double>
+        capabilityPowerPoints;  //!< Active-power breakpoints of the generator capability curve.
+    std::vector<double>
+        capabilityQminPoints;  //!< Lower reactive-power limits at the capability breakpoints.
+    std::vector<double>
+        capabilityQmaxPoints;  //!< Upper reactive-power limits at the capability breakpoints.
 
   public:
+    /// Construct a generator with the supplied object name.
     explicit Generator(const std::string& objName = "gen_$");
     ~Generator();
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -192,8 +197,11 @@ class Generator: public GridSecondary {
     virtual void setCapabilityCurve(const std::vector<double>& Ppts,
                                     const std::vector<double>& Qminpts,
                                     const std::vector<double>& Qmaxpts);
+    /// Return the active-power breakpoints of the capability curve.
     const std::vector<double>& getCapabilityPowerPoints() const { return capabilityPowerPoints; }
+    /// Return the minimum reactive power at each capability breakpoint.
     const std::vector<double>& getCapabilityQminPoints() const { return capabilityQminPoints; }
+    /// Return the maximum reactive power at each capability breakpoint.
     const std::vector<double>& getCapabilityQmaxPoints() const { return capabilityQmaxPoints; }
 
     virtual IOdata predictOutputs(CoreTime predictionTime,

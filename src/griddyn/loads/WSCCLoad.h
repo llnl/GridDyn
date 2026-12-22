@@ -40,10 +40,13 @@ class WSCCLoad: public GridLoad {
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit WSCCLoad(const std::string& objName = "wsccLoad_$");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;
+    /// Set the WSCC characteristic parameters.
     void setWSCCParameters(const WSCCParameters& newParameters);
+    /// Return the WSCC characteristic parameters.
     const WSCCParameters& getWSCCParameters() const { return parameters; }
 
     using GridLoad::set;

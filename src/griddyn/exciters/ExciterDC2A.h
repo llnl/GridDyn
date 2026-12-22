@@ -27,6 +27,7 @@ class ExciterDC2A: public ExciterDC1A {
   protected:
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterDC2A(const std::string& objName = "exciterDC2A_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -49,8 +50,11 @@ class ExciterDC2A: public ExciterDC1A {
 
   protected:
     bool adjustInitialRegulatorLimit(double initialValue, double terminalVoltage) override;
+    /// Compute the voltage-dependent initial upper regulator bound.
     double initialRegulatorUpperBound(double terminalVoltage) const override;
+    /// Compute the voltage-dependent initial lower regulator bound.
     double initialRegulatorLowerBound(double terminalVoltage) const override;
+    /// Compute the initial regulator overdrive for the DC2A variant.
     double initialRegulatorOverdrive(double originalUpperLimit,
                                      double terminalVoltage) const override;
     void fieldRegulatorJacobian(MatrixData<double>& matrixDataValue,

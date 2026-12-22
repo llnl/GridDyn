@@ -41,6 +41,7 @@ class InterpolatingPlayer: public Player {
     virtual ChangeCode trigger(CoreTime time) override;
 
     virtual void set(std::string_view param, double val) override;
+    /// Configure a string-valued interpolation or player setting.
     virtual void set(std::string_view param, std::string_view val) override;
     virtual void setFlag(std::string_view flag, bool val) override;
     virtual std::string to_string() const override;

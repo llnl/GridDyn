@@ -21,8 +21,8 @@ class SolverMode;
 class SolverInterface;
 class CoreObject;
 
-inline constexpr double resid_check_tol = 1e-5;
-inline constexpr double jac_check_tol = 1e-5;
+inline constexpr double resid_check_tol = 1e-5;  //!< Default residual comparison tolerance.
+inline constexpr double jac_check_tol = 1e-5;  //!< Default Jacobian comparison tolerance.
 /** @brief function check on the Jacobian
   function does a comparison between the computed Jacobian via the jacobianElements function call
 and a numerically calculated version from the residual,  It will not check Jacobian elements
@@ -101,6 +101,7 @@ void dynamicSolverConvergenceTest(GridDynSimulation* gds,
 /** @brief print out the structure and count of the Jacobian entries and counts
 @param[in] matrixData the matrix data object to analyze
 @param[in] gds the GridDynSimulation object to work with
+@param[in] level Detail level for the Jacobian diagnostics.
 @param[in] sMode the solver mode in use
 */
 void jacobianAnalysis(MatrixData<double>& matrixData,

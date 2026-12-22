@@ -13,8 +13,10 @@
 namespace griddyn::fmi {
 class FmiMESubModel;
 
+/// Generator model backed by a model-exchange FMU.
 class FmiGenModel: public FmiMEWrapper<GenModel> {
   public:
+    /// Construct a named FMI generator model.
     FmiGenModel(const std::string& objName = "fmiGenModel_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     // virtual void dynObjectInitializeA (CoreTime time0, std::uint32_t flags) override;

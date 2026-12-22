@@ -24,7 +24,9 @@ namespace loads {
         double dYqdt = 0.0;  //!< [pu] ramp in imaginary constant impedance power
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Construct a load model with the supplied object name.
         explicit RampLoad(const std::string& objName = "rampLoad_$");
+        /// Construct a named load with the supplied real and reactive power.
         RampLoad(double rP, double qP, const std::string& objName = "rampLoad_$");
 
         virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

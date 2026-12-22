@@ -66,7 +66,9 @@ class ControlMessagePayload: public CommPayload {
     {
     }
 
+    /// Encode the control message payload and its parameter data as text.
     virtual std::string to_string(uint32_t type, uint32_t code) const override;
+    /// Decode a control message payload from its textual form and starting offset.
     virtual void from_string(uint32_t type,
                              uint32_t code,
                              std::string_view fromString,

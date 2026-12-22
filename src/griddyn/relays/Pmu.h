@@ -15,6 +15,7 @@ namespace griddyn::relays {
 class Pmu: public Sensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling PMU measurement reporting.
     enum PmuFlags {
         TRANSMIT_ACTIVE = OBJECT_ARMED_FLAG,  //!< flag to indicate that the relay is transmitting
         THREE_PHASE_ACTIVE = THREE_PHASE_ONLY,  //!< flag indicating 3 phase values
@@ -37,6 +38,7 @@ class Pmu: public Sensor {
     CoreTime mNextTransmitTime = maxTime;  //!< the time of the next transmission
     CoreTime mLastTransmitTime = negTime;  //!< the time of the last transmission
   public:
+    /// Construct a named phasor measurement unit.
     Pmu(const std::string& objName = "pmu_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual void setFlag(std::string_view flag, bool val = true) override;

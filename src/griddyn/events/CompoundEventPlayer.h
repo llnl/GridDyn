@@ -43,7 +43,9 @@ class CompoundEventPlayer: public CompoundEvent {
     virtual ChangeCode trigger(CoreTime time) override;
 
     void setTime(CoreTime time) override;
+    /// Add a time-value entry to the player's event sequence.
     void setTimeValue(CoreTime time, double val);
+    /// Load a series of time-value entries into the compound event player.
     void setTimeValue(const std::vector<CoreTime>& time, const std::vector<double>& val);
     /** load the player data from a file
 @param[in] fileName the name of the file to load

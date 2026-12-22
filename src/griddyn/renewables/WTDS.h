@@ -14,6 +14,7 @@ namespace griddyn {
 class WTDS final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a one-mass drivetrain for the turbine and generator.
     explicit WTDS(const std::string& name = "WTDS_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;

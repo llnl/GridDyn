@@ -511,6 +511,7 @@ void KinsolInterface::setConstraints()
 // function not in the class
 // KINSOL C functions
 
+/// Evaluate the algebraic residual for the KINSOL nonlinear solver.
 int kinsolFunc(N_Vector state, N_Vector resid, void* userData)
 {
     auto* sd = static_cast<KinsolInterface*>(userData);
@@ -592,6 +593,7 @@ int kinsolFunc(N_Vector state, N_Vector resid, void* userData)
     return ret;
 }
 
+/// Assemble the algebraic Jacobian for the KINSOL nonlinear solve.
 int kinsolJac(N_Vector state,
               N_Vector /*f*/,
               SUNMatrix j,

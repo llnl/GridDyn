@@ -150,6 +150,7 @@ void Vector::dump(string filename) const
     file.close();
 }
 
+/// Write a vector to the supplied output stream.
 ostream& operator<<(ostream& output, const Vector& vec)
 {
     vec.dump(output);

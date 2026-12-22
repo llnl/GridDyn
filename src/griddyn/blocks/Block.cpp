@@ -905,11 +905,14 @@ std::unique_ptr<GridBlock> make_block(const std::string& blockstr)
     const std::string_view blockstrv(blockstr);
     auto posp1 = blockstrv.find_first_of('(');
     auto posp2 = blockstrv.find_last_of(')');
-    auto blockNameStr = blockstrv.substr(0, posp1 - 1);
-    auto argstr = blockstrv.substr(posp1 + 1, posp2 - posp1 - 1);
+    if (posp1 == std::string_view::npos || posp2 == std::string_view::npos || posp2 < posp1) {
+        return nullptr;
+    }
+    auto blockNameStr = trim(blockstrv.substr(0, posp1));
+    auto argstr = trim(blockstrv.substr(posp1 + 1, posp2 - posp1 - 1));
 
     auto inputs = str2vector(argstr, kNullVal);
-    auto tail = blockstrv.substr(posp2 + 2);
+    auto tail = trim(blockstrv.substr(posp2 + 1));
     auto tailArgs = split(tail);
     trim(tailArgs);
     double gain = 1.0;
@@ -922,7 +925,7 @@ std::unique_ptr<GridBlock> make_block(const std::string& blockstr)
         gain = numeric_conversion(blockNameStr, 1.0);  // purposely not using
                                                        // numeric_conversionComplete to just
                                                        // get the first number
-        fstr = convertToLowerCase(std::string{blockNameStr.substr(posp1 + 1)});
+        fstr = convertToLowerCase(std::string{trim(blockNameStr.substr(posp1 + 1))});
     }
     if (fstr == "basic") {
         ret = std::make_unique<GridBlock>(gain);
@@ -999,6 +1002,9 @@ std::unique_ptr<GridBlock> make_block(const std::string& blockstr)
     // process any additional parameters
     if (!tailArgs.empty()) {
         for (auto& tailArg : tailArgs) {
+            if (tailArg.empty()) {
+                continue;
+            }
             auto eloc = tailArg.find_first_of('=');
             if (eloc == std::string::npos) {
                 ret->setFlag(std::string{tailArg}, true);

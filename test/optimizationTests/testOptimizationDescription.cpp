@@ -26,16 +26,75 @@
 
 using namespace griddyn;
 
+TEST(OptimizationDescriptionTests, ObjectiveNamesAndCountsFollowOffsets)
+{
+    GridOptObject object("model");
+    OptimizationMode mode;
+    mode.offsetIndex = 0;
+    auto& layout = object.offsets.getOffsets(mode);
+    layout.local.genSize = 2;
+    layout.local.qSize = 1;
+    layout.local.aSize = 1;
+    layout.local.vSize = 1;
+    layout.local.contSize = 1;
+    layout.local.intSize = 2;
+    layout.local.constraintsSize = 3;
+    layout.localLoad(true);
+    object.setOffset(0, 0, mode);
+
+    EXPECT_EQ(object.objSize(mode), 8_cnt);
+    EXPECT_EQ(object.contObjSize(mode), 6_cnt);
+    EXPECT_EQ(object.intObjSize(mode), 2_cnt);
+    EXPECT_EQ(object.genSize(mode), 2_cnt);
+    EXPECT_EQ(object.qSize(mode), 1_cnt);
+    EXPECT_EQ(object.vSize(mode), 1_cnt);
+    EXPECT_EQ(object.aSize(mode), 1_cnt);
+    EXPECT_EQ(object.constraintSize(mode), 3_cnt);
+
+    const auto& constObject = object;
+    EXPECT_EQ(constObject.objSize(mode), 8_cnt);
+    EXPECT_EQ(constObject.contObjSize(mode), 6_cnt);
+    EXPECT_EQ(constObject.intObjSize(mode), 2_cnt);
+    EXPECT_EQ(constObject.genSize(mode), 2_cnt);
+    EXPECT_EQ(constObject.qSize(mode), 1_cnt);
+    EXPECT_EQ(constObject.vSize(mode), 1_cnt);
+    EXPECT_EQ(constObject.aSize(mode), 1_cnt);
+    EXPECT_EQ(constObject.constraintSize(mode), 3_cnt);
+
+    stringVec names;
+    object.getObjectiveNames(names, mode, "");
+    EXPECT_EQ(names,
+              (stringVec{"model:angle_0",
+                         "model:voltage_0",
+                         "model:power_0",
+                         "model:power_1",
+                         "model:reactive_power_0",
+                         "model:continuous_0",
+                         "model:integer_0",
+                         "model:integer_1"}));
+
+    object.getObjectiveNames(names, mode, "area");
+    EXPECT_EQ(names,
+              (stringVec{"area::model:angle_0",
+                         "area::model:voltage_0",
+                         "area::model:power_0",
+                         "area::model:power_1",
+                         "area::model:reactive_power_0",
+                         "area::model:continuous_0",
+                         "area::model:integer_0",
+                         "area::model:integer_1"}));
+}
+
 namespace {
 class InspectableGenOpt: public GridGenOpt {
   public:
     using GridGenOpt::GridGenOpt;
-    const std::vector<double>& coefficients(bool reactive = false) const
+    [[nodiscard]] const std::vector<double>& coefficients(bool reactive = false) const
     {
         return reactive ? Qcoeff : Pcoeff;
     }
-    double forecast() const { return m_forecast; }
-    double penalty() const { return m_penaltyCost; }
+    [[nodiscard]] double forecast() const { return m_forecast; }
+    [[nodiscard]] double penalty() const { return m_penaltyCost; }
 };
 }  // namespace
 
@@ -207,18 +266,18 @@ TEST(OptimizationDescriptionTests, NamedCostAliasesPreserveHigherOrderCoefficien
         std::size_t index;
         bool reactive;
     };
-    for (const auto& alias : std::array{Alias{"constantp", 0, false},
-                                        Alias{"constant", 0, false},
-                                        Alias{"linearp", 1, false},
-                                        Alias{"linear", 1, false},
-                                        Alias{"quadraticp", 2, false},
-                                        Alias{"quadp", 2, false},
-                                        Alias{"quadratic", 2, false},
-                                        Alias{"quad", 2, false},
-                                        Alias{"constantq", 0, true},
-                                        Alias{"linearq", 1, true},
-                                        Alias{"quadraticq", 2, true},
-                                        Alias{"quadq", 2, true}}) {
+    for (const auto& alias : std::array{Alias{.name = "constantp", .index = 0, .reactive = false},
+                                        Alias{.name = "constant", .index = 0, .reactive = false},
+                                        Alias{.name = "linearp", .index = 1, .reactive = false},
+                                        Alias{.name = "linear", .index = 1, .reactive = false},
+                                        Alias{.name = "quadraticp", .index = 2, .reactive = false},
+                                        Alias{.name = "quadp", .index = 2, .reactive = false},
+                                        Alias{.name = "quadratic", .index = 2, .reactive = false},
+                                        Alias{.name = "quad", .index = 2, .reactive = false},
+                                        Alias{.name = "constantq", .index = 0, .reactive = true},
+                                        Alias{.name = "linearq", .index = 1, .reactive = true},
+                                        Alias{.name = "quadraticq", .index = 2, .reactive = true},
+                                        Alias{.name = "quadq", .index = 2, .reactive = true}}) {
         SCOPED_TRACE(alias.name);
         model.set(alias.name, 7.0);
         EXPECT_DOUBLE_EQ(model.coefficients(alias.reactive)[alias.index], 7.0);
@@ -296,4 +355,75 @@ TEST(OptimizationDescriptionTests, SimulationToleranceUsesSharedParameterStorage
                  InvalidParameterValue);
     EXPECT_DOUBLE_EQ(simulation.get("optimtol"), 2e-7);
     EXPECT_NO_THROW(simulation.set("# comment", "ignored"));
+}
+
+TEST(OptimizationDescriptionTests, NestedAreaAdaptersResolveMembersAndApplyBulkParameters)
+{
+    GridAreaOpt root("root");
+    auto* region = new GridAreaOpt("region");
+    region->setUserID(10);
+    auto* directBus = new GridBusOpt("direct_bus");
+    directBus->setUserID(20);
+    auto* nestedBus = new GridBusOpt("nested_bus");
+    nestedBus->setUserID(21);
+    auto* link = new GridLinkOpt("interface");
+    link->setUserID(30);
+    auto* relay = new GridRelayOpt("protection");
+    relay->setUserID(40);
+    auto* generator = new GridGenOpt("generator");
+    generator->setUserID(50);
+    auto* load = new GridLoadOpt("load");
+    load->setUserID(60);
+    root.add(static_cast<CoreObject*>(region));
+    root.add(static_cast<CoreObject*>(directBus));
+    region->add(static_cast<CoreObject*>(nestedBus));
+    root.add(static_cast<CoreObject*>(link));
+    root.add(static_cast<CoreObject*>(relay));
+    nestedBus->add(static_cast<CoreObject*>(generator));
+    nestedBus->add(static_cast<CoreObject*>(load));
+    directBus->add(static_cast<CoreObject*>(link));
+    root.add(relay);
+    nestedBus->add(load);
+
+    EXPECT_TRUE(root.isMember(directBus));
+    EXPECT_EQ(root.get("areacount"), 1.0);
+    EXPECT_EQ(root.get("buscount"), 1.0);
+    EXPECT_EQ(root.get("linkcount"), 1.0);
+    EXPECT_EQ(root.get("relaycount"), 1.0);
+    EXPECT_EQ(root.getSubObject("area", 1), region);
+    EXPECT_EQ(root.getSubObject("bus", 1), directBus);
+    EXPECT_EQ(root.getSubObject("link", 1), link);
+    EXPECT_EQ(root.getSubObject("relay", 1), relay);
+    EXPECT_EQ(root.getSubObject("unknown", 1), nullptr);
+    EXPECT_EQ(directBus->getSubObject("link", 1), link);
+    EXPECT_EQ(nestedBus->getSubObject("generator", 1), generator);
+    EXPECT_EQ(nestedBus->getSubObject("load", 1), load);
+    EXPECT_EQ(root.find("root"), &root);
+    EXPECT_EQ(root.find("generator"), generator);
+    EXPECT_EQ(root.find("load"), load);
+    EXPECT_EQ(root.find("missing"), nullptr);
+    EXPECT_EQ(root.findByUserID("area", 10), region);
+    EXPECT_EQ(root.findByUserID("bus", 21), nestedBus);
+    EXPECT_EQ(root.findByUserID("link", 30), link);
+    EXPECT_EQ(root.findByUserID("relay", 40), relay);
+    EXPECT_EQ(root.findByUserID("gen", 50), generator);
+    EXPECT_EQ(root.findByUserID("load", 60), load);
+    EXPECT_EQ(root.findByUserID("bus", 200), nullptr);
+
+    root.setAll("area", "period", 2.0, units::second);
+    root.setAll("bus", "period", 3.0, units::second);
+    root.setAll("link", "period", 4.0, units::second);
+    root.setAll("relay", "period", 5.0, units::second);
+    root.setAll("generator", "period", 6.0, units::second);
+    root.setAll("load", "period", 7.0, units::second);
+    EXPECT_DOUBLE_EQ(root.get("period", units::second), 2.0);
+    EXPECT_DOUBLE_EQ(region->get("period", units::second), 2.0);
+    EXPECT_DOUBLE_EQ(directBus->get("period", units::second), 3.0);
+    EXPECT_DOUBLE_EQ(link->get("period", units::second), 4.0);
+    EXPECT_DOUBLE_EQ(relay->get("period", units::second), 5.0);
+    EXPECT_DOUBLE_EQ(generator->get("period", units::second), 6.0);
+    EXPECT_DOUBLE_EQ(load->get("period", units::second), 7.0);
+    CoreObject unsupported;
+    EXPECT_THROW(root.add(&unsupported), UnrecognizedObjectException);
+    EXPECT_THROW(nestedBus->add(&unsupported), UnrecognizedObjectException);
 }

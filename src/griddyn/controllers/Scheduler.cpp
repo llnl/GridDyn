@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <list>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,50 +29,62 @@ using units::puMW;
 using units::unit;
 
 // operator overloads for Tsched object
+/// Compare schedule entries by increasing target time.
 bool operator<(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time < td2.time);
 }
+/// Check whether the first scheduled time is at or before the second.
 bool operator<=(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time <= td2.time);
 }
+/// Check whether the first scheduled time is after the second.
 bool operator>(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time > td2.time);
 }
+/// Check whether the first scheduled time is at or after the second.
 bool operator>=(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time >= td2.time);
 }
+/// Compare the times of two schedule entries for equality.
 bool operator==(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time == td2.time);
 }
+/// Check whether two entries refer to different scheduled times.
 bool operator!=(const Tsched& td1, const Tsched& td2)
 {
     return (td1.time != td2.time);
 }
+/// Check whether the scheduled time precedes the supplied time.
 bool operator<(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time < timeC);
 }
+/// Check whether the scheduled time is at or before the supplied time.
 bool operator<=(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time <= timeC);
 }
+/// Check whether the scheduled time follows the supplied time.
 bool operator>(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time > timeC);
 }
+/// Check whether the scheduled time is at or after the supplied time.
 bool operator>=(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time >= timeC);
 }
+/// Check whether the scheduled time equals the supplied time.
 bool operator==(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time == timeC);
 }
+/// Check whether the scheduled time differs from the supplied time.
 bool operator!=(const Tsched& td1, CoreTime timeC)
 {
     return (td1.time != timeC);
@@ -114,10 +127,7 @@ CoreObject* Scheduler::clone(CoreObject* obj) const
     return nobj;
 }
 
-Scheduler::~Scheduler()
-{
-    clearSchedule();
-}
+Scheduler::~Scheduler() = default;
 
 void Scheduler::setTarget(double target)
 {
@@ -202,12 +212,12 @@ void Scheduler::updateA(CoreTime time)
 
 double Scheduler::predict(CoreTime time)
 {
-    double out = m_output;
-    if (time >= nextUpdateTime) {
-        out = (pTarget.front()).target;
-        out = std::clamp(out, pMin, pMax);
+    for (const auto& target : std::views::reverse(pTarget)) {
+        if (target.time <= time) {
+            return std::clamp(target.target, pMin, pMax);
+        }
     }
-    return out;
+    return m_output;
 }
 
 void Scheduler::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
@@ -218,6 +228,9 @@ void Scheduler::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)
         [this](std::uint64_t sourceID, const std::shared_ptr<CommMessage>& message) {
             receiveMessage(sourceID, message);
         });
+    if (!cManager.getName().empty() || cManager.id() != 0) {
+        commLink->initialize();
+    }
     prevTime = time0;
 }
 
@@ -262,7 +275,7 @@ void Scheduler::set(std::string_view param, std::string_view val)
     }
 }
 
-void Scheduler::set(std::string_view param, double val, unit unitType)
+void Scheduler::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(Scheduler::getModelDescription().trySet(*this, param, val, unitType))) {
         return;

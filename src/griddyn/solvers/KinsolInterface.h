@@ -33,6 +33,7 @@ class KinsolInterface: public SundialsInterface {
     virtual void initialize(CoreTime time0) override;
     void restoreFromCheckpoint(CoreTime time) override;
     virtual void sparseReInit(SparseReinitMode sparseReinitMode) override;
+    /// Reinitialize KLU and the KINSOL Jacobian as requested.
     virtual void kluReInit(SparseReinitMode sparseReinitMode, bool resetJacobian = true) override;
     int solve(CoreTime tStop, CoreTime& tReturn, StepMode stepMode = StepMode::NORMAL) override;
     /** Solve the same nonlinear equations with a line search on Newton steps. */
@@ -45,7 +46,9 @@ class KinsolInterface: public SundialsInterface {
     void set(std::string_view param, double val) override;
     void set(std::string_view param, std::string_view val) override;
     // wrapper functions used by kinsol and ida to call the internal functions
+    /// SUNDIALS callback for evaluating the KINSOL residual.
     friend int kinsolFunc(N_Vector state, N_Vector resid, void* userData);
+    /// SUNDIALS callback for assembling the KINSOL Jacobian.
     friend int kinsolJac(N_Vector state,
                          N_Vector resid,
                          SUNMatrix J,

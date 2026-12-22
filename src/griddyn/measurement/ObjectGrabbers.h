@@ -29,6 +29,7 @@ class GridArea;
 class Relay;
 class GridSubModel;
 
+/// Scalar object getter paired with the natural units of the returned value.
 using fobjectPair = std::pair<std::function<double(CoreObject*)>, units::unit>;
 
 fobjectPair getObjectFunction(const GridComponent* comp, std::string_view field);
@@ -40,24 +41,29 @@ fobjectPair getObjectFunction(const GridArea* area, std::string_view field);
 fobjectPair getObjectFunction(const Relay* rel, std::string_view field);
 fobjectPair getObjectFunction(const GridSubModel* sub, std::string_view field);
 
+/// Vector object getter paired with the natural units of the sampled values.
 using fvecPair = std::pair<std::function<void(CoreObject*, std::vector<double>&)>, units::unit>;
 
 fvecPair getObjectVectorFunction(const GridComponent* comp, std::string_view field);
 
 fvecPair getObjectVectorFunction(const GridArea* area, std::string_view field);
 
+/// Callback that generates descriptions of vector measurement columns.
 using descVecFunc = std::function<void(CoreObject*, stringVec&)>;
 
 descVecFunc getObjectVectorDescFunction(const GridComponent* comp, std::string_view field);
 descVecFunc getObjectVectorDescFunction(const GridArea* area, std::string_view field);
 
+/// Empty field name used as a default when constructing grabbers.
 const char objEmptyString[] = "";
 
+/// Typed object grabber that resolves named measurement fields and unit conversions.
 template<class X>
 class ObjectGrabber: public GridGrabber {
   protected:
     X* mTypedObject = nullptr;  //!< a class specific object pointer
   public:
+    /// Construct a typed grabber for a named field on the supplied object.
     ObjectGrabber(std::string_view fld = objEmptyString, X* newObj = nullptr)
     {
         if (newObj) {
@@ -122,13 +128,15 @@ class ObjectGrabber: public GridGrabber {
     }
 };
 
+/// Typed grabber that reads a local state by its storage offset.
 template<class X>
 class ObjectOffsetGrabber: public GridGrabber {
   protected:
-    X* mTypedObject = nullptr;
-    index_t mOffset = kInvalidLocation;
+    X* mTypedObject = nullptr;  //!< Object providing access to the local state values.
+    index_t mOffset = kInvalidLocation;  //!< Local state offset used for selecting the measurement.
 
   public:
+    /// Construct an offset grabber that resolves the named field to local state storage.
     ObjectOffsetGrabber(std::string_view fld = objEmptyString, X* newObj = nullptr)
     {
         if (newObj) {
@@ -138,6 +146,7 @@ class ObjectOffsetGrabber: public GridGrabber {
             ObjectOffsetGrabber<X>::updateField(fld);
         }
     }
+    /// Construct an offset grabber using the specified local state index.
     ObjectOffsetGrabber(index_t newOffset, X* newObj = nullptr)
     {
         if (newObj) {
@@ -217,6 +226,7 @@ class ObjectOffsetGrabber: public GridGrabber {
         }
     }
 
+    /// Update the state offset used to retrieve the measurement.
     void updateOffset(index_t nOffset)
     {
         field.clear();

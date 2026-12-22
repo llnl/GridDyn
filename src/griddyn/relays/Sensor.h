@@ -14,11 +14,12 @@
 namespace griddyn {
 class GridBlock;
 class GrabberSet;
-/** @brief class implementing a sensor relay object
- a sensor can contain a set of basic control blocks and data grabbers which can grab data from any
-other object in the system and run in through a set of processes to obtain a result the result can
-be output or used as a basis for other relay actions
-*/
+/** @brief Relay that measures and processes simulation signals.
+ *
+ * A sensor can combine control blocks and grabbers to extract data from other simulation
+ * objects. Its processed output can be recorded or used to drive relay actions.
+ * @ingroup gd_measurement
+ */
 class Sensor: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
@@ -64,6 +65,7 @@ class Sensor: public Relay {
     index_t m_terminal = 0;  //!< the terminal to use on link operations  NOTE: works with
                              //!< link_source and link_sink flags
     count_t instructionCounter = 0;  //!< the number of instructions the relay has received
+    /// Grabber sets supplying the sensor output values.
     std::vector<std::shared_ptr<GrabberSet>> dataSources;  // the data sources for the output
     std::vector<GridBlock*> filterBlocks;  //!< the filtered blocks
     std::vector<std::shared_ptr<GrabberSet>> outGrabbers;  //!< Grabbers for the output;

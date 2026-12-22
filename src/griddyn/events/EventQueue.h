@@ -17,12 +17,13 @@
 namespace griddyn {
 class CoreObject;
 
-/** @brief class implementing a discrete event queue for a continuous time simulation
- the time check on events includes a tolerance to allow for numerical error in the execution of
-events the event queue works with event adapters which allow for two part execution of some events
-including a potential delay between parts A and B the class also includes a null event which does
-nothing but can be called periodically.
-*/
+/** @brief Discrete event queue for continuous-time simulation.
+ *
+ * The queue uses a time tolerance to account for numerical error. Event adapters support
+ * two-part events with an optional delay between parts, and a null event can be scheduled for
+ * periodic execution.
+ * @ingroup gd_measurement
+ */
 class EventQueue {
   private:
     CoreTime timeTols = kSmallTime;  //!< the temporal tolerance on events
@@ -133,6 +134,7 @@ class EventQueue {
   */
     virtual ChangeCode executeEventsBonly();
 
+    /// Return the number of events currently managed by the queue.
     virtual count_t size() const;
     /** @brief sort the event Queue by time */
     virtual void sort();

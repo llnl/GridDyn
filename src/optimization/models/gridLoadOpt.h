@@ -15,16 +15,21 @@ namespace griddyn {
 class GridBusOpt;
 class ZipLoad;
 
+/// Optimization wrapper for a ZIP load.
 class GridLoadOpt: public GridOptObject {
   public:
     const ModelDescription& getModelDescription() const override;
 
   protected:
+    /// Optimization bus to which the load is connected.
     GridBusOpt* bus = nullptr;
+    /// Underlying ZIP load.
     ZipLoad* load = nullptr;
 
   public:
+    /// Construct an optimization object with the supplied object name.
     GridLoadOpt(const std::string& objName = "");
+    /// Construct the optimization wrapper for the supplied network object and name.
     GridLoadOpt(CoreObject* obj, const std::string& objName = "");
 
     ~GridLoadOpt();
@@ -33,9 +38,13 @@ class GridLoadOpt: public GridOptObject {
     CoreObject* sourceObject() const override;
 
     virtual void add(CoreObject* obj) override;
+    /// Return the total number of optimization variables for the mode.
     virtual count_t objSize(const OptimizationMode& oMode);
+    /// Return the number of continuous optimization variables.
     virtual count_t contObjSize(const OptimizationMode& oMode);
+    /// Return the number of integer optimization variables.
     virtual count_t intObjSize(const OptimizationMode& oMode);
+    /// Return the number of optimization constraints.
     virtual count_t constraintSize(const OptimizationMode& oMode);
 
     virtual void dynObjectInitializeA(std::uint32_t flags) override;

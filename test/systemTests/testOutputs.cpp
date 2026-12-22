@@ -10,6 +10,9 @@
 #include "gmlc/utilities/vectorOps.hpp"
 #include "griddyn/GridBus.h"
 #include "griddyn/Link.h"
+#include "griddyn/links/AcLine.h"
+#include "griddyn/links/AdjustableTransformer.h"
+#include "griddyn/primary/AcBus.h"
 #include "griddyn/simulation/GridDynSimulationFileOps.h"
 #include <cstdlib>
 #include <filesystem>
@@ -21,6 +24,7 @@
 #include <pugixml.hpp>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -123,6 +127,119 @@ std::vector<double> findTxtBusValues(const std::string& contents, const std::str
     return {};
 }
 }  // namespace
+
+TEST_F(OutputTests, WritesAreaRecordsAndTransformerControlTypes)
+{
+    GridDynSimulation simulation("coverage-export");
+    auto* area = new GridArea("export-area");
+    area->setUserID(7);
+    simulation.add(area);
+    auto* from = new AcBus("from-bus");
+    auto* destinationBus = new AcBus("to-bus");
+    auto* directBus = new AcBus("direct-bus");
+    from->setUserID(101);
+    destinationBus->setUserID(102);
+    directBus->setUserID(103);
+    area->add(from);
+    area->add(destinationBus);
+    simulation.add(directBus);
+    for (auto* bus : {from, destinationBus, directBus}) {
+        bus->set("basevoltage", 115.0, units::kV);
+        bus->setVoltageAngle(1.02, 0.0);
+    }
+    const auto connect = [&](AcLine* line, GridArea* parent, GridBus* destination) {
+        line->updateBus(from, 1);
+        line->updateBus(destination, 2);
+        parent->add(line);
+        line->updateLocalCache();
+    };
+    connect(new AcLine(0.01, 0.1, "plain"), &simulation, directBus);
+    auto* fixed = new AcLine(0.01, 0.1, "fixed");
+    fixed->set("tap", 1.05);
+    connect(fixed, &simulation, directBus);
+    auto* phase = new AcLine(0.01, 0.1, "phase");
+    phase->set("tapangle", 5.0, units::deg);
+    connect(phase, &simulation, directBus);
+    for (const auto* mode : {"manual", "voltage", "mvar", "mw"}) {
+        auto* transformer = new links::AdjustableTransformer(0.01, 0.1, mode);
+        transformer->set("mode", mode);
+        transformer->set("mintap", 0.9);
+        transformer->set("maxtap", 1.1);
+        transformer->set("vmin", 0.95);
+        transformer->set("vmax", 1.05);
+        transformer->set("qmin", -10.0, units::MW);
+        transformer->set("qmax", 20.0, units::MW);
+        transformer->set("pmin", 30.0, units::MW);
+        transformer->set("pmax", 40.0, units::MW);
+        transformer->set("mintapangle", -15.0, units::deg);
+        transformer->set("maxtapangle", 20.0, units::deg);
+        transformer->set("ratinga", 50.0, units::MW);
+        transformer->set("ratingb", 60.0, units::MW);
+        transformer->set("erating", 70.0, units::MW);
+        connect(transformer, area, destinationBus);
+        if (std::string_view(mode) != "manual") {
+            transformer->setControlBus(destinationBus);
+        }
+    }
+
+    const std::string cdfFile = "coverage_area_transformers.cdf";
+    const std::string txtFile = "coverage_area_transformers.txt";
+    const std::string csvFile = "coverage_area_transformers.csv";
+    OutputFileCleanup cleanup;
+    cleanup.track(cdfFile);
+    cleanup.track(txtFile);
+    cleanup.track(csvFile);
+    savePowerFlow(&simulation, cdfFile);
+    savePowerFlow(&simulation, txtFile);
+    savePowerFlow(&simulation, csvFile);
+
+    std::istringstream cdf(readTextFile(cdfFile));
+    std::string line;
+    while (std::getline(cdf, line) && !line.starts_with("BRANCH DATA")) {
+    }
+    ASSERT_TRUE(line.starts_with("BRANCH DATA"));
+    std::vector<std::string> records;
+    while (std::getline(cdf, line) && !line.starts_with("-999")) {
+        ASSERT_GE(line.size(), 19U);
+        records.push_back(line);
+    }
+    ASSERT_EQ(records.size(), 7U);
+    std::string types;
+    for (const auto& record : records) {
+        types.push_back(record[18]);
+    }
+    EXPECT_EQ(types, "0141234");
+    const auto trailingValues = [](const std::string& record) {
+        std::istringstream fields(record.substr(76));
+        std::vector<double> values;
+        double value = 0.0;
+        while (fields >> value) {
+            values.push_back(value);
+        }
+        return values;
+    };
+    const auto reactiveLimits = trailingValues(records[5]);
+    const auto activeLimits = trailingValues(records[6]);
+    ASSERT_GE(reactiveLimits.size(), 2U);
+    ASSERT_GE(activeLimits.size(), 7U);
+    EXPECT_DOUBLE_EQ(reactiveLimits[reactiveLimits.size() - 2], -10.0);
+    EXPECT_DOUBLE_EQ(reactiveLimits.back(), 20.0);
+    EXPECT_DOUBLE_EQ(activeLimits[activeLimits.size() - 2], 30.0);
+    EXPECT_DOUBLE_EQ(activeLimits.back(), 40.0);
+    EXPECT_DOUBLE_EQ(activeLimits[activeLimits.size() - 5], -15.0);
+    EXPECT_DOUBLE_EQ(activeLimits[activeLimits.size() - 4], 20.0);
+
+    const auto txt = readTextFile(txtFile);
+    EXPECT_NE(txt.find("export-area"), std::string::npos);
+    EXPECT_NE(txt.find("phase"), std::string::npos);
+    EXPECT_NE(txt.find("mw"), std::string::npos);
+    const auto busValues = findTxtBusValues(txt, "from-bus");
+    ASSERT_EQ(busValues.size(), 2U);
+    EXPECT_NEAR(busValues[0], 1.02, 1e-6);
+    const auto csvValues = findCsvRow(readTextFile(csvFile), "to-bus", 3);
+    ASSERT_GE(csvValues.size(), 5U);
+    EXPECT_NEAR(std::stod(csvValues[4]), 1.02, 1e-6);
+}
 
 TEST_F(OutputTests, OutputTest1)
 {

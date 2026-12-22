@@ -15,6 +15,7 @@ namespace griddyn {
 class WT4E1 final: public RenewableComponent {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the electrical controller for a full-converter wind turbine.
     explicit WT4E1(const std::string& name = "WT4E1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using RenewableComponent::set;

@@ -21,6 +21,7 @@ namespace {
     }
 }  // namespace
 static constexpr char areaComponentName[] = "area";
+/// Locate or create a grid area from an input element and load its child objects.
 GridArea* readGridAreaElement(std::shared_ptr<ReaderElement>& element,
                               ReaderInfo& readerInformation,
                               CoreObject* searchObject)

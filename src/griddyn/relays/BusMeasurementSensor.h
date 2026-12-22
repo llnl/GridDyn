@@ -20,6 +20,7 @@ class Link;
 class BusMeasurementSensor: public Sensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named bus measurement sensor.
     explicit BusMeasurementSensor(const std::string& name);
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
@@ -37,13 +38,19 @@ class BusMeasurementSensor: public Sensor {
                                   MatrixData<double>& matrixData,
                                   const SolverMode& sMode) override;
 
+    /// Return the bus supplying the measurements.
     GridBus* sourceBus() const { return bus(); }
 
   protected:
+    /// Return the resolved measurement bus.
     GridBus* bus() const;
+    /// Evaluate the bus angle from the solver state.
     double angle(const StateData& stateData, const SolverMode& sMode) const;
+    /// Evaluate the bus voltage magnitude from the solver state.
     double voltage(const StateData& stateData, const SolverMode& sMode) const;
+    /// Configure the number of algebraic and differential sensor states.
     void defineStates(count_t alg, count_t diff);
+    /// Map an output index to the sensor state.
     virtual index_t outputState(index_t outNum) const = 0;
 };
 
@@ -51,6 +58,7 @@ class BusMeasurementSensor: public Sensor {
 class PLLSensor: public BusMeasurementSensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a phase-locked loop sensor with optional voltage phase detection.
     explicit PLLSensor(const std::string& name = "PLL_#", bool voltagePhase = false);
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using BusMeasurementSensor::set;
@@ -81,21 +89,31 @@ class PLLSensor: public BusMeasurementSensor {
     void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
   protected:
+    /// Map the PLL output index to its local state.
     index_t outputState(index_t outNum) const override;
+    /// Whether voltage phase detection is enabled.
     bool phaseDetector = false;
-    double Kp = 0.1, Ki = 0.1, Tf = 0.05, Tp = 0.05, fn = 60.0;
+    double Kp = 0.1,  //!< PLL proportional gain.
+        Ki = 0.1,  //!< PLL integral gain.
+        Tf = 0.05,  //!< Bus angle filter time constant (seconds).
+        Tp = 0.05,  //!< PLL internal angle filter time constant (seconds).
+        fn = 60.0;  //!< Nominal frequency (Hz).
 };
 
+/// Phase-locked loop sensor with bus angle input.
 class PLL1Sensor final: public PLLSensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named PLL1 phase-locked loop sensor.
     explicit PLL1Sensor(const std::string& objName = "PLL1_#"): PLLSensor(objName, false) {}
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };
 
+/// Phase-locked loop sensor with voltage phase detection.
 class PLL2Sensor final: public PLLSensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named PLL2 phase-locked loop sensor.
     explicit PLL2Sensor(const std::string& objName = "PLL2_#"): PLLSensor(objName, true) {}
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 };
@@ -104,6 +122,7 @@ class PLL2Sensor final: public PLLSensor {
 class BusROCOFSensor final: public BusMeasurementSensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named rate-of-change-of-frequency sensor.
     explicit BusROCOFSensor(const std::string& name = "BUSROCOF_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     using BusMeasurementSensor::set;
@@ -134,6 +153,7 @@ class BusROCOFSensor final: public BusMeasurementSensor {
     void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
   protected:
+    /// Map the ROCOF output index to its local state.
     index_t outputState(index_t outNum) const override;
 
   private:
@@ -146,6 +166,7 @@ class BusROCOFSensor final: public BusMeasurementSensor {
 class FreqDivSensor final: public BusMeasurementSensor {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a named frequency divider sensor.
     explicit FreqDivSensor(const std::string& name = "FreqDiv_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
@@ -168,6 +189,7 @@ class FreqDivSensor final: public BusMeasurementSensor {
                           const SolverMode& sMode) override;
 
   protected:
+    /// Map the frequency divider output index to its local state.
     index_t outputState(index_t outNum) const override;
 
   private:

@@ -20,6 +20,7 @@ Butcher tableau:
 */
 class Gauss4: public RungeKutta_Implicit {
   public:
+    /// Construct the integrator for the supplied equation.
     Gauss4(Equation* eq);
     virtual std::string GetName() { return "RK_Gauss_4"; };
 };

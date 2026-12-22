@@ -15,6 +15,7 @@ class FmiMESubModel;
 /** class defining a governor with the dynamics through an FMI object*/
 class FmiGovernor: public FmiMEWrapper<Governor> {
   public:
+    /// Construct a named FMI governor model.
     FmiGovernor(const std::string& objName = "fmiExciter_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 

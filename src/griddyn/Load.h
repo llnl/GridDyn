@@ -12,7 +12,8 @@
 namespace griddyn {
 class GridBus;
 
-/** primary load class defines the load component is a very simple constant power load
+/** @brief Base load component implementing a constant-power load.
+ * @ingroup gd_network
  */
 class GridLoad: public GridSecondary {
   public:
@@ -46,6 +47,7 @@ class GridLoad: public GridSecondary {
 
     /** Mark this load as a fixed shunt, which is not part of an IEELAL load template. */
     void setFixedShunt(bool val = true) { fixedShunt = val; }
+    /// Check whether the load represents a fixed shunt.
     bool isFixedShunt() const { return fixedShunt; }
 
     virtual double get(std::string_view param,

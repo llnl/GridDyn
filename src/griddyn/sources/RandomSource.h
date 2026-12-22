@@ -45,6 +45,7 @@ class RandomSource: public RampSource {
     std::unique_ptr<utilities::GridRandom> valGenerator;  //!< random number generator for the value
 
   public:
+    /// Construct the named signal source with the supplied initial output.
     RandomSource(const std::string& objName = "randomsource_#", double startVal = 0.0);
     ~RandomSource();  // included so the definition of GridRandom doesn't have to be
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

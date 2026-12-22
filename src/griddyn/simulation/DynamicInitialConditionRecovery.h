@@ -44,6 +44,7 @@ class dynamicInitialConditionRecovery {
     */
     int attempts() const;
 
+    /// Check whether unused initial-condition recovery attempts remain.
     bool hasMoreFixes() const;
 
   protected:
@@ -51,12 +52,18 @@ class dynamicInitialConditionRecovery {
     GridDynSimulation* sim;  //!< the gridDynsimulation to work from
     std::shared_ptr<SolverInterface> solver;  //!< the SolverInterface to use
 
+    /// Check network topology, converge the state, and retry the fixed-differential initialization.
     int dynamicFix1();
+    /// Attempt to improve convergence by adjusting the state and checking low voltages.
     int dynamicFix2();
+    /// Advance one small time step, reset the dynamic model, and retry initialization.
     int dynamicFix3();
+    /// Adjust low-voltage disconnection settings when necessary and retry state convergence.
     int dynamicFix4();
+    /// Retry the fixed-differential solve after an additional block-iteration pass.
     int dynamicFix5();
 
+    /// Check the current root conditions for low-voltage changes before retrying.
     int lowVoltageCheck();
 };
 

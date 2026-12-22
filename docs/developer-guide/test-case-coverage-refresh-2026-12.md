@@ -47,8 +47,8 @@ data are outside this text-record inventory.
 | `.ieee`     |          10 |           0 |                          9 |
 | `.uct`      |           6 |           0 |                          5 |
 
-The reproducible name inventory is
-[scripts/audit_test_case_coverage.py](../../scripts/audit_test_case_coverage.py):
+The name inventory was generated using a local copy of
+`scripts/audit_test_case_coverage.py`, which is outside the checked-in source:
 
 ```powershell
 python scripts/audit_test_case_coverage.py `

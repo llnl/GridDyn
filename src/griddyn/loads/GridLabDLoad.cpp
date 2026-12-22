@@ -20,15 +20,16 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 // #define SGS_DEBUG
 namespace griddyn::loads {
-static TypeFactory<GridLabDLoad> gfgld("load",
-                                       std::to_array<std::string_view>({"gridlabd", "gridlab"}));
+static TypeFactory<GridLabDLoad>
+    gGridLabDLoadFactory("load", std::to_array<std::string_view>({"gridlabd", "gridlab"}));
 // constants for rotating a complex number by +120 and -120 degrees
-static const std::complex<double> rotp120(-0.5, sqrt(3.0) / 2.0);
-static const std::complex<double> rotn120(-0.5, -sqrt(3.0) / 2.0);
+static const std::complex<double> ROT_POSITIVE_120(-0.5, sqrt(3.0) / 2.0);
+static const std::complex<double> ROT_NEGATIVE_120(-0.5, -sqrt(3.0) / 2.0);
 
 #define CONJUGATE 1
 
@@ -104,8 +105,11 @@ void GridLabDLoad::gridLabDInitialize()
                     dummy_load[kk]->set("iq", -0.087);
                 }
                 gsm->setDummyLoadFunction(task_id[kk],
-                                          [=, this](VoltageMessage* vm, CurrentMessage* cm) {
-                                              runDummyLoad(static_cast<index_t>(kk), vm, cm);
+                                          [=, this](VoltageMessage* voltageMessage,
+                                                    CurrentMessage* currentMessage) {
+                                              runDummyLoad(static_cast<index_t>(kk),
+                                                           voltageMessage,
+                                                           currentMessage);
                                           });
                 if (opFlags[DUAL_MODE_FLAG]) {
                     dummy_load_forward[kk] =
@@ -119,43 +123,45 @@ void GridLabDLoad::gridLabDInitialize()
 
 CoreObject* GridLabDLoad::clone(CoreObject* obj) const
 {
-    auto* ld = cloneBase<GridLabDLoad, RampLoad>(this, obj);
-    if (ld == nullptr) {
+    auto* clonedLoad = cloneBase<GridLabDLoad, RampLoad>(this, obj);
+    if (clonedLoad == nullptr) {
         return obj;
     }
-    ld->gridlabDfile = gridlabDfile;
-    ld->workdir = workdir;
-    ld->triggerBound = triggerBound;
-    ld->spread = spread;
-    ld->task_id.resize(task_id.size());
-    ld->forward_task_id.resize(task_id.size());
+    clonedLoad->gridlabDfile = gridlabDfile;
+    clonedLoad->workdir = workdir;
+    clonedLoad->m_mult = m_mult;
+    clonedLoad->triggerBound = triggerBound;
+    clonedLoad->spread = spread;
+    clonedLoad->task_id.resize(task_id.size());
+    clonedLoad->forward_task_id.resize(task_id.size());
 
-    ld->dummy_load.resize(dummy_load.size());
-    ld->dummy_load_forward.resize(dummy_load.size());
+    clonedLoad->dummy_load.resize(dummy_load.size());
+    clonedLoad->dummy_load_forward.resize(dummy_load.size());
     for (size_t kk = 0; kk < dummy_load.size(); ++kk) {
-        if (!(ld->dummy_load[kk])) {
+        if (!(clonedLoad->dummy_load[kk])) {
             if (dummy_load[kk]) {
-                ld->dummy_load[kk].reset(static_cast<ZipLoad*>(dummy_load[kk]->clone(nullptr)));
-                ld->dummy_load[kk]->setParent(ld);
+                clonedLoad->dummy_load[kk].reset(
+                    static_cast<ZipLoad*>(dummy_load[kk]->clone(nullptr)));
+                clonedLoad->dummy_load[kk]->setParent(clonedLoad);
                 if (opFlags[DUAL_MODE_FLAG]) {
-                    ld->dummy_load_forward[kk].reset(
+                    clonedLoad->dummy_load_forward[kk].reset(
                         static_cast<ZipLoad*>(dummy_load[kk]->clone()));
-                    ld->dummy_load_forward[kk]->setParent(ld);
+                    clonedLoad->dummy_load_forward[kk]->setParent(clonedLoad);
                 }
             }
         } else if (dummy_load[kk]) {
-            dummy_load[kk]->clone(ld->dummy_load[kk].get());
-            ld->dummy_load[kk]->setParent(ld);
+            dummy_load[kk]->clone(clonedLoad->dummy_load[kk].get());
+            clonedLoad->dummy_load[kk]->setParent(clonedLoad);
             if (opFlags[DUAL_MODE_FLAG]) {
-                dummy_load_forward[kk]->clone(ld->dummy_load_forward[kk].get());
-                ld->dummy_load_forward[kk]->setParent(ld);
+                dummy_load_forward[kk]->clone(clonedLoad->dummy_load_forward[kk].get());
+                clonedLoad->dummy_load_forward[kk]->setParent(clonedLoad);
             }
         }
     }
-    ld->cDetail = cDetail;
-    ld->dynCoupling = dynCoupling;
-    ld->pFlowCoupling = pFlowCoupling;
-    return ld;
+    clonedLoad->cDetail = cDetail;
+    clonedLoad->dynCoupling = dynCoupling;
+    clonedLoad->pFlowCoupling = pFlowCoupling;
+    return clonedLoad;
 }
 
 void GridLabDLoad::add(CoreObject* obj)
@@ -171,6 +177,7 @@ void GridLabDLoad::add(CoreObject* obj)
                 dummy_load_forward[kk].reset(static_cast<GridLoad*>(obj->clone()));
                 dummy_load_forward[kk]->setParent(this);
             }
+            return;
         }
         if (obj->isRoot()) {
             dummy_load.push_back(std::unique_ptr<GridLoad>(static_cast<GridLoad*>(obj)));
@@ -236,22 +243,22 @@ void GridLabDLoad::dynObjectInitializeB(const IOdata& /*inputs*/,
 
 void GridLabDLoad::timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode)
 {
-    double V = inputs[VOLTAGE_IN_LOCATION];
-    double th = inputs[ANGLE_IN_LOCATION];
+    const double voltage = inputs[VOLTAGE_IN_LOCATION];
+    const double angle = inputs[ANGLE_IN_LOCATION];
 #ifndef GRIDDYN_ENABLE_MPI
     // if we have a dummy load progress it in time appropriately
-    for (auto& dl : dummy_load) {
-        if (dl) {
-            if (dl->currentTime() < time) {
-                dl->timestep(time, inputs, sMode);
+    for (auto& dummyLoad : dummy_load) {
+        if (dummyLoad) {
+            if (dummyLoad->currentTime() < time) {
+                dummyLoad->timestep(time, inputs, sMode);
             }
         }
     }
 
-    for (auto& dl : dummy_load_forward) {
-        if (dl) {
-            if (dl->currentTime() < time) {
-                dl->timestep(time, inputs, sMode);
+    for (auto& dummyLoad : dummy_load_forward) {
+        if (dummyLoad) {
+            if (dummyLoad->currentTime() < time) {
+                dummyLoad->timestep(time, inputs, sMode);
             }
         }
     }
@@ -266,32 +273,32 @@ void GridLabDLoad::timestep(CoreTime time, const IOdata& inputs, const SolverMod
     } else {
         run3GridLabA(time, inputs);
     }
-    Vprev = V;
-    Thprev = th;
+    Vprev = voltage;
+    Thprev = angle;
     prevTime = time;
 }
 
 void GridLabDLoad::updateA(CoreTime time)
 {
-    double V = bus->getVoltage();
-    double th = bus->getAngle();
+    const double voltage = bus->getVoltage();
+    const double angle = bus->getAngle();
     IOdata inputs(2);
-    inputs[VOLTAGE_IN_LOCATION] = V;
-    inputs[ANGLE_IN_LOCATION] = th;
+    inputs[VOLTAGE_IN_LOCATION] = voltage;
+    inputs[ANGLE_IN_LOCATION] = angle;
 #ifndef GRIDDYN_ENABLE_MPI
     // if we have a dummy load progress it in time appropriately
-    for (auto& dl : dummy_load) {
-        if (dl) {
-            if (dl->currentTime() < time) {
-                dl->timestep(time, inputs, cLocalSolverMode);
+    for (auto& dummyLoad : dummy_load) {
+        if (dummyLoad) {
+            if (dummyLoad->currentTime() < time) {
+                dummyLoad->timestep(time, inputs, cLocalSolverMode);
             }
         }
     }
 
-    for (auto& dl : dummy_load_forward) {
-        if (dl) {
-            if (dl->currentTime() < time) {
-                dl->timestep(time, inputs, cLocalSolverMode);
+    for (auto& dummyLoad : dummy_load_forward) {
+        if (dummyLoad) {
+            if (dummyLoad->currentTime() < time) {
+                dummyLoad->timestep(time, inputs, cLocalSolverMode);
             }
         }
     }
@@ -304,8 +311,8 @@ void GridLabDLoad::updateA(CoreTime time)
     } else {
         run3GridLabA(time, inputs);
     }
-    Vprev = V;
-    Thprev = th;
+    Vprev = voltage;
+    Thprev = angle;
     prevTime = time;
 }
 
@@ -325,48 +332,48 @@ CoreTime GridLabDLoad::updateB()
         } break;
 
         case CouplingDetail::VDep: {
-            auto LV = run2GridLabB(false);
-            setP(LV[0]);
-            setQ(LV[1]);
-            setIp(LV[2]);
-            setIq(LV[3]);
-            if (LV.size() == 8) {
-                double diff = LV[4] - LV[0];
+            auto fitParameters = run2GridLabB(false);
+            setP(fitParameters[0]);
+            setQ(fitParameters[1]);
+            setIp(fitParameters[2]);
+            setIq(fitParameters[3]);
+            if (fitParameters.size() == 8) {
+                double diff = fitParameters[4] - fitParameters[0];
                 dPdt = diff / updatePeriod;
-                diff = LV[5] - LV[1];
+                diff = fitParameters[5] - fitParameters[1];
                 dQdt = diff / updatePeriod;
-                diff = LV[6] - LV[2];
+                diff = fitParameters[6] - fitParameters[2];
                 dIpdt = diff / updatePeriod;
-                diff = LV[7] - LV[3];
+                diff = fitParameters[7] - fitParameters[3];
                 dIqdt = diff / updatePeriod;
             }
         } break;
 
         case CouplingDetail::triple: {
-            auto LV = run3GridLabB(false);
+            auto fitParameters = run3GridLabB(false);
             // printf("t=%f deltaP=%e deltaQ=%e deltaIr=%e deltaIq=%e deltaZr=%e deltaZq=%e\n",
             // prevTime, P - LV[0], Q
             // - LV[1], Ir - LV[2], Iq - LV[3], Yp - LV[4], Yq - LV[5]);
 
-            setP(LV[0]);
-            setQ(LV[1]);
-            setIp(LV[2]);
-            setIq(LV[3]);
-            setup(LV[4]);
-            setYq(LV[5]);
+            setP(fitParameters[0]);
+            setQ(fitParameters[1]);
+            setIp(fitParameters[2]);
+            setIq(fitParameters[3]);
+            setup(fitParameters[4]);
+            setYq(fitParameters[5]);
 
-            if (LV.size() == 12) {
-                double diff = LV[6] - LV[0];
+            if (fitParameters.size() == 12) {
+                double diff = fitParameters[6] - fitParameters[0];
                 dPdt = diff / updatePeriod;
-                diff = LV[7] - LV[1];
+                diff = fitParameters[7] - fitParameters[1];
                 dQdt = diff / updatePeriod;
-                diff = LV[8] - LV[2];
+                diff = fitParameters[8] - fitParameters[2];
                 dIpdt = diff / updatePeriod;
-                diff = LV[9] - LV[3];
+                diff = fitParameters[9] - fitParameters[3];
                 dIqdt = diff / updatePeriod;
-                diff = LV[10] - LV[4];
+                diff = fitParameters[10] - fitParameters[4];
                 dYpdt = diff / updatePeriod;
-                diff = LV[11] - LV[5];
+                diff = fitParameters[11] - fitParameters[5];
                 dYqdt = diff / updatePeriod;
             }
 #ifdef SGS_DEBUG
@@ -386,13 +393,13 @@ CoreTime GridLabDLoad::updateB()
     return nextUpdateTime;
 }
 
-void GridLabDLoad::preEx(const IOdata& inputs, const StateData& sD, const SolverMode& sMode)
+void GridLabDLoad::preEx(const IOdata& inputs, const StateData& stateData, const SolverMode& sMode)
 {
-    if ((lastSeqID == sD.seqID) && (sD.seqID != 0)) {
+    if ((lastSeqID == stateData.seqID) && (stateData.seqID != 0)) {
         return;
     }
-    lastSeqID = sD.seqID;
-    double V = inputs[VOLTAGE_IN_LOCATION];
+    lastSeqID = stateData.seqID;
+    const double voltage = inputs[VOLTAGE_IN_LOCATION];
 
     CouplingMode mode;
     if (!isDynamic(sMode)) {
@@ -402,50 +409,50 @@ void GridLabDLoad::preEx(const IOdata& inputs, const StateData& sD, const Solver
     }
     if (mode == CouplingMode::full) {
         if (cDetail == CouplingDetail::single) {
-            runGridLabA(sD.time, inputs);
+            runGridLabA(stateData.time, inputs);
         } else if (cDetail == CouplingDetail::VDep) {
-            run2GridLabA(sD.time, inputs);
+            run2GridLabA(stateData.time, inputs);
         } else {
-            run3GridLabA(sD.time, inputs);
+            run3GridLabA(stateData.time, inputs);
         }
     } else {
         if (cDetail == CouplingDetail::single) {
-            if ((V > Vprev + 0.5 * spread) || (V < Vprev - 0.5 * spread)) {
-                runGridLabA(sD.time, inputs);
+            if ((voltage > Vprev + (0.5 * spread)) || (voltage < Vprev - (0.5 * spread))) {
+                runGridLabA(stateData.time, inputs);
             }
         } else if (cDetail == CouplingDetail::VDep) {
-            if ((V > Vprev + spread) || (V < Vprev - spread)) {
-                run2GridLabA(sD.time, inputs);
+            if ((voltage > Vprev + spread) || (voltage < Vprev - spread)) {
+                run2GridLabA(stateData.time, inputs);
             }
         } else {
-            if ((V > Vprev + 1.5 * spread) || (V < Vprev - 1.5 * spread)) {
-                run3GridLabA(sD.time, inputs);
+            if ((voltage > Vprev + (1.5 * spread)) || (voltage < Vprev - (1.5 * spread))) {
+                run3GridLabA(stateData.time, inputs);
             }
         }
     }
 }
 
 void GridLabDLoad::updateLocalCache(const IOdata& inputs,
-                                    const StateData& sD,
+                                    const StateData& stateData,
                                     const SolverMode& sMode)
 {
     if (opFlags[WAITING_FLAG]) {
         updateB();
     }
-    RampLoad::updateLocalCache(inputs, sD, sMode);
+    RampLoad::updateLocalCache(inputs, stateData, sMode);
 }
 
 void GridLabDLoad::runGridLabA(CoreTime time, const IOdata& inputs)
 {
     assert(!opFlags[WAITING_FLAG]);  // this should not happen;
     logging::trace(this, "calling gridlab load 1A");
-    GhostSwingBusManager::cvec Vg(3);
+    GhostSwingBusManager::cvec phaseVoltages(3);
 
-    auto dt = time - m_lastCallTime;
+    auto elapsedTime = time - m_lastCallTime;
     unsigned int tInt = 0;
     // get the right timer interval
-    if (dt > (timeOneSecond)) {
-        tInt = static_cast<int>(dt.seconds());
+    if (elapsedTime > timeOneSecond) {
+        tInt = static_cast<int>(elapsedTime.seconds());
         m_lastCallTime += static_cast<double>(tInt);
     }
 
@@ -453,16 +460,16 @@ void GridLabDLoad::runGridLabA(CoreTime time, const IOdata& inputs)
     Vprev = inputs[VOLTAGE_IN_LOCATION];
     Thprev = inputs[ANGLE_IN_LOCATION];
     // static double *res=new double[8];
-    double V1 = inputs[VOLTAGE_IN_LOCATION] * localBaseVoltage *
+    const double voltage1 = inputs[VOLTAGE_IN_LOCATION] * localBaseVoltage *
         1000.0;  // localBaseVoltage is in KV  we ignore the angle since it shouldn't matter
-    Vg[0] = std::complex<double>(V1, 0);
-    Vg[1] = Vg[0] * rotn120;
-    Vg[2] = Vg[0] * rotp120;
+    phaseVoltages[0] = std::complex<double>(voltage1, 0);
+    phaseVoltages[1] = phaseVoltages[0] * ROT_NEGATIVE_120;
+    phaseVoltages[2] = phaseVoltages[0] * ROT_POSITIVE_120;
 
     auto gsm = GhostSwingBusManager::instance();
     if (gsm) {
         for (size_t kk = 0; kk < task_id.size(); ++kk) {
-            gsm->sendVoltageStep(task_id[kk], Vg, tInt);
+            gsm->sendVoltageStep(task_id[kk], phaseVoltages, tInt);
             if (opFlags[DUAL_MODE_FLAG]) {
                 if (opFlags[DYN_INITIALIZED]) {
                     (void)kk;  // ignore for loop conversion suggestion
@@ -479,28 +486,28 @@ std::vector<double> GridLabDLoad::runGridLabB(bool unbalancedAlert)
 {
     logging::trace(this, "calling gridlab-d load 1B");
     assert(opFlags[WAITING_FLAG]);  // this should not happen;
-    GhostSwingBusManager::cvec Ig(3);
-    GhostSwingBusManager::cvec Ig2(3);
-    GhostSwingBusManager::cvec Vg(3);
+    GhostSwingBusManager::cvec totalCurrent(3);
+    GhostSwingBusManager::cvec taskCurrent(3);
+    GhostSwingBusManager::cvec phaseVoltages(3);
 
-    Vg[0] = std::complex<double>(Vprev * localBaseVoltage * 1000.0, 0);
-    Vg[1] = Vg[0] * rotn120;
-    Vg[2] = Vg[0] * rotp120;
+    phaseVoltages[0] = std::complex<double>(Vprev * localBaseVoltage * 1000.0, 0);
+    phaseVoltages[1] = phaseVoltages[0] * ROT_NEGATIVE_120;
+    phaseVoltages[2] = phaseVoltages[0] * ROT_POSITIVE_120;
 
     // get the current in a blocking call;
     auto gsm = GhostSwingBusManager::instance();
     if (gsm) {
-        int ii = 0;
+        bool firstResponse = true;
         for (auto& tid : task_id) {
-            gsm->getCurrent(tid, Ig2);
-            if (ii == 0) {
-                Ig = Ig2;
-                ii = 1;
+            gsm->getCurrent(tid, taskCurrent);
+            if (firstResponse) {
+                totalCurrent = taskCurrent;
+                firstResponse = false;
             } else {
-                for (size_t pp = 0; pp < Ig2.size(); pp += 3) {
-                    Ig[pp] += Ig2[pp];
-                    Ig[pp + 1] += Ig2[pp + 1];
-                    Ig[pp + 2] += Ig2[pp + 2];
+                for (size_t pp = 0; pp < taskCurrent.size(); pp += 3) {
+                    totalCurrent[pp] += taskCurrent[pp];
+                    totalCurrent[pp + 1] += taskCurrent[pp + 1];
+                    totalCurrent[pp + 2] += taskCurrent[pp + 2];
                 }
             }
         }
@@ -508,19 +515,19 @@ std::vector<double> GridLabDLoad::runGridLabB(bool unbalancedAlert)
         opFlags.reset(WAITING_FLAG);
     }
 #if CONJUGATE
-    std::complex<double> S1 = Vg[0] * conj(Ig[0]);
-    std::complex<double> S2 = Vg[1] * conj(Ig[1]);
-    std::complex<double> S3 = Vg[2] * conj(Ig[2]);
+    const std::complex<double> complexPower1 = phaseVoltages[0] * conj(totalCurrent[0]);
+    const std::complex<double> complexPower2 = phaseVoltages[1] * conj(totalCurrent[1]);
+    const std::complex<double> complexPower3 = phaseVoltages[2] * conj(totalCurrent[2]);
 #else
-    std::complex<double> S1 = Vg[0] * Ig[0];
-    std::complex<double> S2 = Vg[1] * Ig[1];
-    std::complex<double> S3 = Vg[2] * Ig[2];
+    std::complex<double> complexPower1 = phaseVoltages[0] * totalCurrent[0];
+    std::complex<double> complexPower2 = phaseVoltages[1] * totalCurrent[1];
+    std::complex<double> complexPower3 = phaseVoltages[2] * totalCurrent[2];
 #endif
 
-    double P1 = S1.real();
-    double retP = P1 + S2.real() + S3.real();
-    double retQ = S1.imag() + S2.imag() + S3.imag();
-    double scale = m_mult / (systemBasePower * 1000000.0);
+    const double realPower1 = complexPower1.real();
+    double retP = realPower1 + complexPower2.real() + complexPower3.real();
+    double retQ = complexPower1.imag() + complexPower2.imag() + complexPower3.imag();
+    const double scale = m_mult / (systemBasePower * 1000000.0);
     retP = retP * scale;  // basepower is MW
     retQ = retQ * scale;
 
@@ -532,7 +539,7 @@ std::vector<double> GridLabDLoad::runGridLabB(bool unbalancedAlert)
 #endif
 
     if (unbalancedAlert) {
-        if (((P1 / retP) > (1.1 / 3.0)) || ((P1 / retP) < (0.9 / 3.0))) {
+        if (((realPower1 / retP) > (1.1 / 3.0)) || ((realPower1 / retP) < (0.9 / 3.0))) {
             alert(this, UNBALANCED_LOAD_ALERT);
         }
     }
@@ -544,33 +551,33 @@ void GridLabDLoad::run2GridLabA(CoreTime time, const IOdata& inputs)
 {
     assert(opFlags[WAITING_FLAG] == false);  // this should not happen;
     logging::trace(this, "calling gridlab load 2A");
-    GhostSwingBusManager::cvec Vg(6);
+    GhostSwingBusManager::cvec phaseVoltages(6);
 
-    auto dt = time - m_lastCallTime;
+    auto elapsedTime = time - m_lastCallTime;
     int tInt = 0;
     // get the right timer interval
-    if (dt > timeOneSecond) {
-        tInt = static_cast<int>(dt.seconds());
+    if (elapsedTime > timeOneSecond) {
+        tInt = static_cast<int>(elapsedTime.seconds());
         m_lastCallTime += static_cast<double>(tInt);
     }
 
     // define the A values
-    double V = inputs[VOLTAGE_IN_LOCATION];
+    const double voltage = inputs[VOLTAGE_IN_LOCATION];
     Vprev = inputs[VOLTAGE_IN_LOCATION];
     Thprev = inputs[ANGLE_IN_LOCATION];
 
-    Vg[3] = std::complex<double>(V * localBaseVoltage * 1000.0, 0);
-    Vg[4] = Vg[3] * rotn120;
-    Vg[5] = Vg[3] * rotp120;
+    phaseVoltages[3] = std::complex<double>(voltage * localBaseVoltage * 1000.0, 0);
+    phaseVoltages[4] = phaseVoltages[3] * ROT_NEGATIVE_120;
+    phaseVoltages[5] = phaseVoltages[3] * ROT_POSITIVE_120;
 
-    double r1 = (V + spread) / V;
-    Vg[0] = Vg[3] * r1;
-    Vg[1] = Vg[4] * r1;
-    Vg[2] = Vg[5] * r1;
+    const double voltageRatio = (voltage + spread) / voltage;
+    phaseVoltages[0] = phaseVoltages[3] * voltageRatio;
+    phaseVoltages[1] = phaseVoltages[4] * voltageRatio;
+    phaseVoltages[2] = phaseVoltages[5] * voltageRatio;
     auto gsm = GhostSwingBusManager::instance();
     if (gsm) {
         for (size_t kk = 0; kk < task_id.size(); ++kk) {
-            GhostSwingBusManager::instance()->sendVoltageStep(task_id[kk], Vg, tInt);
+            GhostSwingBusManager::instance()->sendVoltageStep(task_id[kk], phaseVoltages, tInt);
             if (opFlags[DUAL_MODE_FLAG]) {
                 if (opFlags[DYN_INITIALIZED]) {
                     (void)kk;  // ignore for loop conversion suggestion
@@ -588,61 +595,66 @@ std::vector<double> GridLabDLoad::run2GridLabB(bool unbalancedAlert)
     assert(opFlags[WAITING_FLAG]);  // this should not happen;
     logging::trace(this, "calling gridlab-d load 2B");
     // Model linear dependence on V
-    GhostSwingBusManager::cvec Ig(6);
-    GhostSwingBusManager::cvec Ig2(6);
-    GhostSwingBusManager::cvec Vg(6);
+    GhostSwingBusManager::cvec totalCurrent(6);
+    GhostSwingBusManager::cvec taskCurrent(6);
+    GhostSwingBusManager::cvec phaseVoltages(6);
 
-    double V = Vprev;
+    const double voltage = Vprev;
 
-    Vg[3] = std::complex<double>(V * localBaseVoltage * 1000.0, 0);
-    Vg[4] = Vg[3] * rotn120;
-    Vg[5] = Vg[3] * rotp120;
+    phaseVoltages[3] = std::complex<double>(voltage * localBaseVoltage * 1000.0, 0);
+    phaseVoltages[4] = phaseVoltages[3] * ROT_NEGATIVE_120;
+    phaseVoltages[5] = phaseVoltages[3] * ROT_POSITIVE_120;
 
-    double r1 = (V + spread) / V;
-    Vg[0] = Vg[3] * r1;
-    Vg[1] = Vg[4] * r1;
-    Vg[2] = Vg[5] * r1;
+    const double voltageRatio = (voltage + spread) / voltage;
+    phaseVoltages[0] = phaseVoltages[3] * voltageRatio;
+    phaseVoltages[1] = phaseVoltages[4] * voltageRatio;
+    phaseVoltages[2] = phaseVoltages[5] * voltageRatio;
 
     // get the current in a blocking call;
     auto gsm = GhostSwingBusManager::instance();
     if (gsm) {
-        int ii = 0;
+        bool firstResponse = true;
         for (auto& tid : task_id) {
-            gsm->getCurrent(tid, Ig2);
-            if (ii == 0) {
-                Ig = Ig2;
-                ii = 1;
+            gsm->getCurrent(tid, taskCurrent);
+            if (firstResponse) {
+                totalCurrent = taskCurrent;
+                firstResponse = false;
             } else {
-                for (size_t pp = 0; pp < Ig2.size(); pp += 3) {
-                    Ig[pp] += Ig2[pp];
-                    Ig[pp + 1] += Ig2[pp + 1];
-                    Ig[pp + 2] += Ig2[pp + 2];
+                for (size_t pp = 0; pp < taskCurrent.size(); pp += 3) {
+                    totalCurrent[pp] += taskCurrent[pp];
+                    totalCurrent[pp + 1] += taskCurrent[pp + 1];
+                    totalCurrent[pp + 2] += taskCurrent[pp + 2];
                 }
             }
         }
     }
     opFlags.reset(WAITING_FLAG);
 #if CONJUGATE
-    std::complex<double> S1 = Vg[0] * conj(Ig[0]) + Vg[1] * conj(Ig[1]) + Vg[2] * conj(Ig[2]);
-    std::complex<double> S2 = Vg[3] * conj(Ig[3]) + Vg[4] * conj(Ig[4]) + Vg[5] * conj(Ig[5]);
+    const std::complex<double> complexPower1 = phaseVoltages[0] * conj(totalCurrent[0]) +
+        phaseVoltages[1] * conj(totalCurrent[1]) + phaseVoltages[2] * conj(totalCurrent[2]);
+    const std::complex<double> complexPower2 = phaseVoltages[3] * conj(totalCurrent[3]) +
+        phaseVoltages[4] * conj(totalCurrent[4]) + phaseVoltages[5] * conj(totalCurrent[5]);
 #else
-    std::complex<double> S1 = Vg[0] * Ig[0] + Vg[1] * Ig[1] + Vg[2] * Ig[2];
-    std::complex<double> S2 = Vg[3] * Ig[3] + Vg[4] * Ig[4] + Vg[5] * Ig[5];
+    std::complex<double> complexPower1 = phaseVoltages[0] * totalCurrent[0] +
+        phaseVoltages[1] * totalCurrent[1] + phaseVoltages[2] * totalCurrent[2];
+    std::complex<double> complexPower2 = phaseVoltages[3] * totalCurrent[3] +
+        phaseVoltages[4] * totalCurrent[4] + phaseVoltages[5] * totalCurrent[5];
 #endif
-    double scale = m_mult / (systemBasePower * 1000000.0);
-    double P1 = S1.real() * scale;  // basePower is MW
-    double P2 = S2.real() * scale;  // basePower is MW
-    double Q1 = S1.imag() * scale;  // basePower is MW
-    double Q2 = S2.imag() * scale;  // basePower is MW
+    const double scale = m_mult / (systemBasePower * 1000000.0);
+    double realPower1 = complexPower1.real() * scale;  // basePower is MW
+    const double realPower2 = complexPower2.real() * scale;  // basePower is MW
+    const double reactivePower1 = complexPower1.imag() * scale;  // basePower is MW
+    const double reactivePower2 = complexPower2.imag() * scale;  // basePower is MW
 
-    double V2 = V;  // localBaseVoltage is in KV  we ignore the angle since it shouldn't matter
-    double V1 = V * (1.0 + spread);
+    const double voltage2 =
+        voltage;  // localBaseVoltage is in KV  we ignore the angle since it shouldn't matter
+    const double voltage1 = voltage + spread;
 
     std::vector<double> retP(4);
-    retP[2] = (P2 - P1) / (V2 - V1);
-    retP[3] = (Q2 - Q1) / (V2 - V1);
-    retP[0] = P1 - V1 * retP[2];
-    retP[1] = Q1 - V1 * retP[3];
+    retP[2] = (realPower2 - realPower1) / (voltage2 - voltage1);
+    retP[3] = (reactivePower2 - reactivePower1) / (voltage2 - voltage1);
+    retP[0] = realPower1 - (voltage1 * retP[2]);
+    retP[1] = reactivePower1 - (voltage1 * retP[3]);
 
 #ifdef SGS_DEBUG
     std::cout << "SGS : GridLabDLoad::run2GridLabB P = " << retP[0] << " [1] = " << retP[1] << '\n';
@@ -650,11 +662,12 @@ std::vector<double> GridLabDLoad::run2GridLabB(bool unbalancedAlert)
 
     if (unbalancedAlert) {
 #if CONJUGATE
-        P1 = (Vg[0] * conj(Ig[0])).real();
+        realPower1 = (phaseVoltages[0] * conj(totalCurrent[0])).real();
 #else
-        P1 = (Vg[0] * Ig[0]).real();
+        realPower1 = (phaseVoltages[0] * totalCurrent[0]).real();
 #endif
-        if (((P1 / S1.real()) > (1.1 / 3.0)) || ((P1 / S1.real()) < (0.9 / 3.0))) {
+        if (((realPower1 / complexPower1.real()) > (1.1 / 3.0)) ||
+            ((realPower1 / complexPower1.real()) < (0.9 / 3.0))) {
             alert(this, UNBALANCED_LOAD_ALERT);
         }
     }
@@ -666,39 +679,39 @@ void GridLabDLoad::run3GridLabA(CoreTime time, const IOdata& inputs)
     assert(!opFlags[WAITING_FLAG]);  // this should not happen;
     logging::trace(this, "calling gridLab-d load 3A");
 
-    GhostSwingBusManager::cvec Vg(9);
-    auto dt = time - m_lastCallTime;
-    decltype(dt.seconds()) tInt = 0;
+    GhostSwingBusManager::cvec phaseVoltages(9);
+    auto elapsedTime = time - m_lastCallTime;
+    decltype(elapsedTime.seconds()) tInt = 0;
     // get the right timer interval
-    if (dt > timeOneSecond) {
-        tInt = dt.seconds();
+    if (elapsedTime > timeOneSecond) {
+        tInt = elapsedTime.seconds();
         m_lastCallTime += static_cast<double>(tInt);
     }
 
-    double V = inputs[VOLTAGE_IN_LOCATION];
+    const double voltage = inputs[VOLTAGE_IN_LOCATION];
     Vprev = inputs[VOLTAGE_IN_LOCATION];
     Thprev = inputs[ANGLE_IN_LOCATION];
 
     // send the current voltage as the last in the series
-    Vg[6] = std::complex<double>(
-        V * localBaseVoltage * 1000.0,
+    phaseVoltages[6] = std::complex<double>(
+        voltage * localBaseVoltage * 1000.0,
         0);  // localBaseVoltage is in KV  we ignore the angle since it shouldn't matter
-    Vg[7] = Vg[6] * rotn120;
-    Vg[8] = Vg[6] * rotp120;
+    phaseVoltages[7] = phaseVoltages[6] * ROT_NEGATIVE_120;
+    phaseVoltages[8] = phaseVoltages[6] * ROT_POSITIVE_120;
 
-    double r1 = (V + spread) / V;
-    Vg[0] = Vg[6] * r1;
-    Vg[1] = Vg[7] * r1;
-    Vg[2] = Vg[8] * r1;
-    r1 = (V - spread) / V;
-    Vg[3] = Vg[6] * r1;
-    Vg[4] = Vg[7] * r1;
-    Vg[5] = Vg[8] * r1;
+    double voltageRatio = (voltage + spread) / voltage;
+    phaseVoltages[0] = phaseVoltages[6] * voltageRatio;
+    phaseVoltages[1] = phaseVoltages[7] * voltageRatio;
+    phaseVoltages[2] = phaseVoltages[8] * voltageRatio;
+    voltageRatio = (voltage - spread) / voltage;
+    phaseVoltages[3] = phaseVoltages[6] * voltageRatio;
+    phaseVoltages[4] = phaseVoltages[7] * voltageRatio;
+    phaseVoltages[5] = phaseVoltages[8] * voltageRatio;
 
     auto gsm = GhostSwingBusManager::instance();
     if (gsm) {
         for (size_t kk = 0; kk < task_id.size(); ++kk) {
-            gsm->sendVoltageStep(task_id[kk], Vg, static_cast<unsigned int>(tInt));
+            gsm->sendVoltageStep(task_id[kk], phaseVoltages, static_cast<unsigned int>(tInt));
             if (opFlags[DUAL_MODE_FLAG]) {
                 if (opFlags[DYN_INITIALIZED]) {
                     (void)kk;  // ignore for loop conversion suggestion
@@ -716,40 +729,40 @@ std::vector<double> GridLabDLoad::run3GridLabB(bool unbalancedAlert)
     assert(opFlags[WAITING_FLAG]);  // this should not happen;
 
     logging::trace(this, "calling gridLab-d load 3B");
-    GhostSwingBusManager::cvec Ig(9);
-    GhostSwingBusManager::cvec Ig2(9);
-    GhostSwingBusManager::cvec Vg(9);
-    double P1;
-    double V = Vprev;
-    Vg[6] = std::complex<double>(
-        V * localBaseVoltage * 1000.0,
+    GhostSwingBusManager::cvec totalCurrent(9);
+    GhostSwingBusManager::cvec taskCurrent(9);
+    GhostSwingBusManager::cvec phaseVoltages(9);
+    double realPower1;
+    const double voltage = Vprev;
+    phaseVoltages[6] = std::complex<double>(
+        voltage * localBaseVoltage * 1000.0,
         0);  // localBaseVoltage is in KV  we ignore the angle since it shouldn't matter
-    Vg[7] = Vg[6] * rotn120;
-    Vg[8] = Vg[6] * rotp120;
+    phaseVoltages[7] = phaseVoltages[6] * ROT_NEGATIVE_120;
+    phaseVoltages[8] = phaseVoltages[6] * ROT_POSITIVE_120;
 
-    double r1 = (V + spread) / V;
-    Vg[0] = Vg[6] * r1;
-    Vg[1] = Vg[7] * r1;
-    Vg[2] = Vg[8] * r1;
-    r1 = (V - spread) / V;
-    Vg[3] = Vg[6] * r1;
-    Vg[4] = Vg[7] * r1;
-    Vg[5] = Vg[8] * r1;
+    double voltageRatio = (voltage + spread) / voltage;
+    phaseVoltages[0] = phaseVoltages[6] * voltageRatio;
+    phaseVoltages[1] = phaseVoltages[7] * voltageRatio;
+    phaseVoltages[2] = phaseVoltages[8] * voltageRatio;
+    voltageRatio = (voltage - spread) / voltage;
+    phaseVoltages[3] = phaseVoltages[6] * voltageRatio;
+    phaseVoltages[4] = phaseVoltages[7] * voltageRatio;
+    phaseVoltages[5] = phaseVoltages[8] * voltageRatio;
 
     // get the current in a blocking call;
     auto gsm = GhostSwingBusManager::instance();
     if (gsm) {
-        int ii = 0;
+        bool firstResponse = true;
         for (auto& tid : task_id) {
-            gsm->getCurrent(tid, Ig2);
-            if (ii == 0) {
-                Ig = Ig2;
-                ii = 1;
+            gsm->getCurrent(tid, taskCurrent);
+            if (firstResponse) {
+                totalCurrent = taskCurrent;
+                firstResponse = false;
             } else {
-                for (size_t pp = 0; pp < Ig2.size(); pp += 3) {
-                    Ig[pp] += Ig2[pp];
-                    Ig[pp + 1] += Ig2[pp + 1];
-                    Ig[pp + 2] += Ig2[pp + 2];
+                for (size_t pp = 0; pp < taskCurrent.size(); pp += 3) {
+                    totalCurrent[pp] += taskCurrent[pp];
+                    totalCurrent[pp + 1] += taskCurrent[pp + 1];
+                    totalCurrent[pp + 2] += taskCurrent[pp + 2];
                 }
             }
         }
@@ -757,70 +770,51 @@ std::vector<double> GridLabDLoad::run3GridLabB(bool unbalancedAlert)
     opFlags.reset(WAITING_FLAG);
 
 #if CONJUGATE
-    std::complex<double> S1 = Vg[0] * conj(Ig[0]) + Vg[1] * conj(Ig[1]) + Vg[2] * conj(Ig[2]);
-    std::complex<double> S2 = Vg[3] * conj(Ig[3]) + Vg[4] * conj(Ig[4]) + Vg[5] * conj(Ig[5]);
-    std::complex<double> S3 = Vg[6] * conj(Ig[6]) + Vg[7] * conj(Ig[7]) + Vg[8] * conj(Ig[8]);
+    const std::complex<double> complexPower1 = phaseVoltages[0] * conj(totalCurrent[0]) +
+        phaseVoltages[1] * conj(totalCurrent[1]) + phaseVoltages[2] * conj(totalCurrent[2]);
+    const std::complex<double> complexPower2 = phaseVoltages[3] * conj(totalCurrent[3]) +
+        phaseVoltages[4] * conj(totalCurrent[4]) + phaseVoltages[5] * conj(totalCurrent[5]);
+    const std::complex<double> complexPower3 = phaseVoltages[6] * conj(totalCurrent[6]) +
+        phaseVoltages[7] * conj(totalCurrent[7]) + phaseVoltages[8] * conj(totalCurrent[8]);
 #else
-    std::complex<double> S1 = Vg[0] * Ig[0] + Vg[1] * Ig[1] + Vg[2] * Ig[2];
-    std::complex<double> S2 = Vg[3] * Ig[3] + Vg[4] * Ig[4] + Vg[5] * Ig[5];
-    std::complex<double> S3 = Vg[6] * Ig[6] + Vg[7] * Ig[7] + Vg[8] * Ig[8];
+    std::complex<double> complexPower1 = phaseVoltages[0] * totalCurrent[0] +
+        phaseVoltages[1] * totalCurrent[1] + phaseVoltages[2] * totalCurrent[2];
+    std::complex<double> complexPower2 = phaseVoltages[3] * totalCurrent[3] +
+        phaseVoltages[4] * totalCurrent[4] + phaseVoltages[5] * totalCurrent[5];
+    std::complex<double> complexPower3 = phaseVoltages[6] * totalCurrent[6] +
+        phaseVoltages[7] * totalCurrent[7] + phaseVoltages[8] * totalCurrent[8];
 #endif
 
     if (unbalancedAlert) {
 #if CONJUGATE
-        P1 = (Vg[0] * conj(Ig[0])).real();
+        realPower1 = (phaseVoltages[0] * conj(totalCurrent[0])).real();
 #else
-        P1 = (Vg[0] * Ig[0]).real();
+        realPower1 = (phaseVoltages[0] * totalCurrent[0]).real();
 #endif
 
-        if (((P1 / S1.real()) > (1.05 / 3.0)) || ((P1 / S1.real()) < (0.95 / 3.0))) {
+        if (((realPower1 / complexPower1.real()) > (1.05 / 3.0)) ||
+            ((realPower1 / complexPower1.real()) < (0.95 / 3.0))) {
             alert(this, UNBALANCED_LOAD_ALERT);
         }
     }
-    double scale = m_mult / (systemBasePower * 1000000.0);
-    P1 = S1.real() * scale;  // basePower is MW
-    double P2 = S2.real() * scale;  // basePower is MW
-    double P3 = S3.real() * scale;  // basePower is MW
-    double Q1 = S1.imag() * scale;  // basePower is MW
-    double Q2 = S2.imag() * scale;  // basePower is MW
-    double Q3 = S3.imag() * scale;  // basePower is MW
+    const double scale = m_mult / (systemBasePower * 1000000.0);
+    realPower1 = complexPower1.real() * scale;  // basePower is MW
+    const double realPower2 = complexPower2.real() * scale;  // basePower is MW
+    const double realPower3 = complexPower3.real() * scale;  // basePower is MW
+    const double reactivePower1 = complexPower1.imag() * scale;  // basePower is MW
+    const double reactivePower2 = complexPower2.imag() * scale;  // basePower is MW
+    const double reactivePower3 = complexPower3.imag() * scale;  // basePower is MW
 
-    double V3 = V;
-    double V1 = V + spread;
-    double V2 = V - spread;
-#if 0
-  a1 = P1 / ((V1 - V2) * (V1 - V3));
-  double a2 = P2 / ((V2 - V1) * (V2 - V3));
-  double a3 = P3 / ((V3 - V1) * (V3 - V2));
-  double A, B, C;
-  A = a1 + a2 + a3;
-  B = (a1 * (V2 + V3) + a2 * (V1 + V3) + a3 * (V1 + V2));
-  C = a1 * V2 * V3 + a2 * V1 * V3 + a3 * V1 * V2;
-
-  std::vector<double> retP (6);
-
-  retP[0] = C;
-  retP[2] = B;
-  retP[4] = A;
-
-  a1 = Q1 / ((V1 - V2) * (V1 - V3));
-  a2 = Q2 / ((V2 - V1) * (V2 - V3));
-  a3 = Q3 / ((V3 - V1) * (V3 - V2));
-
-  A = a1 + a2 + a3;
-  B = (a1 * (V2 + V3) + a2 * (V1 + V3) + a3 * (V1 + V2));
-  C = a1 * V2 * V3 + a2 * V1 * V3 + a3 * V1 * V2;
-  retP[1] = C;
-  retP[3] = B;
-  retP[5] = A;
-#else
+    const double voltage3 = voltage;
+    const double voltage1 = voltage + spread;
+    const double voltage2 = voltage - spread;
 
     std::vector<double> retP(6);
-    double X3;
+    double quadraticFitTerm;
 
-    double b1 = V1 * V1;
-    double b2 = V2 * V2;
-    double b3 = V3 * V3;
+    const double voltageSquared1 = voltage1 * voltage1;
+    const double voltageSquared2 = voltage2 * voltage2;
+    const double voltageSquared3 = voltage3 * voltage3;
     // do a check for linearity
 
     /*
@@ -832,58 +826,68 @@ Yp = LV[4];
 Yq = LV[5];
 */
 
-    double X1 = (P2 - P1) / (V2 - V1);
-    double X2 = (P3 - P1) / (V3 - V1);
+    double firstFitTerm = (realPower2 - realPower1) / (voltage2 - voltage1);
+    double secondFitTerm = (realPower3 - realPower1) / (voltage3 - voltage1);
     if ((opFlags[LINEARIZE_TRIPLE]) ||
-        (std::abs(X1 - X2) < 0.0001))  // we are pretty well linear here
+        (std::abs(firstFitTerm - secondFitTerm) < 0.0001))  // we are pretty well linear here
     {
         retP[4] = 0;
-        retP[0] = P1 - V1 * (X1 + X2) / 2;
-        retP[2] = (X1 + X2) / 2.0;
+        retP[0] = realPower1 - (voltage1 * (firstFitTerm + secondFitTerm) / 2);
+        retP[2] = (firstFitTerm + secondFitTerm) / 2.0;
     } else {
-        X3 = ((V2 - V1) * (P3 - P1) + (V1 - V3) * (P2 - P1)) /
-            ((V1 - V3) * (b2 - b1) + (b1 - b3) * (V1 - V2));
-        X2 = (P2 - P1 + b1 * X3 - b2 * X3) / (V2 - V1);
-        X1 = P1 - V1 * X2 - b1 * X3;
+        quadraticFitTerm = (((voltage2 - voltage1) * (realPower3 - realPower1)) +
+                            ((voltage1 - voltage3) * (realPower2 - realPower1))) /
+            (((voltage1 - voltage3) * (voltageSquared2 - voltageSquared1)) +
+             ((voltageSquared1 - voltageSquared3) * (voltage1 - voltage2)));
+        secondFitTerm = (realPower2 - realPower1 + (voltageSquared1 * quadraticFitTerm) -
+                         (voltageSquared2 * quadraticFitTerm)) /
+            (voltage2 - voltage1);
+        firstFitTerm =
+            realPower1 - (voltage1 * secondFitTerm) - (voltageSquared1 * quadraticFitTerm);
 
-        retP[0] = X1;
-        retP[2] = X2;
-        retP[4] = X3;
+        retP[0] = firstFitTerm;
+        retP[2] = secondFitTerm;
+        retP[4] = quadraticFitTerm;
     }
 
-    X1 = (Q2 - Q1) / (V2 - V1);
-    X2 = (Q3 - Q1) / (V3 - V1);
+    firstFitTerm = (reactivePower2 - reactivePower1) / (voltage2 - voltage1);
+    secondFitTerm = (reactivePower3 - reactivePower1) / (voltage3 - voltage1);
     if ((opFlags[LINEARIZE_TRIPLE]) ||
-        (std::abs(X1 - X2) < 0.0001))  // we are pretty well linear here
+        (std::abs(firstFitTerm - secondFitTerm) < 0.0001))  // we are pretty well linear here
     {
-        retP[1] = Q1 - V1 * (X1 + X2) / 2;
-        retP[3] = (X1 + X2) / 2.0;
+        retP[1] = reactivePower1 - (voltage1 * (firstFitTerm + secondFitTerm) / 2);
+        retP[3] = (firstFitTerm + secondFitTerm) / 2.0;
         retP[5] = 0;
     } else {
-        X3 = ((V2 - V1) * (Q3 - Q1) + (V1 - V3) * (Q2 - Q1)) /
-            ((V1 - V3) * (b2 - b1) + (b1 - b3) * (V1 - V2));
-        X2 = (Q2 - Q1 + b1 * X3 - b2 * X3) / (V2 - V1);
-        X1 = Q1 - V1 * X2 - b1 * X3;
+        quadraticFitTerm = (((voltage2 - voltage1) * (reactivePower3 - reactivePower1)) +
+                            ((voltage1 - voltage3) * (reactivePower2 - reactivePower1))) /
+            (((voltage1 - voltage3) * (voltageSquared2 - voltageSquared1)) +
+             ((voltageSquared1 - voltageSquared3) * (voltage1 - voltage2)));
+        secondFitTerm = (reactivePower2 - reactivePower1 + (voltageSquared1 * quadraticFitTerm) -
+                         (voltageSquared2 * quadraticFitTerm)) /
+            (voltage2 - voltage1);
+        firstFitTerm =
+            reactivePower1 - (voltage1 * secondFitTerm) - (voltageSquared1 * quadraticFitTerm);
 
-        retP[1] = X1;
-        retP[3] = X2;
-        retP[5] = X3;
+        retP[1] = firstFitTerm;
+        retP[3] = secondFitTerm;
+        retP[5] = quadraticFitTerm;
     }
-#endif
 
 #ifdef SGS_DEBUG
     std::cout << "SGS : GridLabDLoad::run3GridLabB systemBasePower = " << systemBasePower << '\n';
 
-    std::cout << "SGS : gridlabDLaod::run3GridLabB V1 = " << V1 << " V2 = " << V2 << " V3 = " << V3
-              << '\n';
+    std::cout << "SGS : gridlabDLaod::run3GridLabB V1 = " << voltage1 << " V2 = " << voltage2
+              << " V3 = " << voltage3 << '\n';
 
-    std::cout << "SGS : gridlabDLaod::run3GridLabB Vg[0] = " << Vg[0] << " Vg[1] = " << Vg[1]
-              << " Vg[2] = " << Vg[2] << '\n';
-    std::cout << "SGS : gridlabDLaod::run3GridLabB Ig[0] = " << Ig[0] << " Ig[1] = " << Ig[1]
-              << " Ig[2] = " << Ig[2] << '\n';
+    std::cout << "SGS : gridlabDLaod::run3GridLabB Vg[0] = " << phaseVoltages[0]
+              << " Vg[1] = " << phaseVoltages[1] << " Vg[2] = " << phaseVoltages[2] << '\n';
+    std::cout << "SGS : gridlabDLaod::run3GridLabB Ig[0] = " << totalCurrent[0]
+              << " Ig[1] = " << totalCurrent[1] << " Ig[2] = " << totalCurrent[2] << '\n';
 
-    std::cout << "SGS : GridLabDLoad::run3GridLabB P1 = " << P1 << " Q1 = " << Q1 << " P2 = " << P2
-              << " Q2 = " << Q2 << " P3 = " << P3 << " Q3 = " << Q3 << '\n';
+    std::cout << "SGS : GridLabDLoad::run3GridLabB P1 = " << realPower1
+              << " Q1 = " << reactivePower1 << " P2 = " << realPower2 << " Q2 = " << reactivePower2
+              << " P3 = " << realPower3 << " Q3 = " << reactivePower3 << '\n';
 
     std::cout << "SGS : GridLabDLoad::run3GridLabB retP[0] = " << retP[0] << " [1] = " << retP[1]
               << " [2] = " << retP[2] << " [3] = " << retP[3] << " [4] = " << retP[4]
@@ -900,78 +904,81 @@ void GridLabDLoad::set(std::string_view param, std::string_view val)
     std::string numstr;
     int num;
 
-    if (param.compare(0, 4, "file") == 0) {
+    if (param.starts_with("file")) {
         num = gmlc::utilities::stringOps::trailingStringInt(param, numstr, -1);
         if (num >= 0) {
-            if (num > static_cast<int>(gridlabDfile.size())) {
-                gridlabDfile.resize(num);
-                workdir.resize(num);
+            if (std::cmp_greater_equal(num, gridlabDfile.size())) {
+                gridlabDfile.resize(num + 1);
+                workdir.resize(num + 1);
 #ifndef GRIDDYN_ENABLE_MPI
-                dummy_load.resize(num);
-                dummy_load_forward.resize(num);
+                dummy_load.resize(num + 1);
+                dummy_load_forward.resize(num + 1);
 #endif
             }
             gridlabDfile[num] = val;
         } else {
-            gridlabDfile.push_back(std::string{val});
+            gridlabDfile.emplace_back(val);
             workdir.resize(gridlabDfile.size());
 #ifndef GRIDDYN_ENABLE_MPI
             dummy_load.resize(gridlabDfile.size());
             dummy_load_forward.resize(gridlabDfile.size());
 #endif
         }
-    } else if (param.compare(0, 7, "workdir") == 0) {
+    } else if (param.starts_with("workdir")) {
         numstr = param.substr(7);
         num = numeric_conversion<int>(numstr, -1);
         if (num >= 0) {
-            if (num > static_cast<int>(gridlabDfile.size())) {
-                gridlabDfile.resize(num);
-                workdir.resize(num);
+            if (std::cmp_greater_equal(num, gridlabDfile.size())) {
+                gridlabDfile.resize(num + 1);
+                workdir.resize(num + 1);
 #ifndef GRIDDYN_ENABLE_MPI
-                dummy_load.resize(num);
-                dummy_load_forward.resize(num);
+                dummy_load.resize(num + 1);
+                dummy_load_forward.resize(num + 1);
 #endif
             }
             workdir[num] = val;
         } else {
-            for (auto& wd : workdir) {
-                if (wd.empty()) {
-                    wd = val;
+            for (auto& directory : workdir) {
+                if (directory.empty()) {
+                    directory = val;
                 }
             }
         }
     } else if (param == "detail") {
-        auto v2 = convertToLowerCase(val);
-        if ((v2 == "triple") || (v2 == "high") || (v2 == "zip") || (v2 == "3")) {
+        auto setting = convertToLowerCase(val);
+        if ((setting == "triple") || (setting == "high") || (setting == "zip") ||
+            (setting == "3")) {
             cDetail = CouplingDetail::triple;
-        } else if ((v2 == "lineartriple") || (v2 == "linear3")) {
+        } else if ((setting == "lineartriple") || (setting == "linear3")) {
             cDetail = CouplingDetail::triple;
             opFlags.set(LINEARIZE_TRIPLE);
-        } else if ((v2 == "single") || (v2 == "low") || (v2 == "constant") || (v2 == "1")) {
+        } else if ((setting == "single") || (setting == "low") || (setting == "constant") ||
+                   (setting == "1")) {
             cDetail = CouplingDetail::single;
-        } else if ((v2 == "double") || (v2 == "vdep") || (v2 == "linear") || (v2 == "2")) {
+        } else if ((setting == "double") || (setting == "vdep") || (setting == "linear") ||
+                   (setting == "2")) {
             cDetail = CouplingDetail::VDep;
         }
     } else if ((param == "mode") || (param == "coupling") || (param == "dyncoupling")) {
-        auto v2 = convertToLowerCase(val);
-        if (v2 == "none") {
+        auto setting = convertToLowerCase(val);
+        if (setting == "none") {
             dynCoupling = CouplingMode::none;
-        } else if ((v2 == "interval") || (v2 == "periodic")) {
+        } else if ((setting == "interval") || (setting == "periodic")) {
             dynCoupling = CouplingMode::interval;
-        } else if (v2 == "trigger") {
+        } else if (setting == "trigger") {
             dynCoupling = CouplingMode::trigger;
-        } else if (v2 == "full") {
+        } else if (setting == "full") {
             dynCoupling = CouplingMode::full;
         }
     } else if ((param == "pflow") || (param == "pflowcoupling")) {
-        auto v2 = convertToLowerCase(val);
-        if (v2 == "none") {
+        auto setting = convertToLowerCase(val);
+        if (setting == "none") {
             pFlowCoupling = CouplingMode::none;
-        } else if ((v2 == "interval") || (v2 == "periodic")) {
+        } else if ((setting == "interval") || (setting == "periodic")) {
             pFlowCoupling = CouplingMode::interval;
-        } else if (v2 == "trigger") {
+        } else if (setting == "trigger") {
             pFlowCoupling = CouplingMode::trigger;
-        } else if (v2 == "full") {
+        } else if (setting == "full") {
             pFlowCoupling = CouplingMode::full;
         }
     } else {
@@ -1008,9 +1015,9 @@ void GridLabDLoad::rootTest(const IOdata& inputs,
                             double roots[],
                             const SolverMode& sMode)
 {
-    int rootOffset = offsets.getRootOffset(sMode);
-    double V = inputs[VOLTAGE_IN_LOCATION];
-    roots[rootOffset] = spread * triggerBound - std::abs(V - Vprev);
+    const int rootOffset = offsets.getRootOffset(sMode);
+    const double voltage = inputs[VOLTAGE_IN_LOCATION];
+    roots[rootOffset] = (spread * triggerBound) - std::abs(voltage - Vprev);
 
     // printf("time=%f root =%12.10f\n", time,roots[rootOffset]);
 }
@@ -1020,7 +1027,7 @@ void GridLabDLoad::rootTrigger(CoreTime time,
                                const std::vector<int>& rootMask,
                                const SolverMode& sMode)
 {
-    int rootOffset = offsets.getRootOffset(sMode);
+    const int rootOffset = offsets.getRootOffset(sMode);
     if (rootMask[rootOffset] != 0) {
         updateA(time);
         updateB();
@@ -1028,13 +1035,13 @@ void GridLabDLoad::rootTrigger(CoreTime time,
 }
 
 ChangeCode GridLabDLoad::rootCheck(const IOdata& inputs,
-                                   const StateData& sD,
+                                   const StateData& stateData,
                                    const SolverMode& /*sMode*/,
                                    CheckLevel /*level*/)
 {
-    double V = inputs[VOLTAGE_IN_LOCATION];
-    if (std::abs(V - Vprev) > spread * triggerBound) {
-        updateA((sD.empty()) ? (sD.time) : prevTime);
+    const double voltage = inputs[VOLTAGE_IN_LOCATION];
+    if (std::abs(voltage - Vprev) > spread * triggerBound) {
+        updateA((stateData.empty()) ? (stateData.time) : prevTime);
         updateB();
         return ChangeCode::PARAMETER_CHANGE;
     }
@@ -1045,13 +1052,13 @@ int GridLabDLoad::mpiCount() const
 {
     int cnt = 0;
     if (opFlags[DUAL_MODE_FLAG]) {
-        for (auto& gfl : gridlabDfile) {
+        for (const auto& gfl : gridlabDfile) {
             if (!gfl.empty()) {
                 cnt += 2;
             }
         }
     } else {
-        for (auto& gfl : gridlabDfile) {
+        for (const auto& gfl : gridlabDfile) {
             if (!gfl.empty()) {
                 cnt += 1;
             }
@@ -1061,60 +1068,73 @@ int GridLabDLoad::mpiCount() const
 }
 
 #ifndef GRIDDYN_ENABLE_MPI
-void GridLabDLoad::runDummyLoad(index_t kk, VoltageMessage* vm, CurrentMessage* cm)
+void GridLabDLoad::runDummyLoad(index_t loadIndex,
+                                VoltageMessage* voltageMessage,
+                                CurrentMessage* currentMessage)
 {
-    for (int ii = 0; ii < vm->numThreePhaseVoltage; ii++) {
-        auto vtest = std::hypot(vm->voltage[ii].real[0], vm->voltage[ii].imag[0]);
+    for (int sampleIndex = 0; sampleIndex < voltageMessage->numThreePhaseVoltage; sampleIndex++) {
+        const auto vtest = std::hypot(voltageMessage->voltage[sampleIndex].real[0],
+                                      voltageMessage->voltage[sampleIndex].imag[0]);
 
-        auto rP = dummy_load[kk]->getRealPower({vtest / localBaseVoltage * 0.001},
-                                               emptyStateData,
-                                               cLocalSolverMode);
-        auto rQ = dummy_load[kk]->getReactivePower({vtest / localBaseVoltage * 0.001},
-                                                   emptyStateData,
-                                                   cLocalSolverMode);
-        auto vcom = std::complex<double>(vtest, 0);
-        auto power = std::complex<double>(rP, rQ) / 3.0;
-        auto ctest = power * (dummy_load[kk]->get("basepower")) * 1000000.0 / vcom;
+        const auto realPower =
+            dummy_load[loadIndex]->getRealPower({vtest / localBaseVoltage * 0.001},
+                                                emptyStateData,
+                                                cLocalSolverMode);
+        const auto reactivePower =
+            dummy_load[loadIndex]->getReactivePower({vtest / localBaseVoltage * 0.001},
+                                                    emptyStateData,
+                                                    cLocalSolverMode);
+        const auto vcom = std::complex<double>(vtest, 0);
+        const auto power = std::complex<double>(realPower, reactivePower) / 3.0;
+        const auto ctest = power * (dummy_load[loadIndex]->get("basepower")) * 1000000.0 / vcom;
         for (int pp = 0; pp < 3; pp++) {
-            auto c2 = ctest * vcom /
-                std::complex<double>(vm->voltage[ii].real[pp], vm->voltage[ii].imag[pp]);
-            cm->current[ii].real[pp] = c2.real();
+            const auto phaseCurrent = ctest * vcom /
+                std::complex<double>(voltageMessage->voltage[sampleIndex].real[pp],
+                                     voltageMessage->voltage[sampleIndex].imag[pp]);
+            currentMessage->current[sampleIndex].real[pp] = phaseCurrent.real();
 #    if CONJUGATE
-            cm->current[ii].imag[pp] = -c2.imag();
+            currentMessage->current[sampleIndex].imag[pp] = -phaseCurrent.imag();
 #    else
-            cm->current[ii].imag[pp] = c2.imag();
+            currentMessage->current[sampleIndex].imag[pp] = phaseCurrent.imag();
 #    endif
         }
     }
-    cm->numThreePhaseCurrent = vm->numThreePhaseVoltage;
+    currentMessage->numThreePhaseCurrent = voltageMessage->numThreePhaseVoltage;
 }
 
-void GridLabDLoad::runDummyLoadForward(index_t kk, VoltageMessage* vm, CurrentMessage* cm)
+void GridLabDLoad::runDummyLoadForward(index_t loadIndex,
+                                       VoltageMessage* voltageMessage,
+                                       CurrentMessage* currentMessage)
 {
-    for (int ii = 0; ii < vm->numThreePhaseVoltage; ii++) {
-        auto vtest = std::hypot(vm->voltage[ii].real[0], vm->voltage[ii].imag[0]);
+    for (int sampleIndex = 0; sampleIndex < voltageMessage->numThreePhaseVoltage; sampleIndex++) {
+        const auto vtest = std::hypot(voltageMessage->voltage[sampleIndex].real[0],
+                                      voltageMessage->voltage[sampleIndex].imag[0]);
 
-        auto rP = dummy_load_forward[kk]->getRealPower({vtest / localBaseVoltage / 1000},
-                                                       emptyStateData,
-                                                       cLocalSolverMode);
-        auto rQ = dummy_load_forward[kk]->getReactivePower({vtest / localBaseVoltage / 1000},
-                                                           emptyStateData,
-                                                           cLocalSolverMode);
-        auto vcom = std::complex<double>(vtest, 0);
-        auto power = std::complex<double>(rP, rQ) / 3.0;
-        auto ctest = power * (dummy_load_forward[kk]->get("basepower")) * 1000000.0 / vcom;
+        const auto realPower =
+            dummy_load_forward[loadIndex]->getRealPower({vtest / localBaseVoltage / 1000},
+                                                        emptyStateData,
+                                                        cLocalSolverMode);
+        const auto reactivePower =
+            dummy_load_forward[loadIndex]->getReactivePower({vtest / localBaseVoltage / 1000},
+                                                            emptyStateData,
+                                                            cLocalSolverMode);
+        const auto vcom = std::complex<double>(vtest, 0);
+        const auto power = std::complex<double>(realPower, reactivePower) / 3.0;
+        const auto ctest =
+            power * (dummy_load_forward[loadIndex]->get("basepower")) * 1000000.0 / vcom;
         for (int pp = 0; pp < 3; pp++) {
-            auto c2 = ctest * vcom /
-                std::complex<double>(vm->voltage[ii].real[pp], vm->voltage[ii].imag[pp]);
-            cm->current[ii].real[pp] = c2.real();
+            const auto phaseCurrent = ctest * vcom /
+                std::complex<double>(voltageMessage->voltage[sampleIndex].real[pp],
+                                     voltageMessage->voltage[sampleIndex].imag[pp]);
+            currentMessage->current[sampleIndex].real[pp] = phaseCurrent.real();
 #    if CONJUGATE
-            cm->current[ii].imag[pp] = -c2.imag();
+            currentMessage->current[sampleIndex].imag[pp] = -phaseCurrent.imag();
 #    else
-            cm->current[ii].imag[pp] = c2.imag();
+            currentMessage->current[sampleIndex].imag[pp] = phaseCurrent.imag();
 #    endif
         }
     }
-    cm->numThreePhaseCurrent = vm->numThreePhaseVoltage;
+    currentMessage->numThreePhaseCurrent = voltageMessage->numThreePhaseVoltage;
 }
 #endif  // GRIDDYN_ENABLE_MPI
 

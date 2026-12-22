@@ -1,8 +1,8 @@
 # Load protection latch updates: sampled, accepted-step and root-driven designs
 
 Status: design note for possible future work, December 2026. The periodic
-(sampled) mode described in [Current implementation](#current-implementation)
-is what GridDyn implements now. The other modes are proposals.
+(sampled) mode described under "Current implementation" below is what GridDyn
+implements now. The other modes are proposals.
 
 How simulation tools should update hysteresis and minimum-hold latches in
 aggregate load models is still an open research question. The reference

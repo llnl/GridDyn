@@ -167,6 +167,8 @@ class MotorDLoad: public GridLoad {
     /// Return the protection voltage from stored model and bus values.
     double storedMeasuredVoltage(double terminalVoltage) const;
     /** Update the inverse-time stall protection using time and voltage.
+    @param time the simulation time of the sample
+    @param voltage the measured protection voltage in per unit
     @param applyStall apply a completed stall immediately (explicit stepping); otherwise hold it
     pending until rootTrigger applies it.*/
     void updateInverseTimeStall(CoreTime time, double voltage, bool applyStall);

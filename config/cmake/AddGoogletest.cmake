@@ -35,25 +35,28 @@ if(GOOGLE_TEST_INDIVIDUAL)
     include(GoogleTest)
 endif()
 
-# Target must already exist. An optional third argument selects quick cases;
-# the regular and quick entries partition the binary so default/Continuous runs
-# execute every enabled case once.
+# Target must already exist. An optional third argument selects quick cases; the regular and quick
+# entries partition the binary so default/Continuous runs execute every enabled case once.
 function(add_gtest TESTNAME TEST_LABELS)
     target_link_libraries(${TESTNAME} PUBLIC gmock_main)
     set(quick_filter "${ARGV2}")
 
     if(GOOGLE_TEST_INDIVIDUAL)
-        # PARSE_ARGV in GoogleTest preserves a quoted list as one property value;
-        # pre-escaping it would turn the labels into one literal CTest label.
+        # PARSE_ARGV in GoogleTest preserves a quoted list as one property value; pre-escaping it
+        # would turn the labels into one literal CTest label.
         set(discovery_labels "${TEST_LABELS}")
         if(quick_filter)
             gtest_discover_tests(
-                ${TESTNAME} TEST_PREFIX "${TESTNAME}." TEST_FILTER "-${quick_filter}"
-                TEST_LIST ${TESTNAME}_regular_tests PROPERTIES LABELS "${discovery_labels}"
+                ${TESTNAME}
+                TEST_PREFIX "${TESTNAME}." TEST_FILTER "-${quick_filter}"
+                TEST_LIST ${TESTNAME}_regular_tests
+                PROPERTIES LABELS "${discovery_labels}"
             )
             gtest_discover_tests(
-                ${TESTNAME} TEST_PREFIX "${TESTNAME}." TEST_FILTER "${quick_filter}"
-                TEST_LIST ${TESTNAME}_quick_tests PROPERTIES LABELS "${discovery_labels};Quick"
+                ${TESTNAME}
+                TEST_PREFIX "${TESTNAME}." TEST_FILTER "${quick_filter}"
+                TEST_LIST ${TESTNAME}_quick_tests
+                PROPERTIES LABELS "${discovery_labels};Quick"
             )
         else()
             gtest_discover_tests(
@@ -63,10 +66,10 @@ function(add_gtest TESTNAME TEST_LABELS)
     else()
         if(quick_filter)
             add_test(NAME ${TESTNAME} COMMAND $<TARGET_FILE:${TESTNAME}>
-                                            "--gtest_filter=-${quick_filter}"
+                                              "--gtest_filter=-${quick_filter}"
             )
             add_test(NAME ${TESTNAME}.Quick COMMAND $<TARGET_FILE:${TESTNAME}>
-                                                  "--gtest_filter=${quick_filter}"
+                                                    "--gtest_filter=${quick_filter}"
             )
             set_tests_properties(${TESTNAME}.Quick PROPERTIES LABELS "${TEST_LABELS};Quick")
         else()

@@ -827,7 +827,9 @@ if(GRIDDYN_BUILD_TESTS AND BUILD_TESTING)
     add_test(NAME ExampleIeee300PowerFlowTest
              COMMAND gridDynMain ${PROJECT_SOURCE_DIR}/test/test_files/IEEE_test_cases/ieee300.cdf
     )
-    set_property(TEST ExampleIeee300PowerFlowTest PROPERTY LABELS Continuous Nightly Example Powerflow)
+    set_property(
+        TEST ExampleIeee300PowerFlowTest PROPERTY LABELS Continuous Nightly Example Powerflow
+    )
 
 endif()
 

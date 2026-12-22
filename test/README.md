@@ -4,15 +4,15 @@ Tests are grouped by what they establish, rather than by the format of the
 fixture they happen to load. `CMakeLists.txt` is the source of truth for file
 ownership and enabled targets.
 
-| Layer | Target | Responsibility |
-| --- | --- | --- |
-| Library | `LibraryTests` | Core objects, model/parameter descriptions, solver metadata/API, and value utilities. |
-| Reader | `FileReaderTests` | Parsing, parameter mapping, factory type, attachment/binding, rejection, and initialization of imported objects. |
-| Component | `GeneratorComponentTests`, `NetworkComponentTests`, `EventComponentTests`, `SystemComponentTests` | Model equations, branch behavior, sparse derivatives, units, and component APIs. |
-| Interaction | `DynamicSystemTests` | Coupled model response, network events, protection transitions, solver continuation, and numerical diagnostic regressions. |
-| Reference | `ModelComparisonTests` | Quantitative comparisons against independent simulator results or published reference cases. |
-| Other system behavior | `PowerflowSystemTests`, `WorkflowSystemTests`, `ExecutableSystemTests` | Power flow, assembly/actions/checkpoints/outputs, and executable/runner behavior. |
-| Optional/extended | `OptionalComponentTests`, `ExtraTests`, optional optimization and HELICS targets | Feature-dependent integration and extended/nightly coverage. |
+| Layer                 | Target                                                                                            | Responsibility                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Library               | `LibraryTests`                                                                                    | Core objects, model/parameter descriptions, solver metadata/API, and value utilities.                                      |
+| Reader                | `FileReaderTests`                                                                                 | Parsing, parameter mapping, factory type, attachment/binding, rejection, and initialization of imported objects.           |
+| Component             | `GeneratorComponentTests`, `NetworkComponentTests`, `EventComponentTests`, `SystemComponentTests` | Model equations, branch behavior, sparse derivatives, units, and component APIs.                                           |
+| Interaction           | `DynamicSystemTests`                                                                              | Coupled model response, network events, protection transitions, solver continuation, and numerical diagnostic regressions. |
+| Reference             | `ModelComparisonTests`                                                                            | Quantitative comparisons against independent simulator results or published reference cases.                               |
+| Other system behavior | `PowerflowSystemTests`, `WorkflowSystemTests`, `ExecutableSystemTests`                            | Power flow, assembly/actions/checkpoints/outputs, and executable/runner behavior.                                          |
+| Optional/extended     | `OptionalComponentTests`, `ExtraTests`, optional optimization and HELICS targets                  | Feature-dependent integration and extended/nightly coverage.                                                               |
 
 Loading a DYR/XML file does not make a sustained controller-response test a
 reader test. Readers may check initialization and equations to establish that

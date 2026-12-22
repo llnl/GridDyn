@@ -69,8 +69,8 @@ evidence and I did not re-check it. **[I]** = inferred, not traced.
 - **Found while testing B1, also fixed:** a stalled Motor D load whose source voltage steps from
   0.45 to 1.0 pu made IDA fail, because the initial-condition solve converged to the zero-voltage
   solution. `GridBus` now requests fault-reset voltage seeding on any voltage increase during
-  dynamics. `generateDaeDynamicInitialConditions` now copies the solved state back to the
-  components, so a run that ends at an event hands correct values to the next run.
+  dynamics. `dynamicDAE` now copies the final solver state back to the components when a run
+  returns, so a run that ends at an event hands correct values to the next run.
 
 **Theme:** explicit `timestep()` behaviour is untested and drifts from the DAE equations. A test
 that, for each registered model, compares one `timestep()` step against integrating

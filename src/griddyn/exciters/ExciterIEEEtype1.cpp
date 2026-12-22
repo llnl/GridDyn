@@ -120,12 +120,12 @@ void ExciterIEEEtype1::dynObjectInitializeB(const IOdata& inputs,
         // request beyond the bound; otherwise a tiny voltage change releases
         // the limiter.  The field and regulator states remain at equilibrium.
         const double correction = std::max(0.0, Vrmax - originalUpperLimit);
-        const double guard = 10.0 * ieeeType1LimiterRootTolerance + std::abs(Ka) * 1e-5;
+        const double guard = (10.0 * ieeeType1LimiterRootTolerance) + (std::abs(Ka) * 1e-5);
         vBias += std::max(0.2 * correction, guard) / Ka;
         opFlags.set(TRIGGER_HIGH);
         opFlags.set(OUTSIDE_VOLTAGE_LIMITS);
     } else if (stateValues[1] <= Vrmin + initialLimitContactTolerance) {
-        const double guard = 10.0 * ieeeType1LimiterRootTolerance + std::abs(Ka) * 1e-5;
+        const double guard = (10.0 * ieeeType1LimiterRootTolerance) + (std::abs(Ka) * 1e-5);
         vBias -= guard / Ka;
         opFlags.reset(TRIGGER_HIGH);
         opFlags.set(OUTSIDE_VOLTAGE_LIMITS);

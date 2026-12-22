@@ -313,27 +313,21 @@ const ModelDescription& MotorDLoad::getModelDescription() const
                                                             state<Model>(
                                                                 {"thermal_a"},
                                                                 units::one,
-                                                                [](const auto& model) {
-                                                                    return model
-                                                                               .thermalProtectionEnabled() ?
-                                                                        (model.voltageMeasurementLag >
-                                                                                 0.0 ?
-                                                                             1 :
-                                                                             0) :
-                                                                        kInvalidLocation;
+                                                                [](const auto& model) -> index_t {
+                                                                    if (!model.thermalProtectionEnabled()) {
+                                                                        return kInvalidLocation;
+                                                                    }
+                                                                    return (model.voltageMeasurementLag > 0.0) ? 1 : 0;
                                                                 },
                                                                 "Solver variable thermal_a when active"),
                                                             state<Model>(
                                                                 {"thermal_b"},
                                                                 units::one,
-                                                                [](const auto& model) {
-                                                                    return model
-                                                                               .thermalProtectionEnabled() ?
-                                                                        (model.voltageMeasurementLag >
-                                                                                 0.0 ?
-                                                                             2 :
-                                                                             1) :
-                                                                        kInvalidLocation;
+                                                                [](const auto& model) -> index_t {
+                                                                    if (!model.thermalProtectionEnabled()) {
+                                                                        return kInvalidLocation;
+                                                                    }
+                                                                    return (model.voltageMeasurementLag > 0.0) ? 2 : 1;
                                                                 },
                                                                 "Solver variable thermal_b when active")});
     return description;

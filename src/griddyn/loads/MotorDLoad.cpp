@@ -857,8 +857,9 @@ double MotorDLoad::contactorFractionAt(double voltage) const
     // continuous in voltage between samples.
     const double offFraction = contactorCurve(voltage, contactorVoltageOff2, contactorVoltageOff1);
     const double onFraction = contactorCurve(voltage, contactorVoltageOn2, contactorVoltageOn1);
-    return std::clamp(
-        contactorFraction, std::min(onFraction, offFraction), std::max(onFraction, offFraction));
+    return std::clamp(contactorFraction,
+                      std::min(onFraction, offFraction),
+                      std::max(onFraction, offFraction));
 }
 
 double MotorDLoad::contactorFractionDerivative(double voltage) const
@@ -1136,12 +1137,12 @@ void MotorDLoad::outputPartialDerivatives(const IOdata& inputs,
         // With a measurement lag the contactor fraction depends on the filtered voltage state.
         const double contactorSlope = contactorFractionDerivative(protectionVoltage);
         if (contactorSlope != 0.0) {
-            const auto unscaled = modelPower(
-                voltage,
-                frequency,
-                thermalFraction(stateValue(stateData, sMode, thermalAIndex)),
-                thermalFraction(stateValue(stateData, sMode, thermalBIndex)),
-                contactorSlope);
+            const auto unscaled =
+                modelPower(voltage,
+                           frequency,
+                           thermalFraction(stateValue(stateData, sMode, thermalAIndex)),
+                           thermalFraction(stateValue(stateData, sMode, thermalBIndex)),
+                           contactorSlope);
             matrixData.assign(POUT_LOCATION, diffOffset + voltageIndex, unscaled.p);
             matrixData.assign(QOUT_LOCATION, diffOffset + voltageIndex, unscaled.q);
         }
@@ -1156,8 +1157,7 @@ void MotorDLoad::outputPartialDerivatives(const IOdata& inputs,
     const MotorDPower motorA = hasStalled ? locked : run;
     const MotorDPower motorB = (hasStalled && restartablePartStalled) ? locked : run;
     const double uvFraction = undervoltageTripped ? 1.0 - undervoltageFraction : 1.0;
-    const double outputScale =
-        motorBaseScale * uvFraction * contactorFractionAt(protectionVoltage);
+    const double outputScale = motorBaseScale * uvFraction * contactorFractionAt(protectionVoltage);
     const double thermalRange = thermalTripComplete - thermalTripStart;
     const auto dThermalA = (thermalFraction(stateValue(stateData, sMode, thermalAIndex)) > 0.0 &&
                             thermalFraction(stateValue(stateData, sMode, thermalAIndex)) < 1.0) ?

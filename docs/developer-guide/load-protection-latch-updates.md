@@ -17,11 +17,11 @@ the design open so other modes can be added and compared.
 The latches in the current load models fall into three kinds. Each kind has
 different requirements.
 
-| Kind | Examples | Monotone state | Exact event exists? |
-| --- | --- | --- | --- |
-| Running min/max hold of an algebraic voltage | ElectronicLoad minimum voltage (Vd1/Vd2/Frcel); MotorDLoad contactor (Vc1off/Vc2off/Vc1on/Vc2on) | held value | No. Terminal voltage is algebraic, so there is no dV/dt to root on, and a minimum is not a threshold crossing. |
-| Time integral of a voltage-dependent rate | MotorDLoad inverse-time stall (accumulate f/cycles(V) until it reaches 1) | accumulator | Yes, if the accumulator is a differential state (root at A = 1). |
-| Threshold plus definite timer | MotorDLoad Vstall/Tstall, Vrst/Trst, Vtr1/Ttr1 and Vtr2/Ttr2 | timer flags | Yes. These use roots already. |
+| Kind                                         | Examples                                                                                         | Monotone state | Exact event exists?                                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------- | -------------------------------------------------------------------------------------------------------------- |
+| Running min/max hold of an algebraic voltage | ElectronicLoad minimum voltage (Vd1/Vd2/Frcel); MotorDLoad contactor (Vc1off/Vc2off/Vc1on/Vc2on) | held value     | No. Terminal voltage is algebraic, so there is no dV/dt to root on, and a minimum is not a threshold crossing. |
+| Time integral of a voltage-dependent rate    | MotorDLoad inverse-time stall (accumulate f/cycles(V) until it reaches 1)                        | accumulator    | Yes, if the accumulator is a differential state (root at A = 1).                                               |
+| Threshold plus definite timer                | MotorDLoad Vstall/Tstall, Vrst/Trst, Vtr1/Ttr1 and Vtr2/Ttr2                                     | timer flags    | Yes. These use roots already.                                                                                  |
 
 The third kind is already root-driven. This note covers the first two.
 
@@ -56,6 +56,7 @@ point. Otherwise IDA continues from an inconsistent state.
     continuously.
   - For other parameter sets the clamp bounds are ordered with min/max. That
     case is not defined by the reference model.
+
 - **Stall flip (MotorDLoad).** Switching to locked-rotor admittance is a real
   discontinuity and needs a solver reset. The sampled update cannot report
   one, so it sets `inverseStallPending`. A dedicated root (index 8) changes
@@ -123,7 +124,7 @@ The `SINGLE_STEP_MODE` mechanism already does this for FMI objects: they alert
   and removes the need for sampling for this latch.
 - **Min/max holds:** these cannot be root-driven in general. Terminal voltage
   is algebraic, and a running minimum has no crossing to locate. A partial
-  workaround is to root on the *filtered* voltage derivative where a
+  workaround is to root on the _filtered_ voltage derivative where a
   measurement lag exists: with Tv > 0, d(Vm)/dt = 0 marks a local extremum.
   The unfiltered case (Tv = 0) still needs sampling.
 

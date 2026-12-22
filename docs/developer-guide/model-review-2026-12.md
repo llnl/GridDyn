@@ -32,25 +32,26 @@ evidence and I did not re-check it. **[I]** = inferred, not traced.
 
 ## 2. Bugs found along the way
 
-| # | Issue | Where | Tag |
-|---|---|---|---|
-| B1 | `ElectronicLoad` minimum-voltage memory (which drives partial recovery) and `MotorDLoad` contactor/inverse-time stall logic are updated **only in `timestep()`**. In `simulation/`, `timestep()` is called only from power flow and init recovery, so this behaviour very likely never happens in IDA dynamic runs. | `loads/ElectronicLoad.cpp:188-201`, `loads/MotorDLoad.cpp:937-944`; `simulation/gridDynPowerFlow.cpp:1106,1139`, `DynamicInitialConditionRecovery.cpp:207` | V |
-| B2 | IEEEG2 and Reheat (IEESGO) do not override `timestep`, so they inherit `Governor::timestep`. That steps the `cb`/`dbb`/`delay` sub-blocks, which these models never add because they set the IGNORE_* flags. Their own states are never advanced. | `governors/Governor.cpp:287-293`, `GovernorIeeeG2.cpp:33-35`, `GovernorReheat.cpp:35-37` | V |
-| B3 | SteamNR/SteamTCSR inherit `GovernorIeeeSimple::timestep`. It calls the qualified `GovernorIeeeSimple::derivative` and integrates `m_state[0..1]`, but in SteamNR `m_state[0]` is the algebraic output (1 alg + 3 diff states). It also contains an empty `if (POWER_LIMITED) {}` branch and never clamps at Pmin. | `governors/GovernorIeeeSimple.cpp:145-161`, `GovernorSteamNR.cpp:38-39` | V |
-| B4 | DC1A, DC2A and IEEEtype2 inherit `ExciterIEEEtype1::timestep`. It integrates states 0–2, and state 3 only when `Tr>0`. DC1A has 4 or 5 states, so either `rf` or `vmeas` is never integrated. IEEEtype2's state 3 depends on an unrelated `Tr`. SEXS and the base Exciter have no timestep at all, so their states stay frozen. | `exciters/ExciterIEEEtype1.cpp:161-172`, `ExciterDC1A.cpp:83`, `ExciterIEEEtype2.cpp:53` | V (inheritance and code), R (SEXS) |
-| B5 | `ExciterIEEEtype2::rootTest` reads states through `getAlgOffset`, but the model has only differential states. IEEEtype1 correctly uses `getDiffOffset`. | `exciters/ExciterIEEEtype2.cpp:197` | V |
-| B6 | ESST3A and ESST4B register `thetap` as `units::rad` but pass it to `computeRectifierData(..., thetaDegrees, ...)`. A plain number works. A value given with an explicit unit (e.g. "30 deg") is converted to 0.52 and then used as 0.52°. EXST3 correctly uses `units::deg`. | `exciters/ExciterESST3A.cpp:73,266`, `ExciterESST4B.cpp:65,225`, `StaticExciterRectifier.cpp:41-44` | V |
-| B7 | REECA1E/REECA1G: `set("qflag"/"vflag")` runs `REECA1::updateInputSize()` (4 + …), but the subclass only restores 7/6 inputs on `pflag`. Also, cascaded mode reads Q feedback from `inputs[4]`, while REECA1E's speed map places generator speed at index 4. | `renewables/REECA1.cpp:561-565,680-682,799-805`, `REECA1E.cpp:25-45,100-102` | V |
-| B8 | EXAC4 freezes `vref0` at init and ignores later `Vref`, `Vset` and `Vss` changes. ESST3A and ESST4B ignore the `Vset` input. | `exciters/ExciterEXAC4.cpp:129,142`; `ExciterESST3A.cpp:271`, `ExciterESST4B.cpp:279` | V (EXAC4), R |
-| B9 | WT3E1 registers, clones and validates about 15 parameters (Tfv, Tfp, Xc, Qmx/Qmn, Vmincl/Vmaxcl, Tv, Tp, Fn, Wp*, varflg) that its equations never use. WT4E1 has a similar gap, and its `Tiq` is used but cannot be set. | `renewables/WT3E1.cpp:67-107,271-301`, `WT4E1.cpp:58-93,270` | R |
-| B10 | HYGOVDB disables all limiter roots that its parent HYGOV uses, and re-implements the parent's gate and head helpers inline. | `governors/GovernorHygovDB.cpp:93-95,214-233` | R |
-| B11 | `ExciterESAC1A::clone` runs EXAC1's clone twice. `ExciterDC1A::clone` hand-rolls `cloneBase`, drops the name, and for foreign types falls back to `Exciter::clone`, which skips IEEEtype1's fields. | `exciters/ExciterESAC1A.cpp:31,35`, `ExciterDC1A.cpp:61-77` | R |
-| B12 | The EXAC2 inline FEX copy uses `<= 0.75`, while `StaticExciterRectifier` uses `< 0.75` (boundary mismatch). | `exciters/ExciterEXAC2.cpp:107-118`, `StaticExciterRectifier.cpp:24` | R |
-| B13 | Copy-paste messages: "REECC1" inside REECA1, and "WT3P1" inside WTPTA1. | `renewables/REECA1.cpp:987`, `WTPTA1.cpp:172,177` | R |
-| B14 | `mLimitDirection` (exciter template) and `directions` (governor template) are private and not registered as local states. As a result, models on the templates can't expose or checkpoint their limiter branch, while the hand-rolled models can. | `exciters/ExciterBlockDynamics.h:387`, `governors/GovernorBlockDynamics.h:391` | V |
-| B15 | `(time - prevTime) * rate` multiplies a fixed-point `CoreTime` by a double, so the result is truncated to nanosecond ticks before it is added to the state. Found by the new explicit-step test. | `governors/GovernorTG2.cpp:198`, `exciters/ExciterESAC2A.cpp:498` | V |
+| #   | Issue                                                                                                                                                                                                                                                                                                                           | Where                                                                                                                                                      | Tag                                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| B1  | `ElectronicLoad` minimum-voltage memory (which drives partial recovery) and `MotorDLoad` contactor/inverse-time stall logic are updated **only in `timestep()`**. In `simulation/`, `timestep()` is called only from power flow and init recovery, so this behaviour very likely never happens in IDA dynamic runs.             | `loads/ElectronicLoad.cpp:188-201`, `loads/MotorDLoad.cpp:937-944`; `simulation/gridDynPowerFlow.cpp:1106,1139`, `DynamicInitialConditionRecovery.cpp:207` | V                                  |
+| B2  | IEEEG2 and Reheat (IEESGO) do not override `timestep`, so they inherit `Governor::timestep`. That steps the `cb`/`dbb`/`delay` sub-blocks, which these models never add because they set the IGNORE_* flags. Their own states are never advanced.                                                                               | `governors/Governor.cpp:287-293`, `GovernorIeeeG2.cpp:33-35`, `GovernorReheat.cpp:35-37`                                                                   | V                                  |
+| B3  | SteamNR/SteamTCSR inherit `GovernorIeeeSimple::timestep`. It calls the qualified `GovernorIeeeSimple::derivative` and integrates `m_state[0..1]`, but in SteamNR `m_state[0]` is the algebraic output (1 alg + 3 diff states). It also contains an empty `if (POWER_LIMITED) {}` branch and never clamps at Pmin.               | `governors/GovernorIeeeSimple.cpp:145-161`, `GovernorSteamNR.cpp:38-39`                                                                                    | V                                  |
+| B4  | DC1A, DC2A and IEEEtype2 inherit `ExciterIEEEtype1::timestep`. It integrates states 0–2, and state 3 only when `Tr>0`. DC1A has 4 or 5 states, so either `rf` or `vmeas` is never integrated. IEEEtype2's state 3 depends on an unrelated `Tr`. SEXS and the base Exciter have no timestep at all, so their states stay frozen. | `exciters/ExciterIEEEtype1.cpp:161-172`, `ExciterDC1A.cpp:83`, `ExciterIEEEtype2.cpp:53`                                                                   | V (inheritance and code), R (SEXS) |
+| B5  | `ExciterIEEEtype2::rootTest` reads states through `getAlgOffset`, but the model has only differential states. IEEEtype1 correctly uses `getDiffOffset`.                                                                                                                                                                         | `exciters/ExciterIEEEtype2.cpp:197`                                                                                                                        | V                                  |
+| B6  | ESST3A and ESST4B register `thetap` as `units::rad` but pass it to `computeRectifierData(..., thetaDegrees, ...)`. A plain number works. A value given with an explicit unit (e.g. "30 deg") is converted to 0.52 and then used as 0.52°. EXST3 correctly uses `units::deg`.                                                    | `exciters/ExciterESST3A.cpp:73,266`, `ExciterESST4B.cpp:65,225`, `StaticExciterRectifier.cpp:41-44`                                                        | V                                  |
+| B7  | REECA1E/REECA1G: `set("qflag"/"vflag")` runs `REECA1::updateInputSize()` (4 + …), but the subclass only restores 7/6 inputs on `pflag`. Also, cascaded mode reads Q feedback from `inputs[4]`, while REECA1E's speed map places generator speed at index 4.                                                                     | `renewables/REECA1.cpp:561-565,680-682,799-805`, `REECA1E.cpp:25-45,100-102`                                                                               | V                                  |
+| B8  | EXAC4 freezes `vref0` at init and ignores later `Vref`, `Vset` and `Vss` changes. ESST3A and ESST4B ignore the `Vset` input.                                                                                                                                                                                                    | `exciters/ExciterEXAC4.cpp:129,142`; `ExciterESST3A.cpp:271`, `ExciterESST4B.cpp:279`                                                                      | V (EXAC4), R                       |
+| B9  | WT3E1 registers, clones and validates about 15 parameters (Tfv, Tfp, Xc, Qmx/Qmn, Vmincl/Vmaxcl, Tv, Tp, Fn, Wp*, varflg) that its equations never use. WT4E1 has a similar gap, and its `Tiq` is used but cannot be set.                                                                                                       | `renewables/WT3E1.cpp:67-107,271-301`, `WT4E1.cpp:58-93,270`                                                                                               | R                                  |
+| B10 | HYGOVDB disables all limiter roots that its parent HYGOV uses, and re-implements the parent's gate and head helpers inline.                                                                                                                                                                                                     | `governors/GovernorHygovDB.cpp:93-95,214-233`                                                                                                              | R                                  |
+| B11 | `ExciterESAC1A::clone` runs EXAC1's clone twice. `ExciterDC1A::clone` hand-rolls `cloneBase`, drops the name, and for foreign types falls back to `Exciter::clone`, which skips IEEEtype1's fields.                                                                                                                             | `exciters/ExciterESAC1A.cpp:31,35`, `ExciterDC1A.cpp:61-77`                                                                                                | R                                  |
+| B12 | The EXAC2 inline FEX copy uses `<= 0.75`, while `StaticExciterRectifier` uses `< 0.75` (boundary mismatch).                                                                                                                                                                                                                     | `exciters/ExciterEXAC2.cpp:107-118`, `StaticExciterRectifier.cpp:24`                                                                                       | R                                  |
+| B13 | Copy-paste messages: "REECC1" inside REECA1, and "WT3P1" inside WTPTA1.                                                                                                                                                                                                                                                         | `renewables/REECA1.cpp:987`, `WTPTA1.cpp:172,177`                                                                                                          | R                                  |
+| B14 | `mLimitDirection` (exciter template) and `directions` (governor template) are private and not registered as local states. As a result, models on the templates can't expose or checkpoint their limiter branch, while the hand-rolled models can.                                                                               | `exciters/ExciterBlockDynamics.h:387`, `governors/GovernorBlockDynamics.h:391`                                                                             | V                                  |
+| B15 | `(time - prevTime) * rate` multiplies a fixed-point `CoreTime` by a double, so the result is truncated to nanosecond ticks before it is added to the state. Found by the new explicit-step test.                                                                                                                                | `governors/GovernorTG2.cpp:198`, `exciters/ExciterESAC2A.cpp:498`                                                                                          | V                                  |
 
 **Fix status:**
+
 - **Fixed:** B2, B3, B4, B5 and B15. A regression test now covers them:
   `test/componentTests/testExplicitTimestep.cpp`. For every factory-registered governor and
   exciter, it checks that one short `timestep()` matches h·`derivative()`.
@@ -88,21 +89,22 @@ The residual, derivative, algebraicUpdate and Jacobian writer are essentially id
 
 The real differences, which a unified template should take as parameters:
 
-| Aspect | Exciter | Governor | Limiter |
-|---|---|---|---|
-| Outputs | 1 | `O` | 1 |
-| Inputs | `exciterInputCount` | 3 (hard-coded) | `excitationLimiterInputCount` |
-| Bounds | `Signal`-valued plus `mVariableLimit` | `double` | none (rate freeze inside `limitedRate`) |
-| Roots | 1 per state; `rootTrigger` honours `rootMask` | 1 per state; `rootTrigger` ignores the mask and calls `rootCheck` | none |
-| Latch threshold | `rate >= -1e-8` | `rate >= 0` | n/a |
-| `rootCheck` writes `m_state` | only on release | whenever latched, even when evaluating solver `StateData` | n/a |
-| Explicit integrator | Heun plus projection | RK4 | none (each model hand-writes Euler: OEL3C, UEL1, UEL2C, with inconsistent post-clamping) |
-| Default step cap | 0.05 s | 0.02 s | n/a |
-| Init publish | `Vref` | `{Pset, Pset}` | n/a |
+| Aspect                       | Exciter                                       | Governor                                                          | Limiter                                                                                  |
+| ---------------------------- | --------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Outputs                      | 1                                             | `O`                                                               | 1                                                                                        |
+| Inputs                       | `exciterInputCount`                           | 3 (hard-coded)                                                    | `excitationLimiterInputCount`                                                            |
+| Bounds                       | `Signal`-valued plus `mVariableLimit`         | `double`                                                          | none (rate freeze inside `limitedRate`)                                                  |
+| Roots                        | 1 per state; `rootTrigger` honours `rootMask` | 1 per state; `rootTrigger` ignores the mask and calls `rootCheck` | none                                                                                     |
+| Latch threshold              | `rate >= -1e-8`                               | `rate >= 0`                                                       | n/a                                                                                      |
+| `rootCheck` writes `m_state` | only on release                               | whenever latched, even when evaluating solver `StateData`         | n/a                                                                                      |
+| Explicit integrator          | Heun plus projection                          | RK4                                                               | none (each model hand-writes Euler: OEL3C, UEL1, UEL2C, with inconsistent post-clamping) |
+| Default step cap             | 0.05 s                                        | 0.02 s                                                            | n/a                                                                                      |
+| Init publish                 | `Vref`                                        | `{Pset, Pset}`                                                    | n/a                                                                                      |
 
 **Recommendation:** use one `detail::BlockDae<Base, N, Inputs, Outputs>`, with an anti-windup
 policy (`None` / `RateFreeze` / `RootLatched<ScalarBounds|SignalBounds>`) and an integrator policy
 (`Euler` / `Heun` / `RK4`).
+
 - Low risk: moving the DAE core keeps residuals and Jacobians identical.
 - Behaviour change: switching limiters to root-latched, or changing a family's integrator,
   changes results and needs regression baselines.
@@ -116,6 +118,7 @@ policy (`None` / `RateFreeze` / `RootLatched<ScalarBounds|SignalBounds>`) and an
 ### 3.2 Consolidate `SignalMath.h` [V]
 
 Signal operations are scattered and duplicated:
+
 - governors: `product` and `quotient`, with 3 inputs hard-coded and a "hydro governor" error
   message (`GovernorBlockDynamics.h:93-119`). `product` duplicates `multiplySignals`, which
   Gast2A already uses.
@@ -128,6 +131,7 @@ Move these into `signal_math`: divide, sqrt, pow, reciprocal, hypot, sin/cos, cl
 selectors. Also add the kernel helpers from 3.3.
 
 **Clamp boundary conventions differ, so pick one and document it:**
+
 - exciter `clampSignal` and governor `clamp` give the saturated derivative at `value <= lower`;
 - exciter `boundedSignal` and limiter `clamp` give the interior derivative at the lower bound
   (`<`).
@@ -148,6 +152,7 @@ per kernel.
 
   `exciters/ExciterLegacyVariants.cpp:58-119` already has `lag`/`leadLag`/`regulator`/`washout`
   Signal helpers in an anonymous namespace. Promote these.
+
 - **Washout** [R]: IEEEST, ST2CUT, IEE2ST, STAB1, STAB2A.
 - **Deadband** [R]:
   - 3 governor styles: TG2 return-to-zero, Tgov1Variants/HygovDB no-step (identical code), and
@@ -170,6 +175,7 @@ per kernel.
 There are 14 near-identical finite-difference Jacobians using 4 conventions: central 1e-6,
 forward 1e-6, forward 1e-7, and relative 1e-7·max(1,|x|). They also disagree on whether
 `kNullVal` inputs are perturbed. LccDcLine has another copy.
+
 - Short term: one `fdJacobian(...)` helper removes about 600 lines with no behaviour change if
   each model keeps its convention.
 - Long term: models already shaped like `evaluate(inputs, states) → {outputs, rates}` (REPCB,
@@ -196,6 +202,7 @@ forward 1e-6, forward 1e-7, and relative 1e-7·max(1,|x|). They also disagree on
 
 There is no shared base today. The following are copied nearly verbatim across IEEEST, ST2CUT,
 IEE2ST and PSS2A:
+
 - the Vcutoff gate;
 - the 4-root limit/cutoff `rootTest`/`rootTrigger`/`rootCheck`;
 - `updateLimitFlags`/`outputLimitStatus`;
@@ -229,25 +236,26 @@ PSS2A accept it; decide which behaviour is intended.
 
 ## 4. Which models can move onto the templates without changing DAE behaviour
 
-| Model(s) | Template | Behaviour-preserving? | Notes |
-|---|---|---|---|
-| WpidHy | Governor | **Yes**, including explicit mode | 8 fixed states, no roots, infinite bounds keep the template's limit logic inactive. Return the existing step limit. About 20% smaller. |
-| MNLEX2 | Limiter | **Yes** | Output clamp and rate freeze already match `detail::clamp`/`limitedRate`. Removes the hand Jacobian. |
-| AC7B, AC8B, ESAC6A, ESST2A, IEEET3, SCRX | Exciter | DAE yes; explicit changes (Euler → Heun) | PI hold maps to `mVariableLimit` as in ST6B. AC7B/AC8B's Efd feedback loop can be removed. The implicit V_FE bound needs care. |
-| ESST1A, EXST1, EXAC4, ESAC5A | Exciter | DAE yes; explicit changes | One algebraic state with state-bound limits. |
-| OEL4C | Limiter | Small change | Needs a time argument, or a latched `delayElapsed`. |
-| TG2, Tgov1Variants, Hygov4, HygovDB, IeeeG2, GPWSCC | Governor | DAE yes; explicit changes (Euler → RK4) | Removes 30–45% of the hand-derived Jacobians [I]. |
-| IeeeG3, REECA1 family, REPCA1, stabilizers | Unified | Needs an active-state mask | Variable state count. |
-| EXPIC1, ESST4B | Exciter | No: adds roots where there are none | ESST4B also has a true algebraic loop (needs a closed-form solve like ST6B). |
-| EXAC1, ESST3A (static branch) | Exciter | No | 2 algebraic states, algebraic-clamp root, IDA-specific rearm logic. |
-| IEEEtype1/2, DC1A/2A, IEEEX1, SEXS | — | No | Efd is a differential state, 4-input legacy layout, limiter flags exposed as local states. |
-| Tgov3, Gast2A | — | Low value | Time-dependent fast valving and custom roots. Only the DAE core would be shared. |
+| Model(s)                                            | Template | Behaviour-preserving?                    | Notes                                                                                                                                  |
+| --------------------------------------------------- | -------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| WpidHy                                              | Governor | **Yes**, including explicit mode         | 8 fixed states, no roots, infinite bounds keep the template's limit logic inactive. Return the existing step limit. About 20% smaller. |
+| MNLEX2                                              | Limiter  | **Yes**                                  | Output clamp and rate freeze already match `detail::clamp`/`limitedRate`. Removes the hand Jacobian.                                   |
+| AC7B, AC8B, ESAC6A, ESST2A, IEEET3, SCRX            | Exciter  | DAE yes; explicit changes (Euler → Heun) | PI hold maps to `mVariableLimit` as in ST6B. AC7B/AC8B's Efd feedback loop can be removed. The implicit V_FE bound needs care.         |
+| ESST1A, EXST1, EXAC4, ESAC5A                        | Exciter  | DAE yes; explicit changes                | One algebraic state with state-bound limits.                                                                                           |
+| OEL4C                                               | Limiter  | Small change                             | Needs a time argument, or a latched `delayElapsed`.                                                                                    |
+| TG2, Tgov1Variants, Hygov4, HygovDB, IeeeG2, GPWSCC | Governor | DAE yes; explicit changes (Euler → RK4)  | Removes 30–45% of the hand-derived Jacobians [I].                                                                                      |
+| IeeeG3, REECA1 family, REPCA1, stabilizers          | Unified  | Needs an active-state mask               | Variable state count.                                                                                                                  |
+| EXPIC1, ESST4B                                      | Exciter  | No: adds roots where there are none      | ESST4B also has a true algebraic loop (needs a closed-form solve like ST6B).                                                           |
+| EXAC1, ESST3A (static branch)                       | Exciter  | No                                       | 2 algebraic states, algebraic-clamp root, IDA-specific rearm logic.                                                                    |
+| IEEEtype1/2, DC1A/2A, IEEEX1, SEXS                  | —        | No                                       | Efd is a differential state, 4-input legacy layout, limiter flags exposed as local states.                                             |
+| Tgov3, Gast2A                                       | —        | Low value                                | Time-dependent fast valving and custom roots. Only the DAE core would be shared.                                                       |
 
 ---
 
 ## 5. Where GridBlock sub-objects can be used reliably
 
 Constraints of the block library [V/R]:
+
 - Block limiters (`ValueLimiter`/`RampLimiter`) add algebraic states and roots, and release
   with `resetLevel` hysteresis (`Block.h:28-31,66-70`).
 - `ANTI_WINDUP_LIMITS` is declared but not implemented, so blocks cannot reproduce
@@ -259,6 +267,7 @@ Constraints of the block library [V/R]:
 - `DelayBlock` is a transport delay, not a protection timer.
 
 Reasonable candidates:
+
 - SEXS and the base first-order Exciter: output clamp plus lag. SEXS releases immediately,
   while blocks wait for the reset level; that small difference needs accepting or a block
   option.
@@ -267,6 +276,7 @@ Reasonable candidates:
   `LeadLagKernel(0, T)` is the better tool.
 
 Avoid:
+
 - any limited gate, valve or regulator;
 - algebraic loops (IeeeG3 gate feedback, Gast2A/GGOV1 low-value selectors);
 - source-multiplied or rectifier stages;

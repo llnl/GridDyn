@@ -98,8 +98,10 @@ StepCheckResult checkExplicitStep(GridSubModel& model,
         const double tolerance =
             (0.05 * std::abs(expected)) + (0.01 * stepSize * maximumRate) + 1e-14;
         if (!std::isfinite(actual) || std::abs(actual - expected) > tolerance) {
-            result.failure += std::format(
-                "state {}: expected change {:.6e} got {:.6e}; ", index, expected, actual);
+            result.failure += std::format("state {}: expected change {:.6e} got {:.6e}; ",
+                                          index,
+                                          expected,
+                                          actual);
         }
     }
     return result;

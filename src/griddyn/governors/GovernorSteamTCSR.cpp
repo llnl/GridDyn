@@ -183,8 +183,8 @@ void GovernorSteamTCSR::derivative(const IOdata& inputs,
 void GovernorSteamTCSR::updateExplicitOutputs()
 {
     const auto* state = m_state.data() + offsets.getDiffOffset(cLocalSolverMode);
-    m_state[offsets.getAlgOffset(cLocalSolverMode) + outputState] = (Fch * state[chestState]) +
-        (Fip * state[reheatState]) + (Flp * state[crossoverState]);
+    m_state[offsets.getAlgOffset(cLocalSolverMode) + outputState] =
+        (Fch * state[chestState]) + (Fip * state[reheatState]) + (Flp * state[crossoverState]);
 }
 
 void GovernorSteamTCSR::jacobianElements(const IOdata& inputs,

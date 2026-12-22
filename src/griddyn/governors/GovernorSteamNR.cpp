@@ -156,8 +156,8 @@ void GovernorSteamNR::derivative(const IOdata& inputs,
 double GovernorSteamNR::valveDemandRate(const IOdata& inputs, const double diffState[]) const
 {
     const double speedDeviation = inputs[govOmegaInLocation] - Wref;
-    return (effectivePowerSetpoint(inputs) - diffState[valveState] -
-            (K * diffState[filterState]) - ((K * T2 * speedDeviation) / T1)) /
+    return (effectivePowerSetpoint(inputs) - diffState[valveState] - (K * diffState[filterState]) -
+            ((K * T2 * speedDeviation) / T1)) /
         T3;
 }
 

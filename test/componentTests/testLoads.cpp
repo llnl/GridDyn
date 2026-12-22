@@ -1201,8 +1201,7 @@ TEST_F(LoadTests, MotorDContactorPlayOperatorHasConsistentVoltageDerivative)
                     (realPower(voltage + step) - realPower(voltage - step)) / (2.0 * step),
                     1e-6);
         EXPECT_NEAR(jacobian.at(QOUT_LOCATION, 0),
-                    (reactivePower(voltage + step) - reactivePower(voltage - step)) /
-                        (2.0 * step),
+                    (reactivePower(voltage + step) - reactivePower(voltage - step)) / (2.0 * step),
                     1e-6);
     }
     EXPECT_NEAR(motorD->contactorHeldFraction(), 0.0, 1e-12);

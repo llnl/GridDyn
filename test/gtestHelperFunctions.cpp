@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifdef _MSC_VER
@@ -133,8 +134,9 @@ void GridDynSimulationTestFixture::runTestXML(const std::string& fileName,
                                               GridDynSimulation::GridState finalState)
 {
     gds = readSimXMLFile(fileName);
+    ASSERT_NE(gds, nullptr);
     gds->consolePrintLevel = PrintLevel::NO_PRINT;
-    gds->run();
+    ASSERT_EQ(gds->run(), 0);
     requireState(finalState);
 }
 
@@ -144,6 +146,7 @@ void GridDynSimulationTestFixture::simpleStageCheck(const std::string& fileName,
     readerConfig::setPrintMode(0);
     int retval = 0;
     gds = readSimXMLFile(fileName);
+    ASSERT_NE(gds, nullptr);
     ASSERT_EQ(readerConfig::warnCount, 0);
     requireState(GridDynSimulation::GridState::STARTUP);
     switch (finalState) {
@@ -176,24 +179,25 @@ void GridDynSimulationTestFixture::detailedStageCheck(const std::string& fileNam
 {
     readerConfig::setPrintMode(0);
     gds = readSimXMLFile(fileName);
+    ASSERT_NE(gds, nullptr);
     ASSERT_EQ(readerConfig::warnCount, 0);
     requireState(GridDynSimulation::GridState::STARTUP);
     int retval = gds->pFlowInitialize();
-    EXPECT_EQ(retval, 0);
+    ASSERT_EQ(retval, 0);
     requireState(GridDynSimulation::GridState::INITIALIZED);
     runJacobianCheck(gds, cPflowSolverMode);
 
     if (finalState == GridDynSimulation::GridState::INITIALIZED) {
         return;
     }
-    gds->powerflow();
+    ASSERT_EQ(gds->powerflow(), 0);
 
     requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
 
     if (finalState == GridDynSimulation::GridState::POWERFLOW_COMPLETE) {
         return;
     }
-    gds->dynInitialize();
+    ASSERT_EQ(gds->dynInitialize(), 0);
     runResidualCheck(gds, cDaeSolverMode);
 
     runJacobianCheck(gds, cDaeSolverMode);
@@ -215,10 +219,11 @@ void GridDynSimulationTestFixture::dynamicInitializationCheck(const std::string&
 {
     readerConfig::setPrintMode(0);
     gds = readSimXMLFile(fileName);
+    ASSERT_NE(gds, nullptr);
 
     int retval = gds->dynInitialize();
 
-    EXPECT_EQ(retval, 0);
+    ASSERT_EQ(retval, 0);
 
     int mmatch = runJacobianCheck(gds, cDaeSolverMode);
 
@@ -247,18 +252,33 @@ GridLoadTestFixture::~GridLoadTestFixture()
 GlobalConfig::GlobalConfig() = default;
 GlobalConfig::~GlobalConfig() = default;
 
+namespace {
+int reportDiagnosticResult(GridDynSimulation* simulation,
+                           const SolverMode& mode,
+                           std::string_view diagnostic,
+                           int result,
+                           bool checkRequired)
+{
+    if (result > 0) {
+        printStateNames(simulation, mode);
+    }
+    if (checkRequired && result != 0) {
+        if (result < 0) {
+            ADD_FAILURE() << diagnostic << " diagnostic could not run (code " << result << ')';
+        } else {
+            ADD_FAILURE() << diagnostic << " mismatch count: " << result;
+        }
+    }
+    return result;
+}
+}  // namespace
+
 int runJacobianCheck(std::unique_ptr<GridDynSimulation>& gds,
                      const SolverMode& sMode,
                      bool checkRequired)
 {
-    int mmatch = jacobianCheck(gds.get(), sMode);
-    if (mmatch > 0) {
-        printStateNames(gds.get(), sMode);
-        if (checkRequired) {
-            ADD_FAILURE() << "Jacobian mismatch count: " << mmatch;
-        }
-    }
-    return mmatch;
+    return reportDiagnosticResult(
+        gds.get(), sMode, "Jacobian", jacobianCheck(gds.get(), sMode), checkRequired);
 }
 
 int runJacobianCheck(std::unique_ptr<GridDynSimulation>& gds,
@@ -266,57 +286,46 @@ int runJacobianCheck(std::unique_ptr<GridDynSimulation>& gds,
                      double tol,
                      bool checkRequired)
 {
-    int mmatch = jacobianCheck(gds.get(), sMode, tol);
-    if (mmatch > 0) {
-        printStateNames(gds.get(), sMode);
-        if (checkRequired) {
-            ADD_FAILURE() << "Jacobian mismatch count: " << mmatch;
-        }
-    }
-    return mmatch;
+    return reportDiagnosticResult(
+        gds.get(), sMode, "Jacobian", jacobianCheck(gds.get(), sMode, tol), checkRequired);
 }
 
 int runResidualCheck(std::unique_ptr<GridDynSimulation>& gds,
                      const SolverMode& sMode,
                      bool checkRequired)
 {
-    int mmatch = residualCheck(gds.get(), sMode);
-    if (mmatch > 0) {
-        printStateNames(gds.get(), sMode);
-        if (checkRequired) {
-            ADD_FAILURE() << "Residual mismatch count: " << mmatch;
-        }
-    }
+    return runResidualCheck(gds, sMode, resid_check_tol, checkRequired);
+}
 
-    return mmatch;
+int runResidualCheck(std::unique_ptr<GridDynSimulation>& gds,
+                     const SolverMode& sMode,
+                     double tolerance,
+                     bool checkRequired)
+{
+    return reportDiagnosticResult(
+        gds.get(), sMode, "Residual", residualCheck(gds.get(), sMode, tolerance), checkRequired);
 }
 
 int runDerivativeCheck(std::unique_ptr<GridDynSimulation>& gds,
                        const SolverMode& sMode,
                        bool checkRequired)
 {
-    int mmatch = derivativeCheck(gds.get(), gds->getSimulationTime(), sMode);
-    if (mmatch > 0) {
-        printStateNames(gds.get(), sMode);
-        if (checkRequired) {
-            ADD_FAILURE() << "Derivative mismatch count: " << mmatch;
-        }
-    }
-    return mmatch;
+    return reportDiagnosticResult(gds.get(),
+                                  sMode,
+                                  "Derivative",
+                                  derivativeCheck(gds.get(), gds->getSimulationTime(), sMode),
+                                  checkRequired);
 }
 
 int runAlgebraicCheck(std::unique_ptr<GridDynSimulation>& gds,
                       const SolverMode& sMode,
                       bool checkRequired)
 {
-    int mmatch = algebraicCheck(gds.get(), gds->getSimulationTime(), sMode);
-    if (mmatch > 0) {
-        printStateNames(gds.get(), sMode);
-        if (checkRequired) {
-            ADD_FAILURE() << "Algebraic mismatch count: " << mmatch;
-        }
-    }
-    return mmatch;
+    return reportDiagnosticResult(gds.get(),
+                                  sMode,
+                                  "Algebraic",
+                                  algebraicCheck(gds.get(), gds->getSimulationTime(), sMode),
+                                  checkRequired);
 }
 
 void printBusResultDeviations(const std::vector<double>& V1,

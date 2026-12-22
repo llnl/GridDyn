@@ -33,7 +33,7 @@ used throughout the test suite
 @param[in] jacTol  the tolerance to check matches
 @param[in] useStateNames  set to true to collect and print state names (vs numbers) for any mismatch
 on the Jacobian check
-@return the number of mismatches
+@return zero on success, a positive mismatch/nonfinite count, or -1 if the check cannot run
 */
 int jacobianCheck(GridDynSimulation* gds,
                   const SolverMode& queryMode,
@@ -47,7 +47,7 @@ int jacobianCheck(GridDynSimulation* gds,
 @param[in] residTol  the tolerance to check matches
 @param[in] useStateNames  set to true to collect and print state names (vs numbers) for any mismatch
 on the Jacobian check
-@return the number of mismatches
+@return zero on success, a positive mismatch/nonfinite count, or -1 if the check cannot run
 */
 int residualCheck(GridDynSimulation* gds,
                   const SolverMode& sMode,
@@ -61,7 +61,7 @@ int residualCheck(GridDynSimulation* gds,
 @param[in] residTol  the tolerance to check matches
 @param[in] useStateNames  set to true to collect and print state names (vs numbers) for any mismatch
 on the Jacobian check
-@return the number of mismatches
+@return zero on success, a positive mismatch/nonfinite count, or -1 if the check cannot run
 */
 int residualCheck(GridDynSimulation* gds,
                   CoreTime time,

@@ -101,6 +101,11 @@ int runResidualCheck(std::unique_ptr<griddyn::GridDynSimulation>& gds,
                      const griddyn::SolverMode& sMode,
                      bool checkRequired = true);
 
+int runResidualCheck(std::unique_ptr<griddyn::GridDynSimulation>& gds,
+                     const griddyn::SolverMode& sMode,
+                     double tolerance,
+                     bool checkRequired = true);
+
 int runDerivativeCheck(std::unique_ptr<griddyn::GridDynSimulation>& gds,
                        const griddyn::SolverMode& sMode,
                        bool checkRequired = true);

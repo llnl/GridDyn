@@ -142,55 +142,6 @@ void applyCommonGovernorParameters(CoreObject* governor)
     }
 }
 
-int dynamicResidualMismatchCount(GridDynSimulation* simulation, double tolerance)
-{
-    auto solver = simulation->getSolverInterface(cDaeSolverMode);
-    if (!solver) {
-        return 1;
-    }
-    std::vector<double> residual(solver->size(), 0.0);
-    if (simulation->residualFunction(simulation->getSimulationTime(),
-                                     solver->stateData(),
-                                     solver->derivData(),
-                                     residual.data(),
-                                     cDaeSolverMode) != 0) {
-        return static_cast<int>(residual.size()) + 1;
-    }
-    const auto mismatchCount =
-        static_cast<int>(std::ranges::count_if(residual, [tolerance](double value) {
-            return std::abs(value) > tolerance;
-        }));
-    if (mismatchCount > 0) {
-        stringVec stateNames;
-        simulation->getStateName(stateNames, cDaeSolverMode);
-        const auto mismatch = std::ranges::find_if(residual, [tolerance](double value) {
-            return std::abs(value) > tolerance;
-        });
-        std::println("dynamic residual mismatch at state {}: {:e}",
-                     static_cast<int>(mismatch - residual.begin()),
-                     *mismatch);
-        std::println("dynamic residual state name {} value {:e}",
-                     stateNames[static_cast<size_t>(mismatch - residual.begin())],
-                     solver->stateData()[mismatch - residual.begin()]);
-        std::println("dynamic residual derivative {:e}",
-                     solver->derivData()[mismatch - residual.begin()]);
-        std::vector<double> directDerivative(solver->size(), 0.0);
-        simulation->derivativeFunction(simulation->getSimulationTime(),
-                                       solver->stateData(),
-                                       directDerivative.data(),
-                                       cDaeSolverMode);
-        std::println("dynamic direct derivative {:e}",
-                     directDerivative[mismatch - residual.begin()]);
-        std::println("dynamic solver last error {}: {}",
-                     solver->getLastError(),
-                     solver->getLastErrorString());
-        std::println("dynamic solver IC count {}, simulation time {:g}",
-                     solver->get("iccount"),
-                     static_cast<double>(simulation->getSimulationTime()));
-    }
-    return mismatchCount;
-}
-
 void runInfiniteBusLoadStepCase(GridDynSimulationTestFixture& fixture,
                                 const DynamicModelCase& dynamicCase,
                                 std::string_view solverMethod = "partitioned")
@@ -284,7 +235,7 @@ void runInfiniteBusLoadStepCase(GridDynSimulationTestFixture& fixture,
         // than exact zero after an event.  Use a looser diagnostic threshold
         // here to catch a grossly inconsistent network/model state without
         // rejecting ordinary integration error.
-        EXPECT_EQ(dynamicResidualMismatchCount(fixture.gds.get(), 1e-3), 0);
+        EXPECT_EQ(runResidualCheck(fixture.gds, cDaeSolverMode, 1e-3, false), 0);
         EXPECT_EQ(runJacobianCheck(fixture.gds, cDaeSolverMode, 1e-8, false), 0);
         const auto& machineState = machine->getStates();
         ASSERT_GE(machineState.size(), 4U);
@@ -298,7 +249,7 @@ void runInfiniteBusLoadStepCase(GridDynSimulationTestFixture& fixture,
     EXPECT_NEAR(static_cast<double>(fixture.gds->getSimulationTime()), 5.0, 1e-8);
     EXPECT_NEAR(load->get("p"), 1.5, 1e-8);
     if (solverMethod == "dae") {
-        const auto residualMismatches = dynamicResidualMismatchCount(fixture.gds.get(), 1e-3);
+        const auto residualMismatches = runResidualCheck(fixture.gds, cDaeSolverMode, 1e-3, false);
         if (residualMismatches != 0) {
             const auto& exciterState = exciter->getStates();
             const auto& governorState = governor->getStates();
@@ -396,7 +347,7 @@ void runInfiniteBusFaultCase(GridDynSimulationTestFixture& fixture,
     // The fault fixture has a different reactive operating point from the
     // load-step fixture; high-gain exciters can retain a few milliper-unit of
     // initialization residual before IDA corrects the state at the first step.
-    EXPECT_EQ(dynamicResidualMismatchCount(fixture.gds.get(), 1e-2), 0);
+    EXPECT_EQ(runResidualCheck(fixture.gds, cDaeSolverMode, 1e-2, false), 0);
     EXPECT_EQ(runJacobianCheck(fixture.gds, cDaeSolverMode, 1e-8, false), 0);
 
     const auto initialMachineState = machine->getStates();
@@ -423,13 +374,13 @@ void runInfiniteBusFaultCase(GridDynSimulationTestFixture& fixture,
     // that the controller combination returns to a bounded operating point.
     ASSERT_EQ(fixture.gds->run(1.2), 0);
     fixture.requireState(GridDynSimulation::GridState::DYNAMIC_COMPLETE);
-    EXPECT_EQ(dynamicResidualMismatchCount(fixture.gds.get(), 1e-2), 0);
+    EXPECT_EQ(runResidualCheck(fixture.gds, cDaeSolverMode, 1e-2, false), 0);
     EXPECT_EQ(runJacobianCheck(fixture.gds, cDaeSolverMode, false), 0);
 
     ASSERT_EQ(fixture.gds->run(), 0);
     fixture.requireState(GridDynSimulation::GridState::DYNAMIC_COMPLETE);
     EXPECT_NEAR(static_cast<double>(fixture.gds->getSimulationTime()), 5.0, 1e-8);
-    EXPECT_EQ(dynamicResidualMismatchCount(fixture.gds.get(), 1e-3), 0);
+    EXPECT_EQ(runResidualCheck(fixture.gds, cDaeSolverMode, 1e-3, false), 0);
     EXPECT_EQ(runJacobianCheck(fixture.gds, cDaeSolverMode, false), 0);
 
     const auto finalMachineState = machine->getStates();

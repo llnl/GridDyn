@@ -1,8 +1,10 @@
 # GoogleTest Migration Plan
 
-This document tracks the active plan for converting GridDyn's test suite from
-Boost.Test to GoogleTest. It started as an initial action plan and is now also
-the running migration log for the `testLibrary` work.
+This document is the historical plan and migration log for converting GridDyn's
+test suite from Boost.Test to GoogleTest. The current test tree uses GoogleTest;
+see [the test architecture guide](../test/README.md) for current file ownership,
+labels, and commands. The milestones and initial-state descriptions below are
+retained as migration history.
 
 ## Summary
 
@@ -11,7 +13,7 @@ test tree is still organized around Boost.Test mega-binaries and Boost-specific
 test filtering. The migration should be done in phases so that build-system
 modernization and compile fixes happen before broad source conversion.
 
-## Current status
+## Initial migration status (historical)
 
 The build-system groundwork for GoogleTest is now in place.
 

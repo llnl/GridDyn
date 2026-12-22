@@ -61,10 +61,9 @@ StepCheckResult checkExplicitStep(GridSubModel& model,
         // does not describe them.
         return result;
     }
-    const auto algCount = model.algSize(cLocalSolverMode);
-    const auto diffCount = model.diffSize(cLocalSolverMode);
-    if (diffCount == 0 ||
-        model.getStates().size() != static_cast<std::size_t>(algCount + diffCount)) {
+    const auto algCount = static_cast<std::size_t>(model.algSize(cLocalSolverMode));
+    const auto diffCount = static_cast<std::size_t>(model.diffSize(cLocalSolverMode));
+    if (diffCount == 0 || model.getStates().size() != algCount + diffCount) {
         return result;
     }
     result.initialized = true;

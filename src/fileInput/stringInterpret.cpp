@@ -279,6 +279,7 @@ namespace {
 
 // Declared in readerHelper.h and used across file-input translation units.
 // NOLINTNEXTLINE(misc-use-internal-linkage)
+/// Evaluate the numeric expression using the current reader's definitions.
 double interpretString(const std::string& command, ReaderInfo& readerInfo)
 {
     return interpretStringSv(command, readerInfo);

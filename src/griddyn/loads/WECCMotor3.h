@@ -27,6 +27,7 @@ namespace griddyn::loads {
 class WECCMotor3: public CIM6 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit WECCMotor3(const std::string& objName = "weccMotor3_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 
@@ -44,8 +45,11 @@ class WECCMotor3: public CIM6 {
                      const std::vector<int>& rootMask,
                      const SolverMode& sMode) override;
 
+    /// Return the fraction of motors remaining online after protection.
     double onlineFraction() const { return protectionGroups.onlineFraction(); }
+    /// Evaluate mechanical torque at the supplied rotor speed.
     double mechanicalTorqueAtSpeed(double speed) const;
+    /// Return rotor speed in per unit.
     double rotorSpeed() const { return (m_state.size() > 2) ? 1.0 - m_state[2] : 1.0; }
 
   protected:

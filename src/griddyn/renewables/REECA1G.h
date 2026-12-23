@@ -16,6 +16,7 @@ namespace griddyn {
 class REECA1G final: public REECA1 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an REECA1 controller with optional synchronous-generator feedback.
     explicit REECA1G(const std::string& name = "REECA1G_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     std::span<const RenewablePort> inputPorts() const override;

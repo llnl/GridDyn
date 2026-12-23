@@ -239,12 +239,12 @@ on a built-in expansion's field set.
 
 ## Implementation references
 
-[`ObjectGrabbers.cpp`](../src/griddyn/measurement/ObjectGrabbers.cpp) contains
+[`ObjectGrabbers.cpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/ObjectGrabbers.cpp) contains
 the object field/alias registries;
-[`stateGrabbers.cpp`](../src/griddyn/measurement/stateGrabbers.cpp) contains
+[`stateGrabbers.cpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/stateGrabbers.cpp) contains
 scalar state access; and
-[`StateVectorGrabber.cpp`](../src/griddyn/measurement/StateVectorGrabber.cpp)
+[`StateVectorGrabber.cpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/StateVectorGrabber.cpp)
 defines supported state vectors.
-[`GrabberInterpreter.cpp`](../src/griddyn/measurement/GrabberInterpreter.cpp)
+[`GrabberInterpreter.cpp`](https://github.com/LLNL/GridDyn/blob/main/src/griddyn/measurement/GrabberInterpreter.cpp)
 defines expansion selectors. Exact model-specific output/state names remain
 part of each model's API.

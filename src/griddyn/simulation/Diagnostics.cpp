@@ -70,17 +70,20 @@ namespace {
     }
 }  // namespace
 
+/// Calculate the maximum absolute algebraic residual and its location at the requested time.
 std::pair<double, int> checkResid(GridDynSimulation* gds, CoreTime time, const SolverMode& sMode)
 {
     return checkResid(gds, time, gds->getSolverInterface(sMode));
 }
 
+/// Check the current simulation residual using the selected solver interface.
 std::pair<double, int> checkResid(GridDynSimulation* gds,
                                   const std::shared_ptr<SolverInterface>& solverInterface)
 {
     return checkResid(gds, gds->getSimulationTime(), solverInterface);
 }
 
+/// Evaluate the solver residual at the requested time and return the largest algebraic error.
 std::pair<double, int> checkResid(GridDynSimulation* gds,
                                   CoreTime time,
                                   const std::shared_ptr<SolverInterface>& solverInterface)
@@ -490,6 +493,7 @@ int residualCheck(GridDynSimulation* gds,
     return errors;
 }
 
+/// Compare algebraic states against the model's algebraic update and count discrepancies.
 int algebraicCheck(GridDynSimulation* gds,
                    CoreTime time,
                    const SolverMode& sMode,
@@ -572,6 +576,7 @@ int algebraicCheck(GridDynSimulation* gds,
     return errors;
 }
 
+/// Compare solver derivatives against the model derivative evaluation and count discrepancies.
 int derivativeCheck(GridDynSimulation* gds,
                     CoreTime time,
                     const SolverMode& sMode,
@@ -680,7 +685,7 @@ void dynamicSolverConvergenceTest(GridDynSimulation* gds,
     writeDiagnosticVector(
         output, gds->getSimulationTime(), 11, 0, sMode, vStates.size(), vStates.data());
     auto tempLevel = solverInterface->get("printlevel");
-    solverInterface->set("printLevel", "error");
+    solverInterface->set("printlevel", "error");
 
     switch (mode) {
         case 0:  // sequential all points
@@ -798,7 +803,7 @@ void dynamicSolverConvergenceTest(GridDynSimulation* gds,
         } break;
     }
 
-    solverInterface->set("printLevel", tempLevel);
+    solverInterface->set("printlevel", tempLevel);
     std::copy(baseState.begin(), baseState.begin() + ssize, state);
 }
 

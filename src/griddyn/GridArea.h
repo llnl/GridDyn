@@ -27,11 +27,12 @@ class CoreObjectList;
 class ListMaintainer;
 class AGControl;
 
-/** @brief class implementing a power system area
- the area class acts as a container for other primary objects including areas
-it also acts as focal point for wide area controls such as AGC and can compute other functions and
-statistics across a wide area
-*/
+/** @brief Container for a power-system area.
+ *
+ * Contains primary objects and nested areas. Provides a focal point for area-wide control, such
+ * as automatic generation control, and area-level calculations and statistics.
+ * @ingroup gd_network
+ */
 class GridArea: public GridPrimary {
     friend class GridDynSimulation;
     friend class ListMaintainer;
@@ -40,12 +41,12 @@ class GridArea: public GridPrimary {
     const ModelDescription& getModelDescription() const override;
     /** A scheduled transfer specification between two areas. Power is stored in MW. */
     struct InterAreaTransfer {
-        index_t fromAreaID{0};
-        index_t toAreaID{0};
-        std::string transferID;
-        double scheduledMW{0.0};
-        GridArea* fromArea{nullptr};
-        GridArea* toArea{nullptr};
+        index_t fromAreaID{0};  //!< User ID of the area exporting the scheduled power.
+        index_t toAreaID{0};  //!< User ID of the area importing the scheduled power.
+        std::string transferID;  //!< Identifier of this interchange schedule.
+        double scheduledMW{0.0};  //!< Scheduled real-power transfer in MW.
+        GridArea* fromArea{nullptr};  //!< Resolved pointer to the exporting area.
+        GridArea* toArea{nullptr};  //!< Resolved pointer to the importing area.
     };
 
     /** @brief flags for area operations and control*/
@@ -161,6 +162,7 @@ class GridArea: public GridPrimary {
     virtual void updateObjectLinkages(CoreObject* newRoot) override;
     // add components
     virtual void add(CoreObject* obj) override;
+    /// Return the area's automatic generation controller, if assigned.
     AGControl* getAGControl() const noexcept { return agcController; }
     /** @brief add a bus to the area
     @param[in] bus  the bus to add
@@ -209,6 +211,7 @@ class GridArea: public GridPrimary {
     virtual GridBus* getBus(index_t index) const override;
     virtual Link* getLink(index_t index) const override;
     virtual GridArea* getArea(index_t index) const override;
+    /// Return a child area by index, or nullptr if the index is invalid.
     GridArea* getGridArea(index_t index) const;
     virtual Relay* getRelay(index_t index) const override;
     /** @brief get a generator by index number
@@ -263,6 +266,7 @@ class GridArea: public GridPrimary {
     virtual void updateTheta(CoreTime time);
 
     // parameter set functions
+    /// Set the residual evaluation thread count for this area and its child areas.
     void setResidualThreadCount(int threadCount);
     virtual void set(std::string_view param, std::string_view val) override;
     virtual void
@@ -557,13 +561,14 @@ class GridArea: public GridPrimary {
     /** Return the scheduled transfer from this area to the specified area, in pu on system base,
      *  or kNullVal when no schedule is configured for the pair. */
     double getScheduledTieFlowReal(index_t areaUserID) const;
-    /** flag all the voltage states
-     * get a vector with an indicator of voltage states
-     *@param[out] vStates a vector with a value of 1.0 for all voltage states and 0 otherwise
-     *
+    /** Mark voltage state locations for enabled buses, links, and subareas.
+     * @param[in,out] vStates Array indexed by solver state location. Voltage states are set to 2.
+     * @param[in] sMode Solver mode used to locate voltage states.
      */
     void getVoltageStates(double vStates[], const SolverMode& sMode) const;
+    /// Mark the solver locations representing bus and link voltage angles.
     void getAngleStates(double aStates[], const SolverMode& sMode) const;
+    /// Return the angle of the area reference bus, using the parent's reference if necessary.
     double getMasterAngle(const StateData& stateDataValue, const SolverMode& sMode) const;
     virtual void updateFlags(bool dynOnly = false) override;
     /** @brief  get a vector of all the buses of the area

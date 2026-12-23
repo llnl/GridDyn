@@ -71,16 +71,24 @@ class BusControls {
     /** @brief const*/
     explicit BusControls(AcBus* busToControl);
 
+    /// Check whether the object identified by sid participates in voltage adjustment.
     bool hasVoltageAdjustments(id_type_t sid) const;
+    /// Check whether the object identified by sid participates in active-power adjustment.
     bool hasPowerAdjustments(id_type_t sid) const;
 
+    /// Return the available upward active-power adjustment at the requested time.
     double getAdjustableCapacityUp(CoreTime time) const;
+    /// Return the available downward active-power adjustment at the requested time.
     double getAdjustableCapacityDown(CoreTime time) const;
 
+    /// Register a component for active-power control and optionally update the distribution.
     void addPowerControlObject(GridComponent* comp, bool update);
+    /// Register a component for voltage control and optionally update the distribution.
     void addVoltageControlObject(GridComponent* comp, bool update);
 
+    /// Remove the identified component from active-power control, optionally updating the controls.
     void removePowerControlObject(id_type_t oid, bool update);
+    /// Remove the identified component from voltage control, optionally updating the controls.
     void removeVoltageControlObject(id_type_t oid, bool update);
 
     /** @brief  update the values used in voltage control*/
@@ -89,12 +97,17 @@ class BusControls {
     void updatePowerControls();
     /** @brief update aggregate limits without changing controller topology. */
     void updateVoltageControlLimits();
+    /// Recalculate limits and participation data for the active-power control group.
     void updatePowerControlLimits();
 
+    /// Check whether the active-power and voltage control groups contain the same objects.
     bool checkIdenticalControls();
 
+    /// Combine the control relationships with those of another electrically merged AC bus.
     void mergeBus(AcBus* mbus);
+    /// Remove the specified AC bus from the merged group.
     void unmergeBus(AcBus* mbus);
+    /// Check and maintain the connectivity of the merged bus group.
     void checkMerge() const;
 };
 

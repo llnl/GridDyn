@@ -10,11 +10,13 @@ namespace griddyn::exciters {
 /** IEEE Type 4 rheostat exciter with a voltage-error deadband. */
 class ExciterIEEET4: public ExciterRheostat {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEEET4(const std::string& name = "exciterIEEET4_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
 
   protected:
+    /// Indicate that this rheostat variant uses unfiltered voltage.
     bool filteredVoltage() const override { return false; }
 };
 }  // namespace griddyn::exciters

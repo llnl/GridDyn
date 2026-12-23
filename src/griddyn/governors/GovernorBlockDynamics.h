@@ -20,6 +20,7 @@ class GovernorCurve {
     std::vector<std::pair<double, double>> points;
 
   public:
+    /// Configure and validate the monotone piecewise-linear governor curve.
     template<std::size_t N>
     void configure(const std::array<double, N>& x,
                    const std::array<double, N>& y,
@@ -49,6 +50,7 @@ class GovernorCurve {
             throw InvalidParameterValue("governor curve requires two distinct increasing points");
         }
     }
+    /// Evaluate the curve and return its value and slope.
     std::pair<double, double> evaluate(double x) const
     {
         auto upper =
@@ -63,6 +65,7 @@ class GovernorCurve {
         const double slope = (y1 - y0) / (x1 - x0);
         return {y0 + slope * (x - x0), slope};
     }
+    /// Invert the curve to obtain the input for a given output.
     double inverse(double y) const
     {
         std::size_t i = 0;
@@ -79,6 +82,7 @@ class GovernorCurve {
             (y - points[i].second) * (points[i + 1].first - points[i].first) /
             (points[i + 1].second - points[i].second);
     }
+    /// Apply the curve to a signal and propagate its sensitivities.
     template<std::size_t N>
     GovernorSignal<N> apply(const GovernorSignal<N>& x) const
     {
@@ -113,11 +117,15 @@ GovernorSignal<N> quotient(const GovernorSignal<N>& a, const GovernorSignal<N>& 
     }
     return result;
 }
+/// Outputs, state rates, and active state bounds of a governor block evaluation.
 template<index_t N, index_t O>
 struct GovernorBlockEvaluation {
+    /// Mechanical power outputs and sensitivities.
     std::array<GovernorSignal<N>, O> mOutput{};
+    /// State derivatives and sensitivities.
     std::array<GovernorSignal<N>, N> mRate{};
-    std::array<double, N> mLower{}, mUpper{};
+    std::array<double, N> mLower{},  //!< Lower state bounds.
+        mUpper{};  //!< Upper state bounds.
     GovernorBlockEvaluation()
     {
         mLower.fill(-std::numeric_limits<double>::infinity());
@@ -128,6 +136,7 @@ struct GovernorBlockEvaluation {
 template<index_t N, index_t O = 1>
 class GovernorBlockDynamics: public Governor {
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorBlockDynamics(const std::string& name): Governor(name)
     {
         m_inputSize = 3;
@@ -315,10 +324,15 @@ class GovernorBlockDynamics: public Governor {
     }
 
   protected:
+    /// Governor signal with state and input sensitivities.
     using Signal = GovernorSignal<N>;
+    /// Evaluation result for the governor block diagram.
     using Evaluation = GovernorBlockEvaluation<N, O>;
+    /// Evaluate the governor outputs, state rates, and bounds.
     virtual Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const = 0;
+    /// Return the maximum explicit integration step.
     virtual double explicitStepLimit() const = 0;
+    /// Advance the governor states by the supplied explicit integration step.
     virtual void advanceStates(const IOdata& inputs, double states[], double step) const
     {
         advance<N>(states, N, step, explicitStepLimit(), [&](const double* trial) {
@@ -333,12 +347,14 @@ class GovernorBlockDynamics: public Governor {
             return rate;
         });
     }
+    /// Allocate solver states and initialize the block dynamics.
     void initializeBlocks(CoreTime time, std::uint32_t flags)
     {
         setInitialLimitPolicy(flags);
         directions.fill(0);
         prevTime = time;
     }
+    /// Complete initialization using the supplied inputs and output targets.
     void finishInitialization(const IOdata& inputs, IOdata& fields)
     {
         const auto result = evaluateBlocks(inputs, m_state.data() + O);
@@ -359,6 +375,7 @@ class GovernorBlockDynamics: public Governor {
         std::fill(m_dstate_dt.begin(), m_dstate_dt.end(), 0.0);
         fields = {Pset, Pset};
     }
+    /// Compute an explicit integration step limit from the model time constants.
     static double stepLimit(std::initializer_list<double> times)
     {
         double step = 0.02;

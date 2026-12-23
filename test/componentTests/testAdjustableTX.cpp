@@ -5,10 +5,13 @@
  */
 
 #include "../gtestHelper.h"
+#include "core/CoreExceptions.h"
 #include "fileInput/fileInput.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/AdjustableTransformer.h"
 #include "griddyn/simulation/Diagnostics.h"
+#include "utilities/MatrixDataSparse.hpp"
+#include <cmath>
 #include <gtest/gtest.h>
 #include <string>
 #include <vector>
@@ -159,6 +162,40 @@ TEST_F(AdjustableTransformerTests, AdjTestContMvar)
     gds2->getLinkReactivePower(state, 0, 2);
 
     EXPECT_NEAR(state[0], -1.05, (std::abs(-1.05) * 1e-4) + 1e-12);
+}
+
+TEST_F(AdjustableTransformerTests, ContinuousPhaseShiftControlsRealPower)
+{
+    gds = readSimXMLFile(std::string(TADJ_TEST_DIRECTORY "adj_test6.xml"));
+    ASSERT_NE(gds, nullptr);
+    auto* transformer = dynamic_cast<links::AdjustableTransformer*>(gds->getLink(0));
+    ASSERT_NE(transformer, nullptr);
+    transformer->set("change", "continuous");
+    transformer->set("center", "target");
+    transformer->set("target", 1.0);
+    transformer->set("mintapangle", -20.0, units::deg);
+    transformer->set("maxtapangle", 20.0, units::deg);
+    EXPECT_DOUBLE_EQ(transformer->get("target"), 1.0);
+    EXPECT_NEAR(transformer->get("mintapangle", units::deg), -20.0, 1e-12);
+    EXPECT_NEAR(transformer->get("maxtapangle", units::deg), 20.0, 1e-12);
+    EXPECT_THROW(transformer->set("mode", "invalid"), InvalidParameterValue);
+    EXPECT_THROW(transformer->set("change", "invalid"), InvalidParameterValue);
+    EXPECT_THROW(transformer->set("center", "invalid"), InvalidParameterValue);
+    EXPECT_THROW(transformer->set("fault", 0.5), UnrecognizedParameter);
+    gds->pFlowInitialize();
+    EXPECT_EQ(transformer->stateSize(cPflowSolverMode), 1);
+    EXPECT_EQ(transformer->outputDependencyCount(0, cPflowSolverMode), 3);
+    EXPECT_GT(transformer->localJacobianCount(cPflowSolverMode), 0);
+    EXPECT_EQ(runJacobianCheck(gds, cPflowSolverMode), 0);
+    gds->powerflow();
+    requireState(GridDynSimulation::GridState::POWERFLOW_COMPLETE);
+    EXPECT_NEAR(transformer->getRealPower(1), 1.0, 1e-6);
+    const auto state = gds->getState();
+    const StateData data(0.0, state.data());
+    MatrixDataSparse<double> partials;
+    transformer->outputPartialDerivatives(noInputs, data, partials, cPflowSolverMode);
+    EXPECT_GT(partials.size(), 0);
+    EXPECT_NE(transformer->get("tapangle"), 0.0);
 }
 
 // now test the continuous Voltage control

@@ -12,13 +12,133 @@
 
 #include "../gtestHelper.h"
 #include "griddyn/gridDynDefinitions.hpp"
+#include "griddyn/solvers/SundialsMatrixData.h"
+#include "utilities/MatrixDataCompact.hpp"
+#include "utilities/MatrixDataFilter.hpp"
+#include "utilities/MatrixDataOrdered.hpp"
 #include "utilities/MatrixDataSparse.hpp"
 #include "utilities/MatrixDataSparseSM.hpp"
 #include "utilities/matrixOps.h"
+#include <algorithm>
+#include <array>
 #include <gtest/gtest.h>
 #include <iostream>
+#include <memory>
 #include <random>
+#include <type_traits>
 #include <vector>
+
+namespace {
+class SundialsMatrixAdapterTests: public ::testing::Test {
+  protected:
+    SUNContext context = nullptr;
+    using Matrix = std::unique_ptr<std::remove_pointer_t<SUNMatrix>, decltype(&SUNMatDestroy)>;
+
+    void SetUp() override { ASSERT_EQ(SUNContext_Create(SUN_COMM_NULL, &context), 0); }
+    void TearDown() override { SUNContext_Free(&context); }
+};
+}  // namespace
+
+TEST_F(SundialsMatrixAdapterTests, SparseRowAndColumnIterationSkipsEmptyMajorIndices)
+{
+    using namespace griddyn::solvers;
+    for (const auto ordering : {CSR_MAT, CSC_MAT}) {
+        SCOPED_TRACE(ordering);
+        const bool byRow = ordering == CSR_MAT;
+        const index_t rows = byRow ? 4 : 3;
+        const index_t columns = byRow ? 3 : 4;
+        Matrix matrix(SUNSparseMatrix(rows, columns, 5, ordering, context), SUNMatDestroy);
+        ASSERT_NE(matrix, nullptr);
+        const std::array<sunindextype, 5> pointers{0, 0, 2, 2, 3};
+        const std::array<sunindextype, 3> indices{0, 2, 1};
+        std::copy(pointers.begin(), pointers.end(), SM_INDEXPTRS_S(matrix.get()));
+        std::copy(indices.begin(), indices.end(), SM_INDEXVALS_S(matrix.get()));
+        auto adapter = makeSundialsMatrixData(matrix.get());
+        ASSERT_NE(adapter, nullptr);
+        if (byRow) {
+            auto* rowAdapter = dynamic_cast<SundialsMatrixDataSparseRow*>(adapter.get());
+            ASSERT_NE(rowAdapter, nullptr);
+            rowAdapter->setMatrix(matrix.get());
+        } else {
+            auto* columnAdapter = dynamic_cast<SundialsMatrixDataSparseColumn*>(adapter.get());
+            ASSERT_NE(columnAdapter, nullptr);
+            columnAdapter->setMatrix(matrix.get());
+        }
+        EXPECT_EQ(adapter->rowLimit(), rows);
+        EXPECT_EQ(adapter->colLimit(), columns);
+        EXPECT_EQ(adapter->size(), 3U);
+        EXPECT_EQ(adapter->capacity(), 5U);
+        const std::array<index_t, 3> major{1, 1, 3};
+        const std::array<index_t, 3> minor{0, 2, 1};
+        adapter->clear();
+        for (index_t index = 0; index < 3; ++index) {
+            const auto row = byRow ? major[index] : minor[index];
+            const auto col = byRow ? minor[index] : major[index];
+            adapter->assign(row, col, static_cast<double>(index + 1));
+            adapter->assign(row, col, 0.5);
+        }
+        adapter->assign(0, 0, 99.0);
+        EXPECT_DOUBLE_EQ(adapter->at(0, 0), 0.0);
+        EXPECT_DOUBLE_EQ(adapter->at(rows, columns), 0.0);
+        EXPECT_DOUBLE_EQ(adapter->at(-1, 0), 0.0);
+        EXPECT_DOUBLE_EQ(adapter->at(0, -1), 0.0);
+        adapter->start();
+        for (index_t index = 0; index < 3; ++index) {
+            const auto row = byRow ? major[index] : minor[index];
+            const auto col = byRow ? minor[index] : major[index];
+            const double expected = static_cast<double>(index + 1) + 0.5;
+            EXPECT_DOUBLE_EQ(adapter->at(row, col), expected);
+            const auto element = adapter->element(index);
+            ASSERT_TRUE(adapter->moreData());
+            const auto next = adapter->next();
+            EXPECT_EQ(element.row, row);
+            EXPECT_EQ(element.col, col);
+            EXPECT_DOUBLE_EQ(element.data, expected);
+            EXPECT_EQ(next.row, row);
+            EXPECT_EQ(next.col, col);
+            EXPECT_DOUBLE_EQ(next.data, expected);
+        }
+        EXPECT_FALSE(adapter->moreData());
+        adapter->clear();
+        EXPECT_EQ(adapter->size(), 3U);
+        EXPECT_TRUE(std::equal(pointers.begin(), pointers.end(), SM_INDEXPTRS_S(matrix.get())));
+        EXPECT_TRUE(std::equal(indices.begin(), indices.end(), SM_INDEXVALS_S(matrix.get())));
+        EXPECT_DOUBLE_EQ(adapter->at(1, 1), 0.0);
+    }
+}
+
+TEST_F(SundialsMatrixAdapterTests, RectangularDenseMatrixUsesColumnMajorStorage)
+{
+    using namespace griddyn::solvers;
+    Matrix matrix(SUNDenseMatrix(2, 3, context), SUNMatDestroy);
+    ASSERT_NE(matrix, nullptr);
+    auto adapter = makeSundialsMatrixData(matrix.get());
+    ASSERT_NE(adapter, nullptr);
+    auto* dense = dynamic_cast<SundialsMatrixDataDense*>(adapter.get());
+    ASSERT_NE(dense, nullptr);
+    dense->setMatrix(matrix.get());
+    EXPECT_EQ(adapter->size(), 6U);
+    EXPECT_EQ(adapter->capacity(), 6U);
+    adapter->clear();
+    adapter->assign(1, 2, 4.0);
+    adapter->assign(0, 1, 2.0);
+    adapter->assign(1, 2, 1.0);
+    EXPECT_DOUBLE_EQ(adapter->at(1, 2), 5.0);
+    EXPECT_DOUBLE_EQ(adapter->at(0, 1), 2.0);
+    adapter->start();
+    for (index_t index = 0; index < 6; ++index) {
+        const index_t row = index % 2;
+        const index_t col = index / 2;
+        ASSERT_TRUE(adapter->moreData());
+        const auto element = adapter->next();
+        EXPECT_EQ(element.row, row);
+        EXPECT_EQ(element.col, col);
+        EXPECT_DOUBLE_EQ(element.data, adapter->at(row, col));
+    }
+    EXPECT_FALSE(adapter->moreData());
+    adapter->clear();
+    EXPECT_DOUBLE_EQ(adapter->at(1, 2), 0.0);
+}
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity)
 TEST(MatrixDataTests, BlockCompute)
@@ -176,6 +296,8 @@ TEST(MatrixDataTests, Matrix2)
 TEST(MatrixDataTests, SparseMatrix)
 {
     MatrixDataSparse<double> testMatrix;
+    testMatrix.reserve(100_cnt);
+    EXPECT_GE(testMatrix.capacity(), 100_cnt);
     testMatrix.setColLimit(10);
     testMatrix.setRowLimit(10);
     testMatrix.assign(0, 0, 3.1);
@@ -222,4 +344,155 @@ TEST(MatrixDataTests, SparseMatrixMultiply)
         }
     }
     EXPECT_EQ(ecount, 0);
+}
+
+TEST(MatrixDataTests, SparseMatrixTransforms)
+{
+    MatrixDataSparse<double> matrix;
+    matrix.setRowLimit(6);
+    matrix.setColLimit(6);
+    matrix.assign(0, 0, 2.0);
+    matrix.assign(0, 1, 3.0);
+    matrix.assign(1, 2, 4.0);
+    matrix.scale(2.0, 1, 1);
+    matrix.scale(10.0, 5, 1);
+    EXPECT_DOUBLE_EQ(matrix.at(0, 0), 2.0);
+    EXPECT_DOUBLE_EQ(matrix.at(0, 1), 6.0);
+    EXPECT_DOUBLE_EQ(matrix.at(1, 2), 4.0);
+
+    matrix.scaleRow(0, 0.5);
+    matrix.scaleCol(2, -1.0);
+    matrix.translateRow(1, 2);
+    matrix.translateCol(1, 3);
+    EXPECT_DOUBLE_EQ(matrix.at(0, 0), 1.0);
+    EXPECT_DOUBLE_EQ(matrix.at(0, 3), 3.0);
+    EXPECT_DOUBLE_EQ(matrix.at(2, 2), -4.0);
+
+    matrix.transpose();
+    matrix.diagMultiply({2.0, 1.0, 3.0, 1.0, 1.0, 1.0});
+    EXPECT_DOUBLE_EQ(matrix.at(0, 0), 2.0);
+    EXPECT_DOUBLE_EQ(matrix.at(3, 0), 6.0);
+    EXPECT_DOUBLE_EQ(matrix.at(2, 2), -12.0);
+
+    matrix.filter(3);
+    EXPECT_EQ(matrix.size(), 2_cnt);
+    EXPECT_DOUBLE_EQ(matrix.at(3, 0), 0.0);
+    matrix.setColLimit(2);
+    matrix.filter();
+    EXPECT_EQ(matrix.size(), 1_cnt);
+    EXPECT_DOUBLE_EQ(matrix.at(0, 0), 2.0);
+}
+
+TEST(MatrixDataTests, SparseMatrixCopiesAndReplicatesColumns)
+{
+    MatrixDataSparse<double> source;
+    source.setRowLimit(4);
+    source.setColLimit(4);
+    source.assign(0, 0, 2.0);
+    source.assign(1, 0, 3.0);
+    source.assign(1, 1, 5.0);
+
+    MatrixDataSparse<double> replicated;
+    replicated.setRowLimit(4);
+    replicated.setColLimit(4);
+    replicated.copyReplicate(source, 0, {2, 3}, {0.5, 2.0});
+    EXPECT_EQ(replicated.size(), 5_cnt);
+    EXPECT_DOUBLE_EQ(replicated.at(0, 2), 1.0);
+    EXPECT_DOUBLE_EQ(replicated.at(0, 3), 4.0);
+    EXPECT_DOUBLE_EQ(replicated.at(1, 2), 1.5);
+    EXPECT_DOUBLE_EQ(replicated.at(1, 3), 6.0);
+    EXPECT_DOUBLE_EQ(replicated.at(1, 1), 5.0);
+
+    MatrixDataSparse<double> copied;
+    copied.setRowLimit(4);
+    copied.setColLimit(4);
+    copied.copyTranslateRow(source, 0, 3);
+    copied.copyTranslateCol(source, 1, 2);
+    EXPECT_EQ(copied.size(), 2_cnt);
+    EXPECT_DOUBLE_EQ(copied.at(3, 0), 2.0);
+    EXPECT_DOUBLE_EQ(copied.at(1, 2), 5.0);
+    copied.merge(source);
+    EXPECT_EQ(copied.size(), 5_cnt);
+    EXPECT_DOUBLE_EQ(copied.at(1, 0), 3.0);
+}
+
+TEST(MatrixDataTests, OrderedMatrixCombinesAndEnumeratesEntries)
+{
+    MatrixDataOrdered<SparseOrdering::ROW_ORDERED> ordered(3);
+    ordered.setRowLimit(3);
+    ordered.setColLimit(3);
+    ordered.reserve(12);
+    EXPECT_GE(ordered.capacity(), 12_cnt);
+    ordered.assign(0, 0, 2.0);
+    ordered.assign(0, 2, 1.0);
+    ordered.assign(0, 0, 3.0);
+    ordered.assign(1, 2, 4.0);
+    ordered.assign(2, 1, 5.0);
+
+    EXPECT_EQ(ordered.size(), 4_cnt);
+    EXPECT_DOUBLE_EQ(ordered.at(0, 0), 5.0);
+    EXPECT_DOUBLE_EQ(ordered.at(0, 1), 0.0);
+    EXPECT_DOUBLE_EQ(ordered.at(2, 0), 0.0);
+    EXPECT_DOUBLE_EQ(ordered.at(2, 1), 5.0);
+    EXPECT_EQ(ordered.getSet(0), (std::vector<std::pair<index_t, double>>{{0, 5.0}, {2, 1.0}}));
+
+    ordered.start();
+    for (index_t index = 0; index < ordered.size(); ++index) {
+        ASSERT_TRUE(ordered.moreData());
+        const auto entry = ordered.next();
+        const auto expected = ordered.element(index);
+        EXPECT_EQ(entry.row, expected.row);
+        EXPECT_EQ(entry.col, expected.col);
+        EXPECT_DOUBLE_EQ(entry.data, expected.data);
+        EXPECT_DOUBLE_EQ(ordered.at(entry.row, entry.col), entry.data);
+    }
+    EXPECT_FALSE(ordered.moreData());
+    ordered.clear();
+    EXPECT_EQ(ordered.size(), 0_cnt);
+    EXPECT_DOUBLE_EQ(ordered.at(0, 0), 0.0);
+}
+
+TEST(MatrixDataTests, CompactMatrixAndRowFilter)
+{
+    MatrixDataCompact<3, 3> compact;
+    EXPECT_EQ(compact.capacity(), 9_cnt);
+    compact.assign(0, 1, 2.0);
+    compact.assign(0, 1, 3.0);
+    EXPECT_DOUBLE_EQ(compact.at(0, 1), 5.0);
+    EXPECT_DOUBLE_EQ(compact.at(1, 0), 0.0);
+    compact.start();
+    for (index_t index = 0; index < compact.size(); ++index) {
+        const auto entry = compact.next();
+        const auto expected = compact.element(index);
+        EXPECT_EQ(entry.row, expected.row);
+        EXPECT_EQ(entry.col, expected.col);
+        EXPECT_DOUBLE_EQ(entry.data, expected.data);
+    }
+    compact.clear();
+    EXPECT_DOUBLE_EQ(compact.at(0, 1), 0.0);
+
+    MatrixDataSparse<double> sparse;
+    sparse.setRowLimit(5);
+    sparse.setColLimit(5);
+    MatrixDataFilter<double> filtered(sparse);
+    filtered.addFilter(3);
+    filtered.addFilter(1);
+    filtered.addFilter(3);
+    std::vector<index_t> additionalRows{4, 2};
+    filtered.addFilter(additionalRows);
+    filtered.reserve(100);
+    EXPECT_GE(filtered.capacity(), 100_cnt);
+    for (index_t row = 0; row < 5; ++row) {
+        filtered.assign(row, 1, 2.0);
+    }
+    EXPECT_EQ(filtered.size(), 1_cnt);
+    EXPECT_DOUBLE_EQ(filtered.at(0, 1), 2.0);
+    EXPECT_DOUBLE_EQ(filtered.at(3, 1), 0.0);
+    filtered.compact();
+    filtered.start();
+    ASSERT_TRUE(filtered.moreData());
+    EXPECT_DOUBLE_EQ(filtered.next().data, 2.0);
+    EXPECT_FALSE(filtered.moreData());
+    filtered.clear();
+    EXPECT_EQ(filtered.size(), 0_cnt);
 }

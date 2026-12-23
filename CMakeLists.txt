@@ -11,7 +11,18 @@
 # including CMP0167 for Boost's config-package discovery.
 cmake_minimum_required(VERSION 3.28...4.2)
 
-project(GRIDDYN VERSION 0.13.0)
+option(GRIDDYN_DOCUMENTATION_ONLY "Configure only the Doxygen documentation target" OFF)
+if(GRIDDYN_DOCUMENTATION_ONLY)
+    set(_griddyn_languages NONE)
+else()
+    set(_griddyn_languages C CXX)
+endif()
+project(GRIDDYN VERSION 0.13.0 LANGUAGES ${_griddyn_languages})
+
+if(GRIDDYN_DOCUMENTATION_ONLY)
+    include(config/cmake/GridDynDoxygen.cmake)
+    return()
+endif()
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "GridDyn requires a 64-bit target platform")
@@ -736,25 +747,7 @@ endif()
 # Enable Doxygen
 # ------------------------------------------------------------
 if(GRIDDYN_ENABLE_DOXYGEN)
-    find_package(Doxygen)
-    if(DOXYGEN_FOUND)
-
-        show_variable(
-            DOXYGEN_OUTPUT_DIR PATH "location to put Doxygen docs"
-            "${CMAKE_CURRENT_SOURCE_DIR}/docs"
-        )
-        configure_file(
-            ${CMAKE_CURRENT_SOURCE_DIR}/config/Doxyfile.in ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
-            @ONLY
-        )
-        add_custom_target(
-            doc
-            ${DOXYGEN_EXECUTABLE} ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/docs
-            COMMENT "Generating API documentation with Doxygen"
-            VERBATIM
-        )
-    endif(DOXYGEN_FOUND)
+    include(config/cmake/GridDynDoxygen.cmake)
 endif(GRIDDYN_ENABLE_DOXYGEN)
 
 # TODO this should probably be in a different file
@@ -834,7 +827,9 @@ if(GRIDDYN_BUILD_TESTS AND BUILD_TESTING)
     add_test(NAME ExampleIeee300PowerFlowTest
              COMMAND gridDynMain ${PROJECT_SOURCE_DIR}/test/test_files/IEEE_test_cases/ieee300.cdf
     )
-    set_property(TEST ExampleIeee300PowerFlowTest PROPERTY LABELS Continuous Nightly Example Powerflow)
+    set_property(
+        TEST ExampleIeee300PowerFlowTest PROPERTY LABELS Continuous Nightly Example Powerflow
+    )
 
 endif()
 

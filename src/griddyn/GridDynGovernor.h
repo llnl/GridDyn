@@ -59,10 +59,12 @@ class Governor: public GridSubModel {
                                       IOdata& fieldSet) override;
 
     virtual void set(std::string_view param, std::string_view val) override;
+    /// Set a numeric governor parameter, converting the supplied units as required.
     virtual void set(std::string_view param,
                      double val,
                      gridUnits::units_t unitType = gridUnits::defUnit) override;
     virtual void setFlag(std::string_view flag, bool val) override;
+    /// Return a numeric governor parameter in the requested units.
     virtual double get(std::string_view param,
                        gridUnits::units_t unitType = gridUnits::defUnit) const override;
     virtual index_t findIndex(std::string_view field, const SolverMode& sMode) const override;

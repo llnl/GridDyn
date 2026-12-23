@@ -61,7 +61,9 @@ enum DefinedSolverModes : index_t {
     DYNAMIC_DIFFERENTIAL = 4,  //!< Differential block of a partitioned dynamic solve.
 };
 
-/** @brief class defining how a specific solver operates and how to find information*/
+/** @brief Description of the active solver formulation and state selection.
+ * @ingroup gd_solvers
+ */
 class SolverMode {
   public:
     bool dynamic = false;  //!< indicate if the solver is for dynamic simulation

@@ -87,9 +87,12 @@ Signal<N> limitedRate(const Signal<N>& drive, double value, double minimum, doub
         drive;
 }
 
+/// Result of evaluating the limiter output and differential rates.
 template<count_t N>
 struct Evaluation {
+    /// Limiter output and sensitivities.
     Signal<N> mOutput;
+    /// Differential state rates and sensitivities.
     std::array<Signal<N>, N> mRates{};
 };
 
@@ -97,6 +100,7 @@ struct Evaluation {
 template<count_t N>
 class LimiterDynamics: public ExcitationLimiter {
   public:
+    /// Construct a limiter model with the supplied object name.
     explicit LimiterDynamics(const std::string& name): ExcitationLimiter(name)
     {
         offsets.local().local.algSize = 1;

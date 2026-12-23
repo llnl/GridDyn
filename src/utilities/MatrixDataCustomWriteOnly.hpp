@@ -23,8 +23,10 @@ class MatrixDataCustomWriteOnly: public MatrixData<ValueT> {
     MatrixDataCustomWriteOnly() = default;
 
     void clear() override {};
+    /// Forward the assignment to the configured insertion callback.
     void assign(index_t row, index_t col, ValueT num) override { insertFunction(row, col, num); }
 
+    /// Return the number of stored entries, which is zero for a write-only matrix.
     count_t size() const override { return 0; };
     count_t capacity() const override { return 0; };
     MatrixElement<ValueT> element(index_t /*N*/) const override
@@ -35,6 +37,7 @@ class MatrixDataCustomWriteOnly: public MatrixData<ValueT> {
 
     ValueT at(index_t /*rowN*/, index_t /*colN*/) const override { return 0.0; };
 
+    /// Set the callback used for matrix insertions.
     void setFunction(std::function<void(index_t, index_t, ValueT)> func)
     {
         insertFunction = std::move(func);

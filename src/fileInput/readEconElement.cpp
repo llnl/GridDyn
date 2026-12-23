@@ -23,6 +23,7 @@
 namespace griddyn {
 
 #ifndef ENABLE_OPTIMIZATION_LIBRARY
+/// Load economic information when optimization support is available.
 CoreObject* readEconElement(std::shared_ptr<ReaderElement>& /*element*/,
                             ReaderInfo& /*ri*/,
                             CoreObject* searchObject)

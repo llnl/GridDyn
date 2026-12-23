@@ -47,6 +47,7 @@ class FmiCoordinator: public griddyn::CoreObject {
     std::map<std::string, index_t>
         mVrNames;  //!< structure to store the names of all the valueReferences
   public:
+    /// Construct a named FMI coordinator.
     explicit FmiCoordinator(const std::string& name = "");
 
     /** register a new parameter
@@ -108,6 +109,7 @@ buffer
 
     virtual void addHelper(std::shared_ptr<HelperObject> helperObjectPtr) override;
 
+    /// Determine whether the input's value reference identifies a string parameter.
     static bool isStringParameter(const VrInputPair& param);
 };
 

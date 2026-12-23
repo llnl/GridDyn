@@ -64,12 +64,16 @@ class GridRandom {
         GAMMA,
         UNIFORM_INT,
     };
+    /// Construct a random generator with the specified distribution and parameters.
     explicit GridRandom(DistributionType dist = DistributionType::NORMAL,
                         double param1 = 0.0,
                         double param2 = 1.0);
+    /// Construct a random generator with a distribution selected by name.
     explicit GridRandom(std::string_view dist_name, double param1 = 0.0, double param2 = 1.0);
 
+    /// Select the distribution used for subsequent random draws.
     void setDistribution(DistributionType dist);
+    /// Return the currently selected distribution.
     DistributionType getDistribution() const { return mDist; }
     /** generate a random number according to the distribution*/
     double operator()();
@@ -91,6 +95,7 @@ class GridRandom {
     */
     void getNewValues(std::vector<double>& rvec, size_t count);
 
+    /// Return a reference to the underlying random number engine.
     static auto& getEngine() { return *mGenerator; }
 
   private:
@@ -110,7 +115,10 @@ class randomDistributionObject2: public distributionObject {
 
   public:
     randomDistributionObject2() {}
+    /// Construct the two-parameter distribution using one supplied parameter and its default second
+    /// parameter.
     explicit randomDistributionObject2(double param1): dist(param1) {}
+    /// Construct the distribution using both supplied parameters.
     randomDistributionObject2(double param1, double param2): dist(param1, param2) {}
     virtual double operator()() override { return dist(GridRandom::getEngine()); }
     virtual void updateParameter(double param1) override { dist = DIST(param1); }
@@ -128,6 +136,7 @@ class randomDistributionObject1: public distributionObject {
 
   public:
     randomDistributionObject1() {}
+    /// Construct the distribution using the supplied parameter.
     explicit randomDistributionObject1(double param1): dist(param1) {}
     virtual double operator()() override { return dist(GridRandom::getEngine()); }
     virtual void updateParameter(double param1) override { dist = DIST(param1); }
@@ -141,6 +150,7 @@ class randomDistributionObject1<void>: public distributionObject {
 
   public:
     randomDistributionObject1() {}
+    /// Initialize the retained distribution parameter.
     explicit randomDistributionObject1(double param1): mParam1(param1) {}
     virtual double operator()() override { return mParam1; }
     virtual void updateParameter(double param1) override { mParam1 = param1; }

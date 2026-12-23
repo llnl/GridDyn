@@ -12,7 +12,9 @@ namespace griddyn::governors {
 /** WSIEG1 steam governor with a five-point valve-power curve and HP/LP outputs. */
 class GovernorWsieg1 final: public detail::GovernorBlockDynamics<6, 2> {
   public:
-    static constexpr index_t hpOutput = 0, lpOutput = 1;
+    static constexpr index_t hpOutput = 0,  //!< Index of the high-pressure turbine power output.
+        lpOutput = 1;  //!< Index of the low-pressure turbine power output.
+    /// Construct a WSIEG1 governor with the supplied object name.
     explicit GovernorWsieg1(const std::string& name = "govWsieg1_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -20,15 +22,27 @@ class GovernorWsieg1 final: public detail::GovernorBlockDynamics<6, 2> {
     void set(std::string_view parameter,
              double value,
              units::unit unitType = units::defunit) override;
+    /// Validate the WSIEG1 parameter configuration.
     void validateParameters();
     void dynObjectInitializeA(CoreTime time, std::uint32_t flags) override;
     void dynObjectInitializeB(const IOdata& inputs, const IOdata& desired, IOdata& fields) override;
     bool setOutputInitializationTarget(index_t output, double target) override;
     const std::vector<stringVec>& outputNames() const override;
+    /// Evaluate the governor's block roots and the valve backlash switching boundary.
+    /// @param inputs Governor signals at the evaluation point.
+    /// @param data Current solver state.
+    /// @param[out] roots Solver root array.
+    /// @param mode Solver mode used to locate states and roots.
     void rootTest(const IOdata& inputs,
                   const StateData& data,
                   double roots[],
                   const SolverMode& mode) override;
+    /// Update the valve backlash and block limit state at the current operating point.
+    /// @param inputs Governor signals at the evaluation point.
+    /// @param data Current solver state.
+    /// @param mode Solver mode used for the current evaluation.
+    /// @param level Requested depth of the root check.
+    /// @return Change code for any update to the model or solver configuration.
     ChangeCode rootCheck(const IOdata& inputs,
                          const StateData& data,
                          const SolverMode& mode,

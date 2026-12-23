@@ -72,6 +72,8 @@ JsonReaderElement::JsonReaderElement(const std::string& fileName)
 void JsonReaderElement::clear()
 {
     mParents.clear();
+    mBookmarks.clear();
+    mIteratorCount = 0;
     if (mCurrent) {
         mCurrent->clear();
     }
@@ -105,6 +107,7 @@ std::shared_ptr<ReaderElement> JsonReaderElement::clone() const
 
 bool JsonReaderElement::loadFile(const std::string& fileName)
 {
+    clear();
     std::ifstream file(fileName);
     if (file.is_open()) {
         mDoc = std::make_shared<JsonValue>();
@@ -129,6 +132,7 @@ bool JsonReaderElement::loadFile(const std::string& fileName)
 
 bool JsonReaderElement::parse(const std::string& inputString)
 {
+    clear();
     std::ifstream file(inputString);
     mDoc = std::make_shared<JsonValue>();
 
@@ -425,6 +429,8 @@ void JsonReaderElement::moveToNextSibling(const std::string& siblingName)
             }
             ++mCurrent->mArrayIndex;
         }
+        mCurrent->clear();
+    } else if (mParents.empty()) {
         mCurrent->clear();
     } else {
         if (mParents.back()->getElement().contains(siblingName)) {

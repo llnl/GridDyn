@@ -75,6 +75,7 @@ namespace griddyn::stabilizers {
  */
 class StabilizerIEEEST: public Stabilizer {
   public:
+    /// Flags indicating output limiting and voltage gating.
     enum IEEESTFlags {
         OUTPUT_LIMITED = OBJECT_FLAG5,
         OUTPUT_LIMIT_HIGH = OBJECT_FLAG6,
@@ -82,37 +83,66 @@ class StabilizerIEEEST: public Stabilizer {
     };
 
   protected:
+    /// Input measurement mode.
     int mode = 1;
+    /// Remote bus identifier for the measurement.
     int remoteBus = 0;
+    /// First-order denominator coefficient of the first input filter.
     double A1 = 1.0;
+    /// Second-order denominator coefficient of the first input filter.
     double A2 = 1.0;
+    /// First-order denominator coefficient of the second input filter.
     double A3 = 1.0;
+    /// Second-order denominator coefficient of the second input filter.
     double A4 = 1.0;
+    /// First-order numerator coefficient of the second input filter.
     double A5 = 1.0;
+    /// Second-order numerator coefficient of the second input filter.
     double A6 = 1.0;
+    /// First lead-lag numerator time constant (seconds).
     double T1 = 1.0;
+    /// First lead-lag denominator time constant (seconds).
     double T2 = 1.0;
+    /// Second lead-lag numerator time constant (seconds).
     double T3 = 1.0;
+    /// Second lead-lag denominator time constant (seconds).
     double T4 = 1.0;
+    /// Washout numerator time constant (seconds).
     double T5 = 1.0;
+    /// Washout denominator time constant (seconds).
     double T6 = 1.0;
+    /// Stabilizer gain.
     double Ks = 1.0;
+    /// Upper stabilizer output limit.
     double Lsmax = 0.3;
+    /// Lower stabilizer output limit.
     double Lsmin = -0.3;
+    /// Upper deviation threshold for terminal-voltage gating.
     double Vcu = 999.0;
+    /// Lower deviation threshold for terminal-voltage gating.
     double Vcl = -999.0;
+    /// Initial terminal voltage used for gating.
     double initialVoltage = 1.0;
+    /// Initial mechanical power reference.
     double initialPmech = 0.0;
 
+    /// Index of the first filter derivative state.
     index_t f1xState = kNullLocation;
+    /// Index of the first filter output state.
     index_t f1yState = kNullLocation;
+    /// Index of the second filter derivative state.
     index_t f2xState = kNullLocation;
+    /// Index of the second filter output state.
     index_t f2yState = kNullLocation;
+    /// Index of the first lead-lag state.
     index_t ll1State = kNullLocation;
+    /// Index of the second lead-lag state.
     index_t ll2State = kNullLocation;
+    /// Index of the washout state.
     index_t washoutState = kNullLocation;
 
   public:
+    /// Construct a power system stabilizer with the supplied object name.
     explicit StabilizerIEEEST(const std::string& objName = "pssIEEEST_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

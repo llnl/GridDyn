@@ -24,88 +24,123 @@ namespace dll {
 /**container class that do not require an fmi2Component*/
 class FmiBaseFunctions {
   public:
+    /// Query the binary's FMI types-platform identifier.
     std::function<fmi2GetTypesPlatformTYPE> fmi2GetTypesPlatform;
+    /// Query the FMI version implemented by the binary.
     std::function<fmi2GetVersionTYPE> fmi2GetVersion;
+    /// Create an FMU component for the requested FMI interface.
     std::function<fmi2InstantiateTYPE> fmi2Instantiate;
 };
 
 /**container class for functions that are common to all FMU's*/
 class FmiCommonFunctions {
   public:
+    /// Enable or disable debug logging for selected categories.
     std::function<fmi2SetDebugLoggingTYPE> fmi2SetDebugLogging;
 
     /* Creation and destruction of FMU instances and setting debug status */
 
+    /// Release a component created by the instantiate callback.
     std::function<fmi2FreeInstanceTYPE> fmi2FreeInstance;
 
     /* Enter and exit initialization mode, terminate and reset */
+    /// Configure the experiment interval and optional tolerance.
     std::function<fmi2SetupExperimentTYPE> fmi2SetupExperiment;
+    /// Start initialization so the master can set initial conditions.
     std::function<fmi2EnterInitializationModeTYPE> fmi2EnterInitializationMode;
+    /// Complete initialization and enter the interface's next operating mode.
     std::function<fmi2ExitInitializationModeTYPE> fmi2ExitInitializationMode;
-    std::function<fmi2TerminateTYPE> fmi2Terminate;
-    std::function<fmi2ResetTYPE> fmi2Reset;
+    std::function<fmi2TerminateTYPE> fmi2Terminate;  //!< End execution of the component.
+    std::function<fmi2ResetTYPE> fmi2Reset;  //!< Return the component to its instantiated state.
 
     /* Getting and setting variable values */
-    std::function<fmi2GetRealTYPE> fmi2GetReal;
-    std::function<fmi2GetIntegerTYPE> fmi2GetInteger;
-    std::function<fmi2GetBooleanTYPE> fmi2GetBoolean;
-    std::function<fmi2GetStringTYPE> fmi2GetString;
+    std::function<fmi2GetRealTYPE> fmi2GetReal;  //!< Read real values by value reference.
+    std::function<fmi2GetIntegerTYPE> fmi2GetInteger;  //!< Read integer values by value reference.
+    std::function<fmi2GetBooleanTYPE> fmi2GetBoolean;  //!< Read Boolean values by value reference.
+    std::function<fmi2GetStringTYPE> fmi2GetString;  //!< Read string values by value reference.
 
-    std::function<fmi2SetRealTYPE> fmi2SetReal;
-    std::function<fmi2SetIntegerTYPE> fmi2SetInteger;
-    std::function<fmi2SetBooleanTYPE> fmi2SetBoolean;
-    std::function<fmi2SetStringTYPE> fmi2SetString;
+    std::function<fmi2SetRealTYPE> fmi2SetReal;  //!< Write real values by value reference.
+    std::function<fmi2SetIntegerTYPE> fmi2SetInteger;  //!< Write integer values by value reference.
+    std::function<fmi2SetBooleanTYPE> fmi2SetBoolean;  //!< Write Boolean values by value reference.
+    std::function<fmi2SetStringTYPE> fmi2SetString;  //!< Write string values by value reference.
 
     /* Getting and setting the internal FMU state */
+    /// Capture the internal state in an FMU state handle.
     std::function<fmi2GetFMUstateTYPE> fmi2GetFMUstate;
+    /// Restore the component from an FMU state handle.
     std::function<fmi2SetFMUstateTYPE> fmi2SetFMUstate;
+    /// Release a previously captured or deserialized state handle.
     std::function<fmi2FreeFMUstateTYPE> fmi2FreeFMUstate;
+    /// Query the byte count needed to serialize a state handle.
     std::function<fmi2SerializedFMUstateSizeTYPE> fmi2SerializedFMUstateSize;
+    /// Write an FMU state handle to a caller-provided byte buffer.
     std::function<fmi2SerializeFMUstateTYPE> fmi2SerializeFMUstate;
+    /// Reconstruct an FMU state handle from a byte buffer.
     std::function<fmi2DeSerializeFMUstateTYPE> fmi2DeSerializeFMUstate;
 
     /* Getting partial derivatives */
+    /// Evaluate sensitivities of unknown variables along a supplied input direction.
     std::function<fmi2GetDirectionalDerivativeTYPE> fmi2GetDirectionalDerivative;
+    /// Keep the shared library loaded while the table is in use.
     std::shared_ptr<boost::dll::shared_library> lib;
 };
 
 /**container class for functions that are specific to model exchange*/
 class FmiModelExchangeFunctions {
   public:
+    /// Move the model from continuous-time integration to event handling.
     std::function<fmi2EnterEventModeTYPE> fmi2EnterEventMode;
+    /// Perform a discrete-state update and report whether another iteration is needed.
     std::function<fmi2NewDiscreteStatesTYPE> fmi2NewDiscreteStates;
+    /// Resume continuous-time integration after event handling.
     std::function<fmi2EnterContinuousTimeModeTYPE> fmi2EnterContinuousTimeMode;
+    /// Notify the model of an accepted integrator step and check for event requests.
     std::function<fmi2CompletedIntegratorStepTYPE> fmi2CompletedIntegratorStep;
 
     /* Providing independent variables and re-initialization of caching */
+    /// Set the time at which the model equations are evaluated.
     std::function<fmi2SetTimeTYPE> fmi2SetTime;
+    /// Set the continuous state vector at the current evaluation time.
     std::function<fmi2SetContinuousStatesTYPE> fmi2SetContinuousStates;
 
     /* Evaluation of the model equations */
+    /// Evaluate time derivatives at the current time, states, and inputs.
     std::function<fmi2GetDerivativesTYPE> fmi2GetDerivatives;
+    /// Evaluate zero-crossing indicators used by the integrator.
     std::function<fmi2GetEventIndicatorsTYPE> fmi2GetEventIndicators;
+    /// Read the current continuous state vector from the model.
     std::function<fmi2GetContinuousStatesTYPE> fmi2GetContinuousStates;
+    /// Read the nominal scales for the continuous states.
     std::function<fmi2GetNominalsOfContinuousStatesTYPE> fmi2GetNominalsOfContinuousStates;
 
+    /// Keep the shared library loaded while the table is in use.
     std::shared_ptr<boost::dll::shared_library> lib;
 };
 
 /**container class for functions that are specific to coSimuluation*/
 class FmiCoSimFunctions {
   public:
+    /// Supply derivatives for interpolation of the real input signals.
     std::function<fmi2SetRealInputDerivativesTYPE> fmi2SetRealInputDerivatives;
+    /// Read derivatives of real output signals at the communication point.
     std::function<fmi2GetRealOutputDerivativesTYPE> fmi2GetRealOutputDerivatives;
 
-    std::function<fmi2DoStepTYPE> fmi2DoStep;
+    std::function<fmi2DoStepTYPE> fmi2DoStep;  //!< Advance the FMU over one communication interval.
+    /// Cancel an asynchronous communication step that is still pending.
     std::function<fmi2CancelStepTYPE> fmi2CancelStep;
 
     /* Inquire slave status */
+    /// Query a status whose value is an FMI status code.
     std::function<fmi2GetStatusTYPE> fmi2GetStatus;
+    /// Query a real-valued status such as the last successful time.
     std::function<fmi2GetRealStatusTYPE> fmi2GetRealStatus;
+    /// Query an integer-valued status.
     std::function<fmi2GetIntegerStatusTYPE> fmi2GetIntegerStatus;
+    /// Query a Boolean status such as termination.
     std::function<fmi2GetBooleanStatusTYPE> fmi2GetBooleanStatus;
-    std::function<fmi2GetStringStatusTYPE> fmi2GetStringStatus;
+    std::function<fmi2GetStringStatusTYPE> fmi2GetStringStatus;  //!< Query a string-valued status.
 
+    /// Keep the shared library loaded while the table is in use.
     std::shared_ptr<boost::dll::shared_library> lib;
 };
 
@@ -143,17 +178,36 @@ class FmiLibrary {
     @param[in] extractPath the path to extract the fmu to
     */
     void loadFmu(const std::string& fmupath, const std::string& extractPath);
+    /// Return the shared metadata parsed from the model description.
     std::shared_ptr<FmiInfo> getInfo() const { return information; }
+    /// Clear the loaded-interface flags and release this loader's direct library handle.
     void close();
+    /// Return the model name stored by the loader.
     const std::string& getName() const { return modelName; }
+    /// Return the number of created instances or metadata entries for the requested category.
+    /// @param countType Use @c meobjects, @c cosimobjects, or a category accepted by
+    /// FmiInfo::getCounts.
+    /// @return The count, or -1 when the category is unknown.
     int getCounts(const std::string& countType) const;
+    /// Load the binary and resolve its FMI entry points if no interface is already loaded.
+    /// @param type Interface to request. The default lets the loader choose from the supported
+    /// interfaces.
     void loadSharedLibrary(FmuType type = FmuType::UNKNOWN);
 
+    /// Check whether the model description advertises the requested capability.
     bool checkFlag(FmuCapabilityFlags flag) const;
 
+    /// Create a named Model Exchange instance, loading the binary if needed.
+    /// @param name Instance name passed to the FMU.
+    /// @return The instance, or an empty pointer if the Model Exchange library is unavailable.
     std::unique_ptr<Fmi2ModelExchangeObject> createModelExchangeInstance(const std::string& name);
+    /// Create a named Co-Simulation instance, loading the binary if needed.
+    /// @param name Instance name passed to the FMU.
+    /// @return The instance, or an empty pointer if the Co-Simulation library is unavailable.
     std::unique_ptr<Fmi2CoSimObject> createCoSimulationInstance(const std::string& name);
+    /// Return the binary's FMI types-platform identifier, or an empty string before loading.
     std::string getTypes() const;
+    /// Return the FMI version reported by the binary, or an empty string before loading.
     std::string getVersion() const;
 
   private:  // private functions

@@ -25,6 +25,7 @@ namespace {
 }  // namespace
 static constexpr char busComponentName[] = "bus";
 // "aP" is the XML element passed from the reader
+/// Locate or build a bus from the input element and load its parameters and attachments.
 GridBus* readBusElement(std::shared_ptr<ReaderElement>& element,
                         ReaderInfo& ReaderInformation,
                         CoreObject* searchObject)

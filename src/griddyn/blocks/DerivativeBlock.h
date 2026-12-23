@@ -25,10 +25,11 @@ class DerivativeBlock: public GridBlock {
     model_parameter mT1 = 0.1;  //!< delay time constant for the derivative filtering operation
   public:
     const ModelDescription& getModelDescription() const override;
-    //!< default constructor
+    /// Construct a derivative block with the supplied object name.
     explicit DerivativeBlock(const std::string& objName = "derivBlock_#");
     /** alternate constructor to add in the time constant
 @param[in] timeConstant  the time constant
+@param[in] objName Name of the new object.
 */
     DerivativeBlock(double timeConstant, const std::string& objName = "derivBlock_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

@@ -12,24 +12,30 @@
 #include <vector>
 
 namespace griddyn {
-inline constexpr int pssOmegaInLocation = 0;
-inline constexpr int pssVoltageInLocation = 1;
-inline constexpr int pssPmechInLocation = 2;
-inline constexpr int pssElectricalPowerInLocation = 3;
-inline constexpr count_t pssInputCount = 4;
+inline constexpr int pssOmegaInLocation =
+    0;  //!< Input slot for relative machine speed or frequency.
+inline constexpr int pssVoltageInLocation = 1;  //!< Input slot for terminal voltage magnitude.
+inline constexpr int pssPmechInLocation = 2;  //!< Input slot for generator mechanical power.
+inline constexpr int pssElectricalPowerInLocation =
+    3;  //!< Input slot for generator electrical power.
+inline constexpr count_t pssInputCount = 4;  //!< Number of standard stabilizer inputs.
 
+/** @brief Base interface for power system stabilizers attached to a generator.
+ * @ingroup gd_dynamics
+ */
 class Stabilizer: public GridSubModel {
   public:
   protected:
-    double mp_Tw;
-    double mp_Teps;
-    double mp_Kw;
-    double mp_Kp;
-    double mp_Kv;
-    double mp_Smax;
-    double mp_Smin;
+    double mp_Tw;  //!< Washout time constant.
+    double mp_Teps;  //!< Stabilizer time constant for the epsilon path.
+    double mp_Kw;  //!< Gain from speed deviation.
+    double mp_Kp;  //!< Gain from mechanical power.
+    double mp_Kv;  //!< Gain from terminal voltage.
+    double mp_Smax;  //!< Upper limit on the stabilizer output.
+    double mp_Smin;  //!< Lower limit on the stabilizer output.
 
   public:
+    /// Construct a stabilizer with the given object name.
     explicit Stabilizer(const std::string& objName = "pss_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

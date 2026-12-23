@@ -75,12 +75,12 @@ CoreObject* GridLoad::clone(CoreObject* obj) const
     return nobj;
 }
 
-void GridLoad::setLoad(double level, unit unitType)
+void GridLoad::setLoad(double level, units::unit unitType)
 {
     setP(convert(level, unitType, puMW, systemBasePower));
 }
 
-void GridLoad::setLoad(double plevel, double qlevel, unit unitType)
+void GridLoad::setLoad(double plevel, double qlevel, units::unit unitType)
 {
     setP(convert(plevel, unitType, puMW, systemBasePower));
     setQ(convert(qlevel, unitType, puMW, systemBasePower));
@@ -137,7 +137,7 @@ double GridLoad::get(std::string_view param, unit unitType) const
     return val;
 }
 
-void GridLoad::set(std::string_view param, double val, unit unitType)
+void GridLoad::set(std::string_view param, double val, units::unit unitType)
 {
     if (param.empty()) {
         return;

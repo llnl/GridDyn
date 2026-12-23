@@ -30,6 +30,7 @@
 namespace griddyn {
 class NullObject;
 class ModelDescription;
+/// Select parameter categories and the scope of a parameter-name query.
 enum class ParamStringType {
     ALL,
     all = ALL,  // NOLINT(readability-identifier-naming)
@@ -47,16 +48,17 @@ enum class ParamStringType {
     flags = FLAGS,  // NOLINT(readability-identifier-naming)
 };
 
+/// Opaque type reserved for object-position information.
 typedef void gridPositionInfo;
 
 class HelperObject;
 
-/** @brief      base class for a building simulation objects
- Base class for all main simulation objects class includes common properties for all objects such as
-name, updates and some common functionality that unifies all objects that are part of the simulation
-including object ownership, updates, set and get functions, search features, alert and logging
-functions
-**/
+/** @brief Base class for simulation objects.
+ *
+ * Provides common object names, ownership, updates, parameter access, lookup, alerts, and
+ * logging.
+ * @ingroup gd_network
+ */
 class CoreObject {
   private:
     // this is used much more frequently than any other so it gets its own boolean at the beginning

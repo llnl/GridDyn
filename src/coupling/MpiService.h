@@ -20,6 +20,7 @@ class MpiService {
     /** helper class for ordering MPI calls*/
     class TokenHolder {
       public:
+        /// Construct a token holding the supplied MPI mutex lock.
         explicit TokenHolder(std::unique_lock<std::mutex> lock, bool lockable = true):
             m_lock(std::move(lock)), needsLocking(lockable)
         {
@@ -49,6 +50,7 @@ class MpiService {
     };
 
   public:
+    /// Owning handle for a service lock token.
     using Token = std::unique_ptr<TokenHolder>;
     /**
      * Create a new instance of the MpiService.  This should be
@@ -67,8 +69,11 @@ class MpiService {
      */
     static MpiService* instance(int threadingLevel = 0);
 
+    /// Return the rank of the current MPI process.
     int getRank() const { return commRank; }
+    /// Return the number of processes in the communicator.
     int getCommSize() const { return commSize; }
+    /// Return the MPI threading support level.
     int getThreadingLevel() const { return mpiThreadingLevel; }
 
     /** get a token for executing MPI calls

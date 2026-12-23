@@ -34,6 +34,7 @@ namespace griddyn::exciters {
 class ExciterEXAC4 final: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking the AC4 output limits.
     enum EXAC4Flags {
         INPUT_LIMITED = OBJECT_FLAG5,
         INPUT_LIMIT_HIGH = OBJECT_FLAG6,
@@ -51,6 +52,7 @@ class ExciterEXAC4 final: public Exciter {
     double vref0 = 1.0;
 
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXAC4(const std::string& objName = "exciterEXAC4_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

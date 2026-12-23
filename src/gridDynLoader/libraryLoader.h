@@ -7,5 +7,6 @@
 #pragma once
 
 namespace griddyn {
+/// Load the available GridDyn libraries.
 void loadLibraries();
 }  // namespace griddyn

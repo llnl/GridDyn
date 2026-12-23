@@ -10,12 +10,14 @@
 #include <string>
 
 namespace griddyn::fmi {
+/// CYME distribution load implemented through a three-phase model-exchange FMU.
 class CymeDistLoadME: public FmiMELoad3phase {
     static std::atomic<int> indexCounter;
     std::string configFile;
     index_t configIndex = 0;
 
   public:
+    /// Construct a named CYME distribution load.
     CymeDistLoadME(const std::string& objName = "cymedist_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 

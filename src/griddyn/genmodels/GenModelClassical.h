@@ -130,6 +130,7 @@ class GenModelClassical: public GenModel {
                                   const SolverMode& sMode) override;
 
   protected:
+    /// Compute the initial rotor angle and stator current from the operating point.
     void computeInitialAngleAndCurrent(const IOdata& inputs,
                                        const IOdata& desiredOutput,
                                        double R1,

@@ -47,40 +47,63 @@ namespace griddyn::exciters {
 class ExciterEXAC1: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking the regulator anti-windup limiter.
     enum EXACFlags {
         REGULATOR_LIMITED = OBJECT_FLAG5,
         REGULATOR_LIMIT_HIGH = OBJECT_FLAG6,
     };
 
   protected:
+    /// Translate a state index in the full model to its active local index.
     index_t localStateIndex(index_t fullIndex) const;
+    /// Voltage measurement time constant (seconds).
     model_parameter Tr = 0.01;
+    /// Lead-lag denominator time constant (seconds).
     model_parameter Tb = 1.0;
+    /// Lead-lag numerator time constant (seconds).
     model_parameter Tc = 1.0;
+    /// Exciter time constant (seconds).
     model_parameter Te = 0.8;
+    /// Stabilizing feedback gain.
     model_parameter Kf = 0.1;
+    /// Feedback time constant (seconds).
     model_parameter Tf = 1.0;
+    /// Rectifier commuting reactance coefficient.
     model_parameter Kc = 0.1;
+    /// Exciter demagnetizing coefficient.
     model_parameter Kd = 0.0;
+    /// Exciter field feedback gain.
     model_parameter Ke = 1.0;
+    /// Exciter voltage at the first saturation point.
     model_parameter E1 = 0.0;
+    /// Saturation coefficient at the first voltage point.
     model_parameter Se1 = 0.0;
+    /// Exciter voltage at the second saturation point.
     model_parameter E2 = 1.0;
+    /// Saturation coefficient at the second voltage point.
     model_parameter Se2 = 0.0;
+    /// Exciter saturation curve.
     utilities::Saturation saturation{utilities::Saturation::SaturationType::QUADRATIC};
+    /// Lead-lag filter realization.
     blocks::LeadLagKernel leadLag;
+    /// Whether a regulator limit transition is pending.
     bool rootTransitionPending = false;
+    /// Whether the pending transition activates the limiter.
     bool rootTransitionLimited = false;
+    /// Whether the pending transition selects the upper limit.
     bool rootTransitionHigh = false;
     // IDA can return an algebraic limiter root using its pre-return input
     // interpolation, while the state copied back to the model is already on
     // the constrained side.  If that root does not change the limiter branch,
     // hold the root function positive until the solver has advanced beyond the
     // event time so the same root is not reported repeatedly.
+    /// Whether rearming the regulator root has been deferred.
     bool rootRearmPending = false;
+    /// Solver time of the deferred root rearm.
     CoreTime rootRearmTime = 0.0;
 
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXAC1(const std::string& objName = "exciterEXAC1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     bool providesLimiterFeedback(ExciterFeedbackSignal signal) const override;
@@ -125,35 +148,56 @@ class ExciterEXAC1: public Exciter {
                          CheckLevel level) override;
 
   protected:
+    /// Evaluate the regulator target at the current state and inputs.
     virtual double regulatorTarget(const IOdata& inputs, const double state[]) const;
+    /// Return the active upper regulator limit.
     virtual double regulatorUpperLimit() const;
+    /// Return the active lower regulator limit.
     virtual double regulatorLowerLimit() const;
+    /// Adjust the upper regulator limit for the initial operating point.
     virtual bool adjustRegulatorInitialUpperLimit(double initialValue);
+    /// Determine the regulator state at initialization from the field feedback.
     virtual double initialRegulatorState(double vfe) const;
+    /// Determine the initial reference offset from the field feedback.
     virtual double referenceOffset(double vfe) const;
+    /// Compute the regulator target sensitivities to regulator state, exciter voltage, and field
+    /// current.
     virtual void regulatorTargetDerivatives(const IOdata& inputs,
                                             const double state[],
                                             double& regulatorDerivative,
                                             double& exciterDerivative,
                                             double& fieldCurrentDerivative) const;
+    /// Evaluate the external reference signal.
     double referenceInput(const IOdata& inputs) const;
+    /// Check whether the model includes an active lead-lag state.
     bool hasLeadLag() const;
+    /// Check whether the regulator has a differential state.
     bool hasDynamicRegulator() const;
+    /// Evaluate the exciter field feedback voltage.
     double vfe(const IOdata& inputs, const double state[]) const;
+    /// Evaluate the rectifier regulation factor.
     double rectifierFactor(const IOdata& inputs, double exciterVoltage) const;
+    /// Evaluate the generator field voltage.
     double fieldVoltage(const IOdata& inputs, const double state[]) const;
+    /// Evaluate the drive signal supplied to the regulator.
     double regulatorDrive(const IOdata& inputs, const double state[]) const;
+    /// Populate the augmented state vector with the specified regulator value.
     void stateWithRegulator(const double state[],
                             double regulatorValue,
                             double augmentedState[]) const;
+    /// Solve for the algebraic regulator target.
     double staticRegulatorTarget(const IOdata& inputs, const double state[]) const;
+    /// Evaluate the regulator target using the specified regulator value.
     double regulatorTargetValue(const IOdata& inputs,
                                 const double state[],
                                 double regulatorValue) const;
+    /// Determine the active regulator limit.
     int regulatorLimitStatus(const double state[], double regulatorValue) const;
+    /// Check whether the anti-windup limiter blocks the regulator derivative.
     bool regulatorDerivativeBlocked(const double state[],
                                     double regulatorValue,
                                     double regulatorDerivative) const;
+    /// Update the regulator limit flags and report whether they changed.
     bool updateLimitFlags(const IOdata& inputs, double state[], double regulatorValue);
 };
 }  // namespace griddyn::exciters

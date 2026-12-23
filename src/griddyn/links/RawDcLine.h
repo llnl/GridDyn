@@ -44,15 +44,18 @@ class RawDcLine final: public Link {
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a DC transmission line for the RAW reader's power-flow representation.
     explicit RawDcLine(const std::string& objName = "rawdcline_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 
     /** Set bounds on reactive power drawn from an AC terminal in system per unit. */
     void setReactiveLimits(index_t terminal, double minimum, double maximum);
+    /// Return the minimum and maximum reactive power limits at the requested terminal.
     std::pair<double, double> getReactiveLimits(index_t terminal) const;
 
     /** Retain the MATPOWER active power bounds in MW for case export. */
     void setActiveLimits(double minimum, double maximum);
+    /// Return the active power bounds for the DC line.
     std::pair<double, double> getActiveLimits() const { return activeLimits; }
 
     using Link::set;

@@ -988,6 +988,68 @@ TEST(OptimizationDcFormulationTests, AuxImportsCubicAndMarginalBidCosts)
 #endif
 }
 
+TEST(OptimizationDcFormulationTests, ExportCostsAndCapabilityCurveWithoutSolving)
+{
+    auto original = std::make_unique<griddyn::GridDynOptimization>();
+    const auto source =
+        std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "input_tests" / "aux_opf_costs.aux";
+    griddyn::loadFile(original.get(), source.string());
+    auto* firstBus = dynamic_cast<griddyn::GridBus*>(original->findByUserID("bus", 1));
+    auto* secondBus = dynamic_cast<griddyn::GridBus*>(original->findByUserID("bus", 2));
+    ASSERT_NE(firstBus, nullptr);
+    ASSERT_NE(secondBus, nullptr);
+    auto* firstGenerator = firstBus->getGen(0);
+    auto* secondGenerator = secondBus->getGen(0);
+    ASSERT_NE(firstGenerator, nullptr);
+    ASSERT_NE(secondGenerator, nullptr);
+    firstGenerator->setCapabilityCurve({0.0, 0.5, 1.0}, {-0.4, -0.3, -0.2}, {0.5, 0.4, 0.3});
+    const griddyn::MatPowerCostCurve reactiveCost{.model = 2,
+                                                  .startupCost = 1.0,
+                                                  .shutdownCost = 2.0,
+                                                  .coefficients = {0.2, 0.4}};
+    original->setGeneratorCostCurve(firstGenerator, reactiveCost, true);
+
+    const auto output =
+        std::filesystem::temp_directory_path() / "griddyn_cost_capability_roundtrip.py";
+    griddyn::stringVec warnings;
+    ASSERT_TRUE(griddyn::savePyPowerCase(original.get(), output.string(), &warnings));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("interior capability-curve points") != std::string::npos;
+    }));
+    EXPECT_TRUE(std::ranges::any_of(warnings, [](const auto& warning) {
+        return warning.find("no valid reactive cost curve") != std::string::npos;
+    }));
+    auto imported = std::make_unique<griddyn::GridDynOptimization>();
+    griddyn::loadFile(imported.get(), output.string());
+    std::filesystem::remove(output);
+    auto* importedFirst = dynamic_cast<griddyn::GridBus*>(imported->findByUserID("bus", 1));
+    auto* importedSecond = dynamic_cast<griddyn::GridBus*>(imported->findByUserID("bus", 2));
+    ASSERT_NE(importedFirst, nullptr);
+    ASSERT_NE(importedSecond, nullptr);
+    for (const auto* bus : {importedFirst, importedSecond}) {
+        auto* originalBus = (bus == importedFirst) ? firstBus : secondBus;
+        const auto* expected = original->matPowerCostCurve(originalBus->getGen(0));
+        const auto* actual = imported->matPowerCostCurve(bus->getGen(0));
+        ASSERT_NE(expected, nullptr);
+        ASSERT_NE(actual, nullptr);
+        EXPECT_EQ(actual->model, expected->model);
+        EXPECT_EQ(actual->coefficients, expected->coefficients);
+    }
+    const auto* importedReactive = imported->matPowerCostCurve(importedFirst->getGen(0), true);
+    ASSERT_NE(importedReactive, nullptr);
+    EXPECT_EQ(importedReactive->coefficients, reactiveCost.coefficients);
+    EXPECT_DOUBLE_EQ(importedReactive->startupCost, reactiveCost.startupCost);
+    EXPECT_DOUBLE_EQ(importedReactive->shutdownCost, reactiveCost.shutdownCost);
+    const auto* zeroCost = imported->matPowerCostCurve(importedSecond->getGen(0), true);
+    ASSERT_NE(zeroCost, nullptr);
+    EXPECT_EQ(zeroCost->coefficients, (std::vector<double>{0.0}));
+    EXPECT_EQ(importedFirst->getGen(0)->getCapabilityPowerPoints(),
+              (std::vector<double>{0.0, 1.0}));
+    EXPECT_EQ(importedFirst->getGen(0)->getCapabilityQminPoints(),
+              (std::vector<double>{-0.4, -0.2}));
+    EXPECT_EQ(importedFirst->getGen(0)->getCapabilityQmaxPoints(), (std::vector<double>{0.5, 0.3}));
+}
+
 TEST(OptimizationDcFormulationTests, AuxActivsg2000CostWhenCaseIsAvailable)
 {
     const char* caseFile = std::getenv("GRIDDYN_ACTIVSG2000_AUX");

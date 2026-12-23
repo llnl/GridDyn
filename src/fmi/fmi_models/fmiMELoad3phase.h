@@ -14,8 +14,10 @@
 namespace griddyn::fmi {
 class FmiMESubModel;
 
+/// Three-phase load backed by a model-exchange FMU.
 class FmiMELoad3phase: public FmiMEWrapper<loads::ThreePhaseLoad> {
   public:
+    /// Flags controlling the three-phase FMI load interface.
     enum ThreePhaseFmiLoadFlags {
         IGNORE_VOLTAGE_ANGLE = OBJECT_FLAG8,
         COMPLEX_VOLTAGE = OBJECT_FLAG9,
@@ -24,6 +26,7 @@ class FmiMELoad3phase: public FmiMEWrapper<loads::ThreePhaseLoad> {
     };
 
   public:
+    /// Construct a named three-phase FMI model-exchange load.
     FmiMELoad3phase(const std::string& objName = "fmi3phase_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 

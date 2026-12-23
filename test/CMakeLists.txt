@@ -27,6 +27,7 @@ set(library_gtest_sources
     libraryTests/testModelParameters.cpp
     libraryTests/testGridParameter.cpp
     libraryTests/testMatrixData.cpp
+    libraryTests/testUtilityFunctions.cpp
     libraryTests/testZipUtilities.cpp
     libraryTests/testOperatingBounds.cpp
     libraryTests/testSaturation.cpp
@@ -273,23 +274,43 @@ set(continuous_test_targets
 if(GRIDDYN_ENABLE_OPTIMIZATION_LIBRARY)
     list(APPEND continuous_test_targets OptimizationTests)
 endif()
-string(JOIN ":" generator_quick_filter
-       "GovernorModelTests.*" "ExciterModelTests.*" "StabilizerModelTests.*"
-       "WeccLimiterTests.*" "DistributedModels.*" "ControlSignalRouting.*"
-       "Csvgn1Tests.*" "Pss2bTests.*" "Esac2aTests.*" "StaticWeccExciterTests.*"
+string(
+    JOIN
+    ":"
+    generator_quick_filter
+    "GovernorModelTests.*"
+    "ExciterModelTests.*"
+    "StabilizerModelTests.*"
+    "WeccLimiterTests.*"
+    "DistributedModels.*"
+    "ControlSignalRouting.*"
+    "Csvgn1Tests.*"
+    "Pss2bTests.*"
+    "Esac2aTests.*"
+    "StaticWeccExciterTests.*"
 )
-string(JOIN ":" dynamic_quick_filter
-       "DiagnosticsTests.*" "DiagnosticHelperTests.*" "InvalidValues/NonfiniteDiagnosticsTests.*"
-       "SolverModeTests.*" "DynamicSystemTests.DynTest*"
-       "ControllerInteractionTests.Tgov1RespondsToGeneratorSetpointStep"
-       "ControllerInteractionTests.MissingTargetControllerCannotBeMaskedByAnotherMachine"
+string(
+    JOIN
+    ":"
+    dynamic_quick_filter
+    "DiagnosticsTests.*"
+    "DiagnosticHelperTests.*"
+    "InvalidValues/NonfiniteDiagnosticsTests.*"
+    "SolverModeTests.*"
+    "DynamicSystemTests.DynTest*"
+    "ControllerInteractionTests.Tgov1RespondsToGeneratorSetpointStep"
+    "ControllerInteractionTests.MissingTargetControllerCannotBeMaskedByAnotherMachine"
 )
 foreach(test_target IN LISTS continuous_test_targets)
     set(test_labels "Continuous")
     if(test_target STREQUAL "GeneratorComponentTests")
-        add_gtest(${test_target} "${test_labels};Component;Model;Dynamic" "${generator_quick_filter}")
+        add_gtest(${test_target} "${test_labels};Component;Model;Dynamic"
+                  "${generator_quick_filter}"
+        )
     elseif(test_target STREQUAL "DynamicSystemTests")
-        add_gtest(${test_target} "${test_labels};System;Dynamic;Interaction" "${dynamic_quick_filter}")
+        add_gtest(${test_target} "${test_labels};System;Dynamic;Interaction"
+                  "${dynamic_quick_filter}"
+        )
     else()
         if(test_target STREQUAL "LibraryTests")
             list(APPEND test_labels Library)

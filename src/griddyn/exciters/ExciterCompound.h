@@ -25,17 +25,25 @@ class ExciterCompound: public detail::ExciterBlockDynamics<5> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Select the compound-source coupling configuration.
     enum class Coupling : std::uint8_t { IEEE_X3, ST2, ST2A };
+    /// Construct a named compound exciter with the specified coupling.
     ExciterCompound(const std::string& name, Coupling coupling);
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
     double inputStepLimit(const IOdata& inputs) const override;
+    /// Copy the compound excitation parameters to the target model.
     void copyParametersTo(ExciterCompound& target) const;
 
+    /// Rectifier regulation factor.
     double mKc = 0.0;
+    /// Field ceiling.
     double mEfdmax = 6.0;
+    /// Source ceiling.
     double mVbmax = 4.0;
+    /// Lead-lag denominator (seconds).
     double mTb = 0.0;
+    /// Lead-lag numerator (seconds).
     double mTc = 0.0;
 
   private:

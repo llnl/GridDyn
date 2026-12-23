@@ -13,6 +13,7 @@ namespace griddyn::exciters {
 /** ST6B PID regulator, inner field loop, current limit, and potential-fed output. */
 class ExciterST6B final: public detail::StaticExciterDynamics<5> {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterST6B(const std::string& name = "exciterST6B_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
@@ -34,6 +35,7 @@ class ExciterST6B final: public detail::StaticExciterDynamics<5> {
     double explicitStepLimit() const override;
     double inputStepLimit(const IOdata& inputs) const override;
 
+    /// Determine whether the specified limiter uses a takeover gate.
     bool usesTakeoverGate(ExciterLimiterSignal signal) const override
     {
         return signal == ExciterLimiterSignal::UNDER;

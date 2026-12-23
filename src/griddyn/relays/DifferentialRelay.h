@@ -18,6 +18,7 @@ class DifferentialRelay: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
     using Relay::set;
+    /// Flags controlling differential relay operation.
     enum DifferentialRelayFlags {
         RELATIVE_DIFFERENTIAL_FLAG = OBJECT_FLAG10,
         LINK_MODE = OBJECT_FLAG11,
@@ -31,6 +32,7 @@ class DifferentialRelay: public Relay {
     double mMinLevel =
         0.01;  //!< the minimum absolute level to trigger for relative differential mode
   public:
+    /// Construct a named differential protection relay.
     explicit DifferentialRelay(const std::string& objName = "diffRelay_$");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 

@@ -22,6 +22,7 @@ namespace griddyn {
 using gmlc::utilities::convertToLowerCase;
 using gmlc::utilities::numeric_conversion;
 
+/// Load the element's attributes and parameter fields into the supplied object.
 void loadElementInformation(CoreObject* obj,
                             std::shared_ptr<ReaderElement>& element,
                             const std::string& objectName,
@@ -41,6 +42,7 @@ void loadElementInformation(CoreObject* obj,
 static void checkForEndUnits(GridParameter& param, const std::string& parameterString);
 
 static constexpr char importString[] = "import";
+/// Process model import directives for the specified stage of loading.
 void readImports(std::shared_ptr<ReaderElement>& element,
                  ReaderInfo& readerInformation,
                  CoreObject* parentObject,
@@ -144,6 +146,7 @@ static units::unit readUnits(const std::shared_ptr<ReaderElement>& element,
 
 static constexpr char valueString[] = "value";
 
+/// Construct a GridParameter from the element's name, value, and units.
 GridParameter getElementParam(const std::shared_ptr<ReaderElement>& element)
 {
     GridParameter param;
@@ -151,6 +154,7 @@ GridParameter getElementParam(const std::shared_ptr<ReaderElement>& element)
     return param;
 }
 
+/// Read the element's parameter information into an existing GridParameter.
 void getElementParam(const std::shared_ptr<ReaderElement>& element, GridParameter& param)
 {
     param.paramUnits = units::defunit;
@@ -282,6 +286,7 @@ static bool isXmlNamespaceAttribute(const std::string& fieldName)
     return (fieldName == "xmlns") || ((fieldName.size() > 6) && fieldName.starts_with("xmlns:"));
 }
 
+/// Apply recognized element attributes to the model object.
 void objSetAttributes(CoreObject* obj,
                       std::shared_ptr<ReaderElement>& element,
                       const std::string& component,
@@ -357,6 +362,7 @@ void objSetAttributes(CoreObject* obj,
     }
 }
 
+/// Process child parameter elements while respecting the ignore list.
 void paramLoopElement(CoreObject* obj,
                       std::shared_ptr<ReaderElement>& element,
                       const std::string& component,
@@ -430,6 +436,7 @@ void paramLoopElement(CoreObject* obj,
     element->moveToParent();
 }
 
+/// Read configuration fields from the simulation element.
 void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*ReaderInfoRef*/)
 {
     if (sim->hasElement("configuration")) {
@@ -478,6 +485,7 @@ void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*
     }
 }
 
+/// Apply reader attributes to a helper object using the matching and ignore settings.
 void setAttributes(HelperObject* obj,
                    std::shared_ptr<ReaderElement>& element,
                    const std::string& component,
@@ -542,6 +550,7 @@ void setAttributes(HelperObject* obj,
     }
 }
 
+/// Apply parameter child elements to a helper object.
 void setParams(HelperObject* obj,
                std::shared_ptr<ReaderElement>& element,
                const std::string& component,

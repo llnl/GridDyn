@@ -57,7 +57,9 @@ using units::MVAR;
 using units::MW;
 using units::rad;
 
+/// Tap or phase-shift breakpoints and corresponding impedance correction factors.
 using ImpedanceCorrectionTable = std::vector<std::pair<double, double>>;
+/// Impedance correction tables indexed by their RAW table number.
 using ImpedanceCorrectionTables = std::unordered_map<int, ImpedanceCorrectionTable>;
 
 namespace {

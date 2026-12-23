@@ -37,6 +37,7 @@ namespace {
 
 static constexpr char collectorNameString[] = "collector";
 
+/// Build a collector from an element and resolve its recorded fields relative to the target.
 int loadCollectorElement(std::shared_ptr<ReaderElement>& element,
                          CoreObject* obj,
                          ReaderInfo& readerInformation)

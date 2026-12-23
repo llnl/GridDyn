@@ -10,6 +10,7 @@
 #include "utilities/Saturation.h"
 #include <string>
 namespace griddyn::genmodels {
+/// Fourth-order synchronous generator model.
 class GenModel4: public GenModel3 {
   protected:
     double Xqp = 0.35;  //!< [pu] q-axis transient reactance
@@ -18,6 +19,7 @@ class GenModel4: public GenModel3 {
     double S12 = 1.0;  //!< the saturation S(1.2)
     utilities::Saturation sat;  //!< saturation function object
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModel4(const std::string& objName = "genModel4_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

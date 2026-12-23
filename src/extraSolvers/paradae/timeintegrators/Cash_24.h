@@ -25,8 +25,10 @@
   \f]
  */
 namespace griddyn::paradae {
+/// Cash embedded singly diagonally implicit Runge-Kutta method of orders two and four.
 class Cash_24: public RungeKutta_SDIRK {
   public:
+    /// Construct the integrator for the supplied equation, with optional variable time stepping.
     Cash_24(Equation* eq, bool variable_step = false);
     virtual std::string GetName() { return "RK_ImpCa_24"; };
 };

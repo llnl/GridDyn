@@ -13,10 +13,9 @@
 namespace griddyn {
 class GridBus;
 
-/** @brief base class for objects that can attach to a bus like GridLoad and Generator
- *  GridSecondary class defines the interface for secondary objects which are nominally objects that
- *hang directly off a bus
- **/
+/** @brief Base class for components attached to a bus, including loads and generators.
+ * @ingroup gd_network
+ */
 class GridSecondary: public GridComponent {
   protected:
     GridBus* bus = nullptr;  //!< reference to the bus connecting the object;
@@ -96,6 +95,7 @@ class GridSecondary: public GridComponent {
                               const StateData& stateDataValue,
                               const SolverMode& sMode) const override;
 
+    /// Return the bus associated with this secondary component.
     const GridBus* getBus() const { return bus; }
 
     /**

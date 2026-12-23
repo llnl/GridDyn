@@ -60,6 +60,7 @@ class DeadbandBlock: public GridBlock {
     explicit DeadbandBlock(const std::string& objName = "deadband_#");
     /** @brief alternate constructor with a deadband argument
 @param[in] deadbandWidth the size of the deadband
+@param[in] objName Name of the new object.
 */
     DeadbandBlock(double deadbandWidth, const std::string& objName = "deadband_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

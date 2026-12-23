@@ -27,12 +27,14 @@ class MatrixDataBoost: public MatrixData<type> {
      * function to clear the data
      */
     void clear() override { m.clear(); }
+    /// Insert the supplied value at the specified matrix coordinate.
     void assign(index_t X, index_t Y, const type& num) override
     {
         m(X, Y) += num;
         // printf("insert [%d,%d]=%f\n", X, Y, num);
     }
 
+    /// Return the number of stored nonzero entries.
     count_t size() const override { return static_cast<count_t>(m.nnz()); }
     count_t capacity() const override { return m.nnz_capacity(); }
     /**
@@ -54,12 +56,16 @@ class MatrixDataBoost: public MatrixData<type> {
         return {MatrixData<type>::rowLim, MatrixData<type>::colLim, type(0)};
     }
     type at(index_t rowN, index_t colN) const override { return m(rowN, colN); }
+    /// Return an iterator to the first stored entry.
     auto begin() const { return matriIteratorBoost(this, 0); }
+    /// Return an iterator to the position after the last stored entry.
     auto end() const { return matriIteratorBoost(this, size()); }
 
   protected:
+    /// Iterator over entries of the Boost-backed matrix.
     class MatrixIteratorBoost {
       public:
+        /// Construct an iterator at the supplied entry index.
         explicit MatrixIteratorBoost(const MatrixDataBoost<type>* MatrixData, index_t start = 0)
         {
             if (start == 0) {
@@ -82,6 +88,7 @@ class MatrixDataBoost: public MatrixData<type> {
             }
         }
 
+        /// Advance the iterator to the next entry.
         MatrixIteratorBoost& operator++() override
         {
             ++cptr2;
@@ -100,6 +107,7 @@ class MatrixDataBoost: public MatrixData<type> {
             }
         }
 
+        /// Return the matrix element at the current iterator position.
         virtual MatrixElement<type> operator*() const override
         {
             return {cptr2.index1(), cptr2.index2(), *cptr2};

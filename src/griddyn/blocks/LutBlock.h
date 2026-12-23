@@ -50,6 +50,7 @@ class LutBlock: public GridBlock {
     [[nodiscard]] double inverseValue(double value) const;
 
   public:
+    /// Construct a control block with the supplied object name.
     explicit LutBlock(const std::string& objName = "lutBlock_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     // virtual void dynObjectInitializeA (CoreTime time0, std::uint32_t flags);

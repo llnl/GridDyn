@@ -26,6 +26,7 @@ namespace loads {
     class ApproximatingLoad: public RampLoad {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Construct a load model with the supplied object name.
         ApproximatingLoad(const std::string& objName = "approxLoad_$");
 
         virtual ~ApproximatingLoad();

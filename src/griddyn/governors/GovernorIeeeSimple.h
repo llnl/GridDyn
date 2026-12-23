@@ -14,12 +14,14 @@
 #include <vector>
 
 namespace griddyn::governors {
+/// Simple IEEE turbine governor model.
 class GovernorIeeeSimple: public Governor {
   public:
   protected:
     double Pup = kBigNum;  //!< [pu] upper ramp limit
     double Pdown = kBigNum;  //!< [pu] lower ramp limit
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorIeeeSimple(const std::string& objName = "govIeeeSimple_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual ~GovernorIeeeSimple();

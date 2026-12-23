@@ -32,6 +32,7 @@ namespace solvers {
         Mode algorithm;  //!< the algorithm to use
         count_t iterations = 0;  //!< counter for the number of iterations
       public:
+        /// Construct a basic solver using the selected algebraic iteration algorithm.
         explicit BasicSolver(Mode alg);
         /** @brief default constructor*/
         explicit BasicSolver(const std::string& objName = "basic", Mode alg = Mode::gauss);

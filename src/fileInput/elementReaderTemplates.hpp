@@ -17,8 +17,10 @@
 #include <string>
 
 namespace griddyn {
+/// Empty exclusion set for reader operations without ignored fields.
 const IgnoreListType emptyIgnoreList{};
 
+/// Resolve parent information and attach the component to the selected object.
 template<class COMPONENT>
 void loadParentInfo(std::shared_ptr<ReaderElement>& element,
                     COMPONENT* mobj,
@@ -46,6 +48,7 @@ void loadParentInfo(std::shared_ptr<ReaderElement>& element,
     }
 }
 
+/// Resolve an updated object-search context from the element's configuration.
 template<class COMPONENT>
 CoreObject* updateSearchObject(std::shared_ptr<ReaderElement>& element,
                                ReaderInfo& ri,
@@ -60,10 +63,13 @@ CoreObject* updateSearchObject(std::shared_ptr<ReaderElement>& element,
     return (alternateObject) ? alternateObject : parentObject;
 }
 
+/// Field names used to identify an object by index or number.
 const stringVec NumandIndexNames{"number", "index"};
 
+/// Field names that select or replace the model type during import.
 const stringVec typeandRetype{"type", "retype"};
 
+/// Locate an existing component of the requested type in the current search context.
 template<class COMPONENT>
 COMPONENT* locateObjectFromElement(std::shared_ptr<ReaderElement>& element,
                                    const std::string& component,
@@ -108,6 +114,7 @@ COMPONENT* locateObjectFromElement(std::shared_ptr<ReaderElement>& element,
     return nullptr;
 }
 
+/// Construct or retype an object from the structured model element.
 template<class COMPONENT>
 COMPONENT* buildObject(std::shared_ptr<ReaderElement>& element,
                        COMPONENT* mobj,
@@ -224,6 +231,7 @@ COMPONENT* buildObject(std::shared_ptr<ReaderElement>& element,
     return mobj;
 }
 
+/// Establish reader context and locate or construct the requested object.
 template<class COMPONENT>
 COMPONENT* elementReaderSetup(std::shared_ptr<ReaderElement>& element,
                               COMPONENT* mobj,
@@ -247,6 +255,7 @@ COMPONENT* elementReaderSetup(std::shared_ptr<ReaderElement>& element,
     return mobj;
 }
 
+/// Read one component element using the common object setup and parameter handling.
 template<class COMPONENT>
 COMPONENT* elementReader(std::shared_ptr<ReaderElement>& element,
                          COMPONENT* mobj,

@@ -20,9 +20,13 @@ class CoreObjectProperty {
     utilities::dataDictionary<id_type_t, PropertyType> dictionary;
 
   public:
+    /// Create a property collection with the supplied name.
     CoreObjectProperty(const std::string& name): mName(name) {}
+    /// Store this object's property value, keyed by its object ID.
     void set(CoreObject* obj, PropertyType data) { dictionary.update(obj->getID(), data); }
+    /// Look up the property value by object ID.
     PropertyType query(CoreObject* obj) { return dictionary.query(obj->getID()); }
+    /// Remove the stored property entry for this object.
     void clearProperty(CoreObject* obj) { dictionary.erase(obj->getID()); }
 };
 

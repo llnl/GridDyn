@@ -11,6 +11,7 @@
 #include "Vector.h"
 
 namespace griddyn::paradae {
+/// Inverse Vandermonde matrix used to interpolate integration history.
 class IVander: public DenseMatrix {
     void Build2();
     void Build3();
@@ -20,7 +21,9 @@ class IVander: public DenseMatrix {
     void Derivate(DenseMatrix& M) const;
 
   public:
+    /// Construct the interpolation matrix for order n.
     IVander(int n);
+    /// Interpolate state history and derivatives to a different time step.
     void Interp(const SMultiVector& xn,
                 const Vector& dx,
                 SMultiVector& new_xn,

@@ -52,6 +52,7 @@ namespace griddyn::exciters {
 class ExciterIEEEX1 final: public ExciterDC2A {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterIEEEX1(const std::string& objName = "exciterIEEEX1_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 

@@ -25,11 +25,17 @@ class MotorLoad5: public MotorLoad3 {
     double x2 = 0.04;  //!< 3 impedance loop reactance
     double T0pp = 0.0;  //!< subtransient time constant
     double xpp = 0.0;  //!< subtransient reactance
+    /// Whether the machine uses directly supplied equivalent parameters.
     bool useDirectMachineParameters = false;
+    /// Directly supplied synchronous reactance.
     double directX0 = 0.0;
+    /// Directly supplied transient reactance.
     double directXp = 0.0;
+    /// Directly supplied subtransient reactance.
     double directXpp = 0.0;
+    /// Directly supplied open-circuit transient time constant.
     double directT0p = 0.0;
+    /// Directly supplied open-circuit subtransient time constant.
     double directT0pp = 0.0;
 
   public:
@@ -92,6 +98,7 @@ class MotorLoad5: public MotorLoad3 {
     virtual void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
     // TODO(phlpt): Change to algebraic update.
+    /// Update the motor currents from the solver inputs and states.
     virtual void
         updateCurrents(const IOdata& inputs, const StateData& sD, const SolverMode& sMode) override;
 
@@ -101,6 +108,7 @@ class MotorLoad5: public MotorLoad3 {
     /** PSS/E CIM saturation multiplier SE(|E''|)/|E''| and its Cartesian
         derivatives.  The legacy five-state motor remains unsaturated. */
     virtual double saturationFactor(double erpp, double empp) const;
+    /// Compute the Cartesian derivatives of the saturation multiplier.
     virtual void saturationFactorDerivatives(double erpp,
                                              double empp,
                                              double& derivativeErpp,

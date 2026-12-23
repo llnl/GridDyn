@@ -17,8 +17,10 @@ struct ControlSignalDerivative;
 /** Four torsional masses coupled to the synchronous generator's existing rotor. */
 class Shaft5 final: public GridSubModel {
   public:
+    /// Standard input positions for the rotor and turbine shaft model.
     enum Input : index_t { ROTOR_ANGLE, ROTOR_SPEED, TURBINE_TORQUE, INPUT_COUNT };
 
+    /// Construct the five-mass shaft model.
     explicit Shaft5(const std::string& name = "shaft5_$");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;
@@ -55,6 +57,7 @@ class Shaft5 final: public GridSubModel {
                      index_t output = 0) const override;
     index_t getOutputLoc(const SolverMode&, index_t = 0) const override { return kNullLocation; }
     const std::vector<stringVec>& outputNames() const override;
+    /// Append rotor torque sensitivities using the current mode and rotor state locations.
     void appendTorqueDerivatives(const SolverMode& mode,
                                  index_t rotorAngleLoc,
                                  index_t rotorSpeedLoc,

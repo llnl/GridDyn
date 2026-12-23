@@ -25,11 +25,12 @@ class PropertyBuffer;
 
 enum class ChangeCode;  // forward declare ChangeCode enumeration
 
-/**
-*@brief relay class:
- relay's are sensors and actuators.  They can read data from griddyn and then take actions on other
-* objects on a regular schedule or on a functional basis.
-**/
+/** @brief Sensor and actuator interface for simulation protection and control.
+ *
+ * Relays read simulation data and execute actions on other objects on a schedule or when
+ * conditions are satisfied.
+ * @ingroup gd_measurement
+ */
 class Relay: public GridPrimary, ObjectOperatorInterface {
   public:
     bool getFlag(std::string_view flag) const override;
@@ -104,6 +105,7 @@ class Relay: public GridPrimary, ObjectOperatorInterface {
     CoreTime m_nextSampleTime = maxTime;  //!< the next time to sample the conditions
 
   public:
+    /// Construct the relay with the supplied model name.
     explicit Relay(const std::string& objName = "relay_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -194,6 +196,8 @@ class Relay: public GridPrimary, ObjectOperatorInterface {
     /**
     @brief get the value associated with a condition from state data
     @param[in] conditionNumber the index of the condition
+    @param[in] stateDataValue Current solver state used by the condition.
+    @param[in] sMode Solver mode used to evaluate the condition.
     @return the value used in determining the status of a condition
     */
     double getConditionValue(index_t conditionNumber,

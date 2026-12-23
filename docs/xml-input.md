@@ -5,7 +5,7 @@ GridDyn objects. It describes the model hierarchy and supports GridDyn-specific
 reader features. The Python package also reads supported MATPOWER cases; see
 [Capabilities and limits](capabilities.md) for that interface. For Python file
 loading, see
-[Load and run a network](python-interface.md#load-and-run-a-network).
+[Load and run a network](https://griddyn.readthedocs.io/en/latest/python-interface.html#load-and-run-a-network).
 
 ## Network structure
 

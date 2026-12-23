@@ -27,8 +27,11 @@ class Communicator:
   public:
     bool autoPingEnabled = true;  //!< control for automatic ping enable
     Communicator();
+    /// Construct a communicator with the supplied name and an assigned identifier.
     explicit Communicator(const std::string& name);
+    /// Construct a communicator with an explicit name and identifier.
     Communicator(const std::string& name, std::uint64_t commId);
+    /// Construct a communicator with the specified identifier.
     explicit Communicator(std::uint64_t commId);
     virtual ~Communicator();
 
@@ -83,6 +86,7 @@ class Communicator:
     void setCommID(std::uint64_t newID);
     /** get the communicator id */
     std::uint64_t getCommID() const { return mId; }
+    /// Callback invoked when a message arrives, receiving the sender ID and shared message.
     using rxMessageCallback_t = std::function<void(std::uint64_t, std::shared_ptr<CommMessage>)>;
     /** specify the callback function to use when receiving a message*/
     void registerReceiveCallback(rxMessageCallback_t newAction) { mRxCallbackMessage = newAction; }

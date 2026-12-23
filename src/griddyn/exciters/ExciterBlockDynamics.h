@@ -41,10 +41,13 @@ ExciterSignal<N> boundedSignal(const ExciterSignal<N>& signal, double lower, dou
 /** Equations and optional anti-windup bounds of a block-diagram exciter. */
 template<std::size_t N>
 struct ExciterBlockEvaluation {
-    ExciterSignal<N> mOutput;
-    std::array<ExciterSignal<N>, N> mRates{};
+    ExciterSignal<N> mOutput;  //!< Exciter output and its sensitivities before solver assembly.
+    std::array<ExciterSignal<N>, N> mRates{};  //!< Unconstrained rates for the differential states.
+    /// Lower state bounds, including sensitivities for signal-driven bounds.
     std::array<ExciterSignal<N>, N> mLower{};
+    /// Upper state bounds, including sensitivities for signal-driven bounds.
     std::array<ExciterSignal<N>, N> mUpper{};
+    /// Whether each state's bounds must be recomputed from the current signals.
     std::array<bool, N> mVariableLimit{};
 
     ExciterBlockEvaluation()
@@ -60,6 +63,7 @@ struct ExciterBlockEvaluation {
 template<index_t N>
 class ExciterBlockDynamics: public Exciter {
   public:
+    /// Create an exciter with one algebraic output, N differential states, and one root per state.
     explicit ExciterBlockDynamics(const std::string& objName): Exciter(objName)
     {
         m_inputSize = exciterInputCount;
@@ -283,14 +287,19 @@ class ExciterBlockDynamics: public Exciter {
     }
 
   protected:
+    /// Local signal value with derivatives with respect to inputs and block states.
     using Signal = ExciterSignal<N>;
+    /// Result of evaluating the block equations and their anti-windup bounds.
     using Evaluation = ExciterBlockEvaluation<N>;
 
+    /// Evaluate the output, unconstrained state rates, and state bounds for the exciter.
     virtual Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const = 0;
+    /// Return the maximum explicit integration step in seconds for the configured model.
     virtual double explicitStepLimit() const = 0;
     /** Allow source-dependent closed-loop gains to constrain explicit integration. */
     virtual double inputStepLimit(const IOdata& /*inputs*/) const { return explicitStepLimit(); }
 
+    /// Reset limiter directions, set the initial limit policy, and record the starting time.
     void initializeBlockDynamics(CoreTime time, std::uint32_t flags)
     {
         setInitialLimitPolicy(flags);
@@ -298,6 +307,8 @@ class ExciterBlockDynamics: public Exciter {
         prevTime = time;
     }
 
+    /// Validate initialized states and block rates, then publish field voltage and voltage
+    /// reference.
     void finishInitialization(const IOdata& inputs, IOdata& fieldSet)
     {
         for (const double state : m_state) {
@@ -321,6 +332,7 @@ class ExciterBlockDynamics: public Exciter {
         fieldSet[exciterVsetInLocation] = Vref;
     }
 
+    /// Export input sensitivities and translate state sensitivities to solver locations.
     ExciterFeedbackData
         exportSignal(const Signal& signal, const StateData& data, const SolverMode& mode) const
     {
@@ -339,6 +351,7 @@ class ExciterBlockDynamics: public Exciter {
         return result;
     }
 
+    /// Require a full input vector and finite terminal-voltage, reference, and limiter signals.
     static void validateInputs(const IOdata& inputs)
     {
         if (inputs.size() < exciterInputCount) {
@@ -357,6 +370,7 @@ class ExciterBlockDynamics: public Exciter {
         }
     }
 
+    /// Return the smaller of 50 ms and one fifth of the shortest positive time constant.
     static double stepLimit(std::initializer_list<double> constants)
     {
         double limit = 0.05;

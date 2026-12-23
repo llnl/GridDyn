@@ -21,6 +21,7 @@ Butcher tableau:
 */
 class SDIRK_12: public RungeKutta_SDIRK {
   public:
+    /// Construct the integrator for the supplied equation, with optional variable time stepping.
     SDIRK_12(Equation* eq, bool variable_step = false);
     virtual std::string GetName() { return "RK_SDIRK_12"; };
 };

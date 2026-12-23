@@ -17,6 +17,7 @@ Z-constant impedance, I-constant current, P- constant Power
 class ZipLoad: public GridLoad {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags controlling the ZIP voltage conversion behavior.
     enum LoadFlags {
         CONVERT_TO_CONSTANT_IMPEDANCE = OBJECT_FLAG2,
         NO_PQVOLTAGE_LIMIT = OBJECT_FLAG3,
@@ -35,6 +36,7 @@ class ZipLoad: public GridLoad {
     double Vpqmin = 0.7;  //!< low voltage at which the PQ powers convert to an impedance type load
     double Vpqmax =
         1.3;  //!< upper voltage at which the PQ powers convert to an impedance type load
+    /// Time of the last update.
     CoreTime lastTime = negTime;
 
   private:
@@ -43,7 +45,9 @@ class ZipLoad: public GridLoad {
     double trigVVhigh =
         1.0 / (1.3 * 1.3);  //!< constant for conversion of PQ loads to constant impedance loads
   public:
+    /// Construct a load model with the supplied object name.
     explicit ZipLoad(const std::string& objName = "zip_$");
+    /// Construct a named load with the supplied real and reactive power.
     ZipLoad(double realPower, double reactivePower, const std::string& objName = "zip_$");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -96,33 +100,47 @@ class ZipLoad: public GridLoad {
     virtual double getRealPower() const override;
     virtual double getReactivePower() const override;  // for saving the state
 
+    /// Compare the operating flags and ZIP coefficients of two loads.
     friend bool compareLoad(ZipLoad* ld1, ZipLoad* ld2, bool printDiff);
 
   protected:
     // getters for the actual property values
 
+    /// Return the constant-impedance real-power coefficient.
     double getYp() const { return Yp; }
+    /// Return the constant-impedance reactive-power coefficient.
     double getYq() const { return Yq; }
 
+    /// Return the constant-current real-power coefficient.
     double getIp() const { return Ip; }
 
+    /// Return the constant-current reactive-power coefficient.
     double getIq() const { return Iq; }
 
+    /// Return the equivalent load resistance.
     double getr() const;
 
+    /// Return the equivalent load reactance.
     double getx() const;
+    /// Convert an electrical quantity between units using the load bases.
     double convertElectrical(double value, units::unit from, units::unit to) const;
 
+    /// Set the constant-impedance real-power coefficient.
     void setup(double newYp);
 
+    /// Set the constant-impedance reactive-power coefficient.
     void setYq(double newYq);
 
+    /// Set the constant-current real-power coefficient.
     void setIp(double newIp);
 
+    /// Set the constant-current reactive-power coefficient.
     void setIq(double newIq);
 
+    /// Set the equivalent load resistance.
     void setr(double newr);
 
+    /// Set the equivalent load reactance.
     void setx(double newx);
 
     /** compute the voltage adjustment by min and max voltages*/

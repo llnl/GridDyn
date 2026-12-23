@@ -46,8 +46,6 @@ using units::MW;
 using units::puMW;
 using units::rad;
 
-using mArray = std::vector<std::vector<double>>;
-
 namespace {
 
     using AreaMap = std::unordered_map<int, GridArea*>;

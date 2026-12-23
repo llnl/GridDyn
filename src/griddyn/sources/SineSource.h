@@ -19,13 +19,14 @@ class SineSource: public PulseSource {
   protected:
     model_parameter frequency = 0.0;  //!<[Hz] frequency of an oscillation
     model_parameter phase = 0.0;  //!<[rad]  the offset angle
-    CoreTime lastCycle = negTime;  ///!< time of the last cycle completion
+    CoreTime lastCycle = negTime;  //!< Time of the last completed sinusoidal cycle.
     model_parameter Amp = 0.0;  //!< the amplitude of the pulse
     CoreTime sinePeriod = maxTime;  //!< the period of the sinusoid
-    model_parameter dfdt = 0.0;  ///!<[Hz/s] the rate of change of frequency
+    model_parameter dfdt = 0.0;  //!< Rate of change of frequency (Hz/s).
     model_parameter dAdt = 0.0;  //!< [1/s] the rate of change of amplitude
 
   public:
+    /// Construct the named signal source with the supplied initial output.
     SineSource(const std::string& objName = "sineSource_#", double startVal = 0.0);
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;

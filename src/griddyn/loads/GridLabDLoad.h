@@ -25,6 +25,7 @@ namespace loads {
     class GridLabDLoad: public RampLoad {
       public:
         const ModelDescription& getModelDescription() const override;
+        /// Construct a load model with the supplied object name.
         GridLabDLoad(const std::string& objName = "gridlabDLoad_$");
 
         virtual ~GridLabDLoad();
@@ -42,8 +43,9 @@ namespace loads {
         virtual void
             timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
-        virtual void
-            preEx(const IOdata& inputs, const StateData& sD, const SolverMode& sMode) override;
+        virtual void preEx(const IOdata& inputs,
+                           const StateData& stateData,
+                           const SolverMode& sMode) override;
 
         virtual void updateA(CoreTime time) override;
         virtual CoreTime updateB() override;
@@ -62,13 +64,13 @@ namespace loads {
                                  const std::vector<int>& rootMask,
                                  const SolverMode& sMode) override;
         virtual ChangeCode rootCheck(const IOdata& inputs,
-                                     const StateData& sD,
+                                     const StateData& stateData,
                                      const SolverMode& sMode,
                                      CheckLevel level) override;
         /** @brief return a count of the number of MPI objects the load requires*/
         int mpiCount() const;
         virtual void updateLocalCache(const IOdata& inputs,
-                                      const StateData& sD,
+                                      const StateData& stateData,
                                       const SolverMode& sMode) override;
 
       private:
@@ -112,8 +114,12 @@ namespace loads {
         std::vector<std::unique_ptr<GridLoad>>
             dummy_load_forward;  //!< the dummy load for forward projection
 #ifndef HAVE_MPI
-        void runDummyLoad(index_t kk, VoltageMessage* vm, CurrentMessage* cm);
-        void runDummyLoadForward(index_t kk, VoltageMessage* vm, CurrentMessage* cm);
+        void runDummyLoad(index_t loadIndex,
+                          VoltageMessage* voltageMessage,
+                          CurrentMessage* currentMessage);
+        void runDummyLoadForward(index_t loadIndex,
+                                 VoltageMessage* voltageMessage,
+                                 CurrentMessage* currentMessage);
 #endif
     };
 }  // namespace loads

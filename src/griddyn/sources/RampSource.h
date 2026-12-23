@@ -17,6 +17,7 @@ class RampSource: public Source {
     model_parameter mp_dOdt = 0.0;  //!< [1/s] the ramp rate of the output
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the named signal source with the supplied initial output.
     RampSource(const std::string& objName = "rampSource_#", double startVal = 0.0);
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 

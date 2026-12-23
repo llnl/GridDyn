@@ -24,6 +24,7 @@ class MatrixDataScale: public MatrixDataContainer<ValueT> {
     {
     }
 
+    /// Assign the scaled value at the supplied coordinate.
     void assign(index_t row, index_t col, ValueT num) override
     {
         MatrixDataContainer<ValueT>::md->assign(row, col, num * scalingFactor_);

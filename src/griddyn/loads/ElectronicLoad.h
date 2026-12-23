@@ -23,11 +23,14 @@ namespace griddyn::loads {
 class ElectronicLoad: public GridLoad {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a load model with the supplied object name.
     explicit ElectronicLoad(const std::string& objName = "electronicLoad_$");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;
 
+    /// Set the IEEL characteristic parameters.
     void setIEELParameters(const IEELParameters& newParameters);
+    /// Return the IEEL characteristic parameters.
     const IEELParameters& getIEELParameters() const { return parameters; }
 
     void pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

@@ -32,12 +32,11 @@ make the entire C++ implementation a release blocker.
   `build/doxygen_warnings.log`; the HTML output is directed to a build folder.
   The current scan reads `src/` and `docs/`, and excludes test sources and
   presentations. This is broader than a curated public C++ API list.
-- The 2026-11-26 Doxygen 1.18.0 run reduced warning entries from 4,186 to
-  3,896. This pass documented continuation power flow, checkpoint and HDF5
-  capture, model metadata, core exceptions, solver configuration, and
-  simulation internals. It also repaired Markdown parsing and links.
-  Counts depend on the Doxygen version, source revision, and local drafts
-  included in the input tree.
+- The December 2026 cleanup resolved the remaining Doxygen warnings with
+  Doxygen 1.18.0. The documentation target now treats warnings as errors,
+  retains the complete diagnostic log, and has a dedicated documentation-only
+  CI job. The reference includes topic pages for the main C++ interfaces, a
+  navigation tree, and an alphabetical class index.
 - The generated naming inventory and its redirect-only audit page were removed
   from the developer guides. Their historical summary remains in the naming
   migration plan.
@@ -95,9 +94,9 @@ links separately when reviewing documentation changes.
    loading and readers, buses/loads/generators/links, control models, solver
    configuration, and result/recorder access. Cover ownership and lifetime,
    units, side effects, error behavior, and optional-build requirements.
-4. Review each page for useful descriptions and examples instead of treating
-   “zero undocumented declarations” as the quality measure. Maintain a short
-   warning register by category and revisit counts after each focused pass.
+4. Review the primary interface pages for useful descriptions and examples,
+   with particular attention to parameter meanings, return values, enumeration
+   values, lifetime, and error behavior. Preserve the zero-warning build.
 5. Decide where generated C++ HTML should be published after its scope and
    navigation are stable. Evaluate a Breathe/Sphinx bridge against the simpler
    separate Doxygen output; do not add another documentation dependency until
@@ -112,8 +111,8 @@ links separately when reviewing documentation changes.
   intended output or warning behavior, and preserve the warning log, explicit
   exclusions, and HTML-only output.
 - Add the Sphinx warning-as-error build to the documentation review workflow.
-  Consider a Doxygen build check separately once its runtime and warning
-  baseline are stable enough to make CI output actionable.
+  The Doxygen job checks the full HTML reference independently of the native
+  GridDyn build. Keep the CI Doxygen version aligned with the verified baseline.
 - Check screenshots, diagrams, and linked assets for licensing, source, and
   maintenance ownership before restoring old manuals or presentations to the
   primary user navigation.
@@ -126,8 +125,7 @@ For each release documentation update:
   on the documented Python version.
 - The README and PyPI metadata link to live, relevant user pages.
 - Commands and examples match the supported package and source build paths.
-- The Doxygen `doc` target generates HTML, and new warning classes are
-  reviewed from its saved warning file.
+- The Doxygen `doc` target generates HTML with an empty diagnostic log.
 - Documentation describes current limits as clearly as supported features.
 - Changelog entries and model notes agree on accepted parameter lists,
   reference-default provenance, validation scope, and deferred work. Compiler

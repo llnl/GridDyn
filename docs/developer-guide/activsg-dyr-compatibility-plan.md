@@ -496,7 +496,7 @@ accepting their numerical equivalence or using the result as a dynamic baseline.
 ## Implementation order
 
 The cross-case source availability and P1/P2 ranking is maintained in the
-[OpenIPSL dynamic-model assessment](openipsl-compatibility.md#synthetic-case-demand-overlay).
+[OpenIPSL dynamic-model assessment](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/openipsl-compatibility.md#synthetic-case-demand-overlay).
 That overlay distinguishes models that can be ported from an inspected
 OpenIPSL/ANDES/PowerDynamics implementation from source gaps that require
 equations before implementation.

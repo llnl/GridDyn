@@ -10,6 +10,7 @@ namespace griddyn::exciters {
 /** PSLF DC4 rheostat exciter with the published rotor-speed multiplier. */
 class ExciterEXDC4 final: public ExciterIEEET4 {
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterEXDC4(const std::string& name = "exciterEXDC4_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;

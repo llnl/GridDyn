@@ -29,6 +29,7 @@ class GridObjectHolder: public CoreObject {
     count_t objCount = 0;
 
   public:
+    /// Allocate a fixed pool of objects held alive by owning references.
     explicit GridObjectHolder(count_t objs): CoreObject("holder_#"), objArray(objs), objCount(objs)
     {
         for (auto& so : objArray) {  // we want to add an owning reference since these objects are
@@ -45,6 +46,7 @@ class GridObjectHolder: public CoreObject {
             }
         }
     }
+    /// Return the next unused pooled object, or nullptr when the pool is exhausted.
     Ntype* getNext()
     {
         Ntype* obj = nullptr;
@@ -55,7 +57,9 @@ class GridObjectHolder: public CoreObject {
         return obj;
     }
 
+    /// Return the number of unused objects in this pool.
     count_t remaining() const { return objCount - next; }
+    /// Find the root associated with the pool or its most recently assigned objects.
     CoreObject* getRoot() const
     {
         if (getParent()->getID() > 0) {
@@ -84,7 +88,9 @@ class ObjectPrepper {
     bool useBlock;
 
   public:
+    /// Prepare a pool for objects of this type using the example object's root.
     ObjectPrepper(count_t objCount, CoreObject* example) { prepObjects(objCount, example); }
+    /// Ensure the requested number of objects will be available from one or more pools.
     void prepObjects(count_t objCount, CoreObject* example)
     {
         if ((objCount == 0) || (example == nullptr)) {
@@ -123,6 +129,7 @@ class ObjectPrepper {
             root->add(obptr.get());
         }
     }
+    /// Return a prepared or newly allocated object, optionally assigning its name.
     Ntype* getNewObject(std::string_view objName = {})
     {
         Ntype* ret = nullptr;
@@ -170,7 +177,9 @@ class ObjectPrepper {
         }
         return ret;
     }
+    /// Return the available and scheduled object count.
     count_t remaining() { return (obptr) ? (obptr->remaining() + targetprepped) : 0; }
+    /// Return the holder for the active prepared pool, if any.
     CoreObject* getHolder() const { return obptr.get(); }
 };
 
@@ -184,6 +193,7 @@ class TypeFactory: public ObjectFactory {
     std::unique_ptr<ObjectPrepper<Ntype>> preparedObjects;
 
   public:
+    /// Register a factory for one model name within a component category.
     TypeFactory(std::string_view component, std::string_view typeName):
         ObjectFactory(component, typeName)
     {
@@ -191,6 +201,7 @@ class TypeFactory: public ObjectFactory {
         tF->registerFactory(typeName, this);
     }
 
+    /// Register a factory for each supplied type name.
     TypeFactory(std::string_view component, std::span<const std::string_view> typeNames):
         ObjectFactory(component, typeNames)
     {
@@ -200,6 +211,7 @@ class TypeFactory: public ObjectFactory {
         }
     }
 
+    /// Register a factory for a list of equivalent type names.
     TypeFactory(std::string_view component, const stringVec& typeNames):
         ObjectFactory(component, typeNames)
     {
@@ -208,6 +220,7 @@ class TypeFactory: public ObjectFactory {
             tF->registerFactory(tname, this);
         }
     }
+    /// Register type names and select a default type in the component category.
     TypeFactory(std::string_view component,
                 std::span<const std::string_view> typeNames,
                 std::string_view defType): ObjectFactory(component, typeNames)
@@ -218,6 +231,7 @@ class TypeFactory: public ObjectFactory {
         }
         tF->setDefault(defType);
     }
+    /// Register a list of equivalent type names and select the default.
     TypeFactory(std::string_view component, const stringVec& typeNames, std::string_view defType):
         ObjectFactory(component, typeNames)
     {
@@ -232,6 +246,7 @@ class TypeFactory: public ObjectFactory {
 
     CoreObject* makeObject(std::string_view objName) override { return makeTypeObject(objName); }
 
+    /// Create an object of the registered type, using prepared storage when available.
     virtual Ntype* makeTypeObject(std::string_view objName = {})
     {
         if (preparedObjects) {
@@ -256,6 +271,7 @@ class TypeFactory: public ObjectFactory {
         return (preparedObjects) ? preparedObjects->remaining() : 0;
     }
 
+    /// Return the active pool holder, or nullptr without prepared storage.
     virtual CoreObject* getHolder() const
     {
         return (preparedObjects) ? preparedObjects->getHolder() : nullptr;
@@ -274,25 +290,30 @@ class ChildTypeFactory: public TypeFactory<Btype> {
     std::unique_ptr<ObjectPrepper<Ntype>> preparedObjects;
 
   public:
+    /// Register a derived model under one name in the component category.
     ChildTypeFactory(std::string_view component, std::string_view typeName):
         TypeFactory<Btype>(component, typeName)
     {
     }
 
+    /// Register a derived model under a span of equivalent names.
     ChildTypeFactory(std::string_view component, std::span<const std::string_view> typeNames):
         TypeFactory<Btype>(component, typeNames)
     {
     }
 
+    /// Register a derived model under a vector of equivalent names.
     ChildTypeFactory(std::string_view component, const stringVec& typeNames):
         TypeFactory<Btype>(component, typeNames)
     {
     }
+    /// Register the derived model names and select a default type.
     ChildTypeFactory(std::string_view component,
                      std::span<const std::string_view> typeNames,
                      std::string_view defType): TypeFactory<Btype>(component, typeNames, defType)
     {
     }
+    /// Register the derived model names and the supplied default using a string vector.
     ChildTypeFactory(std::string_view component,
                      const stringVec& typeNames,
                      std::string_view defType): TypeFactory<Btype>(component, typeNames, defType)
@@ -302,6 +323,7 @@ class ChildTypeFactory: public TypeFactory<Btype> {
 
     CoreObject* makeObject(std::string_view objName) override { return makeTypeObject(objName); }
 
+    /// Construct the derived object and return it through the base-class interface.
     Btype* makeTypeObject(
         std::string_view objName = {}) override  // done this way to make sure calling
     // makeTypeObject on the parent works in the
@@ -310,6 +332,7 @@ class ChildTypeFactory: public TypeFactory<Btype> {
         return makeDirectObject(objName);
     }
 
+    /// Construct the registered derived object with its concrete pointer type.
     Ntype* makeDirectObject(std::string_view objName = {})  // done this way to make sure calling
     // makeTypeObject on the parent works in the
     // correct polymorphic call
@@ -336,6 +359,7 @@ class ChildTypeFactory: public TypeFactory<Btype> {
         return (preparedObjects) ? preparedObjects->remaining() : 0;
     }
 
+    /// Return the holder for prepared objects of the derived type.
     virtual CoreObject* getHolder() const override
     {
         return (preparedObjects) ? preparedObjects->getHolder() : nullptr;
@@ -343,13 +367,15 @@ class ChildTypeFactory: public TypeFactory<Btype> {
 };
 
 template<class Ntype, class argType>
+/// Factory for a concrete object whose constructor also accepts a configured argument.
 class TypeFactoryArg: public ObjectFactory {
     static_assert(std::is_base_of<CoreObject, Ntype>::value,
                   "factory class must have CoreObject as base");
     static_assert(!std::is_same<argType, std::string>::value, "arg type cannot be a std::string");
 
   public:
-    argType arg;
+    argType arg;  //!< Argument supplied to each constructed object.
+    /// Register one type name and store the constructor argument.
     TypeFactoryArg(std::string_view component, std::string_view typeName, const argType iArg):
         ObjectFactory(component, typeName), arg(iArg)
     {
@@ -357,6 +383,7 @@ class TypeFactoryArg: public ObjectFactory {
         tF->registerFactory(typeName, this);
     }
 
+    /// Register multiple type names and store the constructor argument.
     TypeFactoryArg(std::string_view component,
                    std::span<const std::string_view> typeNames,
                    const argType iArg): ObjectFactory(component, typeNames), arg(iArg)
@@ -367,6 +394,7 @@ class TypeFactoryArg: public ObjectFactory {
         }
     }
 
+    /// Register a list of type names and store the constructor argument.
     TypeFactoryArg(std::string_view component, const stringVec& typeNames, const argType iArg):
         ObjectFactory(component, typeNames), arg(iArg)
     {
@@ -382,6 +410,7 @@ class TypeFactoryArg: public ObjectFactory {
         return static_cast<CoreObject*>(new Ntype(arg, std::string{objName}));
     }
 
+    /// Construct the object with the stored argument and optional name.
     Ntype* makeTypeObject(std::string_view objName = {})
     {
         return (objName.empty()) ? (new Ntype(arg)) : (new Ntype(arg, std::string{objName}));

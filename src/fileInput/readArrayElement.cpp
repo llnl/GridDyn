@@ -28,6 +28,7 @@ namespace {
                            int defValue);
 }  // namespace
 // "aP" is the XML element passed from the reader
+/// Expand an array element into repeated objects using the reader context.
 void readArrayElement(std::shared_ptr<ReaderElement>& element,
                       ReaderInfo& ReaderInformation,
                       CoreObject* parentObject)

@@ -14,51 +14,67 @@
 #include <vector>
 namespace griddyn {
 class Generator;
-/** @brief the exciter class defines the interface for power grid exciters and implements a very
- * simple version of such a device
- */
-
+/// Input slot for terminal voltage.
 inline constexpr int exciterVoltageInLocation = 0;
-inline constexpr int exciterVsetInLocation = 1;
-inline constexpr int exciterPmechInLocation = 2;
-inline constexpr int exciterOmegaInLocation = 3;
+inline constexpr int exciterVsetInLocation = 1;  //!< Input slot for the voltage reference.
+inline constexpr int exciterPmechInLocation = 2;  //!< Input slot for generator mechanical power.
+inline constexpr int exciterOmegaInLocation = 3;  //!< Input slot for rotor speed.
+/// First slot in the contiguous range of synchronous-machine feedback signals.
 inline constexpr int exciterMachineSignalBase = 4;
+/// Input slot for direct-axis stator current.
 inline constexpr int exciterIdInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::ID);
+/// Input slot for quadrature-axis stator current.
 inline constexpr int exciterIqInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::IQ);
+/// Input slot for direct-axis stator voltage.
 inline constexpr int exciterVdInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::VD);
+/// Input slot for quadrature-axis stator voltage.
 inline constexpr int exciterVqInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::VQ);
+/// Input slot for generator electrical power.
 inline constexpr int exciterElectricalPowerInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::ELECTRICAL_POWER);
+/// Input slot for generator electrical torque.
 inline constexpr int exciterElectricalTorqueInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::ELECTRICAL_TORQUE);
+/// Input slot for field current scaled by the direct-axis mutual reactance.
 inline constexpr int exciterXadIfdInLocation =
     exciterMachineSignalBase + static_cast<int>(MachineControllerSignal::XADIFD);
+/// Input slot for the power system stabilizer signal.
 inline constexpr int exciterVssInLocation = exciterMachineSignalBase + machineControllerSignalCount;
+/// Input slot for the underexcitation limiter signal.
 inline constexpr int exciterVuelInLocation = exciterVssInLocation + 1;
+/// Input slot for the overexcitation limiter signal.
 inline constexpr int exciterVoelInLocation = exciterVuelInLocation + 1;
+/// Total number of slots in the standard exciter input vector.
 inline constexpr count_t exciterInputCount = exciterVoelInLocation + 1;
 
+/// External limiter actions that an exciter can accept.
 enum class ExciterLimiterSignal { UNDER, OVER };
+/// Internal exciter signals that can feed a limiter or stabilizer.
 enum class ExciterFeedbackSignal { STABILIZING, FIELD_CURRENT, UEL_FEEDBACK };
 
 /** Internal exciter quantity and derivatives before host signal expansion. */
 struct ExciterFeedbackData {
-    double value = kNullVal;
+    double value = kNullVal;  //!< Feedback signal value, or kNullVal when unavailable.
+    /// Nonzero sensitivities to solver states, indexed by solver location.
     std::vector<MachineSignalDerivative> stateDerivatives;
+    /// Sensitivities in standard exciter input order.
     std::array<double, exciterInputCount> inputDerivatives{};
 };
 
-/** class defining the interface for an exciter as well a trivial implementation of such
+/** @brief Base interface and basic implementation for generator excitation models.
+ * @ingroup gd_dynamics
  */
 class Exciter: public GridSubModel {
   public:
+    /// Flags that track the exciter voltage-limit state.
     enum ExciterFlags {
+        /// The exciter output is constrained by a voltage limit.
         OUTSIDE_VOLTAGE_LIMITS = OBJECT_FLAG3,
-        TRIGGER_HIGH = OBJECT_FLAG4,
+        TRIGGER_HIGH = OBJECT_FLAG4,  //!< The active limit is the upper voltage limit.
     };
 
   protected:
@@ -115,16 +131,17 @@ class Exciter: public GridSubModel {
     virtual const std::vector<stringVec>& outputNames() const override;
     /** Whether this exciter implements the named external limiter action. */
     virtual bool supportsLimiterSignal(ExciterLimiterSignal signal) const;
+    /// Check whether this exciter can supply the requested internal feedback signal.
     virtual bool providesLimiterFeedback(ExciterFeedbackSignal signal) const;
+    /// Evaluate an internal feedback signal and its sensitivities for the current solver mode.
     virtual ExciterFeedbackData getLimiterFeedback(ExciterFeedbackSignal signal,
                                                    const IOdata& inputs,
                                                    const StateData& stateData,
                                                    const SolverMode& mode) const;
 
   protected:
-    // Keep limiter roots outside the solver's near-zero band at an exactly
-    // initialized bound. Individual models may use a larger margin when their
-    // input gain amplifies terminal-voltage noise.
+    /// Keep limiter roots outside the solver's near-zero band at an exactly initialized bound.
+    /// Individual models may use a larger margin if their gains amplify terminal-voltage noise.
     static constexpr double limiterRootTolerance = 2e-6;
     /** Configure the initial exciter-limit policy from simulation flags. */
     void setInitialLimitPolicy(std::uint32_t flags);
@@ -143,6 +160,7 @@ class Exciter: public GridSubModel {
                                  double fractionalHeadroom = 0.0,
                                  double minimumHeadroom = 0.0);
 
+    /// Allocate a limiter root when a configured voltage bound is within the supported range.
     void checkForLimits();
 };
 

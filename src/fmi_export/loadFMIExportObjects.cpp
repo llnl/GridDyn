@@ -40,11 +40,13 @@ namespace {
     }
 }  // namespace
 
+/// Register the FMI export objects with the object factory.
 void loadFmiExportObjects()
 {
     registerFmiExportFactories();
 }
 
+/// Register the reader information for the FMI export objects.
 void loadFmiExportReaderInfoDefinitions(ReaderInfo& readerInformation)
 {
     registerFmiExportFactories();

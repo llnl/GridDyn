@@ -25,6 +25,7 @@ namespace {
     bool checkCondition(string_view cond, ReaderInfo& ReaderInformation, CoreObject* parentObject);
 }  // namespace
 // "aP" is the XML element passed from the reader
+/// Load a condition specification and attach it to the supplied parent object.
 void loadConditionElement(std::shared_ptr<ReaderElement>& element,
                           ReaderInfo& ReaderInformation,
                           CoreObject* parentObject)

@@ -1,0 +1,59 @@
+name: Doxygen
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doxygen-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  doxygen:
+    name: Warning-free API reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Doxygen 1.18.0
+        shell: bash
+        env:
+          DOXYGEN_VERSION: 1.18.0
+          DOXYGEN_SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+        run: |
+          archive="$RUNNER_TEMP/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$archive" \
+            "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/${archive##*/}"
+          printf '%s  %s\n' "$DOXYGEN_SHA256" "$archive" | sha256sum -c
+          mkdir -p "$RUNNER_TEMP/doxygen"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/doxygen" --strip-components=1
+          "$RUNNER_TEMP/doxygen/bin/doxygen" --version
+          echo "$RUNNER_TEMP/doxygen/bin" >> "$GITHUB_PATH"
+
+      - name: Configure documentation only
+        run: cmake -S . -B build-docs -DGRIDDYN_DOCUMENTATION_ONLY=ON
+
+      - name: Build API reference
+        run: |
+          cmake --build build-docs --target doc
+          test -f build-docs/doxygen_warnings.log
+          test ! -s build-docs/doxygen_warnings.log
+
+      - name: Save Doxygen diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: doxygen-warnings
+          path: build-docs/doxygen_warnings.log
+          if-no-files-found: ignore

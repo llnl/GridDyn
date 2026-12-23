@@ -22,12 +22,17 @@ namespace griddyn::governors {
  */
 class GovernorIeeeG2: public Governor {
   protected:
+    /// Water starting time (seconds).
     model_parameter T4 = 1.5;
+    /// Index of the governor lead-lag state.
     index_t leadLagState = kInvalidLocation;
+    /// Index of the simple lag state.
     index_t simpleLagState = kInvalidLocation;
+    /// Index of the waterway state.
     index_t waterState = kInvalidLocation;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorIeeeG2(const std::string& objName = "govIeeeG2_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

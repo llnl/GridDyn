@@ -34,14 +34,17 @@ enum class MachineControllerSignal : index_t {
     COUNT,
 };
 
+/// Size of the standard machine-controller signal frame.
 inline constexpr count_t machineControllerSignalCount =
     static_cast<count_t>(MachineControllerSignal::COUNT);
 
+/// One contribution to a machine signal's derivative with respect to the solver state.
 struct MachineSignalDerivative {
-    index_t location;
-    double value;
+    index_t location;  //!< Solver location of the differentiated variable.
+    double value;  //!< Partial derivative at that solver location.
 };
 
+/// Sparse derivative terms associated with machine-controller signals.
 using MachineSignalDerivativeData =
     std::array<std::vector<MachineSignalDerivative>, machineControllerSignalCount>;
 }  // namespace griddyn

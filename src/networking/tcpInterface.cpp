@@ -14,6 +14,7 @@
 #include <vector>
 
 namespace griddyn {
+/// Register the TCP networking objects.
 void loadTcpLibrary()
 {
     static const bool loaded = []() {

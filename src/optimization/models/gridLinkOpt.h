@@ -18,24 +18,33 @@ class GridBusOpt;
 
 class Link;
 
+/// Optimization wrapper for a transmission link.
 class GridLinkOpt: public GridOptObject {
   public:
     const ModelDescription& getModelDescription() const override;
     using GridOptObject::set;
+    /// Flags controlling the link optimization representation.
     enum BusFlags {
 
     };
 
   protected:
+    /// Optimization object for the first terminal bus.
     GridBusOpt* B1;
+    /// Optimization object for the second terminal bus.
     GridBusOpt* B2;
 
+    /// Underlying transmission link.
     Link* link = nullptr;
+    /// Maximum upward ramp rate.
     double rampUpLimit;
+    /// Maximum downward ramp rate.
     double rampDownLimit;
 
   public:
+    /// Construct an optimization object with the supplied object name.
     GridLinkOpt(const std::string& objName = "");
+    /// Construct the optimization wrapper for the supplied network object and name.
     GridLinkOpt(CoreObject* obj, const std::string& objName = "");
     ~GridLinkOpt();
 
@@ -127,8 +136,11 @@ class GridLinkOpt: public GridOptObject {
     bool hasDcAngleLimit() const;
 
   protected:
+    /// Check whether the link participates in the DC optimization model.
     bool isActiveDcLink() const;
+    /// Return the coefficient relating DC link flow to the bus angle difference.
     double dcFlowCoefficient() const;
+    /// Return the phase shift used by the DC flow model.
     double dcPhaseShift() const;
 };
 

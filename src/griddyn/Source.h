@@ -10,9 +10,9 @@
 #include <string>
 
 namespace griddyn {
-/** Source is a signal generator in GridDyn.
-The component Definition class defines the interface for a Source
-*/
+/** @brief Base interface for signal generators.
+ * @ingroup gd_dynamics
+ */
 class Source: public GridSubModel {
   public:
     std::string getString(std::string_view param) const override;

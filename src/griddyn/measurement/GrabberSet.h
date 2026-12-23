@@ -79,6 +79,7 @@ class GrabberSet: public ObjectOperatorInterface {
      *@param[out] data the vector to store the data in
      */
     virtual void grabData(std::vector<double>& data);
+    /// Retrieve a set of measurements from the current solver state.
     virtual void grabData(const StateData& stateDataValue,
                           const SolverMode& sMode,
                           std::vector<double>& data);
@@ -86,7 +87,9 @@ class GrabberSet: public ObjectOperatorInterface {
      *@param[out] descriptions  the list of descriptions
      **/
     virtual void getDesc(std::vector<std::string>& descriptions) const;
+    /// Read the scalar result associated with the current solver state.
     virtual double grabData(const StateData& stateDataValue, const SolverMode& sMode);
+    /// Assemble the derivatives of the measurement set with respect to solver states.
     virtual void outputPartialDerivatives(const StateData& stateDataValue,
                                           MatrixData<double>& matrixDataValue,
                                           const SolverMode& sMode);

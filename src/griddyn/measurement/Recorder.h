@@ -16,7 +16,9 @@
 #include <vector>
 
 namespace griddyn {
-/** class to store and save data from the grid, based on a Collector */
+/** @brief Collect and save simulation data using the Collector interface.
+ * @ingroup gd_measurement
+ */
 class Recorder: public Collector {
   protected:
     CoreTime mLastSaveTime = negTime;  //!< the last time the recorder saved to file
@@ -32,7 +34,9 @@ class Recorder: public Collector {
         0;  //!< flag indicating the recorder should autosave after the given number of points
     unsigned mHdf5Compression = 0;  //!< lossless HDF5 compression, 0 off or 1-9 deflate
   public:
+    /// Construct a recorder with the supplied start time and sampling interval.
     Recorder(CoreTime time0 = timeZero, CoreTime period = 1.0);
+    /// Construct a named recorder with default sampling settings.
     explicit Recorder(const std::string& name);
     /** destructor will attempt to save the data*/
     ~Recorder();
@@ -61,6 +65,7 @@ class Recorder: public Collector {
     void addSpace(CoreTime span);
 
     void set(std::string_view param, double val) override;
+    /// Set a string-valued recorder configuration property.
     void set(std::string_view param, std::string_view val) override;
 
     virtual void flush() override;

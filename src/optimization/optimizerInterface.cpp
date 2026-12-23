@@ -1488,12 +1488,14 @@ double NativeOptimizer::get(std::string_view param) const
     return OptimizerInterface::get(param);
 }
 
+/// Create an optimizer for the simulation and optimization mode.
 std::shared_ptr<OptimizerInterface> makeOptimizer(GridDynOptimization* gdo,
                                                   const OptimizationMode& oMode)
 {
     return makeOptimizer(gdo, oMode, "basic");
 }
 
+/// Create an optimizer of the requested type for the simulation and mode.
 std::shared_ptr<OptimizerInterface>
     makeOptimizer(GridDynOptimization* gdo, const OptimizationMode& oMode, std::string_view type)
 {
@@ -1505,6 +1507,7 @@ std::shared_ptr<OptimizerInterface>
     return optimizer;
 }
 
+/// Create an optimizer implementation of the requested type.
 std::shared_ptr<OptimizerInterface> makeOptimizer(std::string_view type)
 {
     return CoreClassFactory<OptimizerInterface>::instance()->createObject(type);

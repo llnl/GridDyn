@@ -23,6 +23,7 @@ Butcher tableau:
 */
 class ImpVarUnk_12: public RungeKutta_DIRK {
   public:
+    /// Construct the integrator for the supplied equation, with optional variable time stepping.
     ImpVarUnk_12(Equation* eq, bool variable_step = false);
     virtual std::string GetName() { return "RK_Imp_12"; };
 };

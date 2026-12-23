@@ -11,9 +11,11 @@
 
 namespace griddyn::genmodels {
 
+/// Eighth-order synchronous generator model.
 class GenModel8: public GenModel6 {
   protected:
   public:
+    /// Construct a generator model with the supplied object name.
     explicit GenModel8(const std::string& objName = "genModel8_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

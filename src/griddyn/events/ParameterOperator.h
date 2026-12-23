@@ -27,19 +27,25 @@ class ParameterOperator: public HelperObject, public ObjectOperatorInterface {
     index_t parameterIndex = kNullLocation;  //!< the parameter index to use if so inclined
   public:
     ParameterOperator();
+    /// Bind the operator to a component parameter by name.
     ParameterOperator(GridComponent* target, const std::string& field);
 
+    /// Change the target component and optionally select a new parameter.
     virtual void setTarget(GridComponent* target, const std::string& field = "");
 
     virtual void updateObject(CoreObject* target,
                               ObjectUpdateMode mode = ObjectUpdateMode::DIRECT) override;
+    /// Set the selected object's numeric parameter value.
     virtual void setParameter(double val);
+    /// Read the selected object's numeric parameter value.
     virtual double getParameter() const;
     virtual CoreObject* getObject() const override;
     virtual void getObjects(std::vector<CoreObject*>& objects) const override;
+    /// Check whether the parameter resolves directly to an indexed model field.
     bool isDirect() const { return (parameterIndex != kNullLocation); }
 
   protected:
+    /// Resolve the selected field and update its access metadata.
     void checkField();
 };
 
@@ -54,7 +60,9 @@ class ParameterSet {
 
   public:
     ParameterSet() = default;
+    /// Add a parameter selection described by a target expression relative to the supplied root.
     index_t add(const std::string& paramString, GridComponent* rootObject);
+    /// Return the parameter operator at the supplied index.
     ParameterOperator* operator[](index_t index);
 };
 

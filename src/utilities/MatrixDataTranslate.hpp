@@ -25,10 +25,12 @@ class MatrixDataTranslate: public MatrixDataContainer<ValueT> {
     /** @brief constructor
      */
     MatrixDataTranslate() { Trow.fill(kNullLocation); }
+    /// Construct an index-translating wrapper around the supplied matrix.
     explicit MatrixDataTranslate(MatrixData<ValueT>& input): MatrixDataContainer<ValueT>(input)
     {
         Trow.fill(kNullLocation);
     }
+    /// Check whether the row maps to a valid underlying matrix index.
     inline bool isValidRow(index_t row) const
     {
 #ifdef UNSIGNED_INDEXING
@@ -37,6 +39,7 @@ class MatrixDataTranslate: public MatrixDataContainer<ValueT> {
         return ((row < CT) && (row >= 0) && (Trow[row] < MatrixData<ValueT>::rowLimit()));
 #endif
     }
+    /// Assign a value using the translated matrix indices.
     void assign(index_t row, index_t col, ValueT num) override
     {
         // for this to work the assignment must be from a small number to some other index

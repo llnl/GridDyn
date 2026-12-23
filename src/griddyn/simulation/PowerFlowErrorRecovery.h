@@ -57,13 +57,20 @@ class powerFlowErrorRecovery {
     GridDynSimulation* sim;  //!< the gridDynsimulation to work from
     std::shared_ptr<SolverInterface> solver;  //!< the SolverInterface to use
 
+    /// Apply pending power-flow control adjustments and reinitialize the solver if needed.
     bool powerFlowFix1();
+    /// Refresh the state guess, converge it, and publish the resulting state.
     bool powerFlowFix2();
+    /// Attempt further recovery when a bus voltage is abnormally low.
     bool powerFlowFix3();
+    /// Lower the disconnection threshold for severely low-voltage buses and reinitialize.
     bool powerFlowFix4();
+    /// Check for branches exceeding high-angle trip criteria and apply adjustments.
     bool powerFlowFix5();
 
+    /// Apply low-voltage control adjustments and reinitialize when they affect the state.
     bool lowVoltageFix();
+    /// Return the flags used to select power-flow recovery adjustments.
     std::uint32_t adjustmentFlags() const;
 };
 

@@ -26,6 +26,7 @@ class ExciterSEXS: public Exciter {
     model_parameter Tb = 0.46;  //!< [s] lead-lag denominator time constant
 
   public:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterSEXS(const std::string& objName = "exciterSEXS_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     const ModelDescription& getModelDescription() const override;

@@ -58,6 +58,7 @@ namespace griddyn::exciters {
 class ExciterESST2A final: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking the ESST2A regulator limits.
     enum ESST2AFlags {
         REGULATOR_LIMITED = OBJECT_FLAG5,
         REGULATOR_LIMIT_HIGH = OBJECT_FLAG6,
@@ -65,6 +66,7 @@ class ExciterESST2A final: public Exciter {
         FIELD_LIMIT_HIGH = OBJECT_FLAG8,
     };
 
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterESST2A(const std::string& objName = "exciterESST2A_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

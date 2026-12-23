@@ -33,9 +33,12 @@ class BasicReaderInfo;
 class GridBus;
 class Link;
 
+/// Check that the input path is an accessible regular file.
 void validateInputFile(const std::string& fileName);
+/// Open an input file and throw FileOperationError when opening fails.
 std::ifstream openInputFile(const std::string& fileName);
 
+/// Interpret a string parameter as a numeric expression or expand its reader definitions.
 void processParamString(GridParameter& param, ReaderInfo& readerInformation);
 
 /** Select the parent for an imported link.
@@ -51,36 +54,48 @@ void getCaseExportObjects(const CoreObject* network,
                           std::vector<GridBus*>& buses,
                           std::vector<Link*>& links);
 
+/// Convert an encoded bus base-voltage field to its numeric voltage.
 double convertBV(std::string& baseVoltageCode);
 
+/// Rows of numeric values read from a MATLAB array.
 using mArray = std::vector<std::vector<double>>;
 
+/// Evaluate a numeric expression using the supplied reader context.
 double interpretString(const std::string& command, ReaderInfo& ReaderInformation);
 
 // NOTE:PT I am leaving these as size_t since they are part of file reading and text location types
 // and spread across multiple files
+/// Parse a MATLAB numeric array beginning at the supplied text position.
 void readMatlabArray(const std::string& text,
                      size_t start,
                      mArray& matlabArray,
                      double invalidValue = 0.0);
+/// Locate and parse a named MATLAB numeric array. Return whether it was found.
 bool readMatlabArray(const std::string& name,
                      const std::string& text,
                      mArray& matlabArray,
                      double invalidValue = 0.0);
+/// Read strings from a MATLAB cell array beginning at the supplied position.
 stringVec readMatlabCellArray(const std::string& text, size_t start);
+/// Remove MATLAB comment text before interpreting case data.
 void removeMatlabComments(std::string& text);
 
+/// Import a PSAT case from its MATLAB source text.
 void loadPSAT(CoreObject* parentObject,
               const std::string& fileText,
               const BasicReaderInfo& readerOptions);
+/// Import MATPOWER case data using the supplied base filename and reader options.
 void loadMatPower(CoreObject* parentObject,
                   const std::string& fileText,
                   const std::string& baseName,
                   const BasicReaderInfo& readerOptions);
+/// Read a PYPOWER Python case into the parent network object.
 void loadPyPower(CoreObject* parentObject,
                  const std::string& fileName,
                  const BasicReaderInfo& readerOptions);
+/// Import machine and controller models from a MatDyn case definition.
 void loadMatDyn(CoreObject* parentObject, const std::string& fileText, const BasicReaderInfo& bri);
+/// Import MatDyn event definitions for the loaded network.
 void loadMatDynEvent(CoreObject* parentObject,
                      const std::string& fileText,
                      const BasicReaderInfo& bri);

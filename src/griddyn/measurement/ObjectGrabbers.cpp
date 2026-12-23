@@ -464,6 +464,7 @@ static std::string_view translateField(std::string_view field)
     return (translatedField != stringTranslate.end()) ? translatedField->second : field;
 }
 
+/// Resolve a scalar field getter and its units for a generic grid component.
 fobjectPair getObjectFunction(const GridComponent* comp, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -498,6 +499,7 @@ fobjectPair getObjectFunction(const GridComponent* comp, std::string_view field)
     return K_NULL_OBJECT_PAIR;
 }
 
+/// Resolve a scalar measurement function and units for a bus.
 fobjectPair getObjectFunction(const GridBus* bus, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -509,6 +511,7 @@ fobjectPair getObjectFunction(const GridBus* bus, std::string_view field)
     return getObjectFunction(static_cast<const GridComponent*>(bus), field);
 }
 
+/// Resolve a scalar measurement function and units for a load.
 fobjectPair getObjectFunction(const GridLoad* loadObject, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -525,6 +528,7 @@ fobjectPair getObjectFunction(const GridLoad* loadObject, std::string_view field
     return getObjectFunction(static_cast<const GridComponent*>(loadObject), field);
 }
 
+/// Resolve a scalar measurement function and units for a generator.
 fobjectPair getObjectFunction(const Generator* gen, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -541,6 +545,7 @@ fobjectPair getObjectFunction(const Generator* gen, std::string_view field)
     return getObjectFunction(static_cast<const GridComponent*>(gen), field);
 }
 
+/// Resolve a scalar measurement function and units for a grid area.
 fobjectPair getObjectFunction(const GridArea* area, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -552,6 +557,7 @@ fobjectPair getObjectFunction(const GridArea* area, std::string_view field)
     return getObjectFunction(static_cast<const GridComponent*>(area), field);
 }
 
+/// Resolve a scalar measurement function and units for a network link.
 fobjectPair getObjectFunction(const Link* lnk, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -563,6 +569,7 @@ fobjectPair getObjectFunction(const Link* lnk, std::string_view field)
     return getObjectFunction(static_cast<const GridComponent*>(lnk), field);
 }
 
+/// Resolve a scalar measurement function and units for a relay.
 fobjectPair getObjectFunction(const Relay* rel, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -631,11 +638,13 @@ fobjectPair getObjectFunction(const Relay* rel, std::string_view field)
     return retPair;
 }
 
+/// Resolve a scalar measurement function and units for a submodel.
 fobjectPair getObjectFunction(const GridSubModel* sub, std::string_view field)
 {
     return getObjectFunction(static_cast<const GridComponent*>(sub), field);
 }
 
+/// Resolve a generic vector-valued grid component measurement function.
 fvecPair getObjectVectorFunction(const GridComponent* /*comp*/, std::string_view field)
 {
     if (field == "outputs") {
@@ -652,6 +661,7 @@ fvecPair getObjectVectorFunction(const GridComponent* /*comp*/, std::string_view
     return K_NULL_OBJECT_VECTOR_PAIR;
 }
 
+/// Resolve an area-level vector measurement function and its units.
 fvecPair getObjectVectorFunction(const GridArea* area, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);
@@ -669,12 +679,14 @@ std::string_view canonicalGrabberField(std::string_view field)
     return found == aliases.end() ? field : found->second;
 }
 
+/// Resolve the description callback corresponding to a component vector measurement.
 descVecFunc getObjectVectorDescFunction(const GridComponent* comp, std::string_view /*field*/)
 {
     static_cast<void>(comp);
     return nullptr;
 }
 
+/// Resolve the description callback for the requested area vector field.
 descVecFunc getObjectVectorDescFunction(const GridArea* /*area*/, std::string_view field)
 {
     const std::string_view nfstr = translateField(field);

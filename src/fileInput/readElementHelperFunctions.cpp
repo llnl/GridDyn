@@ -12,6 +12,7 @@
 namespace griddyn {
 using gmlc::utilities::convertToLowerCase;
 using gmlc::utilities::makeUpperCase;
+/// Return the matching child element name under the configured case-matching rules.
 std::string findElementName(std::shared_ptr<ReaderElement>& element,
                             const std::string& ename,
                             readerConfig::MatchType matching)
@@ -55,6 +56,7 @@ std::string findElementName(std::shared_ptr<ReaderElement>& element,
     return emptyString;
 }
 
+/// Read a matching attribute value, or an empty string when absent.
 std::string getElementAttribute(std::shared_ptr<ReaderElement>& element,
                                 const std::string& ename,
                                 readerConfig::MatchType matching)
@@ -91,6 +93,7 @@ std::string getElementAttribute(std::shared_ptr<ReaderElement>& element,
     return emptyString;
 }
 
+/// Read an attribute or child element, giving the child priority when both are present.
 std::string getElementField(std::shared_ptr<ReaderElement>& element,
                             const std::string& ename,
                             readerConfig::MatchType matching)
@@ -107,6 +110,7 @@ std::string getElementField(std::shared_ptr<ReaderElement>& element,
     return fieldValue;
 }
 
+/// Return the first nonempty input field from the supplied list of candidate names.
 std::string getElementFieldOptions(std::shared_ptr<ReaderElement>& element,
                                    const stringVec& names,
                                    readerConfig::MatchType matching)
@@ -120,6 +124,7 @@ std::string getElementFieldOptions(std::shared_ptr<ReaderElement>& element,
     return emptyString;
 }
 
+/// Collect matching attribute and child element values with the configured case matching.
 stringVec getElementFieldMultiple(std::shared_ptr<ReaderElement>& element,
                                   const std::string& ename,
                                   readerConfig::MatchType matching)

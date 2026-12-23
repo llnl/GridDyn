@@ -21,6 +21,7 @@ class FunctionSource: public Source {
 
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct a signal source with the supplied object name.
     FunctionSource(const std::string& objName = "functionsource_#");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;

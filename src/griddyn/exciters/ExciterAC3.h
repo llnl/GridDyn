@@ -29,13 +29,19 @@ class ExciterAC3Base: public detail::ExciterBlockDynamics<5> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterAC3Base(const std::string& name);
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
+    /// Indicate whether the updated AC3 variant is active.
     virtual bool updatedVariant() const = 0;
+    /// Evaluate the lower regulator input limit from the field feedback.
     virtual Signal minimumRegulatorInput(const Signal& field) const = 0;
+    /// Return the minimum field voltage.
     virtual double minimumFieldVoltage() const = 0;
+    /// Return the maximum field value.
     virtual double maximumFieldValue() const = 0;
+    /// Copy shared AC3 parameters into another AC3 model.
     void copyParametersTo(ExciterAC3Base& target) const;
 
   private:

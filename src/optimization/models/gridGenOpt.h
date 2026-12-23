@@ -20,28 +20,42 @@ class GridGenOpt;
 class GridBusOpt;
 class Generator;
 
+/// Optimization wrapper for generator power and production costs.
 class GridGenOpt: public GridOptObject {
   public:
     const ModelDescription& getModelDescription() const override;
     using GridOptObject::set;
+    /// Flags controlling generator optimization behavior.
     enum OptGenFlags {
         PIECEWISE_LINEAR_COST = 1,
     };
 
   protected:
+    /// Underlying generator.
     Generator* gen = nullptr;
+    /// Optimization bus to which the generator is connected.
     GridBusOpt* bus;
+    /// Generator heat rate used to evaluate production cost.
     double m_heatRate = -kBigNum;
+    /// Active power cost polynomial coefficients.
     std::vector<double> Pcoeff;
+    /// Reactive power cost polynomial coefficients.
     std::vector<double> Qcoeff;
+    /// Active power MATPOWER cost curve.
     MatPowerCostCurve activeCostCurve;
+    /// Reactive power MATPOWER cost curve.
     MatPowerCostCurve reactiveCostCurve;
+    /// Generator penalty cost.
     double m_penaltyCost = 0;
+    /// Generator fuel cost.
     double m_fuelCost = -1;
+    /// Generator power forecast.
     double m_forecast = -kBigNum;
 
   public:
+    /// Construct an optimization object with the supplied object name.
     GridGenOpt(const std::string& objName = "");
+    /// Construct the optimization wrapper for the supplied network object and name.
     GridGenOpt(CoreObject* obj, const std::string& objName = "");
 
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -103,9 +117,11 @@ class GridGenOpt: public GridOptObject {
         The source format expresses power in MW/MVAr; the adapter obtains the
         current system base from its attached Generator when converting it. */
     virtual void loadMatPowerCostCoeff(std::vector<double> coeff, int powerMode, int costModel);
+    /// Load an active or reactive MATPOWER cost curve.
     void loadMatPowerCostCurve(const MatPowerCostCurve& curve, bool reactive = false);
     /** Whether this generator's active piecewise curve covers its current Pg bounds. */
     bool piecewiseCoversGenerationBounds(double time) const;
+    /// Return the active or reactive MATPOWER cost curve.
     const MatPowerCostCurve& matPowerCostCurve(bool reactive = false) const
     {
         return reactive ? reactiveCostCurve : activeCostCurve;
@@ -119,9 +135,13 @@ class GridGenOpt: public GridOptObject {
     virtual GridOptObject* getArea(index_t index) const override;
 
   protected:
+    /// Return the power base used for cost conversion.
     double powerBase() const;
+    /// Convert a polynomial cost coefficient to the internal units for its order.
     double convertCostCoefficient(double value, units::unit unitType, int order) const;
+    /// Check whether the active power cost is represented by a piecewise-linear curve.
     bool usesActivePiecewiseCost(const OptimizationMode& oMode) const;
+    /// Check whether the active power cost curve is nonconvex.
     bool hasNonconvexActiveCost() const;
 };
 

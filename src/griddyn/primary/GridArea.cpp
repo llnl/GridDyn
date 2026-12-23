@@ -353,6 +353,7 @@ void GridArea::add(CoreObject* obj)
     }
 }
 
+/// Add an area component to the corresponding typed list and update its parent relationship.
 template<class X>
 void addObject(GridArea* area, X* obj, std::vector<X*>& objVector)
 {
@@ -444,6 +445,7 @@ void GridArea::remove(CoreObject* obj)
     }
 }
 
+/// Remove the area component from its typed list and maintain the remaining indices.
 template<class X>
 void removeObject(GridArea* area, X* obj, std::vector<X*>& objVector)
 {
@@ -1129,7 +1131,7 @@ void GridArea::set(std::string_view param, std::string_view val)
     }
 }
 
-void GridArea::set(std::string_view param, double val, unit unitType)
+void GridArea::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(GridArea::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
@@ -1345,7 +1347,9 @@ count_t GridArea::getVoltage(std::vector<double>& voltages, index_t start) const
     return getVoltage(voltages, defunit, start);
 }
 
-count_t GridArea::getVoltage(std::vector<double>& voltages, unit outputUnits, index_t start) const
+count_t GridArea::getVoltage(std::vector<double>& voltages,
+                             units::unit outputUnits,
+                             index_t start) const
 {
     count_t cnt = 0;
     for (auto* area : m_GridAreas) {
@@ -1606,7 +1610,7 @@ count_t GridArea::getLinkBus(stringVec& names, index_t start, int busNumber) con
         cnt += area->getLinkBus(names, start + cnt, busNumber);
     }
     auto lsize = static_cast<index_t>(m_Links.size());
-    ensureSizeAtLeast(names, static_cast<std::size_t>(start) + lsize);
+    ensureSizeAtLeast(names, static_cast<std::size_t>(start) + cnt + lsize);
     auto nmloc = names.begin() + start + cnt;
     for (auto* link : m_Links) {
         auto* bus = link->getBus(busNumber);

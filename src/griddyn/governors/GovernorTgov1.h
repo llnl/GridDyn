@@ -36,6 +36,7 @@ class GovernorTgov1: public GovernorIeeeSimple {
     blocks::LeadLagKernel turbineTransfer;
 
   public:
+    /// Construct a governor model with the supplied object name.
     explicit GovernorTgov1(const std::string& objName = "govTgov1_#");
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
     virtual ~GovernorTgov1();

@@ -72,6 +72,7 @@ class AsioContextManager: public std::enable_shared_from_this<AsioContextManager
     };
 
   public:
+    /// Owning handle for a context servicing loop.
     using LoopHandle = std::unique_ptr<Servicer>;
 
     /** return a pointer to a context manager
@@ -95,6 +96,7 @@ class AsioContextManager: public std::enable_shared_from_this<AsioContextManager
     */
     static asio::io_context& getExistingContext(const std::string& contextName = std::string());
 
+    /// Close the named asynchronous I/O context.
     static void closeContext(const std::string& contextName = std::string());
     /** tell the context to free the pointer and leak the memory on delete
     @details You may ask why, well in windows systems when operating in a DLL if this context is

@@ -17,10 +17,12 @@ class GridLoadOpt;
 class GridGenOpt;
 class GridBus;
 
+/// Optimization wrapper for a simulation bus and connected objects.
 class GridBusOpt: public GridOptObject {
   public:
     const ModelDescription& getModelDescription() const override;
     using GridOptObject::set;
+    /// Flags controlling the bus optimization representation.
     enum BusFlags {
 
     };
@@ -30,14 +32,20 @@ class GridBusOpt: public GridOptObject {
     virtual void addActivePowerBalance(const OptimizationData& optimizationData,
                                        double constraintValues[],
                                        const OptimizationMode& oMode) const;
+    /// Load optimization objects at this bus.
     std::vector<GridLoadOpt*> loadList;
+    /// Link optimization objects attached to this bus.
     std::vector<GridLinkOpt*> linkList;
+    /// Generator optimization objects at this bus.
     std::vector<GridGenOpt*> genList;
 
+    /// Underlying simulation bus.
     GridBus* bus = nullptr;
 
   public:
+    /// Construct an optimization object with the supplied object name.
     GridBusOpt(const std::string& objName = "");
+    /// Construct the optimization wrapper for the supplied network object and name.
     GridBusOpt(CoreObject* obj, const std::string& objName = "");
     ~GridBusOpt();
 
@@ -45,14 +53,20 @@ class GridBusOpt: public GridOptObject {
     CoreObject* sourceObject() const override;
     // add components
     void add(CoreObject* obj) override;
+    /// Add a load optimization object.
     void add(GridLoadOpt* loadObject);
+    /// Add a generator optimization object.
     void add(GridGenOpt* gen);
+    /// Add a link optimization object.
     void add(GridLinkOpt* lnk);
 
     // remove components
     void remove(CoreObject* obj) override;
+    /// Remove a load optimization object.
     void remove(GridLoadOpt* loadObject);
+    /// Remove a generator optimization object.
     void remove(GridGenOpt* gen);
+    /// Remove a link optimization object.
     void remove(GridLinkOpt* lnk);
 
     virtual void dynObjectInitializeA(std::uint32_t flags) override;
@@ -108,6 +122,7 @@ class GridBusOpt: public GridOptObject {
     virtual void
         setOffset(index_t offset, index_t constraintOffset, const OptimizationMode& oMode) override;
 
+    /// Set a parameter on contained objects matching the supplied type.
     void setAll(const std::string& type,
                 const std::string& param,
                 double val,
@@ -120,13 +135,16 @@ class GridBusOpt: public GridOptObject {
     // void alert (CoreObject *object, int code);
 
     // find components
+    /// Find the link optimization object connecting this bus to the specified bus.
     GridLinkOpt* findLink(GridBus* bs) const;
     CoreObject* find(std::string_view objName) const override;
     CoreObject* getSubObject(std::string_view typeName, index_t num) const override;
     CoreObject* findByUserID(std::string_view typeName, index_t searchID) const override;
 
     GridOptObject* getLink(index_t index) const override;
+    /// Return a load optimization object by index.
     GridOptObject* getLoad(index_t index = 0) const;
+    /// Return a generator optimization object by index.
     GridOptObject* getGen(index_t index = 0) const;
 
     /** The attached physical bus; used to bind network adapters without copying data. */
@@ -144,6 +162,7 @@ class GridBusOpt: public GridOptObject {
 
 // bool compareBus (GridBus *bus1, GridBus *bus2, bool cmpLink = false,bool printDiff = false);
 
+/// Find the corresponding bus optimization object in another hierarchy.
 GridBusOpt* getMatchingBusOpt(GridBusOpt* bus, const GridOptObject* src, GridOptObject* sec);
 
 }  // namespace griddyn

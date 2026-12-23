@@ -51,6 +51,7 @@ namespace griddyn::exciters {
 class ExciterAC8B final: public Exciter {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Flags tracking active AC8B regulator limits.
     enum AC8BFlags {
         PID_LIMITED = OBJECT_FLAG5,
         PID_LIMIT_HIGH = OBJECT_FLAG6,
@@ -60,6 +61,7 @@ class ExciterAC8B final: public Exciter {
         EXCITER_LIMIT_HIGH = OBJECT_FLAG10,
     };
 
+    /// Construct an excitation model with the supplied object name.
     explicit ExciterAC8B(const std::string& objName = "exciterAC8B_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;

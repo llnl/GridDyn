@@ -66,7 +66,7 @@ claim full Bus200 dynamics compatibility.
 All five IEELBL tests pass, including the external 109-card test with voltage
 changed to 1.1 pu. The subsequent controller implementation follow-up's
 complete reader suite passed 157 tests and skipped two optional ACTIVSg10k AUX
-tests. See the [controller validation summary](wsieg1-wehgov-esac8b-models.md#references-and-validation)
+tests. See the [controller validation summary](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/wsieg1-wehgov-esac8b-models.md#references-and-validation)
 for the current build and regression evidence.
 
 ```powershell

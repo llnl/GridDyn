@@ -475,6 +475,7 @@ void CvodeInterface::loadMaskElements()
 }
 
 // CVode C Functions
+/// Evaluate the differential-system right-hand side for CVODE.
 int cvodeFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, void* userData)
 {
     auto sd = reinterpret_cast<CvodeInterface*>(userData);
@@ -536,6 +537,7 @@ int cvodeFunc(sunrealtype time, N_Vector state, N_Vector dstateDt, void* userDat
     return ret;
 }
 
+/// Evaluate the simulation's root functions for CVODE.
 int cvodeRootFunc(sunrealtype time, N_Vector state, sunrealtype* gout, void* userData)
 {
     auto sd = reinterpret_cast<CvodeInterface*>(userData);
@@ -545,6 +547,7 @@ int cvodeRootFunc(sunrealtype time, N_Vector state, sunrealtype* gout, void* use
     return FUNCTION_EXECUTION_SUCCESS;
 }
 
+/// Assemble the differential-system Jacobian required by CVODE.
 int cvodeJac(sunrealtype time,
              N_Vector state,
              N_Vector dstateDt,

@@ -12,11 +12,14 @@
 #include "griddyn/Link.h"
 #include "griddyn/Load.h"
 #include "griddyn/generators/DynamicGenerator.h"
+#include "griddyn/links/AcLine.h"
 #include "griddyn/links/DcLink.h"
 #include "griddyn/loads/RampLoad.h"
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
+#include "griddyn/primary/BusControls.h"
 #include "griddyn/primary/DcBus.h"
+#include "griddyn/primary/DcBusControls.h"
 #include "griddyn/primary/InfiniteBus.h"
 #include "griddyn/solvers/SolverInterface.h"
 #include "units/units.hpp"
@@ -25,12 +28,251 @@
 #include <array>
 #include <cmath>
 #include <gtest/gtest.h>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 using namespace griddyn;
+
+TEST(BusComparisonTests, DetectsTopologyConfigurationAndElectricalDifferences)
+{
+    AcBus first;
+    AcBus second;
+    EXPECT_TRUE(compareBus(&first, &second, true, true));
+    second.set("dyntype", "fixangle");
+    second.set("basevoltage", 230.0, units::kV);
+    second.set("basepower", 75.0, units::MW);
+    EXPECT_FALSE(compareBus(&first, &second, false, true));
+
+    auto* firstLoad = new ZipLoad(0.2, 0.1);
+    auto* secondLoad = new ZipLoad(0.6, 0.4);
+    first.add(firstLoad);
+    EXPECT_FALSE(compareBus(&first, &second));
+    second.add(secondLoad);
+    auto* firstGenerator = new Generator;
+    auto* secondGenerator = new Generator;
+    firstGenerator->set("p", 0.2);
+    firstGenerator->set("q", 0.1);
+    secondGenerator->set("p", 0.7);
+    secondGenerator->set("q", 0.35);
+    first.add(firstGenerator);
+    EXPECT_FALSE(compareBus(&first, &second));
+    second.add(secondGenerator);
+
+    AcBus firstPeer;
+    AcBus secondPeer;
+    AcLine firstLink(0.01, 0.1);
+    AcLine secondLink(0.01, 0.1);
+    firstLink.updateBus(&first, 1);
+    firstLink.updateBus(&firstPeer, 2);
+    secondLink.updateBus(&second, 1);
+    secondLink.updateBus(&secondPeer, 2);
+    first.setVoltageAngle(1.02, 0.08);
+    second.setVoltageAngle(0.96, -0.04);
+    firstLink.updateLocalCache();
+    secondLink.updateLocalCache();
+    EXPECT_FALSE(compareBus(&first, &second, true, true));
+
+    for (const auto output : {VOLTAGE_IN_LOCATION, ANGLE_IN_LOCATION, FREQUENCY_IN_LOCATION}) {
+        EXPECT_DOUBLE_EQ(first.getOutput(output),
+                         first.getOutput(noInputs, emptyStateData, cLocalSolverMode, output));
+    }
+    EXPECT_DOUBLE_EQ(first.getOutput(VOLTAGE_IN_LOCATION), 1.02);
+    EXPECT_DOUBLE_EQ(first.getOutput(ANGLE_IN_LOCATION), 0.08);
+    EXPECT_EQ(first.outputUnits(VOLTAGE_IN_LOCATION), units::puV);
+    EXPECT_EQ(first.outputUnits(ANGLE_IN_LOCATION), units::rad);
+    EXPECT_EQ(first.outputUnits(FREQUENCY_IN_LOCATION), units::puHz);
+    EXPECT_EQ(first.outputUnits(9), units::defunit);
+    EXPECT_DOUBLE_EQ(first.getOutput(9), kNullVal);
+
+    EXPECT_TRUE(compareLink(&firstLink, &secondLink));
+    EXPECT_FALSE(compareLink(&firstLink, &secondLink, true));
+    for (const auto* field : {"r", "x", "b"}) {
+        SCOPED_TRACE(field);
+        const double original = secondLink.get(field);
+        secondLink.set(field, original + 0.05);
+        EXPECT_FALSE(compareLink(&firstLink, &secondLink, false, true));
+        secondLink.set(field, original);
+        EXPECT_TRUE(compareLink(&firstLink, &secondLink));
+    }
+    Link differentType;
+    EXPECT_FALSE(compareLink(&firstLink, &differentType, false, true));
+}
+
+TEST(AcBusControlTests, RegisterRemoveAndNormalizeLocalGeneratorControls)
+{
+    AcBus bus;
+    BusControls controls(&bus);
+    Generator first;
+    Generator second;
+    first.set("pset", 0.5);
+    first.set("pmax", 1.4);
+    first.set("pmin", 0.2);
+    first.set("qmax", 0.6);
+    first.set("qmin", -0.4);
+    first.set("participation", 2.0);
+    first.set("vcontrolfrac", 3.0);
+    second.set("pset", 0.3);
+    second.set("pmax", 1.0);
+    second.set("pmin", 0.1);
+    second.set("qmax", 0.5);
+    second.set("qmin", -0.2);
+    second.set("participation", 1.0);
+    second.set("vcontrolfrac", 1.0);
+
+    controls.addPowerControlObject(&bus, false);
+    controls.addVoltageControlObject(&bus, false);
+    EXPECT_FALSE(controls.hasPowerAdjustments(first.getID()));
+    EXPECT_FALSE(controls.hasVoltageAdjustments(first.getID()));
+    controls.addPowerControlObject(&first, false);
+    controls.addPowerControlObject(&first, false);
+    controls.addPowerControlObject(&second, true);
+    controls.addVoltageControlObject(&first, true);
+    EXPECT_FALSE(controls.checkIdenticalControls());
+    controls.addVoltageControlObject(&second, true);
+    controls.addVoltageControlObject(&second, true);
+    EXPECT_TRUE(controls.checkIdenticalControls());
+    ASSERT_EQ(controls.pControlObjects.size(), 2U);
+    ASSERT_EQ(controls.vControlObjects.size(), 2U);
+    EXPECT_TRUE(controls.hasPowerAdjustments(first.getID()));
+    EXPECT_TRUE(controls.hasVoltageAdjustments(second.getID()));
+    EXPECT_NEAR(controls.pcfrac[0], 2.0 / 3.0, 1e-12);
+    EXPECT_NEAR(controls.pcfrac[1], 1.0 / 3.0, 1e-12);
+    EXPECT_DOUBLE_EQ(controls.vcfrac[0], 0.75);
+    EXPECT_DOUBLE_EQ(controls.vcfrac[1], 0.25);
+    EXPECT_NEAR(controls.Pmax, 2.4, 1e-12);
+    EXPECT_NEAR(controls.Pmin, 0.3, 1e-12);
+    EXPECT_NEAR(controls.Qmax, 1.1, 1e-12);
+    EXPECT_NEAR(controls.Qmin, -0.6, 1e-12);
+    EXPECT_NEAR(controls.getAdjustableCapacityUp(1.0), 1.6, 1e-12);
+    EXPECT_NEAR(controls.getAdjustableCapacityDown(1.0), 0.5, 1e-12);
+
+    second.set("pmax", 1.2);
+    second.set("qmax", 0.7);
+    controls.updatePowerControlLimits();
+    controls.updateVoltageControlLimits();
+    EXPECT_NEAR(controls.Pmax, 2.6, 1e-12);
+    EXPECT_NEAR(controls.Qmax, 1.3, 1e-12);
+    controls.removePowerControlObject(second.getID(), true);
+    controls.removeVoltageControlObject(first.getID(), true);
+    EXPECT_FALSE(controls.checkIdenticalControls());
+    EXPECT_FALSE(controls.hasPowerAdjustments(second.getID()));
+    EXPECT_FALSE(controls.hasVoltageAdjustments(first.getID()));
+    EXPECT_DOUBLE_EQ(controls.Pmax, 1.4);
+    EXPECT_DOUBLE_EQ(controls.Qmax, 0.7);
+    EXPECT_DOUBLE_EQ(controls.vcfrac[0], 1.0);
+
+    controls.removePowerControlObject(first.getID(), true);
+    controls.removeVoltageControlObject(second.getID(), true);
+    EXPECT_TRUE(controls.checkIdenticalControls());
+    EXPECT_DOUBLE_EQ(controls.Pmax, 0.0);
+    EXPECT_DOUBLE_EQ(controls.Qmax, 0.0);
+}
+
+TEST(AcBusControlTests, MergeChoosesStableMasterAcrossGroups)
+{
+    AcBus first;
+    AcBus second;
+    AcBus third;
+    AcBus fourth;
+    DcBus dcBus;
+    first.mergeBus(&dcBus);
+    EXPECT_FALSE(first.checkFlag(AcBus::SLAVE_BUS));
+    second.mergeBus(&first);
+    fourth.mergeBus(&third);
+    EXPECT_FALSE(first.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_TRUE(second.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_FALSE(third.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_TRUE(fourth.checkFlag(AcBus::SLAVE_BUS));
+    fourth.mergeBus(&second);
+    EXPECT_TRUE(third.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_TRUE(fourth.checkFlag(AcBus::SLAVE_BUS));
+    first.mergeBus(&fourth);
+    third.unmergeBus(&dcBus);
+    fourth.unmergeBus(&second);
+    EXPECT_FALSE(first.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_FALSE(second.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_FALSE(third.checkFlag(AcBus::SLAVE_BUS));
+    EXPECT_FALSE(fourth.checkFlag(AcBus::SLAVE_BUS));
+}
+
+TEST(AcBusConvergenceTests, LocalAndSolverStateCorrectionsReducePowerMismatch)
+{
+    class ConvergenceProbe: public AcBus {
+      public:
+        using AcBus::AcBus;
+        using AcBus::computeError;
+    };
+    GridDynSimulation simulation("local_convergence");
+    auto* slack = new AcBus("slack");
+    auto* demand = new ConvergenceProbe("demand");
+    slack->set("type", "slk");
+    slack->setVoltageAngle(1.0, 0.0);
+    slack->add(new Generator);
+    demand->add(new ZipLoad(0.5, 0.2));
+    simulation.add(slack);
+    simulation.add(demand);
+    auto* line = new AcLine(0.01, 0.1);
+    line->updateBus(slack, 1);
+    line->updateBus(demand, 2);
+    simulation.add(line);
+    ASSERT_EQ(simulation.pFlowInitialize(), FUNCTION_EXECUTION_SUCCESS);
+    const auto stateCount = simulation.stateSize(cPflowSolverMode);
+    ASSERT_GT(stateCount, 0);
+    std::vector<double> state(stateCount, 0.0);
+    simulation.guessState(0.0, state.data(), nullptr, cPflowSolverMode);
+    const auto voltage = demand->getOutputLoc(cPflowSolverMode, VOLTAGE_IN_LOCATION);
+    const auto angle = demand->getOutputLoc(cPflowSolverMode, ANGLE_IN_LOCATION);
+    ASSERT_NE(voltage, kNullLocation);
+    ASSERT_NE(angle, kNullLocation);
+    ASSERT_LT(voltage, std::ssize(state));
+    ASSERT_LT(angle, std::ssize(state));
+    StateData data(0.0, state.data());
+    EXPECT_DOUBLE_EQ(slack->getVoltage(data, cPflowSolverMode), 1.0);
+    EXPECT_DOUBLE_EQ(slack->getAngle(data, cPflowSolverMode), 0.0);
+    for (auto mode : {ConvergeMode::SINGLE_ITERATION,
+                      ConvergeMode::LOCAL_ITERATION,
+                      ConvergeMode::FORCE_STRONG_ITERATION}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        state[voltage] = 0.9;
+        state[angle] = 0.15;
+        const double initialError = demand->computeError(data, cPflowSolverMode);
+        ASSERT_GT(initialError, 0.5);
+        demand->converge(0.0, state.data(), nullptr, cPflowSolverMode, mode, 1e-8);
+        EXPECT_LT(demand->computeError(data, cPflowSolverMode), initialError);
+        EXPECT_TRUE(std::isfinite(state[voltage]));
+        EXPECT_GT(state[voltage], 0.0);
+    }
+
+    // Exercise the high-error voltage correction with an initially high voltage.
+    state[voltage] = 1.2;
+    state[angle] = -0.05;
+    const double highInitialError = demand->computeError(data, cPflowSolverMode);
+    ASSERT_GT(highInitialError, 2.0);
+    demand->converge(
+        0.0, state.data(), nullptr, cPflowSolverMode, ConvergeMode::HIGH_ERROR_ONLY, 1e-8);
+    EXPECT_LT(demand->computeError(data, cPflowSolverMode), highInitialError);
+    EXPECT_TRUE(std::isfinite(state[voltage]));
+    EXPECT_GT(state[voltage], 0.0);
+
+    state[voltage] = 0.5;
+    state[angle] = -0.05;
+    demand->converge(
+        0.0, state.data(), nullptr, cPflowSolverMode, ConvergeMode::FORCE_VOLTAGE_ONLY, 1e-8);
+    EXPECT_GT(state[voltage], 0.5);
+    EXPECT_DOUBLE_EQ(state[angle], -0.05);
+
+    for (int mode : {0, 1}) {
+        SCOPED_TRACE(mode);
+        demand->setVoltageAngle(0.9, 0.1);
+        const double initialError = demand->computeError(emptyStateData, cLocalSolverMode);
+        demand->localConverge(cLocalSolverMode, mode, 1e-8);
+        EXPECT_LT(demand->computeError(emptyStateData, cLocalSolverMode), initialError);
+        EXPECT_GT(demand->getVoltage(), 0.0);
+    }
+}
 
 namespace {
 class PowerflowInitializedBus: public GridBus {
@@ -790,6 +1032,48 @@ TEST(DcBusTests, StateNamesRetainCallerPrefix)
     bus.getStateName(names, cPflowSolverMode, "area:");
     ASSERT_FALSE(names.empty());
     EXPECT_EQ(names[0], "area:dc:voltage");
+}
+
+TEST(DcBusTests, ControlGroupNormalizesParticipationAndSumsGeneratorCapacity)
+{
+    DcBus bus;
+    DcBusControls controls(&bus);
+    DynamicGenerator firstGenerator;
+    DynamicGenerator secondGenerator;
+    firstGenerator.set("pset", 0.6);
+    firstGenerator.set("pmax", 1.5);
+    firstGenerator.set("pmin", 0.1);
+    firstGenerator.set("participation", 2.0);
+    secondGenerator.set("pset", 0.4);
+    secondGenerator.set("pmax", 1.0);
+    secondGenerator.set("pmin", 0.2);
+    secondGenerator.set("participation", 1.0);
+    EXPECT_FALSE(controls.hasAdjustments());
+    EXPECT_FALSE(controls.hasAdjustments(firstGenerator.getID()));
+    controls.addControlObject(&firstGenerator, false);
+    controls.addControlObject(&secondGenerator, false);
+    controls.addControlObject(&firstGenerator, false);
+    controls.addControlObject(&bus, false);
+    ASSERT_EQ(controls.controlObjects.size(), 2U);
+    controls.updateControls();
+    EXPECT_TRUE(controls.hasAdjustments());
+    EXPECT_TRUE(controls.hasAdjustments(firstGenerator.getID()));
+    EXPECT_TRUE(controls.hasAdjustments(secondGenerator.getID()));
+    EXPECT_NEAR(firstGenerator.get("participation"), 2.0 / 3.0, 1e-12);
+    EXPECT_NEAR(secondGenerator.get("participation"), 1.0 / 3.0, 1e-12);
+    EXPECT_NEAR(controls.Pmax, 2.5, 1e-12);
+    EXPECT_NEAR(controls.Pmin, 0.3, 1e-12);
+    EXPECT_NEAR(controls.getAdjustableCapacityUp(0.0), 1.5, 1e-12);
+    EXPECT_NEAR(controls.getAdjustableCapacityDown(0.0), 0.7, 1e-12);
+    controls.removeControlObject(firstGenerator.getID(), true);
+    EXPECT_FALSE(controls.hasAdjustments(firstGenerator.getID()));
+    EXPECT_NEAR(controls.Pmax, 1.0, 1e-12);
+    EXPECT_NEAR(controls.Pmin, 0.2, 1e-12);
+    controls.removeControlObject(secondGenerator.getID(), true);
+    EXPECT_FALSE(controls.hasAdjustments());
+    EXPECT_DOUBLE_EQ(controls.Pmax, 0.0);
+    EXPECT_DOUBLE_EQ(controls.Pmin, 0.0);
+    controls.checkMerge();
 }
 
 TEST(BusTests, AcAndDcJacobiansMatchPowerBalanceResiduals)

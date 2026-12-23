@@ -25,6 +25,7 @@ namespace {
 static constexpr char relayComponentName[] = "relay";
 
 // "aP" is the XML element passed from the reader
+/// Locate or construct a relay from the element and configure its target and controls.
 Relay* readRelayElement(std::shared_ptr<ReaderElement>& element,
                         ReaderInfo& readerInformation,
                         CoreObject* searchObject)

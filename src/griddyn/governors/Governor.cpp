@@ -406,7 +406,7 @@ void Governor::set(std::string_view param, std::string_view val)
     }
 }
 
-void Governor::set(std::string_view param, double val, unit unitType)
+void Governor::set(std::string_view param, double val, units::unit unitType)
 {
     if (param.empty() || param.front() == '#') {
         return;

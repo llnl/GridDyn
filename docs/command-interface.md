@@ -19,8 +19,8 @@ Put settings needed during that initial solve in the case or in ordinary
 freshly loaded simulation before its first solve.
 
 For co-simulation configuration and model field bindings, see [Build and run
-with HELICS](building.md#build-and-run-with-helics). A peer federate can also
-queue actions with [`sendCommand`](building.md#query-and-control-griddyn-through-helics).
+with HELICS](https://griddyn.readthedocs.io/en/latest/building.html#build-and-run-with-helics). A peer federate can also
+queue actions with [`sendCommand`](https://griddyn.readthedocs.io/en/latest/building.html#query-and-control-griddyn-through-helics).
 
 ## Syntax and selectors
 
@@ -207,7 +207,7 @@ The command reports the objective and applies the dispatch by default.
 Use `preview` to report the result without applying dispatch.
 In the executable, choose an optimization-enabled simulation with
 `--optimization`. In Python, load the case with `type="optimization"`. See
-[Python DC OPF](python-interface.md#dc-optimal-power-flow)
+[Python DC OPF](https://griddyn.readthedocs.io/en/latest/python-interface.html#dc-optimal-power-flow)
 for cost models and backend capabilities.
 
 ## Status and failures

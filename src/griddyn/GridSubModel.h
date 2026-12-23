@@ -10,15 +10,13 @@
 #include <string>
 
 namespace griddyn {
-/** @brief base class for any model can act as a component of another model
-* GridSubModel class defines the interface for models which can act as components of other models
-such as Exciter, or Governor most of the differential equations are contained in submodels.  The
-interface is meant to be flexible so unlike GridSecondary models there is no predefined interface,
-but at the same time many of the function calls are intended to be the same,  The main difference
-being there is only one initialize function, they can operate in power flow but those objects just
-call initialize twice
-
-**/
+/** @brief Base class for models that are components of other models.
+ *
+ * Submodels, such as exciters and governors, contain many of the differential equations in
+ * GridDyn. They support a flexible signal interface and use the common initialization and solver
+ * callbacks.
+ * @ingroup gd_dynamics
+ */
 class GridSubModel: public GridComponent {
   protected:
     double m_output = 0.0;  //!< storage location for the current output

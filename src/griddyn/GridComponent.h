@@ -23,14 +23,14 @@ namespace griddyn {
 
 class Violation;
 
-/** @brief base object for GridDynSimulations
- * the basic object for creating a power system encapsulating some common functions and data that is
- *needed by all objects in the simulation and defining some common methods for use by all objects.
- *This object is not really intended to be instantiated directly and is mostly a common interface to
- *inheriting objects @see GridPrimary,
- *@see GridSecondary, and @see GridSubModel as it encapsulated common functionality between those
- *objects
- **/
+/** @brief Common simulation lifecycle interface for power-system components.
+ *
+ * Defines shared data and operations for network objects, bus-attached components, and
+ * submodels.
+ *
+ * @see GridPrimary, GridSecondary, GridSubModel
+ * @ingroup gd_network
+ */
 class GridComponent: public CoreObject {
   protected:
     /** Translate an object-local state slot into the selected solver vector. */
@@ -97,12 +97,12 @@ class GridComponent: public CoreObject {
     */
     virtual void dynInitializeA(CoreTime time0, std::uint32_t flags);
 
-    /** @brief initialize object for dynamic simulation part B
-    partB is to actually initialize the object so an initial guessState will be meaningful,  many
-    objects just do everything in part A if there is no need to separate the functions This function
-    is a wrapper around the dynObjectInitializeB function which does the local object init this
-    function handles any global setup and makes sure all the flags are set properly
-    @param[in]  desiredOutput the desired output of the gridPrimary
+    /** @brief Complete dynamic initialization for an enabled component.
+    Calls dynObjectInitializeB to establish the local operating point, schedules periodic
+    updates when configured, and marks the component dynamically initialized.
+    @param[in] inputs Component inputs at the initial operating point.
+    @param[in] desiredOutput Target outputs at the initial operating point.
+    @param[out] fieldSet Input or control values requested by the component.
     */
     virtual void
         dynInitializeB(const IOdata& inputs, const IOdata& desiredOutput, IOdata& fieldSet);
@@ -410,10 +410,11 @@ see GridComponent::dynInitializeA for more details
     virtual void loadRootSizes(const SolverMode& sMode);
 
   protected:
+    /// Select which local and subobject sizes to refresh.
     enum class SizeCategory {
-        STATE_SIZE_UPDATE,
-        JACOBIAN_SIZE_UPDATE,
-        ROOT_SIZE_UPDATE,
+        STATE_SIZE_UPDATE,  //!< Refresh algebraic and differential state counts.
+        JACOBIAN_SIZE_UPDATE,  //!< Refresh the Jacobian entry count.
+        ROOT_SIZE_UPDATE,  //!< Refresh the root function counts.
     };
     /** @brief compute the sizes of the subObject and store them in the offsetTables.
     @param sMode the solver mode to use.
@@ -669,13 +670,12 @@ see GridComponent::dynInitializeA for more details
                           double roots[],
                           const SolverMode& sMode);
 
-    /**
-    *a root has occurred now take action
-    * @param[in] time the simulation time the root evaluation takes place
-    @param[in] rootMask a vector of integers representing a rootMask  (only object having a value of
-    1 in their root locations should actually trigger
-    * @param[in] sMode the mode the solver is in
-    **/
+    /** @brief Respond to a root detected by the solver.
+    @param[in] time Simulation time of the crossing.
+    @param[in] inputs Component input values at the crossing.
+    @param[in] rootMask Triggered roots indexed by solver location.
+    @param[in] sMode Solver mode used to locate the roots.
+    */
     virtual void rootTrigger(CoreTime time,
                              const IOdata& inputs,
                              const std::vector<int>& rootMask,

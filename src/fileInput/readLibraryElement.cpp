@@ -158,6 +158,7 @@ namespace {
     }};
 }  // namespace
 
+/// Load reusable object definitions from a library section.
 void readLibraryElement(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
 {
     auto riScope = readerInf.newScope();
@@ -206,6 +207,7 @@ void readLibraryElement(std::shared_ptr<ReaderElement>& element, ReaderInfo& rea
 
 static constexpr char defineString[] = "define";
 
+/// Register definitions from the element in the current reader context.
 void loadDefines(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
 {
     if (!element->hasElement(defineString)) {
@@ -269,6 +271,7 @@ void loadDefines(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
 
 static constexpr char directoryString[] = "directory";
 
+/// Add input search directories declared by the element.
 void loadDirectories(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
 {
     if (!element->hasElement(directoryString)) {
@@ -287,6 +290,7 @@ void loadDirectories(std::shared_ptr<ReaderElement>& element, ReaderInfo& reader
 }
 
 static constexpr char customString[] = "custom";
+/// Register custom model element definitions for later expansion.
 void loadCustomSections(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
 {
     if (!element->hasElement(customString)) {
@@ -309,6 +313,7 @@ void loadCustomSections(std::shared_ptr<ReaderElement>& element, ReaderInfo& rea
 }
 
 static constexpr char translateString[] = "translate";
+/// Load reader object and type translations.
 void loadTranslations(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
 {
     if (!element->hasElement(translateString)) {

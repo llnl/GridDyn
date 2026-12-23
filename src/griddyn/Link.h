@@ -36,15 +36,15 @@ class LinkFlows {
     double P2 = 0.0;  //!< [puMW] power transferred from bus 2
     double Q1 = 0.0;  //!< [puMW] reactive power transferred from bus 1
     double Q2 = 0.0;  //!< [puMW] reactive power transferred from bus 2
-    index_t seqID = 0;
+    index_t seqID = 0;  //!< Sequence identifier for cached power-flow results.
 };
 
-/** @brief the basic class that links multiple nodes(buses) together
-*  the base class for objects which connect other objects mainly buses
-it implements a trivial transport model Q=0, P1=Pset P2=-(Pset-LossFraction*Pset)
-
-Each link has a disconnect switch at the from bus and the to bus
-*/
+/** @brief Base class for connections between network nodes.
+ *
+ * The basic transport model sets Q to zero, P1 to Pset, and P2 to -(Pset - LossFraction * Pset).
+ * Both terminals have disconnect switches.
+ * @ingroup gd_network
+ */
 class Link: public GridPrimary {
   public:
     const ModelDescription& getModelDescription() const override;
@@ -196,6 +196,8 @@ class Link: public GridPrimary {
     */
     double getBusAngle(id_type_t busId = 0) const;
     /** @brief get the absolute angle of an attached bus
+    @param[in] stateData Current solver state used to evaluate the bus angle.
+    @param[in] sMode Solver mode used to locate the angle state.
     @param[in] busId  either 1 or 2 to get the actual angle of the bus if the busID is used it gets
     the opposite angle
     * @return the absolute angle
@@ -291,6 +293,7 @@ class Link: public GridPrimary {
     CoreObject* getSubObject(std::string_view typeName, index_t num) const override;
 
     // test for various conditions of overload and automatically trip the line if needed
+    /// Test whether a protection condition requires tripping the link.
     virtual bool testAndTrip(int tripLevel);
     // dynInitializeB power flow
   protected:
@@ -307,6 +310,7 @@ class Link: public GridPrimary {
   public:
     // for computing all the Jacobian elements at once
     using GridComponent::ioPartialDerivatives;
+    /// Assemble derivatives of terminal power flow with respect to the supplied input locations.
     virtual void ioPartialDerivatives(id_type_t busId,
                                       const StateData& sD,
                                       MatrixData<double>& md,
@@ -314,6 +318,8 @@ class Link: public GridPrimary {
                                       const SolverMode& sMode);
 
     using GridComponent::outputPartialDerivatives;
+    /// Assemble derivatives of the requested terminal's output values with respect to solver
+    /// states.
     virtual void outputPartialDerivatives(id_type_t busId,
                                           const StateData& sD,
                                           MatrixData<double>& md,
@@ -322,6 +328,7 @@ class Link: public GridPrimary {
     virtual IOdata getOutputs(const IOdata& inputs,
                               const StateData& stateData,
                               const SolverMode& sMode) const override;
+    /// Return the model outputs for the requested terminal and solver state.
     virtual IOdata getOutputs(id_type_t busId, const StateData& sD, const SolverMode& sMode) const;
     virtual void setState(CoreTime time,
                           const double state[],

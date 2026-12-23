@@ -79,7 +79,21 @@ jobs:
 
       - name: Run remaining continuous tests
         shell: bash
-        run: bash .github/actions/run-coverage-tests.sh build continuous -L Continuous -LE HELICS
+        run: |
+          # Release CI runs the full optimizer suite, including these scale and reference cases.
+          excluded_tests=(
+            OptimizationDcFormulationTests.HighsOptimizerSolvesCaseIllinois200LikeNativeOptimizer
+            OptimizationDcFormulationTests.NativeOptimizerSolvesCaseIllinois200AsScaleProbe
+            OptimizationDcFormulationTests.HighsOptimizerSolvesCase13659Pegase
+            OptimizationDcFormulationTests.NativeOptimizerSetsUpCase13659WithoutSolve
+            OptimizationDcFormulationTests.HighsOptimizerSolvesCase118LikeNativeOptimizer
+            OptimizationDcFormulationTests.NativeOptimizerSolvesCase118AgainstPypowerReference
+            OptimizationDcFormulationTests.HighsOptimizerSolvesCase1354Pegase
+            OptimizationDcFormulationTests.NativeOptimizerSolvesCase57AgainstPypowerReference
+          )
+          printf -v excluded_filter '%s:' "${excluded_tests[@]}"
+          GTEST_FILTER="*-${excluded_filter%:}" \
+            bash .github/actions/run-coverage-tests.sh build continuous -L Continuous -LE HELICS
 
       - name: Summarize coverage test timings
         if: ${{ !cancelled() && hashFiles('build/coverage-test-timings/*.tsv') != '' }}

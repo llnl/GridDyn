@@ -296,7 +296,7 @@ double ZipLoad::get(std::string_view param, unit unitType) const
     return val;
 }
 
-void ZipLoad::set(std::string_view param, double val, unit unitType)
+void ZipLoad::set(std::string_view param, double val, units::unit unitType)
 {
     if (isSetHandled(ZipLoad::getModelDescription().trySet(*this, param, val, unitType))) {
         return;
@@ -656,6 +656,7 @@ void ZipLoad::ioPartialDerivatives(const IOdata& inputs,
     }
 }
 
+/// Compare the operating flags and ZIP power coefficients of two loads.
 bool compareLoad(ZipLoad* ld1, ZipLoad* ld2, bool /*printDiff*/)
 {
     bool cmp = true;

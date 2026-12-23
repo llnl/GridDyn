@@ -126,6 +126,7 @@ enum class ContingencyMode;  // forward declare the enumeration
  * steady-state power flow, dynamic initialization and execution, and the
  * solver modes used by GridDyn. It also coordinates system-level operations
  * such as load/generation balancing and event-driven actions.
+ * @ingroup gd_simulation
  */
 class GridDynSimulation: public GridSimulation {
   public:
@@ -253,7 +254,9 @@ class GridDynSimulation: public GridSimulation {
     ~GridDynSimulation();
     virtual CoreObject* clone(CoreObject* obj = nullptr) const override;
 
+    /// Return the simulation's HELICS configuration string.
     const std::string& getHelicsConfiguration() const { return helicsConfiguration; }
+    /// Set the configuration used when connecting the simulation to HELICS.
     void setHelicsConfiguration(std::string configuration)
     {
         helicsConfiguration = std::move(configuration);

@@ -31,6 +31,7 @@ namespace griddyn {
 class EPCGEN final: public TerminalElectricalModel {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct the controlled-voltage-source converter with default EPCGEN settings.
     explicit EPCGEN(const std::string& name = "EPCGEN_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     std::span<const RenewablePort> inputPorts() const override;

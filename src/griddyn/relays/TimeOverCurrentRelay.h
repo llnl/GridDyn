@@ -32,6 +32,7 @@ namespace griddyn::relays {
 class TimeOverCurrentRelay: public Relay {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Select the time-current characteristic of the relay.
     enum class Curve {
         IEC_STANDARD_INVERSE,
         IEC_VERY_INVERSE,
@@ -44,11 +45,15 @@ class TimeOverCurrentRelay: public Relay {
         TIME_CURRENT_TABLE,
     };
 
+    /// Point on a time-current characteristic.
     struct TimeCurrentPoint {
+        /// Current at the characteristic point.
         double current;
+        /// Operating time at the characteristic point.
         CoreTime time;
     };
 
+    /// Construct a named time-overcurrent relay.
     explicit TimeOverCurrentRelay(const std::string& objName = "timeOverCurrentRelay_$");
 
     CoreObject* clone(CoreObject* obj = nullptr) const override;
@@ -69,6 +74,7 @@ class TimeOverCurrentRelay: public Relay {
     void setTimeCurrentCurve(std::span<const TimeCurrentPoint> points,
                              units::unit currentUnit = units::defunit);
 
+    /// Return the number of points in the time-current curve.
     std::size_t timeCurrentCurveSize() const { return mTimeCurrentCurve.size(); }
 
     /**

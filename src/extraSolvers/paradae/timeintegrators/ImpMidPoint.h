@@ -19,6 +19,7 @@ Butcher tableau:
 */
 class ImpMidPoint: public RungeKutta_DIRK {
   public:
+    /// Construct the integrator for the supplied equation.
     ImpMidPoint(Equation* eq);
     virtual std::string GetName() { return "RK_ImpMidPoint_2"; };
 };

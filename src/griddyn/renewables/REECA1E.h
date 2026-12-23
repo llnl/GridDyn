@@ -15,6 +15,7 @@ namespace griddyn {
 class REECA1E final: public REECA1 {
   public:
     const ModelDescription& getModelDescription() const override;
+    /// Construct an REECA1 controller with frequency and ROCOF support.
     explicit REECA1E(const std::string& name = "REECA1E_#");
     CoreObject* clone(CoreObject* obj = nullptr) const override;
     std::span<const RenewablePort> inputPorts() const override;

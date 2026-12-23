@@ -28,15 +28,20 @@ class DcLink: public Link {
     double x = 0.0001;  //!< [puOhm]  the dc inductance
     double c = 0.0;  //!< [puF]  the dc capacitance
     model_parameter length{0.0};  //!< [km] physical line length, when supplied by the reader
-    Topology topology = Topology::RL;
+    Topology topology = Topology::RL;  //!< Configured circuit topology of the DC link.
     bool currentBalance = false;  //!< use ANDES' nodal-current convention
 
+    /// Check whether the selected DC link topology includes a capacitor.
     bool hasCapacitor() const;
+    /// Check whether the capacitor blocks steady-state current in power flow.
     bool isOpenInPowerFlow() const;
+    /// Return the current state's global offset for the specified solver mode.
     count_t currentStateOffset(const SolverMode& sMode) const;
 
   public:
+    /// Construct a DC link with default parameters.
     DcLink(const std::string& objName = "dclink_$");
+    /// Construct a DC link with the supplied per-unit resistance and reactance.
     DcLink(double resistancePu, double reactancePu, const std::string& objName = "dclink_$");
     // Link(double max_power,GridBus *bus1, GridBus *bus2);
 

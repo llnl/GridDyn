@@ -11,9 +11,9 @@
 
 namespace griddyn {
 
-/**
- * @brief Helper class encapsulating offsets for the various solution SolverMode types
- **/
+/** @brief State and equation offsets for the supported solver modes.
+ * @ingroup gd_solvers
+ */
 class OffsetTable {
   private:
     // std::vector<SolverOffsets> offsetContainer;       //!< a vector of containers for offsets

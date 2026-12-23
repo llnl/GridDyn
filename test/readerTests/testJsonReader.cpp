@@ -182,6 +182,49 @@ TEST(JsonElementReaderTests, RestoresBookmarksAfterInvalidFormat)
     EXPECT_NEAR(main->getAttributeValue("p"), 0.7160, 1e-7);
 }
 
+TEST(JsonElementReaderTests, ParsesTextAndFilesAndRestartsTraversal)
+{
+    JsonReaderElement reader;
+    ASSERT_TRUE(
+        reader.parse(R"({"values":[2.5,"3.25","text",true],"other":{"x":4},"empty":null})"));
+    EXPECT_TRUE(reader.isDocument());
+    EXPECT_TRUE(reader.hasElement("values"));
+    EXPECT_FALSE(reader.hasElement("empty"));
+    auto values = reader.firstChild("values");
+    ASSERT_TRUE(values->isValid());
+    EXPECT_DOUBLE_EQ(values->getValue(), 2.5);
+    EXPECT_TRUE(values->getText().empty());
+    EXPECT_FALSE(values->getFirstAttribute().isValid());
+    values->moveToNextSibling("values");
+    EXPECT_DOUBLE_EQ(values->getValue(), 3.25);
+    EXPECT_EQ(values->getMultiText(" "), "3.25");
+    values->moveToNextSibling("values");
+    EXPECT_DOUBLE_EQ(values->getValue(), readerNullVal);
+    EXPECT_EQ(values->getText(), "text");
+    values->moveToNextSibling("values");
+    EXPECT_DOUBLE_EQ(values->getValue(), readerNullVal);
+    auto other = values->nextSibling("other");
+    ASSERT_TRUE(other->isValid());
+    EXPECT_DOUBLE_EQ(other->getAttributeValue("x"), 4.0);
+    values->moveToNextSibling("values");
+    EXPECT_FALSE(values->isValid());
+    EXPECT_DOUBLE_EQ(values->getValue(), readerNullVal);
+    EXPECT_TRUE(values->getMultiText(" ").empty());
+
+    reader.moveToFirstChild("other");
+    reader.bookmark();
+    ASSERT_TRUE(reader.parse(makeElementReaderTestPath("json_test2.json")));
+    EXPECT_TRUE(reader.isDocument());
+    reader.restore();
+    EXPECT_TRUE(reader.isDocument());
+    EXPECT_TRUE(reader.hasElement("bus"));
+    EXPECT_FALSE(reader.nextSibling("missing")->isValid());
+    EXPECT_FALSE(reader.parse("{invalid json"));
+    EXPECT_FALSE(reader.isValid());
+    ASSERT_TRUE(reader.parse("42"));
+    EXPECT_DOUBLE_EQ(reader.getValue(), 42.0);
+}
+
 TEST(DcReaderComparisonTests, ImportsAllAndesDcComponents)
 {
     auto simulation = std::make_unique<griddyn::GridDynSimulation>();

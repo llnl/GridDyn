@@ -176,7 +176,7 @@ TEST(LoadUnitTests, FrequencySensitiveLoadUsesBusFrequencyForShortInputVectors)
     bus.set("frequency", 0.97);
     ASSERT_NEAR(bus.getFreq(), 0.97, 1e-12);
     const auto checkPower = [attached](const IOdata& inputs, double frequency) {
-        const double multiplier = 1.0 + 2.0 * (frequency - 1.0);
+        const double multiplier = 1.0 + (2.0 * (frequency - 1.0));
         const double expectedP = 0.6 * multiplier;
         const double expectedQ = 0.2 * multiplier;
         EXPECT_NEAR(attached->getRealPower(inputs, emptyStateData, cLocalSolverMode),
@@ -830,9 +830,11 @@ TEST(FileLoadTests, MappedColumnsUseEngineeringUnitsAndInterpolateAllZipTerms)
     constexpr double voltage = 0.85;
     const IOdata inputs{voltage, 0.0, 1.0};
     load.timestep(5.0, inputs, cLocalSolverMode);
-    EXPECT_NEAR(load.getRealPower(voltage), 0.3 + 0.06 * voltage + 0.12 * voltage * voltage, 1e-12);
+    EXPECT_NEAR(load.getRealPower(voltage),
+                0.3 + (0.06 * voltage) + (0.12 * voltage * voltage),
+                1e-12);
     EXPECT_NEAR(load.getReactivePower(voltage),
-                0.15 + 0.03 * voltage + 0.09 * voltage * voltage,
+                0.15 + (0.03 * voltage) + (0.09 * voltage * voltage),
                 1e-12);
     load.timestep(20.0, inputs, cLocalSolverMode);
     EXPECT_NEAR(load.getRealPower(1.0), 0.96, 1e-12);

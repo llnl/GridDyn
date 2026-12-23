@@ -12,6 +12,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace griddyn::events {
@@ -25,7 +26,8 @@ namespace {
             static_cast<std::uint64_t>(first.getBaseTimeCode());
         const auto periodTicks = static_cast<std::uint64_t>(period.getBaseTimeCode());
         CoreTime delay;
-        delay.setBaseTimeCode(static_cast<CoreTime::baseType>(periodTicks - elapsed % periodTicks));
+        delay.setBaseTimeCode(
+            static_cast<CoreTime::baseType>(periodTicks - (elapsed % periodTicks)));
         return now >= maxTime - delay ? maxTime : now + delay;
     }
 }  // namespace
@@ -97,7 +99,7 @@ void CompoundEventPlayer::updateTrigger(CoreTime time)
     }
 
     ++currIndex;
-    if (currIndex >= static_cast<index_t>(ts.size())) {
+    if (std::cmp_greater_equal(currIndex, ts.size())) {
         if (!repeats || ts.empty()) {
             armed = false;
             return;

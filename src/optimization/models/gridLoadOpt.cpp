@@ -20,8 +20,6 @@
 #include <utility>
 
 namespace griddyn {
-using units::unit;
-
 static OptObjectFactory<GridLoadOpt, ZipLoad> gOpLoad("basic", "load");
 
 const ModelDescription& GridLoadOpt::getModelDescription() const

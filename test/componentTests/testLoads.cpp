@@ -11,6 +11,7 @@
 #include "griddyn/GridBus.h"
 #include "griddyn/GridDynSimulation.h"
 #include "griddyn/blocks/LeadLagBlock.h"
+#include "griddyn/events/Event.h"
 #include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/loads/AggregateLoad.h"
@@ -40,6 +41,7 @@
 #include <cmath>
 #include <functional>
 #include <gtest/gtest.h>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <string>
@@ -997,13 +999,17 @@ TEST_F(LoadTests, MotorDContactorAndInverseTimeProtectionOperate)
         ASSERT_EQ(simulation->dynInitialize(), 0);
 
         const double fullLoadPower = motorD->getRealPower(1.0);
+        // 0.75 pu is above Vc1off and below Vc2on, so it neither drops nor recloses contactors.
+        const double bandPower = motorD->getRealPower(0.75);
         motorD->timestep(0.01, {0.60}, cLocalSolverMode);
-        EXPECT_NEAR(motorD->getRealPower(1.0), 0.50 * fullLoadPower, 1e-10);
+        EXPECT_NEAR(motorD->contactorHeldFraction(), 0.50, 1e-12);
+        EXPECT_NEAR(motorD->getRealPower(0.75), 0.50 * bandPower, 1e-10);
         motorD->timestep(0.02, {0.80}, cLocalSolverMode);
-        EXPECT_NEAR(motorD->getRealPower(1.0), 0.50 * fullLoadPower, 1e-10);
+        EXPECT_NEAR(motorD->contactorHeldFraction(), 0.50, 1e-12);
         motorD->timestep(0.03, {0.90}, cLocalSolverMode);
-        EXPECT_NEAR(motorD->getRealPower(1.0), 0.75 * fullLoadPower, 1e-10);
+        EXPECT_NEAR(motorD->contactorHeldFraction(), 0.75, 1e-12);
         motorD->timestep(0.04, {1.00}, cLocalSolverMode);
+        EXPECT_NEAR(motorD->contactorHeldFraction(), 1.0, 1e-12);
         EXPECT_NEAR(motorD->getRealPower(1.0), fullLoadPower, 1e-10);
     }
     {
@@ -1020,6 +1026,185 @@ TEST_F(LoadTests, MotorDContactorAndInverseTimeProtectionOperate)
         motorD->timestep(0.05, {0.40}, cLocalSolverMode);
         EXPECT_TRUE(motorD->isStalled());
     }
+}
+
+namespace {
+/// Schedule voltage steps on an infinite source bus.
+void addSourceVoltageSteps(GridDynSimulation& simulation,
+                           GridBus* source,
+                           std::initializer_list<std::pair<double, double>> steps)
+{
+    for (const auto& [time, voltage] : steps) {
+        auto event = std::make_shared<Event>(time);
+        ASSERT_TRUE(event->setTarget(source, "voltage"));
+        event->setValue(voltage);
+        simulation.add(event);
+    }
+}
+
+/// Read the Motor D performance case and return its bus-1 motor.
+/// The motor's measurement-lag and thermal states put the dynamic run on IDA.
+std::pair<std::unique_ptr<GridDynSimulation>, MotorDLoad*> motorDPerformanceCase()
+{
+    auto simulation = readSimXMLFile(makeLoadTestPath("motor_d_performance.xml"));
+    auto* motorD = dynamic_cast<MotorDLoad*>(simulation->getBus(1)->getLoad());
+    return {std::move(simulation), motorD};
+}
+}  // namespace
+
+TEST_F(LoadTests, ElectronicLoadSamplesMinimumVoltageDuringIdaRun)
+{
+    auto [simulation, motorD] = motorDPerformanceCase();
+    ASSERT_NE(motorD, nullptr);
+    // Keep the motor running through the dip.
+    motorD->set("vstall", 0.3);
+    auto* loadBus = simulation->getBus(1);
+    auto* electronic = new ElectronicLoad("electronic_load");
+    electronic->setLoad(0.2, 0.05);
+    electronic->set("pfel", 0.0);
+    electronic->set("vd1", 0.7);
+    electronic->set("vd2", 0.5);
+    electronic->set("frcel", 0.8);
+    loadBus->add(electronic);
+    addSourceVoltageSteps(*simulation, simulation->getBus(0), {{0.02, 0.6}, {0.1, 1.0}});
+
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    // Frcel < 1 arms half-cycle latch sampling by default.
+    EXPECT_NEAR(electronic->get("period"), 1.0 / 120.0, 1e-9);
+    const double initialPower = electronic->getRealPower();
+
+    ASSERT_EQ(simulation->run(0.09), 0);
+    const double dipVoltage = loadBus->getVoltage();
+    ASSERT_LT(dipVoltage, 0.6);
+    ASSERT_GT(dipVoltage, 0.5);
+    // Contactors shed motor load as the lagged voltage falls, so the terminal voltage is lowest
+    // early in the dip and the hold sits at or slightly below the present voltage.
+    EXPECT_LE(electronic->get("vmin"), dipVoltage + 1e-9);
+    EXPECT_GT(electronic->get("vmin"), dipVoltage - 0.02);
+
+    ASSERT_EQ(simulation->run(0.25), 0);
+    ASSERT_GT(loadBus->getVoltage(), 0.9);
+    const double minimumVoltage = electronic->get("vmin");
+    const double recoveredTrip = ((minimumVoltage - 0.5) + (0.8 * (0.7 - minimumVoltage))) / 0.2;
+    EXPECT_LT(recoveredTrip, 1.0);
+    EXPECT_NEAR(electronic->getRealPower(), initialPower * recoveredTrip, 1e-9);
+}
+
+TEST_F(LoadTests, MotorDContactorSamplesDuringIdaRun)
+{
+    auto [simulation, motorD] = motorDPerformanceCase();
+    ASSERT_NE(motorD, nullptr);
+    motorD->set("vstall", 0.3);
+    addSourceVoltageSteps(*simulation, simulation->getBus(0), {{0.02, 0.6}, {0.1, 1.0}});
+
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    EXPECT_NEAR(motorD->get("period"), 1.0 / 120.0, 1e-9);
+    EXPECT_NEAR(motorD->contactorHeldFraction(), 1.0, 1e-12);
+
+    // The lagged voltage settles toward 0.59 pu, inside the Vc2off..Vc1off drop-out ramp.
+    ASSERT_EQ(simulation->run(0.09), 0);
+    EXPECT_GT(motorD->contactorHeldFraction(), 0.5);
+    EXPECT_LT(motorD->contactorHeldFraction(), 0.65);
+
+    // After recovery the lagged voltage passes Vc1on and every contactor recloses.
+    ASSERT_EQ(simulation->run(0.25), 0);
+    EXPECT_NEAR(motorD->contactorHeldFraction(), 1.0, 1e-12);
+    EXPECT_FALSE(motorD->isStalled());
+}
+
+TEST_F(LoadTests, MotorDInverseTimeStallAppliesThroughRootDuringIdaRun)
+{
+    for (const bool sampled : {true, false}) {
+        SCOPED_TRACE(sampled ? "sampled" : "sampling disabled");
+        auto [simulation, motorD] = motorDPerformanceCase();
+        ASSERT_NE(motorD, nullptr);
+        motorD->set("tstall", -1.0);
+        if (!sampled) {
+            // A period longer than the run turns sampling off.
+            motorD->set("period", 1.0e6);
+        }
+        addSourceVoltageSteps(*simulation, simulation->getBus(0), {{0.02, 0.45}});
+
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        // The lagged voltage falls below 0.565 pu near 0.05 s; the inverse-time curve needs
+        // about two to three cycles at the dip voltage.
+        ASSERT_EQ(simulation->run(0.15), 0);
+        EXPECT_FALSE(motorD->isInverseTimeStallPending());
+        if (sampled) {
+            EXPECT_NEAR(motorD->contactorHeldFraction(), 0.0, 1e-12);
+            EXPECT_TRUE(motorD->isStalled());
+        } else {
+            EXPECT_NEAR(motorD->contactorHeldFraction(), 1.0, 1e-12);
+            EXPECT_FALSE(motorD->isStalled());
+        }
+    }
+}
+
+TEST_F(LoadTests, StalledMotorDRecoversFromSourceVoltageStep)
+{
+    // Restoring the source from 0.45 to 1.0 pu leaves the load bus (0.43 pu) on the lower branch
+    // of the new voltage-power curve, where the locked-rotor admittance admits a zero-voltage
+    // solution. The voltage increase must request the fault-reset voltage seeding, and a run
+    // that ends at the event must hand the solved state to the next run.
+    for (const bool splitAtEvent : {false, true}) {
+        SCOPED_TRACE(splitAtEvent ? "run split at the recovery event" : "single run");
+        auto [simulation, motorD] = motorDPerformanceCase();
+        ASSERT_NE(motorD, nullptr);
+        // Keep the locked-rotor load connected through the dip.
+        for (const auto* contactorVoltage : {"vc1off", "vc2off", "vc1on", "vc2on"}) {
+            motorD->set(contactorVoltage, 0.0);
+        }
+        auto* loadBus = simulation->getBus(1);
+        addSourceVoltageSteps(*simulation, simulation->getBus(0), {{0.02, 0.45}, {0.2, 1.0}});
+
+        ASSERT_EQ(simulation->dynInitialize(), 0);
+        ASSERT_EQ(simulation->run(0.15), 0);
+        ASSERT_TRUE(motorD->isStalled());
+        ASSERT_LT(loadBus->getVoltage(), 0.45);
+        if (splitAtEvent) {
+            ASSERT_EQ(simulation->run(0.2), 0);
+            EXPECT_GT(loadBus->getVoltage(), 0.9);
+        }
+        ASSERT_EQ(simulation->run(0.35), 0);
+        EXPECT_GT(loadBus->getVoltage(), 0.9);
+        EXPECT_TRUE(motorD->isStalled());
+        EXPECT_GT(motorD->getReactivePower(), 1.0);
+    }
+}
+
+TEST_F(LoadTests, MotorDContactorPlayOperatorHasConsistentVoltageDerivative)
+{
+    auto simulation = readSimXMLFile(makeLoadTestPath("motor_d_performance.xml"));
+    auto* motorD = dynamic_cast<MotorDLoad*>(simulation->getBus(1)->getLoad());
+    ASSERT_NE(motorD, nullptr);
+    motorD->set("tv", 0.0);
+    ASSERT_EQ(simulation->dynInitialize(), 0);
+    motorD->timestep(0.01, {0.45}, cLocalSolverMode);
+    ASSERT_NEAR(motorD->contactorHeldFraction(), 0.0, 1e-12);
+
+    const auto realPower = [motorD](double voltage) {
+        return motorD->getRealPower({voltage, 0.0, 1.0}, emptyStateData, cLocalSolverMode);
+    };
+    const auto reactivePower = [motorD](double voltage) {
+        return motorD->getReactivePower({voltage, 0.0, 1.0}, emptyStateData, cLocalSolverMode);
+    };
+    // Between samples the held fraction is clamped up to the reconnect curve: zero at 0.6 pu,
+    // half at 0.85 pu (Vc2on 0.75, Vc1on 0.95), and fully reconnected at 0.98 pu.
+    EXPECT_DOUBLE_EQ(realPower(0.6), 0.0);
+    constexpr double step = 1.0e-6;
+    for (const double voltage : {0.6, 0.85, 0.98}) {
+        SCOPED_TRACE(voltage);
+        MatrixDataSparse<double> jacobian;
+        motorD->ioPartialDerivatives(
+            {voltage, 0.0, 1.0}, emptyStateData, jacobian, {0, kNullLocation, 2}, cLocalSolverMode);
+        EXPECT_NEAR(jacobian.at(POUT_LOCATION, 0),
+                    (realPower(voltage + step) - realPower(voltage - step)) / (2.0 * step),
+                    1e-6);
+        EXPECT_NEAR(jacobian.at(QOUT_LOCATION, 0),
+                    (reactivePower(voltage + step) - reactivePower(voltage - step)) / (2.0 * step),
+                    1e-6);
+    }
+    EXPECT_NEAR(motorD->contactorHeldFraction(), 0.0, 1e-12);
 }
 
 TEST_F(LoadTests, MotorDVoltageRootsUseTheReportedCrossingDirection)

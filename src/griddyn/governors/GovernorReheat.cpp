@@ -147,9 +147,7 @@ void GovernorReheat::residual(const IOdata& inputs,
                               const SolverMode& sMode)
 {
     const auto loc = offsets.getLocations(stateData, resid, sMode, this);
-    const auto* state = loc.diffStateLoc;
-    loc.destLoc[0] =
-        loc.algStateLoc[0] - (((1.0 - K2) * state[2]) + ((1.0 - K3) * state[3]) + state[4]);
+    loc.destLoc[0] = loc.algStateLoc[0] - mechanicalPower(loc.diffStateLoc);
     if (isAlgebraicOnly(sMode)) {
         return;
     }
@@ -157,6 +155,24 @@ void GovernorReheat::residual(const IOdata& inputs,
     for (index_t ii = 0; ii < 5; ++ii) {
         loc.destDiffLoc[ii] -= loc.dstateLoc[ii];
     }
+}
+
+double GovernorReheat::mechanicalPower(const double diffState[]) const
+{
+    return ((1.0 - K2) * diffState[2]) + ((1.0 - K3) * diffState[3]) + diffState[4];
+}
+
+void GovernorReheat::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
+{
+    const auto diffOffset = offsets.getDiffOffset(cLocalSolverMode);
+    derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
+    const double elapsed = time - prevTime;
+    double* state = m_state.data() + diffOffset;
+    for (index_t index = 0; index < offsets.local().local.diffSize; ++index) {
+        state[index] += elapsed * m_dstate_dt[diffOffset + index];
+    }
+    m_state[offsets.getAlgOffset(cLocalSolverMode)] = mechanicalPower(state);
+    prevTime = time;
 }
 
 void GovernorReheat::derivative(const IOdata& inputs,

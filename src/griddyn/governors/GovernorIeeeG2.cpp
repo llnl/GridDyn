@@ -326,6 +326,19 @@ void GovernorIeeeG2::jacobianElements(const IOdata& inputs,
     }
 }
 
+void GovernorIeeeG2::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
+{
+    const auto diffOffset = offsets.getDiffOffset(cLocalSolverMode);
+    derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
+    const double elapsed = time - prevTime;
+    double* state = m_state.data() + diffOffset;
+    for (index_t index = 0; index < offsets.local().local.diffSize; ++index) {
+        state[index] += elapsed * m_dstate_dt[diffOffset + index];
+    }
+    m_state[offsets.getAlgOffset(cLocalSolverMode)] = waterOutput(inputs, state);
+    prevTime = time;
+}
+
 const std::vector<stringVec>& GovernorIeeeG2::outputNames() const
 {
     static const std::vector<stringVec> names{{"pm", "pmech", "output"}};

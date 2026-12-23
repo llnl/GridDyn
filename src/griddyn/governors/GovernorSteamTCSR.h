@@ -58,6 +58,9 @@ class GovernorSteamTCSR: public GovernorSteamNR {
                                   MatrixData<double>& matrixData,
                                   const IOlocs& inputLocs,
                                   const SolverMode& sMode) override;
+
+  protected:
+    void updateExplicitOutputs() override;
 };
 
 }  // namespace griddyn::governors

@@ -63,6 +63,10 @@ class GovernorSteamNR: public GovernorIeeeSimple {
                                   MatrixData<double>& matrixData,
                                   const IOlocs& inputLocs,
                                   const SolverMode& sMode) override;
+
+  protected:
+    double valveDemandRate(const IOdata& inputs, const double diffState[]) const override;
+    void updateExplicitOutputs() override;
 };
 
 }  // namespace griddyn::governors

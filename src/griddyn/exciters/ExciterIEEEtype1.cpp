@@ -120,12 +120,12 @@ void ExciterIEEEtype1::dynObjectInitializeB(const IOdata& inputs,
         // request beyond the bound; otherwise a tiny voltage change releases
         // the limiter.  The field and regulator states remain at equilibrium.
         const double correction = std::max(0.0, Vrmax - originalUpperLimit);
-        const double guard = 10.0 * ieeeType1LimiterRootTolerance + std::abs(Ka) * 1e-5;
+        const double guard = (10.0 * ieeeType1LimiterRootTolerance) + (std::abs(Ka) * 1e-5);
         vBias += std::max(0.2 * correction, guard) / Ka;
         opFlags.set(TRIGGER_HIGH);
         opFlags.set(OUTSIDE_VOLTAGE_LIMITS);
     } else if (stateValues[1] <= Vrmin + initialLimitContactTolerance) {
-        const double guard = 10.0 * ieeeType1LimiterRootTolerance + std::abs(Ka) * 1e-5;
+        const double guard = (10.0 * ieeeType1LimiterRootTolerance) + (std::abs(Ka) * 1e-5);
         vBias -= guard / Ka;
         opFlags.reset(TRIGGER_HIGH);
         opFlags.set(OUTSIDE_VOLTAGE_LIMITS);
@@ -156,19 +156,6 @@ void ExciterIEEEtype1::residual(const IOdata& inputs,
     for (index_t state = 0; state < locations.diffSize; ++state) {
         locations.destDiffLoc[state] -= locations.dstateLoc[state];
     }
-}
-
-void ExciterIEEEtype1::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
-{
-    derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
-    const double timeStep = time - prevTime;  // convert from a CoreTime
-    m_state[0] += timeStep * m_dstate_dt[0];
-    m_state[1] += timeStep * m_dstate_dt[1];
-    m_state[2] += timeStep * m_dstate_dt[2];
-    if (Tr > 0.0) {
-        m_state[3] += timeStep * m_dstate_dt[3];
-    }
-    prevTime = time;
 }
 
 void ExciterIEEEtype1::derivative(const IOdata& inputs,

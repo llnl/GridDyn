@@ -72,8 +72,11 @@ class GovernorReheat: public Governor {
                                   MatrixData<double>& matrixData,
                                   const IOlocs& inputLocs,
                                   const SolverMode& sMode) override;
+    void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
-    // virtual void setTime (CoreTime time) const{prevTime=time;};
+  private:
+    /// Mechanical power from the steam-chest, reheater, and crossover states.
+    double mechanicalPower(const double diffState[]) const;
 };
 
 }  // namespace griddyn::governors

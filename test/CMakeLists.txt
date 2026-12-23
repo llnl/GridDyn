@@ -41,6 +41,7 @@ set(file_reader_gtest_sources
     readerTests/testLoadModelReaders.cpp
     readerTests/testControllerVariantReaders.cpp
     readerTests/testDynamicModelReaders.cpp
+    readerTests/testAdditionalDynamicModelReaders.cpp
     readerTests/testLegacyExciterReaders.cpp
     readerTests/testStaticWeccExciterReaders.cpp
     readerTests/testSavReader.cpp
@@ -65,6 +66,7 @@ set(network_component_gtest_sources
     componentTests/testExponentialLoadParameters.cpp
     componentTests/testComponentDescriptions.cpp
     componentTests/testMotorDQ.cpp
+    componentTests/testImportedInductionMotors.cpp
 )
 
 set(generator_component_gtest_sources
@@ -84,6 +86,7 @@ set(generator_component_gtest_sources
     componentTests/testExcitationLimiters.cpp
     componentTests/testLegacyExciters.cpp
     componentTests/testStaticWeccExciters.cpp
+    componentTests/testAdditionalMachinesExciters.cpp
     componentTests/testSolverStateDescriptions.cpp
     componentTests/testExciterDescription.cpp
     componentTests/testVoltageCompensators.cpp

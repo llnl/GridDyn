@@ -114,7 +114,8 @@ namespace {
             "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
             "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b", "ieeet5",
             "ieet5a", "ieeex3", "exst2",  "exst2a",  "st6b",    "esst6b", "st7b",   "esst7b",
-            "st7c",   "wsieg1", "wehgov", "esac8b"};
+            "st7c",   "wsieg1", "wehgov", "esac8b",  "urst5t",  "exdc1",  "gentpf", "cim5bl",
+            "cimtr2", "motor1"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -269,6 +270,20 @@ namespace {
                            stringVec& payload)
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
+
+        if (source == "urst5t" || source == "exdc1" || source == "gentpf" || source == "cim5bl" ||
+            source == "cimtr2" || source == "motor1") {
+            const std::size_t expected = source == "urst5t" ? 10U :
+                source == "exdc1"                           ? 16U :
+                source == "gentpf"                          ? 19U :
+                source == "cim5bl"                          ? 20U :
+                                                              12U;
+            if (sourcePayload.size() != expected) {
+                return false;
+            }
+            payload = sourcePayload;
+            return true;
+        }
 
         if (source == "st6b" || source == "esst6b" || source == "st7b" || source == "esst7b" ||
             source == "st7c") {

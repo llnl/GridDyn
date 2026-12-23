@@ -9,6 +9,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 
+- Added URST5T and EXDC1 exciters, the GENTPF synchronous machine, and
+  dedicated MOTOR1, CIMTR2, and CIM5BL induction loads, with explicit DYR/DYD
+  schemas, factory registration, model metadata, and regression tests.
+  Motor import preserves equipment IDs and MVA bases and avoids counting
+  negative-output generator carriers twice. Voltage/frequency trips use
+  resettable timers and latched disconnection; CIM5BL includes circuit types
+  A/B and pickup/breaker delays in cycles.
 - Added native WSIEG1 and WEHGOV governors and a dedicated legacy ESAC8B
   exciter, with positional DYR/DYD readers. WSIEG1 accepts 36-field
   cross-compound and 34-field standalone lists; WEHGOV accepts 50-field full

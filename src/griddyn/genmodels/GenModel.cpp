@@ -13,6 +13,7 @@
 #include "core/ObjectFactoryTemplates.hpp"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "otherGenModels.h"
+#include "GenModelGENTPF.h"
 #include "utilities/MatrixData.hpp"
 #include <array>
 #include <string>
@@ -82,6 +83,8 @@ static ChildTypeFactory<griddyn::genmodels::GenModelGENSAL, GenModel>
     gGensalModelFactory("genmodel", std::to_array<std::string_view>({"gensal"}));
 static ChildTypeFactory<griddyn::genmodels::GenModelGENTPJ, GenModel>
     gGentpjModelFactory("genmodel", std::to_array<std::string_view>({"gentpj"}));
+static ChildTypeFactory<griddyn::genmodels::GenModelGENTPF, GenModel>
+    gGentpfModelFactory("genmodel", std::to_array<std::string_view>({"gentpf"}));
 static ChildTypeFactory<griddyn::genmodels::GenModel8, GenModel> gEighthOrderGenModelFactory(
     "genmodel",
     std::to_array<std::string_view>({"8", "eight", "eighthorder", "VIII"}));

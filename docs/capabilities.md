@@ -36,12 +36,21 @@ claim that every published wheel already contains them.
 | WEHGOV | Hydro governor; 50/36-field DYR/DYD curves and settled zero-flow shutdown/restart.                           |
 | ESAC8B | Separate legacy 15-field exciter with KA before TA; distinct from AC8B.                                      |
 | IEELBL | Existing IEEL characteristic attached to bus loads through 14-field DYR records; bus scope overrides IEELAL. |
+| URST5T | Ten-field exciter with two lead-lags and rectifier loading after the firing lag. |
+| EXDC1 | Sixteen-field DC exciter with saturation, speed scaling, and optional TF2 feedback lag. |
+| GENTPF | Nineteen-field Type-F synchronous machine, with native voltage compensation. |
+| MOTOR1 | Twelve-field PSLF transient induction motor; replaces its negative-output generator carrier. |
+| CIMTR2 | Twelve-field transient/subtransient induction motor; replaces its negative-output generator carrier. |
+| CIM5BL | Twenty-field bus-load induction motor with circuit types A/B and delayed disconnection. |
 
 Explicit DYD `def` records for the three controllers load documented reference
 profiles and report their provenance. Verified PSLF-version defaults and
 independent vendor trajectories remain pending. WEHGOV's settled-closure
-extension does not model abrupt-closure water hammer. PSLF MOTOR1 machine
-compatibility remains deferred.
+extension does not model abrupt-closure water hammer. The six additional
+models accept explicit positional DYR/DYD records. Their broader source-version
+defaults and vendor trajectory comparisons remain pending; MOTOR1's modern
+reconnection and subtransient trailers are outside the twelve-field schema.
+See [model equations, schemas, and validation](developer-guide/six-additional-dynamic-models.md).
 
 Parameter mappings, evidence, and remaining implementation work are in the
 repository's [developer guide](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/index.md).

@@ -131,8 +131,7 @@ void verifyStabilityCase(ExciterTests& fixture,
             (exciterName == "ieeex3") || (exciterName == "exst2") || (exciterName == "exst2a") ||
             (exciterName == "st6b") || (exciterName == "esst6b") || (exciterName == "st7b") ||
             (exciterName == "esst7b") || (exciterName == "st7c") || (exciterName == "exac1a") ||
-            (exciterName == "bbsex1") || (exciterName == "esac8b") ||
-            (exciterName == "urst5t")) {
+            (exciterName == "bbsex1") || (exciterName == "esac8b") || (exciterName == "urst5t")) {
             continue;
         }
         if (std::find(skippedExcters.begin(), skippedExcters.end(), exciterName) !=

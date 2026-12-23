@@ -146,12 +146,12 @@ to show the supported population alongside the remaining gaps.
 | STAB4           |                  5 |          7 | Stabilizer variant.                                                                                   |
 | CSTATT          |                  5 |          8 | Dedicated device/control family.                                                                      |
 | CIM5BL          |                  4 |         20 | Implemented twenty-field CIM5BL load replacement with circuit/protection dynamics.                    |
-| CIMTR2          |                  4 |         12 | Implemented twelve-field CIMTR2 generator-carrier conversion.                                                                             |
+| CIMTR2          |                  4 |         12 | Implemented twelve-field CIMTR2 generator-carrier conversion.                                         |
 | WEHGOV          |                  4 |         50 | Implemented with full/compact curves, PID, hydraulic dynamics and settled zero-flow shutdown/restart. |
 | WSHYDD          |                  2 |         30 | Hydro governor variant.                                                                               |
 | CHESVC / CHSVCT |                  2 |         14 | v32 uses CHESVC; v33 uses CHSVCT. Verify their relationship before aliasing.                          |
 | PIDGOV          |                  1 |         18 | Hydro/control variant.                                                                                |
-| URST5T          |                  1 |         10 | Implemented ten-field URST5T exciter with its distinct rectifier topology.             |
+| URST5T          |                  1 |         10 | Implemented ten-field URST5T exciter with its distinct rectifier topology.                            |
 | MAXEX1          |                  1 |         11 | Excitation limiter family.                                                                            |
 
 REXSYS and EX2000 deserve reference-document collection immediately because
@@ -165,15 +165,15 @@ The unique-file inventory contains 540 in-service records: 435 name-dispatched,
 records. The last group is LSDT1 (46), VMETR (35), and FMETR (13), largely
 expanded by `guam/base080626.dyd`. Ignored records are not implemented models.
 
-| Missing name | Records | Corpus examples                   | Assessment                                                                                                                                           |
-| ------------ | ------: | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GENCC        |       4 | `pslf/t3ps.dyd`, `pslf/t3ps1.dyd` | Cross-compound machine needs dedicated equations/coupling.                                                                                           |
-| DCMT         |       2 | `pslf/mtdc-PDCI.dyd`              | Multiterminal DC dynamics; coordinate with static topology import.                                                                                   |
-| DC2T         |       1 | `pslf/2tdc.dyd`                   | Two-terminal HVDC dynamics, beyond the existing static LCC path.                                                                                     |
-| ESDC3A       |       1 | `pslf/test21exc-V161.dyd`         | Dedicated exciter gap; supplied record is `def`.                                                                                                     |
-| EXELI2       |       1 | Same file                         | Dedicated exciter gap; supplied record is `def`.                                                                                                     |
-| UPFC         |       1 | `pslf/upfc.dyd`                   | Dedicated FACTS device and dynamics.                                                                                                                 |
-| EPCMOD       |       1 | Same file                         | Requires its exact relationship to the UPFC/static EPC model.                                                                                        |
+| Missing name | Records | Corpus examples                   | Assessment                                                         |
+| ------------ | ------: | --------------------------------- | ------------------------------------------------------------------ |
+| GENCC        |       4 | `pslf/t3ps.dyd`, `pslf/t3ps1.dyd` | Cross-compound machine needs dedicated equations/coupling.         |
+| DCMT         |       2 | `pslf/mtdc-PDCI.dyd`              | Multiterminal DC dynamics; coordinate with static topology import. |
+| DC2T         |       1 | `pslf/2tdc.dyd`                   | Two-terminal HVDC dynamics, beyond the existing static LCC path.   |
+| ESDC3A       |       1 | `pslf/test21exc-V161.dyd`         | Dedicated exciter gap; supplied record is `def`.                   |
+| EXELI2       |       1 | Same file                         | Dedicated exciter gap; supplied record is `def`.                   |
+| UPFC         |       1 | `pslf/upfc.dyd`                   | Dedicated FACTS device and dynamics.                               |
+| EPCMOD       |       1 | Same file                         | Requires its exact relationship to the UPFC/static EPC model.      |
 
 ### Existing models with remaining DYD compatibility work
 
@@ -267,13 +267,13 @@ Rerun representative cases after defining coordinated participation semantics.
 
 ## Suggested implementation sequence and completion criteria
 
-| Order | Target                                                | Why now                                                                      | Concrete completion criteria                                                                                                                                                                                                        |
-| ----- | ----------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | IEELBL DYR integration — completed                    | 109 records; existing IEEL equations and system-level IEELAL mapping.        | BUS/BL scope and precedence implemented; five focused tests and all 109 corpus records pass, including changed-voltage response.                                                                                                    |
-| 2     | WSIEG1 native model and DYR/DYD readers — implemented | 24 machines per AESO export.                                                 | Exact full/standalone lists, valve curve, blocking, raw shaft fractions and cross-machine outputs; nonzero DB2 and explicit reference-default profiles are implemented; independent trajectories remain open.                       |
-| 3 | Six additional models: implemented | URST5T, EXDC1, GENTPF, MOTOR1, CIMTR2, CIM5BL. | Explicit DYR/DYD schemas, equipment/base association, equilibrium/Jacobian, protection and integration tests; vendor trajectories remain open. |
-| 4     | Legacy ESAC8B support — implemented                   | 39 machines per AESO export.                                                 | Dedicated 15-field PID/regulator/field model, reference zero-value initialization conventions and explicit bypasses; independent limiter trajectories remain open.                                                                  |
-| 5     | WEHGOV native model and DYR/DYD readers — implemented | Four machines per export.                                                    | Full 50-field and explicit compact 36-field lists, all supplied curve points, PID feedback and gate limits; settled shutdown/restart and explicit reference-default profiles are implemented; independent trajectories remain open. |
+| Order | Target                                                | Why now                                                               | Concrete completion criteria                                                                                                                                                                                                        |
+| ----- | ----------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | IEELBL DYR integration — completed                    | 109 records; existing IEEL equations and system-level IEELAL mapping. | BUS/BL scope and precedence implemented; five focused tests and all 109 corpus records pass, including changed-voltage response.                                                                                                    |
+| 2     | WSIEG1 native model and DYR/DYD readers — implemented | 24 machines per AESO export.                                          | Exact full/standalone lists, valve curve, blocking, raw shaft fractions and cross-machine outputs; nonzero DB2 and explicit reference-default profiles are implemented; independent trajectories remain open.                       |
+| 3     | Six additional models: implemented                    | URST5T, EXDC1, GENTPF, MOTOR1, CIMTR2, CIM5BL.                        | Explicit DYR/DYD schemas, equipment/base association, equilibrium/Jacobian, protection and integration tests; vendor trajectories remain open.                                                                                      |
+| 4     | Legacy ESAC8B support — implemented                   | 39 machines per AESO export.                                          | Dedicated 15-field PID/regulator/field model, reference zero-value initialization conventions and explicit bypasses; independent limiter trajectories remain open.                                                                  |
+| 5     | WEHGOV native model and DYR/DYD readers — implemented | Four machines per export.                                             | Full 50-field and explicit compact 36-field lists, all supplied curve points, PID feedback and gate limits; settled shutdown/restart and explicit reference-default profiles are implemented; independent trajectories remain open. |
 
 Local references for WSIEG1 and WEHGOV are under
 `C:\data\Documents\codeProjects\OpenIPSL\OpenIPSL\Electrical\Controls\PSSE\TG`.

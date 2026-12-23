@@ -21,20 +21,20 @@ Reactive demand is solved from the motor circuit.
 motor1 5 ! ! "m " : #9 2.5 0.2 0.005 0.65 1.5 2.0 0.05 0.3 0.7 10.0 0.0 999.0
 ```
 
-| Position | Parameter | Meaning |
-| -------- | --------- | ------- |
-| 1 | LS | Synchronous reactance, pu |
-| 2 | LP | Transient reactance, pu |
-| 3 | RA | Stator resistance, pu |
-| 4 | TPO | Transient rotor time constant, seconds |
-| 5 | H | Inertia, seconds on motor base |
-| 6 | D | Shaft-load speed exponent |
-| 7 | SE1 | Saturation at 1.0 pu for the accepted prefix |
-| 8 | SE2 | Saturation at 1.2 pu for the accepted prefix |
-| 9 | VT | Undervoltage pickup threshold, pu |
-| 10 | TV | Undervoltage pickup delay, seconds |
-| 11 | FT | Absolute frequency deviation threshold, Hz |
-| 12 | TF | Frequency pickup delay, seconds |
+| Position | Parameter | Meaning                                      |
+| -------- | --------- | -------------------------------------------- |
+| 1        | LS        | Synchronous reactance, pu                    |
+| 2        | LP        | Transient reactance, pu                      |
+| 3        | RA        | Stator resistance, pu                        |
+| 4        | TPO       | Transient rotor time constant, seconds       |
+| 5        | H         | Inertia, seconds on motor base               |
+| 6        | D         | Shaft-load speed exponent                    |
+| 7        | SE1       | Saturation at 1.0 pu for the accepted prefix |
+| 8        | SE2       | Saturation at 1.2 pu for the accepted prefix |
+| 9        | VT        | Undervoltage pickup threshold, pu            |
+| 10       | TV        | Undervoltage pickup delay, seconds           |
+| 11       | FT        | Absolute frequency deviation threshold, Hz   |
+| 12       | TF        | Frequency pickup delay, seconds              |
 
 H differs across the four records; the first parameter is LS. Zero trip
 thresholds and delays of 999 seconds disable the corresponding protection.

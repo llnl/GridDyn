@@ -32,8 +32,8 @@ previous `controllers-implemented` inventory. After the six-model implementation
 
 | Format | Name-dispatched records | Missing dispatch | Missing names | Intentionally ignored |
 | ------ | ----------------------: | ---------------: | ------------: | --------------------: |
-| DYR | 12,277 | 555 | 23 | 0 |
-| DYD | 435 | 11 | 7 | 94 |
+| DYR    |                  12,277 |              555 |            23 |                     0 |
+| DYD    |                     435 |               11 |             7 |                    94 |
 
 These are in-service records in exact-content unique files. Name dispatch
 does not establish parameter, default, equation, or trajectory compatibility.
@@ -48,14 +48,14 @@ layouts, and selected SEQ/SWI/IDV/CON records. Additional format counts are:
 
 | Material | Loose files | ZIP members | Exact-content unique files |
 | -------- | ----------: | ----------: | -------------------------: |
-| SEQ | 40 | 43 | 43 |
-| IDV | 5 | 11 | 16 |
-| SWI | 13 | 0 | 13 |
-| CON | 2 | 0 | 2 |
-| IPSS | 60 | 0 | 60 |
-| IPSSDAT | 4 | 0 | 4 |
-| XML | 70 | 0 | 69 |
-| FMU | 5 | 0 | 5 |
+| SEQ      |          40 |          43 |                         43 |
+| IDV      |           5 |          11 |                         16 |
+| SWI      |          13 |           0 |                         13 |
+| CON      |           2 |           0 |                          2 |
+| IPSS     |          60 |           0 |                         60 |
+| IPSSDAT  |           4 |           0 |                          4 |
+| XML      |          70 |           0 |                         69 |
+| FMU      |           5 |           0 |                          5 |
 
 The XML count includes six unpacked FMU descriptors. No new whole-case
 power flows or external controller trajectories were validated. Binary

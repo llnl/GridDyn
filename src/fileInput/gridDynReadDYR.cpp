@@ -415,8 +415,8 @@ namespace detail {
             return false;
         }
         const auto type = normalizeDyrModelType(lineTokens[1]);
-        if (type == "'URST5T'" || type == "'EXDC1'" || type == "'GENTPF'" ||
-            type == "'CIM5BL'" || type == "'CIMTR2'" || type == "'MOTOR1'") {
+        if (type == "'URST5T'" || type == "'EXDC1'" || type == "'GENTPF'" || type == "'CIM5BL'" ||
+            type == "'CIMTR2'" || type == "'MOTOR1'") {
             loadAdditionalDynamicModel(parentObject, lineTokens);
         } else if (type == "'GENCLS'") {
             loadGENCLS(parentObject, lineTokens);

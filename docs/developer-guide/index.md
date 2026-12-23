@@ -81,6 +81,8 @@ alignment campaign and summarizes its historical inventory snapshots.
 
 ## Development process
 
+- [Test architecture and commands](test-architecture.md)
+- [Dynamic test coverage and organization review](dynamic-test-review.md)
 - [Command interface](../command-interface.md)
 - [Changelog](https://github.com/LLNL/GridDyn/blob/main/CHANGELOG.md)
 - [Naming migration plan](naming-migration-plan.md)

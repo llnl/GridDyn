@@ -16,18 +16,60 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <print>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <version>
 
 namespace griddyn {
+namespace {
+    int nonfiniteValues(const double* values, count_t size, std::string_view label)
+    {
+        if (size > 0 && values == nullptr) {
+            std::println("Missing {} data for diagnostic", label);
+            return 1;
+        }
+        int errors = 0;
+        for (count_t index = 0; index < size; ++index) {
+            if (!std::isfinite(values[index])) {
+                std::println("Nonfinite {}[{}]={}", label, index, values[index]);
+                ++errors;
+            }
+        }
+        return errors;
+    }
+
+    int nonfiniteSolverValues(const SolverInterface& solver, const SolverMode& mode)
+    {
+        int errors = nonfiniteValues(solver.stateData(), solver.size(), "state");
+        if (hasDifferential(mode)) {
+            errors += nonfiniteValues(solver.derivData(), solver.size(), "state derivative");
+        }
+        return errors;
+    }
+
+    int nonfiniteMatrixValues(const MatrixDataSparse<double>& matrix, std::string_view label)
+    {
+        int errors = 0;
+        for (const auto& entry : matrix) {
+            if (!std::isfinite(entry.data)) {
+                std::println("Nonfinite {}[{},{}]={}", label, entry.row, entry.col, entry.data);
+                ++errors;
+            }
+        }
+        return errors;
+    }
+}  // namespace
+
 /// Calculate the maximum absolute algebraic residual and its location at the requested time.
 std::pair<double, int> checkResid(GridDynSimulation* gds, CoreTime time, const SolverMode& sMode)
 {
@@ -46,6 +88,9 @@ std::pair<double, int> checkResid(GridDynSimulation* gds,
                                   CoreTime time,
                                   const std::shared_ptr<SolverInterface>& solverInterface)
 {
+    if (!solverInterface || !std::isfinite(static_cast<double>(time))) {
+        return {std::numeric_limits<double>::infinity(), -1};
+    }
     const SolverMode& sMode = solverInterface->getSolverMode();
     std::vector<double> resid;
     const double* dstateDt = nullptr;
@@ -57,7 +102,25 @@ std::pair<double, int> checkResid(GridDynSimulation* gds,
         dstateDt = solverInterface->derivData();
     }
 
-    gds->residualFunction(time, state, dstateDt, resid.data(), sMode);
+    for (count_t index = 0; index < kSize; ++index) {
+        if (state == nullptr || !std::isfinite(state[index]) ||
+            (hasDifferential(sMode) && (dstateDt == nullptr || !std::isfinite(dstateDt[index])))) {
+            return {std::numeric_limits<double>::infinity(), static_cast<int>(index)};
+        }
+    }
+    // Evaluate the same model paths as the solver callback without its debug
+    // assertions: a diagnostic must report undefined equations, not abort.
+    StateData data(time, state, dstateDt);
+    data.stateSize = kSize;
+    gds->fillExtraStateData(data, sMode);
+    gds->preEx(noInputs, data, sMode);
+    gds->residual(noInputs, data, resid.data(), sMode);
+    gds->delayedResidual(noInputs, data, resid.data(), sMode);
+    for (count_t index = 0; index < kSize; ++index) {
+        if (!std::isfinite(resid[index])) {
+            return {std::numeric_limits<double>::infinity(), static_cast<int>(index)};
+        }
+    }
     auto residIterator = resid.begin();
     std::vector<double> signs(kSize, 0);
     if (isDAE(sMode)) {
@@ -80,6 +143,9 @@ int jacobianCheck(GridDynSimulation* gds,
                   double jacTol,
                   bool useStateNames)
 {
+    if (!std::isfinite(jacTol)) {
+        return -1;
+    }
     if (isDynamic(queryMode)) {
         if (gds->currentProcessState() < GridDynSimulation::GridState::DYNAMIC_INITIALIZED) {
             return -1;
@@ -89,12 +155,19 @@ int jacobianCheck(GridDynSimulation* gds,
     }
     int errors = 0;
     auto solverInterface = gds->getSolverInterface(queryMode);
+    if (!solverInterface) {
+        return -1;
+    }
     const SolverMode& sMode = solverInterface->getSolverMode();
     gds->getSolverReady(solverInterface);
     auto nsize = solverInterface->size();
 
     if (nsize == 0) {
         return 0;
+    }
+    errors = nonfiniteSolverValues(*solverInterface, sMode);
+    if (errors != 0) {
+        return errors;
     }
     double* state = solverInterface->stateData();
     double* dstate = solverInterface->derivData();
@@ -103,6 +176,10 @@ int jacobianCheck(GridDynSimulation* gds,
     if ((gds->currentProcessState() <= GridDynSimulation::GridState::DYNAMIC_INITIALIZED) &&
         (timeCurr <= gds->getStartTime())) {
         gds->guessState(timeCurr, state, dstate, solverInterface->getSolverMode());
+    }
+    errors = nonfiniteSolverValues(*solverInterface, sMode);
+    if (errors != 0) {
+        return errors;
     }
 
     std::vector<double> nstate(nsize);
@@ -144,7 +221,18 @@ int jacobianCheck(GridDynSimulation* gds,
         gds->delayedResidual(noInputs, stateData, resid.data(), sMode);
     }
 
-    gds->jacobianFunction(timeCurr, nstate.data(), ndstate.data(), matrixData, stateData.cj, sMode);
+    errors = nonfiniteValues(resid.data(), nsize, "Jacobian baseline");
+    if (errors != 0) {
+        return errors;
+    }
+    if (gds->jacobianFunction(
+            timeCurr, nstate.data(), ndstate.data(), matrixData, stateData.cj, sMode) != 0) {
+        return -1;
+    }
+    errors = nonfiniteMatrixValues(matrixData, "analytic Jacobian");
+    if (errors != 0) {
+        return errors;
+    }
 
     stringVec stv;
     if (useStateNames) {
@@ -161,6 +249,10 @@ int jacobianCheck(GridDynSimulation* gds,
             gds->delayedResidual(noInputs, stateData, resid2.data(), sMode);
         }
 
+        errors = nonfiniteValues(resid2.data(), nsize, "perturbed Jacobian residual");
+        if (errors != 0) {
+            return errors;
+        }
         // find the changed elements
         for (index_t pp = 0; pp < nsize; ++pp) {
             if (std::abs(resid[pp] - resid2[pp]) > delta * jacTol / 2) {
@@ -177,6 +269,10 @@ int jacobianCheck(GridDynSimulation* gds,
             gds->delayedResidual(noInputs, stateData, resid2.data(), sMode);
         }
 
+        errors = nonfiniteValues(resid2.data(), nsize, "perturbed Jacobian residual");
+        if (errors != 0) {
+            return errors;
+        }
         for (index_t pp = 0; pp < nsize; ++pp) {
             if (std::abs(resid[pp] - resid2[pp]) > delta2 * jacTol / 2) {
                 tad2.assign(pp, kk, (resid2[pp] - resid[pp]) / delta2);
@@ -187,6 +283,10 @@ int jacobianCheck(GridDynSimulation* gds,
         if (isDAE(sMode)) {
             ndstate[kk] += delta;
             gds->residual(noInputs, stateData, resid2.data(), sMode);
+            errors = nonfiniteValues(resid2.data(), nsize, "perturbed derivative residual");
+            if (errors != 0) {
+                return errors;
+            }
             // find the changed elements
             for (index_t pp = 0; pp < nsize; ++pp) {
                 if (std::abs(resid[pp] - resid2[pp]) > delta * jacTol / 2) {
@@ -196,6 +296,10 @@ int jacobianCheck(GridDynSimulation* gds,
             ndstate[kk] -= delta;
             ndstate[kk] += delta2;
             gds->residual(noInputs, stateData, resid2.data(), sMode);
+            errors = nonfiniteValues(resid2.data(), nsize, "perturbed derivative residual");
+            if (errors != 0) {
+                return errors;
+            }
             for (index_t pp = 0; pp < nsize; ++pp) {
                 if (std::abs(resid[pp] - resid2[pp]) > delta2 * jacTol / 2) {
                     tad2.assign(pp, kk, (resid2[pp] - resid[pp]) / delta2 * stateData.cj);
@@ -210,6 +314,13 @@ int jacobianCheck(GridDynSimulation* gds,
     tad.compact();
 
     tad2.compact();
+
+    errors = nonfiniteMatrixValues(matrixData, "analytic Jacobian") +
+        nonfiniteMatrixValues(tad, "numerical Jacobian") +
+        nonfiniteMatrixValues(tad2, "numerical Jacobian at smaller step");
+    if (errors != 0) {
+        return errors;
+    }
 
     matrixData.start();
     for (index_t nn = 0; nn < matrixData.size(); ++nn) {
@@ -320,6 +431,9 @@ int residualCheck(GridDynSimulation* gds,
                   double residTol,
                   bool useStateNames)
 {
+    if (!std::isfinite(residTol) || !std::isfinite(static_cast<double>(time))) {
+        return -1;
+    }
     if (isDynamic(sMode)) {
         if (gds->currentProcessState() < GridDynSimulation::GridState::DYNAMIC_INITIALIZED) {
             return -1;
@@ -333,10 +447,17 @@ int residualCheck(GridDynSimulation* gds,
     }
     int errors = 0;
     auto solverInterface = gds->getSolverInterface(sMode);
+    if (!solverInterface) {
+        return -1;
+    }
     const auto& activeMode = solverInterface->getSolverMode();
     double* state = solverInterface->stateData();
     auto nsize = solverInterface->size();
     assert(nsize == const_cast<const GridDynSimulation*>(gds)->stateSize(activeMode));
+    errors = nonfiniteSolverValues(*solverInterface, activeMode);
+    if (errors != 0) {
+        return errors;
+    }
     if (gds->currentProcessState() == GridDynSimulation::GridState::INITIALIZED) {
         // sMode must be power flow or dc power flow to get here
         gds->guessState(time, state, nullptr, activeMode);
@@ -357,7 +478,7 @@ int residualCheck(GridDynSimulation* gds,
 
     gds->residual(noInputs, stateData, resid.data(), activeMode);
     for (index_t kk = 0; kk < nsize; ++kk) {
-        if (std::abs(resid[kk]) > residTol) {
+        if (!std::isfinite(resid[kk]) || std::abs(resid[kk]) > residTol) {
             if (useStateNames) {
                 std::println("non zero resid[{}]({})={:6e}",
                              static_cast<int>(kk),
@@ -379,6 +500,9 @@ int algebraicCheck(GridDynSimulation* gds,
                    double algTol,
                    bool useStateNames)
 {
+    if (!std::isfinite(algTol) || !std::isfinite(static_cast<double>(time))) {
+        return -1;
+    }
     if (isDynamic(sMode)) {
         if (gds->currentProcessState() < GridDynSimulation::GridState::DYNAMIC_INITIALIZED) {
             return -1;
@@ -392,10 +516,17 @@ int algebraicCheck(GridDynSimulation* gds,
     }
 
     auto solverInterface = gds->getSolverInterface(sMode);
+    if (!solverInterface) {
+        return -1;
+    }
     const auto& activeMode = solverInterface->getSolverMode();
     auto* state = solverInterface->stateData();
     auto nsize = solverInterface->size();
     assert(nsize == const_cast<const GridDynSimulation*>(gds)->stateSize(activeMode));
+    const int stateErrors = nonfiniteSolverValues(*solverInterface, activeMode);
+    if (stateErrors != 0) {
+        return stateErrors;
+    }
     if (gds->currentProcessState() == GridDynSimulation::GridState::INITIALIZED) {
         // sMode must be power flow or dc power flow to get here
         gds->guessState(time, state, nullptr, activeMode);
@@ -421,10 +552,12 @@ int algebraicCheck(GridDynSimulation* gds,
     gds->getVariableType(vtype.data(), activeMode);
     int errors = 0;
     for (index_t kk = 0; kk < nsize; ++kk) {
-        if (vtype[kk] > 0.01) {
+        if (std::isfinite(vtype[kk]) && vtype[kk] > 0.01) {
             continue;
         }
-        if (std::abs(update[kk] - stateData.state[kk]) > algTol) {
+        if (!std::isfinite(vtype[kk]) || !std::isfinite(update[kk]) ||
+            !std::isfinite(stateData.state[kk]) ||
+            std::abs(update[kk] - stateData.state[kk]) > algTol) {
             if (useStateNames) {
                 std::println("mismatching updates[{}]({})={:6e} vs {:6e}",
                              static_cast<int>(kk),
@@ -450,6 +583,9 @@ int derivativeCheck(GridDynSimulation* gds,
                     double derivTol,
                     bool useStateNames)
 {
+    if (!std::isfinite(derivTol) || !std::isfinite(static_cast<double>(time))) {
+        return -1;
+    }
     if (hasDifferential(sMode)) {
         if (gds->currentProcessState() < GridDynSimulation::GridState::DYNAMIC_INITIALIZED) {
             return -1;
@@ -463,10 +599,17 @@ int derivativeCheck(GridDynSimulation* gds,
     }
     int errors = 0;
     auto solverInterface = gds->getSolverInterface(sMode);
+    if (!solverInterface) {
+        return -1;
+    }
     const auto& activeMode = solverInterface->getSolverMode();
     double* state = solverInterface->stateData();
     auto nsize = solverInterface->size();
     assert(nsize == const_cast<const GridDynSimulation*>(gds)->stateSize(activeMode));
+    errors = nonfiniteSolverValues(*solverInterface, activeMode);
+    if (errors != 0) {
+        return errors;
+    }
     if (gds->currentProcessState() == GridDynSimulation::GridState::INITIALIZED) {
         // sMode must be power flow or dc power flow to get here
         gds->guessState(time, state, nullptr, activeMode);
@@ -490,10 +633,12 @@ int derivativeCheck(GridDynSimulation* gds,
 
     gds->getVariableType(vtype.data(), activeMode);
     for (index_t kk = 0; kk < nsize; ++kk) {
-        if (vtype[kk] < 0.1) {
+        if (std::isfinite(vtype[kk]) && vtype[kk] < 0.1) {
             continue;
         }
-        if (std::abs(deriv[kk] - stateData.dstate_dt[kk]) > derivTol) {
+        if (!std::isfinite(vtype[kk]) || !std::isfinite(deriv[kk]) ||
+            !std::isfinite(stateData.dstate_dt[kk]) ||
+            std::abs(deriv[kk] - stateData.dstate_dt[kk]) > derivTol) {
             if (useStateNames) {
                 std::println("mismatching derivative[{}]({})={:6e}",
                              static_cast<int>(kk),

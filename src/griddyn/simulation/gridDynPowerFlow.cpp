@@ -978,6 +978,9 @@ int GridDynSimulation::initializePowerFlow(CoreTime time0,
     pFlowObjectInitializeB();
 
     if (ssize > 0) {
+        // Allocation leaves solver state uninitialized. Seed it after phase B
+        // before the solver backend or numerical diagnostics inspect it.
+        guessState(time0, pFlowData->stateData(), nullptr, solverModeRef);
         pFlowData->initialize(time0);
     }
     currentTime = time0;

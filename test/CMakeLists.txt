@@ -22,6 +22,7 @@ endif()
 set(library_gtest_sources
     gtestHelperFunctions.cpp
     libraryTests/testBasicOdeSolver.cpp
+    libraryTests/testSolverDescriptions.cpp
     libraryTests/testCore.cpp
     libraryTests/testModelParameters.cpp
     libraryTests/testGridParameter.cpp
@@ -39,6 +40,7 @@ set(file_reader_gtest_sources
     readerTests/testExampleReaders.cpp
     readerTests/testLoadModelReaders.cpp
     readerTests/testControllerVariantReaders.cpp
+    readerTests/testDynamicModelReaders.cpp
     readerTests/testLegacyExciterReaders.cpp
     readerTests/testStaticWeccExciterReaders.cpp
     readerTests/testSavReader.cpp
@@ -69,6 +71,7 @@ set(generator_component_gtest_sources
     gtestHelperFunctions.cpp
     componentTests/testBlocks.cpp
     componentTests/testGovernors.cpp
+    componentTests/testGovernorDescription.cpp
     componentTests/testStabilizers.cpp
     componentTests/testPSS2BESAC2A.cpp
     componentTests/testGenerators.cpp
@@ -140,6 +143,8 @@ set(dynamic_system_gtest_sources
     gtestHelperFunctions.cpp
     systemTests/testActivsG500.cpp
     systemTests/testSolverModes.cpp
+    systemTests/testDiagnostics.cpp
+    systemTests/testControllerInteractions.cpp
     systemTests/testDyn1.cpp
     systemTests/testDyn2.cpp
     systemTests/testRoots.cpp
@@ -270,8 +275,57 @@ set(continuous_test_targets
 if(GRIDDYN_ENABLE_OPTIMIZATION_LIBRARY)
     list(APPEND continuous_test_targets OptimizationTests)
 endif()
+string(
+    JOIN
+    ":"
+    generator_quick_filter
+    "GovernorModelTests.*"
+    "ExciterModelTests.*"
+    "StabilizerModelTests.*"
+    "WeccLimiterTests.*"
+    "DistributedModels.*"
+    "ControlSignalRouting.*"
+    "Csvgn1Tests.*"
+    "Pss2bTests.*"
+    "Esac2aTests.*"
+    "StaticWeccExciterTests.*"
+)
+string(
+    JOIN
+    ":"
+    dynamic_quick_filter
+    "DiagnosticsTests.*"
+    "DiagnosticHelperTests.*"
+    "InvalidValues/NonfiniteDiagnosticsTests.*"
+    "SolverModeTests.*"
+    "DynamicSystemTests.DynTest*"
+    "ControllerInteractionTests.Tgov1RespondsToGeneratorSetpointStep"
+    "ControllerInteractionTests.MissingTargetControllerCannotBeMaskedByAnotherMachine"
+)
 foreach(test_target IN LISTS continuous_test_targets)
-    add_gtest(${test_target} "Quick;Continuous")
+    set(test_labels "Continuous")
+    if(test_target STREQUAL "GeneratorComponentTests")
+        add_gtest(${test_target} "${test_labels};Component;Model;Dynamic"
+                  "${generator_quick_filter}"
+        )
+    elseif(test_target STREQUAL "DynamicSystemTests")
+        add_gtest(${test_target} "${test_labels};System;Dynamic;Interaction"
+                  "${dynamic_quick_filter}"
+        )
+    else()
+        if(test_target STREQUAL "LibraryTests")
+            list(APPEND test_labels Library)
+        elseif(test_target STREQUAL "FileReaderTests")
+            list(APPEND test_labels Reader)
+        elseif(test_target STREQUAL "ModelComparisonTests")
+            list(APPEND test_labels Reference)
+        elseif(test_target MATCHES "ComponentTests$")
+            list(APPEND test_labels Component)
+        else()
+            list(APPEND test_labels System)
+        endif()
+        add_gtest(${test_target} "${test_labels}")
+    endif()
 endforeach()
 add_gtest(ExtraTests "Nightly")
 

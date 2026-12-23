@@ -288,6 +288,45 @@ TEST(SchedulerTests, RateLimitsAndBoundsApplyWhileCompletingTheLastTarget)
     EXPECT_EQ(scheduler.getNextUpdateTime(), maxTime);
 }
 
+TEST(SchedulerTests, DownwardAndZeroRateRampsRespectTheirTiming)
+{
+    for (const auto* mode : {"justintime", "midpoint", "delayed", "ontargetramp"}) {
+        SCOPED_TRACE(mode);
+        SchedulerRamp scheduler(3.0);
+        scheduler.set("rampup", 0.5);
+        scheduler.set("rampdown", 1.0);
+        scheduler.set("ramptime", 4.0);
+        scheduler.set("rampmode", mode);
+        IOdata fields;
+        scheduler.dynInitializeA(0.0, 0);
+        scheduler.dynInitializeB(noInputs, {3.0}, fields);
+        scheduler.setTarget(0.0, 3.0);
+        scheduler.setTarget(10.0, 1.0);
+        const auto start = scheduler.getNextUpdateTime();
+        scheduler.updateA(start);
+        EXPECT_DOUBLE_EQ(scheduler.getScheduledPower(), 3.0);
+        EXPECT_LT(scheduler.getRamp(), 0.0);
+        EXPECT_LE(-scheduler.getRamp(), 1.0);
+        const auto finish = scheduler.getNextUpdateTime();
+        EXPECT_GE(finish, start);
+        scheduler.updateA(finish);
+        EXPECT_NEAR(scheduler.getScheduledPower(), 1.0, 1e-9);
+        EXPECT_DOUBLE_EQ(scheduler.getRamp(), 0.0);
+    }
+
+    SchedulerRamp held(1.0);
+    held.set("rampmode", "justintime");
+    held.set("ramp", 0.0);
+    IOdata fields;
+    held.dynInitializeA(0.0, 0);
+    held.dynInitializeB(noInputs, {1.0}, fields);
+    held.setTarget(5.0, 2.0);
+    EXPECT_DOUBLE_EQ(held.getRamp(), 0.0);
+    held.updateA(5.0);
+    EXPECT_DOUBLE_EQ(held.getScheduledPower(), 1.0);
+    EXPECT_EQ(held.getNextUpdateTime(), maxTime);
+}
+
 TEST(SchedulerTests, EngineeringLimitsAndReserveConstraintsSurviveCloning)
 {
     SchedulerRamp scheduler;

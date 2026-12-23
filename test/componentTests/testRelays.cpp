@@ -10,6 +10,7 @@
 #include "fileInput/fileInput.h"
 #include "griddyn/GridBus.h"
 #include "griddyn/blocks/DelayBlock.h"
+#include "griddyn/comms/CommManager.h"
 #include "griddyn/comms/CommMessage.h"
 #include "griddyn/comms/CommunicationsCore.h"
 #include "griddyn/comms/Communicator.h"
@@ -1071,6 +1072,122 @@ TEST(CommMessageSerializationTests, StringAndVectorStreamsRoundTripEquivalentByt
     CommMessage fromVector;
     fromVector.fromVector(dataVector);
     EXPECT_EQ(fromVector.toDataString(), dataString);
+}
+
+TEST(CommMessageSerializationTests, TextAndBinaryControlMessagesPreserveTypeCodeAndPayload)
+{
+    CommMessage command(ControlPayload::SET, 42);
+    auto* payload = command.getPayload<ControlPayload>();
+    ASSERT_NE(payload, nullptr);
+    payload->m_field = "p";
+    payload->m_value = 0.75;
+    const auto text = command.to_string();
+    CommMessage parsed;
+    parsed.from_string(text);
+    EXPECT_EQ(parsed.getMessageType(), ControlPayload::SET);
+    EXPECT_EQ(parsed.code, 42U);
+    ASSERT_NE(parsed.getPayload<ControlPayload>(), nullptr);
+    EXPECT_EQ(parsed.getPayload<ControlPayload>()->m_field, "p");
+    EXPECT_DOUBLE_EQ(parsed.getPayload<ControlPayload>()->m_value, 0.75);
+    CommMessage binary;
+    binary.fromVector(command.toVector());
+    EXPECT_EQ(binary.to_string(), text);
+
+    CommMessage ping;
+    ping.from_string("ping");
+    EXPECT_EQ(ping.getMessageType(), CommMessage::PING_MESSAGE_TYPE);
+    EXPECT_EQ(ping.to_string(), "ping");
+    ping.from_string("type_12345[17]");
+    EXPECT_EQ(ping.getMessageType(), 12345U);
+    EXPECT_EQ(ping.code, 17U);
+    EXPECT_EQ(ping.to_string(), "type_12345[17]");
+    ping.from_string("type_12bad");
+    EXPECT_EQ(ping.getMessageType(), CommMessage::UNKNOWN_MESSAGE_TYPE);
+    ping.from_string("ping:unused");
+    EXPECT_EQ(ping.getMessageType(), CommMessage::PING_MESSAGE_TYPE);
+    EXPECT_EQ(ping.getPayload<ControlPayload>(), nullptr);
+
+    char smallBuffer = 'x';
+    EXPECT_EQ(command.toByteArray(nullptr, 0), -1);
+    EXPECT_EQ(command.toByteArray(&smallBuffer, 1), -1);
+    EXPECT_EQ(smallBuffer, 'x');
+    binary.fromByteArray(&smallBuffer, 1);
+    EXPECT_EQ(binary.getMessageType(), CommMessage::UNKNOWN_MESSAGE_TYPE);
+}
+
+TEST(CommMessageSerializationTests, PayloadFactoryResolvesNamesAndNumericRanges)
+{
+    auto& factory = CorePayloadFactory::instance();
+    const auto names = factory.getPayloadTypeNames();
+    EXPECT_NE(std::find(names.begin(), names.end(), "control"), names.end());
+    EXPECT_TRUE(factory.isValidMessage("control"));
+    EXPECT_FALSE(factory.isValidMessage("unknown_payload"));
+    EXPECT_EQ(factory.getFactory("control"), factory.getFactory(ControlPayload::SET));
+    EXPECT_NE(factory.getFactory("control"), nullptr);
+    EXPECT_EQ(factory.getFactory("unknown_payload"), nullptr);
+    EXPECT_EQ(factory.getFactory(CommMessage::UNKNOWN_MESSAGE_TYPE), nullptr);
+    EXPECT_NE(std::dynamic_pointer_cast<ControlPayload>(factory.createPayload("control")), nullptr);
+    EXPECT_NE(std::dynamic_pointer_cast<ControlPayload>(
+                  factory.createPayload("unknown_payload", ControlPayload::GET)),
+              nullptr);
+    EXPECT_NE(factory.createPayload("control", ControlPayload::GET), nullptr);
+    EXPECT_EQ(factory.createPayload("unknown_payload"), nullptr);
+    EXPECT_EQ(getAlarmCode("temperature2"), TEMPERATURE_ALARM2);
+    EXPECT_EQ(getAlarmCode("unknown_alarm"), 0xFFFFFFFFU);
+}
+
+TEST(CommunicatorTests, BufferedManagerConfigurationAndAddressedPing)
+{
+    comms::CommManager configuration;
+    ASSERT_TRUE(configuration.set("commname", "coverage_sender"));
+    ASSERT_TRUE(configuration.set("commtype", "basic"));
+    ASSERT_TRUE(configuration.set("commid", 90001.0));
+    ASSERT_TRUE(configuration.set("destination", "coverage_receiver"));
+    ASSERT_TRUE(configuration.setFlag("comm::autopingenabled", false));
+    EXPECT_FALSE(configuration.setFlag("other", true));
+    EXPECT_FALSE(configuration.set("other", 1.0));
+    EXPECT_FALSE(configuration.set("other", "value"));
+    EXPECT_THROW(configuration.set("destination", "#12x"), std::invalid_argument);
+    ASSERT_TRUE(configuration.set("destination", "#90002"));
+    comms::CommManager copy(configuration);
+    EXPECT_EQ(copy.getName(), "coverage_sender");
+    EXPECT_EQ(copy.destName(), "coverage_receiver");
+    EXPECT_EQ(copy.destId(), 90002U);
+    auto sender = copy.build();
+    ASSERT_NE(sender, nullptr);
+    EXPECT_FALSE(sender->autoPingEnabled);
+    EXPECT_EQ(sender->getCommID(), 90001U);
+    ASSERT_TRUE(copy.setFlag("comm::autopingenabled", true));
+    EXPECT_TRUE(sender->autoPingEnabled);
+    comms::CommManager builtCopy(copy);
+    ASSERT_NE(builtCopy.getCommLink(), nullptr);
+    EXPECT_NE(builtCopy.getCommLink(), sender);
+
+    Communicator receiver("coverage_receiver", 90002);
+    sender->initialize();
+    receiver.initialize();
+    auto core = CommunicationsCore::instance();
+    EXPECT_EQ(core->lookup(90002), "coverage_receiver");
+    Communicator duplicate("coverage_other", 90002);
+    EXPECT_THROW(duplicate.initialize(), std::invalid_argument);
+    EXPECT_EQ(core->lookup("coverage_other"), 0U);
+    EXPECT_THROW(receiver.initialize(), std::invalid_argument);
+
+    sender->ping(receiver.getCommID());
+    sender->ping(receiver.getName());
+    EXPECT_EQ(sender->getLastPingTime(), timeZero);
+    EXPECT_FALSE(sender->messagesAvailable());
+    std::uint64_t source = 0;
+    for (int ping = 0; ping < 2; ++ping) {
+        auto message = receiver.getMessage(source);
+        ASSERT_NE(message, nullptr);
+        EXPECT_EQ(message->getMessageType(), CommMessage::PING_MESSAGE_TYPE);
+        EXPECT_EQ(source, sender->getCommID());
+    }
+    EXPECT_FALSE(receiver.messagesAvailable());
+    auto message = std::make_shared<CommMessage>(CommMessage::LOCAL_FAULT_EVENT);
+    copy.send(message);
+    EXPECT_EQ(receiver.getMessage(source), message);
 }
 
 TEST(CommunicatorTests, NameAndIdUseDistinctSetterTypes)

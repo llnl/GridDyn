@@ -1,0 +1,9 @@
+bus,name,type,basevoltage(kv),voltage(PU),#unused
+1,supply,slk,115,1.02,ignore
+2,demand,pq,115,0.98,ignore
+## branch
+branch,name,type,from,to,r(PU),x(PU)
+1,feeder,line,1,demand,0.01,0.1
+## relay
+relay,name,type,source,sink
+1,monitor,sensor,supply,demand

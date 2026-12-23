@@ -9,6 +9,7 @@
 
 #include "../optObjectFactory.h"
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/ModelDescription.h"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "gridBusOpt.h"
@@ -47,24 +48,8 @@ GridLoadOpt::GridLoadOpt(CoreObject* obj, const std::string& objName):
 
 CoreObject* GridLoadOpt::clone(CoreObject* obj) const
 {
-    GridLoadOpt* nobj;
-    if (obj == nullptr) {
-        nobj = new GridLoadOpt();
-    } else {
-        nobj = dynamic_cast<GridLoadOpt*>(obj);
-        if (nobj == nullptr) {
-            // if we can't cast the pointer clone at the next lower level
-            GridOptObject::clone(obj);
-            return obj;
-        }
-    }
-    GridOptObject::clone(nobj);
-
-    // now clone all the loads and generators
-    // cloning the links from this component would be bad
-    // clone the generators and loads
-
-    return nobj;
+    auto* nobj = cloneBase<GridLoadOpt, GridOptObject>(this, obj);
+    return nobj != nullptr ? nobj : obj;
 }
 
 CoreObject* GridLoadOpt::sourceObject() const

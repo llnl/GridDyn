@@ -25,6 +25,7 @@
 #include <iostream>
 #include <memory>
 #include <random>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 
@@ -324,6 +325,48 @@ TEST(MatrixDataTests, SparseMatrix)
     EXPECT_EQ(itbegin, itend);
 }
 
+namespace {
+template<count_t Blocks>
+void checkBlockedMatrixLookup()
+{
+    MatrixDataSparseSMB<Blocks> matrix(1);
+    matrix.setRowLimit(16);
+    matrix.setColLimit(16);
+    matrix.reserve(32);
+    EXPECT_GE(matrix.capacity(), 32_cnt);
+    for (index_t row : {12, 0, 8, 4}) {
+        matrix.assign(row, 2, 2.0 + row);
+        matrix.assign(row, 6, 6.0 + row);
+    }
+    EXPECT_DOUBLE_EQ(matrix.at(8, 2), 10.0);
+    EXPECT_DOUBLE_EQ(matrix.at(4, 4), 0.0);
+    matrix.assign(8, 2, 1.0);
+    matrix.compact();
+    EXPECT_EQ(matrix.size(), 8_cnt);
+    EXPECT_DOUBLE_EQ(matrix.at(8, 2), 11.0);
+    EXPECT_DOUBLE_EQ(matrix.at(0, 0), 0.0);
+    EXPECT_DOUBLE_EQ(matrix.at(15, 15), 0.0);
+    matrix.start();
+    for (index_t index = 0; index < matrix.size(); ++index) {
+        ASSERT_TRUE(matrix.moreData());
+        const auto entry = matrix.next();
+        const auto indexed = matrix.element(index);
+        EXPECT_EQ(entry.row, indexed.row);
+        EXPECT_EQ(entry.col, indexed.col);
+        EXPECT_DOUBLE_EQ(entry.data, indexed.data);
+        EXPECT_DOUBLE_EQ(matrix.at(entry.row, entry.col), entry.data);
+    }
+    EXPECT_FALSE(matrix.moreData());
+}
+}  // namespace
+
+TEST(MatrixDataTests, BlockedSparseMatrixLookupBeforeAndAfterCompaction)
+{
+    checkBlockedMatrixLookup<0>();
+    checkBlockedMatrixLookup<1>();
+    checkBlockedMatrixLookup<2>();
+}
+
 TEST(MatrixDataTests, SparseMatrixMultiply)
 {
     MatrixDataSparse<double> testMatrix;
@@ -344,6 +387,38 @@ TEST(MatrixDataTests, SparseMatrixMultiply)
         }
     }
     EXPECT_EQ(ecount, 0);
+}
+
+TEST(MatrixDataTests, SparseRowCountsAndVectorProductIncludeTheHighestStoredRow)
+{
+    MatrixDataSparse<double> matrix;
+    matrix.setRowLimit(7);
+    matrix.setColLimit(5);
+    EXPECT_TRUE(matrix.columnCount().empty());
+    EXPECT_TRUE(matrix.vectorMult({}).empty());
+
+    matrix.assign(0, 0, 2.0);
+    EXPECT_EQ(matrix.columnCount(), (std::vector<count_t>{1}));
+    EXPECT_EQ(matrix.vectorMult({3.0}), (std::vector<double>{6.0}));
+    matrix.clear();
+
+    matrix.assign(4, 0, 2.0);
+    matrix.assign(1, 4, 3.0);
+    matrix.assign(4, 3, -2.0);
+    matrix.assign(1, 0, 1.0);
+    matrix.assign(4, 0, 1.0);
+    const std::vector<double> values{2.0, 3.0, 4.0, 5.0, 6.0};
+    const std::vector<double> expected{0.0, 20.0, 0.0, 0.0, -4.0};
+    EXPECT_EQ(matrix.columnCount(), (std::vector<count_t>{0, 2, 0, 0, 3}));
+    EXPECT_EQ(matrix.vectorMult(values), expected);
+    matrix.sortIndex(SparseOrdering::COLUMN_ORDERED);
+    EXPECT_EQ(matrix.columnCount(), (std::vector<count_t>{0, 2, 0, 0, 3}));
+    EXPECT_EQ(matrix.vectorMult(values), expected);
+    matrix.compact();
+    EXPECT_EQ(matrix.columnCount(), (std::vector<count_t>{0, 2, 0, 0, 2}));
+    EXPECT_EQ(matrix.vectorMult(values), expected);
+    EXPECT_DOUBLE_EQ(matrix.at(4, 0), 3.0);
+    EXPECT_THROW(matrix.vectorMult({2.0}), std::out_of_range);
 }
 
 TEST(MatrixDataTests, SparseMatrixTransforms)

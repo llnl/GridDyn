@@ -3,6 +3,7 @@
 #pragma once
 #include "ExciterBlockDynamics.h"
 #include "utilities/Saturation.h"
+#include <string>
 
 namespace griddyn::exciters {
 /** PSLF EXDC1, including the optional second rate-feedback lag TF2.
@@ -11,10 +12,14 @@ namespace griddyn::exciters {
  */
 class ExciterEXDC1 final: public detail::ExciterBlockDynamics<6> {
   public:
+    /// Create a PSLF EXDC1 exciter.
+    /// \param name GridDyn object name.
     explicit ExciterEXDC1(const std::string& name = "exdc1_#");
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
-    void set(std::string_view parameter, double value, units::unit unit = units::defunit) override;
+    void set(std::string_view parameterName,
+             double value,
+             units::unit unit = units::defunit) override;
     void dynObjectInitializeA(CoreTime time, std::uint32_t flags) override;
     void dynObjectInitializeB(const IOdata& inputs,
                               const IOdata& desiredOutput,

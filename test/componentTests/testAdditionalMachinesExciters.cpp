@@ -10,6 +10,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <memory>
+#include <string>
 #include <vector>
 using namespace griddyn;  // NOLINT
 namespace {
@@ -58,7 +59,8 @@ void checkExciterJacobian(Exciter& model, const IOdata& inputs)
             plusInputs[column - states.size()] += step;
             minusInputs[column - states.size()] -= step;
         }
-        std::vector<double> plusResidual(states.size()), minusResidual(states.size());
+        std::vector<double> plusResidual(states.size());
+        std::vector<double> minusResidual(states.size());
         model.residual(plusInputs,
                        StateData(0.0, plus.data(), plusRates.data()),
                        plusResidual.data(),
@@ -97,7 +99,8 @@ TEST(AdditionalExciterTests, Urst5tSubtractsRectifierDropAfterFiringLag)
     inputs[exciterXadIfdInLocation] = 2.0;
     model->setOffset(0, cDaeSolverMode);
     auto states = model->getStates();
-    std::vector<double> update(states.size()), rates(states.size());
+    std::vector<double> update(states.size());
+    std::vector<double> rates(states.size());
     StateData data(0.0, states.data());
     model->algebraicUpdate(inputs, data, update.data(), cDaeSolverMode, 1.0);
     model->derivative(inputs, data, rates.data(), cDaeSolverMode);
@@ -174,7 +177,7 @@ TEST(AdditionalExciterTests, Exdc1ReferenceStepMatchesClosedFormRegulatorAndFiel
         model->timestep(.001 * step, inputs, cLocalSolverMode);
     }
     const double expected =
-        2.0 + .02 * (1.0 - (.5 * std::exp(-.2 / .5) - .1 * std::exp(-.2 / .1)) / .4);
+        2.0 + (.02 * (1.0 - (((.5 * std::exp(-.2 / .5)) - (.1 * std::exp(-.2 / .1))) / .4)));
     EXPECT_NEAR(model->getStates()[0], expected, 2e-6);
 }
 TEST(AdditionalMachineTests, GentpfMatchesTypeJWithZeroCurrentCorrection)

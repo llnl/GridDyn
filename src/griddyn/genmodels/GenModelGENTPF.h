@@ -5,11 +5,14 @@
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
+#include <string>
 
 namespace griddyn::genmodels {
 /** WECC Type-F machine: Type-J rotor equations with zero armature-current saturation correction. */
 class GenModelGENTPF final: public GenModelGENTPJ {
   public:
+    /// Create a WECC Type-F generator model.
+    /// \param name GridDyn object name.
     explicit GenModelGENTPF(const std::string& name = "gentpf_#"): GenModelGENTPJ(name) {}
     const ModelDescription& getModelDescription() const override
     {

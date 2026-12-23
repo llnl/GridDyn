@@ -260,6 +260,26 @@ namespace {
         return normalized;
     }
 
+    std::size_t additionalModelDydPayloadSize(std::string_view source)
+    {
+        if (source == "urst5t") {
+            return 10U;
+        }
+        if (source == "exdc1") {
+            return 16U;
+        }
+        if (source == "gentpf") {
+            return 19U;
+        }
+        if (source == "cim5bl") {
+            return 20U;
+        }
+        if (source == "cimtr2" || source == "motor1") {
+            return 12U;
+        }
+        return 0U;
+    }
+
     // Convert the positional PSLF fields to the order expected by the
     // existing PSS/E DYR loaders.  PSLF writes a number of model-specific
     // fields after the compatible prefix; those fields are deliberately
@@ -271,13 +291,9 @@ namespace {
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
 
-        if (source == "urst5t" || source == "exdc1" || source == "gentpf" || source == "cim5bl" ||
-            source == "cimtr2" || source == "motor1") {
-            const std::size_t expected = source == "urst5t" ? 10U :
-                source == "exdc1"                           ? 16U :
-                source == "gentpf"                          ? 19U :
-                source == "cim5bl"                          ? 20U :
-                                                              12U;
+        const auto additionalExpectedSize = additionalModelDydPayloadSize(source);
+        if (additionalExpectedSize != 0U) {
+            const auto expected = additionalExpectedSize;
             if (sourcePayload.size() != expected) {
                 return false;
             }

@@ -5,6 +5,9 @@
 #include "MotorLoad3.h"
 #include "utilities/Saturation.h"
 #include <array>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace griddyn::loads {
 /** Shared transient/subtransient induction-machine equations for imported motors.
@@ -14,11 +17,17 @@ namespace griddyn::loads {
  */
 class ImportedInductionMotor: public MotorLoad3 {
   public:
-    enum class Kind { MOTOR1, CIMTR2, CIM5BL };
+    /// Selects the source model equations and parameter interpretation.
+    enum class Kind {
+        MOTOR1,  ///< PSLF MOTOR1 transient induction motor.
+        CIMTR2,  ///< CIMTR2 transient and subtransient induction motor.
+        CIM5BL  ///< CIM5BL induction motor with A/B circuit selection.
+    };
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
     /// Validate and derive the configured circuit before attaching an imported object.
     void validateParameters() { configureCircuit(); }
+    /// Preserve the string-valued setter provided by the base load class.
     using MotorLoad3::set;
     void set(std::string_view name, double value, units::unit unit = units::defunit) override;
     void pFlowObjectInitializeA(CoreTime time, std::uint32_t flags) override;
@@ -70,6 +79,9 @@ class ImportedInductionMotor: public MotorLoad3 {
                          CheckLevel level) override;
 
   protected:
+    /// Construct the shared model for one imported motor variant.
+    /// \param kind Source model variant.
+    /// \param name GridDyn object name.
     explicit ImportedInductionMotor(Kind kind, const std::string& name);
     index_t solverIndex(index_t localIndex, const SolverMode& mode) const override;
     double motorOutputFraction() const override { return mTripped ? 0.0 : 1.0; }
@@ -124,8 +136,11 @@ class ImportedInductionMotor: public MotorLoad3 {
     utilities::Saturation mSaturation{
         utilities::Saturation::SaturationType::CUTOFF_SCALED_QUADRATIC};
 };
+/** PSLF MOTOR1 induction motor imported as a load. */
 class MotorLoadMOTOR1 final: public ImportedInductionMotor {
   public:
+    /// Create a MOTOR1 load.
+    /// \param name GridDyn object name.
     explicit MotorLoadMOTOR1(const std::string& name = "motor1_pslf_$"):
         ImportedInductionMotor(Kind::MOTOR1, name)
     {
@@ -133,8 +148,11 @@ class MotorLoadMOTOR1 final: public ImportedInductionMotor {
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
 };
+/** CIMTR2 transient and subtransient induction motor imported as a load. */
 class MotorLoadCIMTR2 final: public ImportedInductionMotor {
   public:
+    /// Create a CIMTR2 load.
+    /// \param name GridDyn object name.
     explicit MotorLoadCIMTR2(const std::string& name = "cimtr2_$"):
         ImportedInductionMotor(Kind::CIMTR2, name)
     {
@@ -142,8 +160,11 @@ class MotorLoadCIMTR2 final: public ImportedInductionMotor {
     const ModelDescription& getModelDescription() const override;
     CoreObject* clone(CoreObject* object = nullptr) const override;
 };
+/** CIM5BL induction motor with circuit type A or B imported as a load. */
 class MotorLoadCIM5BL final: public ImportedInductionMotor {
   public:
+    /// Create a CIM5BL load.
+    /// \param name GridDyn object name.
     explicit MotorLoadCIM5BL(const std::string& name = "cim5bl_$"):
         ImportedInductionMotor(Kind::CIM5BL, name)
     {

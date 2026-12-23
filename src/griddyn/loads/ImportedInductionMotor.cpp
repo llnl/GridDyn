@@ -10,13 +10,11 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace griddyn::loads {
-using signal_math::addSignals;
-using signal_math::applyFunction;
-using signal_math::multiplySignals;
-using signal_math::scaleSignal;
-using signal_math::subtractSignals;
 
 ImportedInductionMotor::ImportedInductionMotor(Kind kind, const std::string& name):
     MotorLoad3(name), mKind(kind)
@@ -189,7 +187,7 @@ void ImportedInductionMotor::configureCircuit()
     if (mKind == Kind::CIM5BL) {
         mLeakage = x;
         mSynchronous = x + xm;
-        mTransient = x + x1 * xm / (x1 + xm);
+        mTransient = x + (x1 * xm / (x1 + xm));
         mTransientTime = (x1 + xm) / (systemBaseFrequency * r1);
         if (mMotorType != 1 && mMotorType != 2) {
             throw InvalidParameterValue("CIM5BL IT must be 1 or 2");
@@ -203,13 +201,13 @@ void ImportedInductionMotor::configureCircuit()
         if (mR2 == 0.0 && mX2 == 0.0) {
             mSubtransientTime = 0.0;
         } else if (mMotorType == 2) {
-            mTransient = x + xm * (x1 + mX2) / (x1 + mX2 + xm);
+            mTransient = x + (xm * (x1 + mX2) / (x1 + mX2 + xm));
             mTransientTime = (x1 + mX2 + xm) / (systemBaseFrequency * mR2);
-            mSubtransientTime = (x1 + xm) * mX2 / (x1 + xm + mX2) / (systemBaseFrequency * r1);
+            mSubtransientTime = (((x1 + xm) * mX2) / (x1 + xm + mX2)) / (systemBaseFrequency * r1);
             mSubtransient = mTransient;
         } else {
-            mSubtransient = x + x1 * mX2 * xm / (x1 * mX2 + x1 * xm + mX2 * xm);
-            mSubtransientTime = (mX2 + x1 * xm / (x1 + xm)) / (systemBaseFrequency * mR2);
+            mSubtransient = x + ((x1 * mX2 * xm) / (x1 * mX2 + x1 * xm + mX2 * xm));
+            mSubtransientTime = (mX2 + (x1 * xm / (x1 + xm))) / (systemBaseFrequency * mR2);
         }
         if (mBase == 0.0) {
             mBase = mPmult * Pmot * systemBasePower;
@@ -217,29 +215,29 @@ void ImportedInductionMotor::configureCircuit()
         mVoltageLimit = mVi;
         mVoltageDelay = (mTi + mTb) * (2.0 * kPI) / systemBaseFrequency;
     }
-    for (double value : {mSynchronous,
-                         mTransient,
-                         mTransientTime,
-                         mSubtransient,
-                         mSubtransientTime,
-                         mLeakage,
-                         r,
-                         H,
-                         mBase,
-                         mTorqueExponent,
-                         mE1,
-                         mSe1,
-                         mE2,
-                         mSe2,
-                         mVoltageLimit,
-                         mVoltageDelay,
-                         mFrequencyLimit,
-                         mFrequencyDelay,
-                         mPmult,
-                         mVi,
-                         mTi,
-                         mTb,
-                         mStartingTorque}) {
+    for (const double value : {mSynchronous,
+                               mTransient,
+                               mTransientTime,
+                               mSubtransient,
+                               mSubtransientTime,
+                               mLeakage,
+                               r,
+                               H,
+                               mBase,
+                               mTorqueExponent,
+                               mE1,
+                               mSe1,
+                               mE2,
+                               mSe2,
+                               mVoltageLimit,
+                               mVoltageDelay,
+                               mFrequencyLimit,
+                               mFrequencyDelay,
+                               mPmult,
+                               mVi,
+                               mTi,
+                               mTb,
+                               mStartingTorque}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("induction motor nonfinite parameter");
         }
@@ -275,77 +273,92 @@ ImportedInductionMotor::Equations ImportedInductionMotor::equations(const IOdata
     for (index_t index = 0; index < rotorStates() + (powerflow ? 0 : 2); ++index) {
         state[index] = Scalar::stateVariable(states[index], index);
     }
-    auto ir = Scalar::constant(currents[0]);
-    ir.algebraic[0] = 1.0;
-    auto im = Scalar::constant(currents[1]);
-    im.algebraic[1] = 1.0;
+    auto currentReal = Scalar::constant(currents[0]);
+    currentReal.algebraic[0] = 1.0;
+    auto currentImaginary = Scalar::constant(currents[1]);
+    currentImaginary.algebraic[1] = 1.0;
     const double voltage = inputs[0] * Vcontrol;
     const double angle = inputs[1];
-    auto vr = Scalar::constant(-voltage * std::sin(angle));
-    vr.input[0] = -Vcontrol * std::sin(angle);
-    vr.input[1] = -voltage * std::cos(angle);
-    auto vm = Scalar::constant(voltage * std::cos(angle));
-    vm.input[0] = Vcontrol * std::cos(angle);
-    vm.input[1] = -voltage * std::sin(angle);
+    auto voltageReal = Scalar::constant(-voltage * std::sin(angle));
+    voltageReal.input[0] = -Vcontrol * std::sin(angle);
+    voltageReal.input[1] = -voltage * std::cos(angle);
+    auto voltageImaginary = Scalar::constant(voltage * std::cos(angle));
+    voltageImaginary.input[0] = Vcontrol * std::cos(angle);
+    voltageImaginary.input[1] = -voltage * std::sin(angle);
     const bool subtransient = rotorStates() == 5;
     const double coupling =
         subtransient ? (mTransient - mSubtransient) / (mTransient - mLeakage) : 0.0;
-    const auto er = (1.0 - coupling) * state[1] + coupling * state[3];
-    const auto em = (1.0 - coupling) * state[2] + coupling * state[4];
+    const auto internalVoltageReal = ((1.0 - coupling) * state[1]) + (coupling * state[3]);
+    const auto internalVoltageImaginary = ((1.0 - coupling) * state[2]) + (coupling * state[4]);
     const double reactance = subtransient ? mSubtransient : mTransient;
-    result.currents[0] = vm - em - r * im - reactance * ir;
-    result.currents[1] = vr - er - r * ir + reactance * im;
-    result.power = multiplySignals(vr, ir) + multiplySignals(vm, im);
+    result.currents[0] = voltageImaginary - internalVoltageImaginary - r * currentImaginary -
+        reactance * currentReal;
+    result.currents[1] =
+        voltageReal - internalVoltageReal - r * currentReal + reactance * currentImaginary;
+    result.power = signal_math::multiplySignals(voltageReal, currentReal) +
+        signal_math::multiplySignals(voltageImaginary, currentImaginary);
     if (mTripped && !powerflow) {
-        result.currents[0] = ir;
-        result.currents[1] = im;
+        result.currents[0] = currentReal;
+        result.currents[1] = currentImaginary;
         return result;
     }
-    const auto electrical = multiplySignals(er, ir) + multiplySignals(em, im);
+    const auto electrical = signal_math::multiplySignals(internalVoltageReal, currentReal) +
+        signal_math::multiplySignals(internalVoltageImaginary, currentImaginary);
     const double speed = std::max(0.0, 1.0 - state[0].value);
-    const auto torque =
-        applyFunction(state[0],
-                      mTorque * std::pow(speed, mTorqueExponent),
-                      speed > 0.0 && mTorqueExponent != 0.0 ?
-                          -mTorque * mTorqueExponent * std::pow(speed, mTorqueExponent - 1.0) :
-                          0.0);
+    const auto torque = signal_math::applyFunction(state[0],
+                                                   mTorque * std::pow(speed, mTorqueExponent),
+                                                   speed > 0.0 && mTorqueExponent != 0.0 ?
+                                                       -mTorque * mTorqueExponent *
+                                                           std::pow(speed, mTorqueExponent - 1.0) :
+                                                       0.0);
     result.rates[0] = powerflow ? result.power - Scalar::constant(Pmot / scale) :
-                                  scaleSignal(torque - electrical, 1.0 / (2.0 * H));
+                                  signal_math::scaleSignal(torque - electrical, 1.0 / (2.0 * H));
     if (!powerflow && state[0].value >= 1.0 && result.rates[0].value > 0.0) {
         result.rates[0] = Scalar::constant(0.0);
     }
-    const auto magnitudeSquared = multiplySignals(er, er) + multiplySignals(em, em);
+    const auto magnitudeSquared =
+        signal_math::multiplySignals(internalVoltageReal, internalVoltageReal) +
+        signal_math::multiplySignals(internalVoltageImaginary, internalVoltageImaginary);
     const double magnitude = std::sqrt(magnitudeSquared.value);
-    const auto norm =
-        applyFunction(magnitudeSquared, magnitude, magnitude > 0.0 ? 0.5 / magnitude : 0.0);
+    const auto norm = signal_math::applyFunction(magnitudeSquared,
+                                                 magnitude,
+                                                 magnitude > 0.0 ? 0.5 / magnitude : 0.0);
     const auto saturation = mSaturation.evaluate(magnitude);
     const auto factor =
-        applyFunction(norm,
-                      magnitude > 0.0 ? saturation.value / magnitude : 0.0,
-                      magnitude > 0.0 ? (saturation.derivative * magnitude - saturation.value) /
-                              (magnitude * magnitude) :
-                                        0.0);
-    const auto ur =
-        subtransient ? state[1] - state[3] - (mTransient - mLeakage) * im : Scalar::constant(0.0);
-    const auto ui =
-        subtransient ? state[2] - state[4] + (mTransient - mLeakage) * ir : Scalar::constant(0.0);
-    result.rates[1] = systemBaseFrequency * multiplySignals(state[0], state[2]) -
-        scaleSignal(state[1] +
-                        (mSynchronous - mTransient) *
-                            (im + coupling / (mTransient - mLeakage) * ur) -
-                        multiplySignals(em, factor),
-                    1.0 / mTransientTime);
-    result.rates[2] = -systemBaseFrequency * multiplySignals(state[0], state[1]) -
-        scaleSignal(state[2] -
-                        (mSynchronous - mTransient) *
-                            (ir - coupling / (mTransient - mLeakage) * ui) +
-                        multiplySignals(er, factor),
-                    1.0 / mTransientTime);
+        signal_math::applyFunction(norm,
+                                   magnitude > 0.0 ? saturation.value / magnitude : 0.0,
+                                   magnitude > 0.0 ?
+                                       ((saturation.derivative * magnitude) - saturation.value) /
+                                           (magnitude * magnitude) :
+                                       0.0);
+    const auto rotorVoltageDifferenceReal = subtransient ?
+        state[1] - state[3] - ((mTransient - mLeakage) * currentImaginary) :
+        Scalar::constant(0.0);
+    const auto rotorVoltageDifferenceImaginary = subtransient ?
+        state[2] - state[4] + ((mTransient - mLeakage) * currentReal) :
+        Scalar::constant(0.0);
+    result.rates[1] = (systemBaseFrequency * signal_math::multiplySignals(state[0], state[2])) -
+        signal_math::scaleSignal(state[1] +
+                                     ((mSynchronous - mTransient) *
+                                      (currentImaginary +
+                                       ((coupling / (mTransient - mLeakage)) *
+                                        rotorVoltageDifferenceReal))) -
+                                     signal_math::multiplySignals(internalVoltageImaginary, factor),
+                                 1.0 / mTransientTime);
+    result.rates[2] = -(systemBaseFrequency * signal_math::multiplySignals(state[0], state[1])) -
+        signal_math::scaleSignal(state[2] -
+                                     ((mSynchronous - mTransient) *
+                                      (currentReal -
+                                       ((coupling / (mTransient - mLeakage)) *
+                                        rotorVoltageDifferenceImaginary))) +
+                                     signal_math::multiplySignals(internalVoltageReal, factor),
+                                 1.0 / mTransientTime);
     if (subtransient) {
-        result.rates[3] = systemBaseFrequency * multiplySignals(state[0], state[4]) +
-            scaleSignal(ur, 1.0 / mSubtransientTime);
-        result.rates[4] = -systemBaseFrequency * multiplySignals(state[0], state[3]) +
-            scaleSignal(ui, 1.0 / mSubtransientTime);
+        result.rates[3] = (systemBaseFrequency * signal_math::multiplySignals(state[0], state[4])) +
+            signal_math::scaleSignal(rotorVoltageDifferenceReal, 1.0 / mSubtransientTime);
+        result.rates[4] =
+            -(systemBaseFrequency * signal_math::multiplySignals(state[0], state[3])) +
+            signal_math::scaleSignal(rotorVoltageDifferenceImaginary, 1.0 / mSubtransientTime);
     }
     if (!powerflow) {
         result.rates[rotorStates()] = Scalar::constant(mVoltagePickup ? 1.0 : 0.0);
@@ -356,12 +369,12 @@ ImportedInductionMotor::Equations ImportedInductionMotor::equations(const IOdata
 void ImportedInductionMotor::initializeEquilibrium(const IOdata& inputs)
 {
     const index_t count = rotorStates() + 2;
-    m_state.assign(static_cast<std::size_t>(count + 2), 0.0);
+    m_state.assign(static_cast<std::size_t>(count) + 2U, 0.0);
     const double voltage = std::max(inputs[0], 0.1);
     m_state[1] = Pmot / scale / voltage;
     m_state[2] = 0.01;
-    m_state[3] = -voltage * std::sin(inputs[1]) - r * m_state[0] + mTransient * m_state[1];
-    m_state[4] = voltage * std::cos(inputs[1]) - r * m_state[1] - mTransient * m_state[0];
+    m_state[3] = (-(voltage * std::sin(inputs[1]))) - (r * m_state[0]) + (mTransient * m_state[1]);
+    m_state[4] = (voltage * std::cos(inputs[1])) - (r * m_state[1]) - (mTransient * m_state[0]);
     if (rotorStates() == 5) {
         m_state[5] = m_state[3];
         m_state[6] = m_state[4];
@@ -381,9 +394,12 @@ void ImportedInductionMotor::initializeEquilibrium(const IOdata& inputs)
         if (error < 1e-9) {
             const double coupling =
                 rotorStates() == 5 ? (mTransient - mSubtransient) / (mTransient - mLeakage) : 0.0;
-            const double er = (1.0 - coupling) * m_state[3] + coupling * m_state[5];
-            const double em = (1.0 - coupling) * m_state[4] + coupling * m_state[6];
-            const double electrical = er * m_state[0] + em * m_state[1];
+            const double internalVoltageReal =
+                ((1.0 - coupling) * m_state[3]) + (coupling * m_state[5]);
+            const double internalVoltageImaginary =
+                ((1.0 - coupling) * m_state[4]) + (coupling * m_state[6]);
+            const double electrical =
+                (internalVoltageReal * m_state[0]) + (internalVoltageImaginary * m_state[1]);
             mTorque = electrical / std::pow(std::max(1e-8, 1.0 - m_state[2]), mTorqueExponent);
             return;
         }
@@ -455,7 +471,8 @@ void ImportedInductionMotor::pFlowObjectInitializeA(CoreTime time, std::uint32_t
     loadStateSizes(cLocalSolverMode);
     setOffset(0, cLocalSolverMode);
 }
-void ImportedInductionMotor::dynObjectInitializeA(CoreTime time, std::uint32_t)
+void ImportedInductionMotor::dynObjectInitializeA(CoreTime time,
+                                                  [[maybe_unused]] std::uint32_t flags)
 {
     configureCircuit();
     prevTime = time;
@@ -463,7 +480,9 @@ void ImportedInductionMotor::dynObjectInitializeA(CoreTime time, std::uint32_t)
     offsets.local().local.algRoots = 5;
     opFlags.set(HAS_ROOTS);
 }
-void ImportedInductionMotor::dynObjectInitializeB(const IOdata& inputs, const IOdata&, IOdata&)
+void ImportedInductionMotor::dynObjectInitializeB(const IOdata& inputs,
+                                                  [[maybe_unused]] const IOdata& desired,
+                                                  [[maybe_unused]] IOdata& fieldSet)
 {
     if (mStarting) {
         m_state.assign(static_cast<std::size_t>(rotorStates() + 4), 0.0);
@@ -485,7 +504,7 @@ StateSizes ImportedInductionMotor::localStateSizes(const SolverMode& mode) const
     }
     return sizes;
 }
-count_t ImportedInductionMotor::localJacobianCount(const SolverMode&) const
+count_t ImportedInductionMotor::localJacobianCount([[maybe_unused]] const SolverMode& mode) const
 {
     return 100;
 }
@@ -566,8 +585,7 @@ void ImportedInductionMotor::jacobianElements(const IOdata& inputs,
                 }
             }
         }
-        for (index_t index = 0; index < 3 && index < static_cast<index_t>(locations.size());
-             ++index) {
+        for (index_t index = 0; index < 3 && std::cmp_less(index, locations.size()); ++index) {
             if (equation.input[index] != 0.0) {
                 matrix.assignCheckCol(row, locations[index], equation.input[index]);
             }
@@ -594,7 +612,7 @@ void ImportedInductionMotor::algebraicUpdate(const IOdata& inputs,
                                              const StateData& data,
                                              double update[],
                                              const SolverMode& mode,
-                                             double)
+                                             [[maybe_unused]] double alpha)
 {
     if (!hasAlgebraic(mode) || !isDynamic(mode)) {
         return;
@@ -606,14 +624,18 @@ void ImportedInductionMotor::algebraicUpdate(const IOdata& inputs,
     }
     const double coupling =
         rotorStates() == 5 ? (mTransient - mSubtransient) / (mTransient - mLeakage) : 0.0;
-    const double er = (1.0 - coupling) * loc.diffStateLoc[1] + coupling * loc.diffStateLoc[3];
-    const double em = (1.0 - coupling) * loc.diffStateLoc[2] + coupling * loc.diffStateLoc[4];
+    const double internalVoltageReal =
+        ((1.0 - coupling) * loc.diffStateLoc[1]) + (coupling * loc.diffStateLoc[3]);
+    const double internalVoltageImaginary =
+        ((1.0 - coupling) * loc.diffStateLoc[2]) + (coupling * loc.diffStateLoc[4]);
     const double reactance = rotorStates() == 5 ? mSubtransient : mTransient;
-    const double vr = -inputs[0] * Vcontrol * std::sin(inputs[1]) - er;
-    const double vm = inputs[0] * Vcontrol * std::cos(inputs[1]) - em;
-    const double denominator = r * r + reactance * reactance;
-    loc.destLoc[0] = (r * vr + reactance * vm) / denominator;
-    loc.destLoc[1] = (-reactance * vr + r * vm) / denominator;
+    const double voltageReal =
+        (-(inputs[0] * Vcontrol * std::sin(inputs[1]))) - internalVoltageReal;
+    const double voltageImaginary =
+        (inputs[0] * Vcontrol * std::cos(inputs[1])) - internalVoltageImaginary;
+    const double denominator = (r * r) + (reactance * reactance);
+    loc.destLoc[0] = ((r * voltageReal) + (reactance * voltageImaginary)) / denominator;
+    loc.destLoc[1] = ((-reactance * voltageReal) + (r * voltageImaginary)) / denominator;
 }
 void ImportedInductionMotor::updateCurrents(const IOdata& inputs,
                                             const StateData& data,
@@ -632,14 +654,14 @@ void ImportedInductionMotor::ioPartialDerivatives(const IOdata& inputs,
     const double imaginary = loc.algStateLoc[1] * scale * motorOutputFraction() * Vcontrol;
     const double sine = std::sin(inputs[1]);
     const double cosine = std::cos(inputs[1]);
-    matrix.assignCheckCol(POUT_LOCATION, locations[0], -sine * real + cosine * imaginary);
-    matrix.assignCheckCol(QOUT_LOCATION, locations[0], cosine * real + sine * imaginary);
+    matrix.assignCheckCol(POUT_LOCATION, locations[0], (-sine * real) + (cosine * imaginary));
+    matrix.assignCheckCol(QOUT_LOCATION, locations[0], (cosine * real) + (sine * imaginary));
     matrix.assignCheckCol(POUT_LOCATION,
                           locations[1],
-                          inputs[0] * (-cosine * real - sine * imaginary));
+                          inputs[0] * ((-cosine * real) - (sine * imaginary)));
     matrix.assignCheckCol(QOUT_LOCATION,
                           locations[1],
-                          inputs[0] * (-sine * real + cosine * imaginary));
+                          inputs[0] * ((-sine * real) + (cosine * imaginary)));
 }
 bool ImportedInductionMotor::voltagePickup(const IOdata& inputs) const
 {
@@ -665,7 +687,7 @@ void ImportedInductionMotor::trip()
 ChangeCode ImportedInductionMotor::rootCheck(const IOdata& inputs,
                                              const StateData& data,
                                              const SolverMode& mode,
-                                             CheckLevel)
+                                             [[maybe_unused]] CheckLevel level)
 {
     if (mTripped) {
         return ChangeCode::NO_CHANGE;
@@ -721,41 +743,48 @@ void ImportedInductionMotor::rootTest(const IOdata& inputs,
     roots[offset + 1] =
         mVoltagePickup && !mTripped ? mVoltageDelay - loc.diffStateLoc[rotorStates()] : 1.0;
     roots[offset + 2] = mFrequencyLimit > 0.0 && !mTripped ?
-        mFrequencyLimit - std::abs(frequency - 1.0) * systemBaseFrequency / (2.0 * kPI) :
+        mFrequencyLimit - ((std::abs(frequency - 1.0) * systemBaseFrequency) / (2.0 * kPI)) :
         1.0;
     roots[offset + 3] =
         mFrequencyPickup && !mTripped ? mFrequencyDelay - loc.diffStateLoc[rotorStates() + 1] : 1.0;
     roots[offset + 4] = mKind == Kind::CIM5BL && mVoltagePickup && !mVoltageCommitted && !mTripped ?
-        mTi * (2.0 * kPI) / systemBaseFrequency - loc.diffStateLoc[rotorStates()] :
+        ((mTi * (2.0 * kPI)) / systemBaseFrequency) - loc.diffStateLoc[rotorStates()] :
         1.0;
 }
-void ImportedInductionMotor::rootTrigger(CoreTime,
+void ImportedInductionMotor::rootTrigger([[maybe_unused]] CoreTime time,
                                          const IOdata& inputs,
                                          const std::vector<int>& mask,
                                          const SolverMode& mode)
 {
     auto eventInputs = inputs;
     const auto offset = offsets.getRootOffset(mode);
-    if (offset != kNullLocation && offset < static_cast<index_t>(mask.size()) && mask[offset]) {
-        eventInputs[0] =
-            std::nextafter(mVoltageLimit,
-                           mVoltagePickup ? std::numeric_limits<double>::infinity() : 0.0);
-    }
-    if (offset != kNullLocation && offset + 2 < static_cast<index_t>(mask.size()) &&
-        mask[offset + 2]) {
-        const double frequency = inputs.size() > 2 ? inputs[2] : 1.0;
-        const double boundary = 1.0 +
-            std::copysign(mFrequencyLimit * (2.0 * kPI) / systemBaseFrequency, frequency - 1.0);
-        eventInputs.resize(std::max<std::size_t>(3, eventInputs.size()), 1.0);
-        eventInputs[2] =
-            std::nextafter(boundary,
-                           mFrequencyPickup    ? 1.0 :
-                               frequency < 1.0 ? 0.0 :
-                                                 std::numeric_limits<double>::infinity());
+    if (offset >= 0) {
+        const auto voltageRoot = static_cast<std::size_t>(offset);
+        if (voltageRoot < mask.size() && mask[voltageRoot] != 0) {
+            eventInputs[0] =
+                std::nextafter(mVoltageLimit,
+                               mVoltagePickup ? std::numeric_limits<double>::infinity() : 0.0);
+        }
+        const auto frequencyRoot = voltageRoot + 2U;
+        if (frequencyRoot < mask.size() && mask[frequencyRoot] != 0) {
+            const double frequency = inputs.size() > 2 ? inputs[2] : 1.0;
+            const double boundary = 1.0 +
+                std::copysign(mFrequencyLimit * (2.0 * kPI) / systemBaseFrequency, frequency - 1.0);
+            eventInputs.resize(std::max<std::size_t>(3, eventInputs.size()), 1.0);
+            double direction = std::numeric_limits<double>::infinity();
+            if (mFrequencyPickup) {
+                direction = 1.0;
+            } else if (frequency < 1.0) {
+                direction = 0.0;
+            }
+            eventInputs[2] = std::nextafter(boundary, direction);
+        }
     }
     rootCheck(eventInputs, emptyStateData, mode, CheckLevel::FULL_CHECK);
 }
-void ImportedInductionMotor::timestep(CoreTime time, const IOdata& inputs, const SolverMode&)
+void ImportedInductionMotor::timestep(CoreTime time,
+                                      const IOdata& inputs,
+                                      [[maybe_unused]] const SolverMode& mode)
 {
     double remaining = time - prevTime;
     if (remaining < 0.0) {
@@ -771,7 +800,7 @@ void ImportedInductionMotor::timestep(CoreTime time, const IOdata& inputs, const
             if (mKind == Kind::CIM5BL && !mVoltageCommitted) {
                 step = std::min(step,
                                 std::max(1e-10,
-                                         mTi * (2.0 * kPI) / systemBaseFrequency -
+                                         ((mTi * (2.0 * kPI)) / systemBaseFrequency) -
                                              m_state[rotorStates() + 2]));
             }
         }

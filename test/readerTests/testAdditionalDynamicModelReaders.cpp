@@ -50,34 +50,39 @@ struct Schema {
     std::string payload;
     std::string parameters;
 };
-const std::vector<Schema> schemas{
-    {"URST5T",
-     "1",
-     ".02 1.37 10.96 .1 .1 700 11 0 .004 0",
-     "tr tc1 tb1 tc2 tb2 kr vrmax vrmin t1 kc"},
-    {"EXDC1",
-     "1",
-     "0 40 .1 0 0 0 0 0 .5 .05 1 .2 2.2 .1 3.5 .4",
-     "tr ka ta tb tc vrmax vrmin ke te kf tf1 tf2 e1 se1 e2 se2"},
-    {"GENTPF",
-     "1",
-     "6 .025 1 .04 3 0 2 1.9 .22 .4 .2 .2 .15 .1 .4 .0036 .01 .02 .5",
-     "tdop tdopp tqop tqopp h d xd xq xdp xqp xdpp xqpp xl s10 s12 rs rcomp xcomp accel"},
-    {"MOTOR1",
-     "m ",
-     "2.5 .2 .005 .65 1.5 2 .05 .3 .7 10 0 999",
-     "ls lp ra tpo h d se1 se2 vt tv ft tf"},
-    {"CIMTR2",
-     "m ",
-     ".32308 .025 1 4.4 .22 .17 .09 0 0 0 0 1.75",
-     "tp tpp h x0 xp xpp xl e1 se1 e2 se2 d"},
-    {"CIM5BL",
-     "M1",
-     "2 .019 .0744 4.96 .041 .0702 .011 .0403 1 .06 1.2 .6 4.85 1.2 .48 0 0 0 1 0",
-     "it ra xa xm r1 x1 r2 x2 e1 se1 e2 se2 base pmult h vi ti tb d tnom"}};
+std::vector<Schema> modelSchemas()
+{
+    return {
+        {.model = "URST5T",
+         .id = "1",
+         .payload = ".02 1.37 10.96 .1 .1 700 11 0 .004 0",
+         .parameters = "tr tc1 tb1 tc2 tb2 kr vrmax vrmin t1 kc"},
+        {.model = "EXDC1",
+         .id = "1",
+         .payload = "0 40 .1 0 0 0 0 0 .5 .05 1 .2 2.2 .1 3.5 .4",
+         .parameters = "tr ka ta tb tc vrmax vrmin ke te kf tf1 tf2 e1 se1 e2 se2"},
+        {.model = "GENTPF",
+         .id = "1",
+         .payload = "6 .025 1 .04 3 0 2 1.9 .22 .4 .2 .2 .15 .1 .4 .0036 .01 .02 .5",
+         .parameters =
+             "tdop tdopp tqop tqopp h d xd xq xdp xqp xdpp xqpp xl s10 s12 rs rcomp xcomp accel"},
+        {.model = "MOTOR1",
+         .id = "m ",
+         .payload = "2.5 .2 .005 .65 1.5 2 .05 .3 .7 10 0 999",
+         .parameters = "ls lp ra tpo h d se1 se2 vt tv ft tf"},
+        {.model = "CIMTR2",
+         .id = "m ",
+         .payload = ".32308 .025 1 4.4 .22 .17 .09 0 0 0 0 1.75",
+         .parameters = "tp tpp h x0 xp xpp xl e1 se1 e2 se2 d"},
+        {.model = "CIM5BL",
+         .id = "M1",
+         .payload = "2 .019 .0744 4.96 .041 .0702 .011 .0403 1 .06 1.2 .6 4.85 1.2 .48 0 0 0 1 0",
+         .parameters = "it ra xa xm r1 x1 r2 x2 e1 se1 e2 se2 base pmult h vi ti tb d tnom"}};
+}
 void verifyParameters(const CoreObject& model, const Schema& schema)
 {
-    std::istringstream names(schema.parameters), values(schema.payload);
+    std::istringstream names(schema.parameters);
+    std::istringstream values(schema.payload);
     std::string parameter;
     double value = 0.0;
     while (names >> parameter && values >> value) {
@@ -87,7 +92,7 @@ void verifyParameters(const CoreObject& model, const Schema& schema)
 }  // namespace
 TEST(AdditionalDynamicReaderTests, BothFormatsPreserveModelsAndStaticEquipmentAssociation)
 {
-    for (const auto& schema : schemas) {
+    for (const auto& schema : modelSchemas()) {
         for (const std::string format : {"dyr", "dyd"}) {
             SCOPED_TRACE(schema.model + "." + format);
             auto simulation = network();
@@ -98,7 +103,7 @@ TEST(AdditionalDynamicReaderTests, BothFormatsPreserveModelsAndStaticEquipmentAs
             const double ordinaryPower = ordinary->get("p", units::MW);
             const std::string contents = format == "dyr" ?
                 "1 '" + schema.model + "' '" + schema.id + "' " + schema.payload + " /\n" :
-                schema.model + " 1 \"MODEL TEST\" 100 \"" + schema.id + "\" : #1 " +
+                schema.model + R"( 1 "MODEL TEST" 100 ")" + schema.id + R"(" : #1 )" +
                     schema.payload + "\n";
             RecordFile record(format, contents);
             ASSERT_NO_THROW(loadFile(simulation, record.path.string()));
@@ -157,7 +162,7 @@ TEST(AdditionalDynamicReaderTests, BothFormatsPreserveModelsAndStaticEquipmentAs
 TEST(AdditionalDynamicReaderTests, IntegratedExciterAndMachineCasesInitializeAndAdvance)
 {
     const auto directory = std::filesystem::path(GRIDDYN_TEST_DIRECTORY) / "comparison_tests";
-    for (const auto& schema : schemas) {
+    for (const auto& schema : modelSchemas()) {
         if (schema.model != "URST5T" && schema.model != "EXDC1" && schema.model != "GENTPF") {
             continue;
         }
@@ -203,7 +208,7 @@ TEST(AdditionalDynamicReaderTests, InvalidHeadersLayoutsAndParametersLeaveEquipm
 }
 TEST(AdditionalDynamicReaderTests, IntegratedMotorCasesInitializeAndAdvance)
 {
-    for (const auto& schema : schemas) {
+    for (const auto& schema : modelSchemas()) {
         if (schema.model != "MOTOR1" && schema.model != "CIMTR2" && schema.model != "CIM5BL") {
             continue;
         }
@@ -234,15 +239,15 @@ TEST(AdditionalDynamicReaderTests, PslfFourMotorNetworkPreservesOrdinaryLoadsAnd
     const auto directory = std::filesystem::path(GRIDDYN_TEST_DIRECTORY) / "comparison_tests";
     loadFile(simulation, (directory / "motor1_network.epc").string());
     std::vector<GridLoad*> ordinary;
-    for (int id : {5, 6, 7, 8}) {
-        auto* bus = dynamic_cast<GridBus*>(simulation->findByUserID("bus", id));
+    for (int busId : {5, 6, 7, 8}) {
+        auto* bus = dynamic_cast<GridBus*>(simulation->findByUserID("bus", busId));
         ASSERT_NE(bus, nullptr);
         ordinary.push_back(bus->getLoad(0));
     }
     ASSERT_NO_THROW(loadFile(simulation, (directory / "motor1_network.dyd").string()));
-    for (int id : {5, 6, 7, 8}) {
-        auto* bus = dynamic_cast<GridBus*>(simulation->findByUserID("bus", id));
-        EXPECT_EQ(bus->getLoad(0), ordinary[id - 5]);
+    for (int busId : {5, 6, 7, 8}) {
+        auto* bus = dynamic_cast<GridBus*>(simulation->findByUserID("bus", busId));
+        EXPECT_EQ(bus->getLoad(0), ordinary[busId - 5]);
         auto* motor = dynamic_cast<loads::MotorLoadMOTOR1*>(bus->getLoad(1));
         ASSERT_NE(motor, nullptr);
         EXPECT_GT(motor->get("pmot", units::MW), 0.0);

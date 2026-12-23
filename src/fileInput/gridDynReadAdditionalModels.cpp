@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace griddyn::detail {
@@ -87,7 +88,7 @@ namespace {
         }
         motor->validateParameters();
         // Convert one carrier, retaining the separate ordinary bus loads.
-        CoreOwningPtr<Generator> original(source);
+        const CoreOwningPtr<Generator> original(source);
         bus->remove(source);
         try {
             bus->add(motor.get());
@@ -203,18 +204,20 @@ void loadAdditionalDynamicModel(CoreObject* network, stringVec& tokens)
         if (bus == nullptr) {
             throw InvalidParameterValue("CIM5BL bus was not found");
         }
-        auto id = gmlc::utilities::stringOps::removeQuotes(tokens[2]);
-        gmlc::utilities::stringOps::trimString(id);
+        auto loadId = gmlc::utilities::stringOps::removeQuotes(tokens[2]);
+        gmlc::utilities::stringOps::trimString(loadId);
         GridLoad* source = nullptr;
         for (index_t index = 0; bus->getLoad(index) != nullptr; ++index) {
             auto* load = bus->getLoad(index);
-            if (load->getName() == bus->getName() + "_load_" + id || load->getName() == id) {
+            if (load->getName() == bus->getName() + "_load_" + loadId ||
+                load->getName() == loadId) {
                 source = load;
                 break;
             }
         }
         if (source == nullptr) {
-            throw InvalidParameterValue("CIM5BL could not match bus " + tokens[0] + " load " + id);
+            throw InvalidParameterValue("CIM5BL could not match bus " + tokens[0] + " load " +
+                                        loadId);
         }
         if (source->isFixedShunt() || !loads::supportsCharacteristicReplacement(*source)) {
             throw InvalidParameterValue("CIM5BL requires an ordinary load characteristic");

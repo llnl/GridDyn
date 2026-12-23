@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
 
 namespace griddyn::exciters {
 ExciterEXDC1::ExciterEXDC1(const std::string& name): detail::ExciterBlockDynamics<6>(name)
@@ -66,16 +67,16 @@ CoreObject* ExciterEXDC1::clone(CoreObject* object) const
     copied->mSaturation = mSaturation;
     return copied;
 }
-void ExciterEXDC1::set(std::string_view name, double value, units::unit unit)
+void ExciterEXDC1::set(std::string_view parameterName, double value, units::unit unit)
 {
-    if (!isSetHandled(getModelDescription().trySet(*this, name, value, unit))) {
-        Exciter::set(name, value, unit);
+    if (!isSetHandled(getModelDescription().trySet(*this, parameterName, value, unit))) {
+        Exciter::set(parameterName, value, unit);
     }
 }
 void ExciterEXDC1::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
 {
     initializeBlockDynamics(time, flags);
-    for (double value :
+    for (const double value :
          {mTr, mKa, mTa, mTb, mTc, mKe, mTe, mKf, mTf1, mTf2, mE1, mSe1, mE2, mSe2, Vrmax, Vrmin}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("EXDC1 nonfinite parameter");
@@ -140,7 +141,7 @@ ExciterEXDC1::Evaluation ExciterEXDC1::evaluateBlocks(const IOdata& inputs,
         const auto memory = detail::stateSignal<6>(states[1], 1);
         result.mRates[1] = detail::scaleSignal(detail::subtractSignals(error, memory), 1.0 / mTb);
         compensated = detail::addSignals(detail::scaleSignal(error, mTc / mTb),
-                                         detail::scaleSignal(memory, 1.0 - mTc / mTb));
+                                         detail::scaleSignal(memory, 1.0 - (mTc / mTb)));
     }
     if (mTr > 0.0) {
         result.mRates[0] = detail::scaleSignal(
@@ -168,7 +169,7 @@ void ExciterEXDC1::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("EXDC1 invalid initial field or speed");
     }
     const double field = desired[0] / speed;
-    const double regulator = mKe * field + mSaturation(field);
+    const double regulator = (mKe * field) + mSaturation(field);
     if (!adjustInitialUpperLimit(regulator, mEffectiveMaximum, "EXDC1 initial regulator output")) {
         throw InvalidParameterValue("EXDC1 initial regulator output above limit");
     }
@@ -193,7 +194,7 @@ double ExciterEXDC1::explicitStepLimit() const
 {
     return stepLimit({mTr, mTa, mTb, mTe, mTf1, mTf2});
 }
-bool ExciterEXDC1::supportsLimiterSignal(ExciterLimiterSignal) const
+bool ExciterEXDC1::supportsLimiterSignal([[maybe_unused]] ExciterLimiterSignal signal) const
 {
     return true;
 }

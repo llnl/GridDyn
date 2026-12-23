@@ -11,6 +11,7 @@
 #include <cmath>
 #include <gtest/gtest.h>
 #include <memory>
+#include <string>
 #include <vector>
 using namespace griddyn;  // NOLINT
 namespace {
@@ -61,7 +62,8 @@ void motorJacobian(loads::ImportedInductionMotor& motor)
             plusInputs[column - state.size()] += step;
             minusInputs[column - state.size()] -= step;
         }
-        std::vector<double> positive(state.size()), negative(state.size());
+        std::vector<double> positive(state.size());
+        std::vector<double> negative(state.size());
         motor.residual(plusInputs,
                        StateData(0.0, plus.data(), plusRates.data()),
                        positive.data(),
@@ -168,7 +170,9 @@ TEST(ImportedInductionMotorTests, Cim5blUsesTypeBCircuitAndMachineBase)
     initializeMotor(*motor);
     EXPECT_NEAR(motor->getRealPower(), .038, 1e-10);
     EXPECT_EQ(motor->getStates().size(), 9U);
-    EXPECT_NEAR(motor->get("xp"), .0744 + 4.96 * (.0702 + .0403) / (.0702 + .0403 + 4.96), 1e-12);
+    EXPECT_NEAR(motor->get("xp"),
+                .0744 + ((4.96 * (.0702 + .0403)) / (.0702 + .0403 + 4.96)),
+                1e-12);
     motorJacobian(*motor);
 }
 TEST(ImportedInductionMotorTests, RejectsInvalidCircuitAndSupportsExactTransientReduction)
@@ -201,7 +205,8 @@ TEST(ImportedInductionMotorTests, NativeFactoriesAndStateDescriptionsFollowTheAc
         initializeMotor(*motor);
         motor->loadStateSizes(cPflowSolverMode);
         motor->setOffset(0, cPflowSolverMode);
-        stringVec dynamicNames, powerflowNames;
+        stringVec dynamicNames;
+        stringVec powerflowNames;
         motor->getStateName(dynamicNames, cDaeSolverMode);
         motor->getStateName(powerflowNames, cPflowSolverMode);
         const auto named = [](const auto& name) { return !name.empty(); };
@@ -234,7 +239,9 @@ TEST(ImportedInductionMotorTests, SubtransientRotorAndStatorEquationsMatchRefere
     // OpenIPSL CIM5 rotor-cage equations, evaluated independently with
     // a=.25, b=.75, Epp=(.0775,.8625), Ur=-.01, and Ui=.13.
     const std::vector<double> state{.4, .2, .02, .1, .9, .07, .85, 0, 0};
-    std::vector<double> rates(9), residual(9), zeros(9);
+    std::vector<double> rates(9);
+    std::vector<double> residual(9);
+    std::vector<double> zeros(9);
     StateData data(0.0, state.data(), zeros.data());
     motor->derivative({1.0, 0.0, 1.0}, data, rates.data(), cDaeSolverMode);
     EXPECT_NEAR(rates[3], 5.870840131753953, 1e-11);

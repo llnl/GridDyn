@@ -12,6 +12,7 @@
 #include "griddyn/generators/Shaft5.h"
 #include "griddyn/genmodels/GenModel5.h"
 #include "griddyn/genmodels/GenModel5type2.h"
+#include "griddyn/genmodels/GenModel5type3.h"
 #include "griddyn/genmodels/GenModel8.h"
 #include "griddyn/genmodels/GenModelCSVGN1.h"
 #include "griddyn/genmodels/GenModelClassical.h"
@@ -198,6 +199,50 @@ bool matchesTestModel1ActivePowerSetpoint(const std::string& modelName)
 }  // namespace
 
 class GenModelTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+TEST(FluxMachineTests, FifthOrderMachineRespondsToFieldAndMechanicalInputs)
+{
+    genmodels::GenModel5type3 model;
+    model.set("h", 4.0);
+    model.set("xd", 1.8);
+    model.set("xq", 1.7);
+    model.set("xdp", 0.3);
+    model.set("tdop", 8.0);
+    model.set("r", 0.01);
+    model.dynInitializeA(0.0, 0);
+    IOdata inputs{1.0, 0.0, 0.0, 0.0};
+    IOdata fieldSet(4, 0.0);
+    model.dynInitializeB(inputs, {0.0, 0.0}, fieldSet);
+    ASSERT_EQ(model.getStates().size(), 7U);
+    inputs[genModelEftInLocation] = fieldSet[genModelEftInLocation];
+    inputs[genModelPmechInLocation] = fieldSet[genModelPmechInLocation];
+    EXPECT_NEAR(inputs[genModelEftInLocation], 1.0, 1e-12);
+    EXPECT_NEAR(inputs[genModelPmechInLocation], 0.0, 1e-12);
+    model.setOffset(0, cDaeSolverMode);
+    const auto state = model.getStates();
+    std::vector<double> rates(state.size(), 0.0);
+    std::vector<double> residual(state.size(), 0.0);
+    StateData data(0.0, state.data(), rates.data(), 1);
+    model.residual(inputs, data, residual.data(), cDaeSolverMode);
+    for (const auto value : residual) {
+        EXPECT_NEAR(value, 0.0, 1e-10);
+    }
+    inputs[genModelPmechInLocation] += 0.1;
+    inputs[genModelEftInLocation] += 0.2;
+    model.residual(inputs, data, residual.data(), cDaeSolverMode);
+    EXPECT_NEAR(residual[3], 0.1 / 8.0, 1e-12);
+    EXPECT_NEAR(residual[4], (1.8 / 0.3) * 0.2 / 8.0, 1e-12);
+
+    MatrixDataSparse<double> jacobian;
+    model.jacobianElements(inputs, data, jacobian, {7, 8, 9, 10}, cDaeSolverMode);
+    EXPECT_DOUBLE_EQ(jacobian.at(0, 0), -1.8);
+    EXPECT_DOUBLE_EQ(jacobian.at(1, 1), -1.7);
+    EXPECT_DOUBLE_EQ(jacobian.at(0, 4), -1.0);
+    EXPECT_NEAR(jacobian.at(4, 9), (1.8 / 0.3) / 8.0, 1e-12);
+    std::unique_ptr<CoreObject> clone(model.clone());
+    ASSERT_NE(dynamic_cast<genmodels::GenModel5type3*>(clone.get()), nullptr);
+    EXPECT_DOUBLE_EQ(clone->get("h"), 4.0);
+}
 
 TEST_F(GenModelTests, PsatFifthOrderMachinesStartAtPowerFlowWithUnequalReactances)
 {

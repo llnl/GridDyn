@@ -11,6 +11,7 @@
 #include "griddyn/GridBus.h"
 #include "griddyn/events/Event.h"
 #include "griddyn/links/AcLine.h"
+#include "griddyn/links/Subsystem.h"
 #include "griddyn/links/ThreeWindingTransformer.h"
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/simulation/Contingency.h"
@@ -30,6 +31,65 @@
 using namespace griddyn;
 
 class LinkTests: public GridDynSimulationTestFixture, public ::testing::Test {};
+
+namespace {
+// Supply terminal connections and the power cache supplied by a derived subsystem model.
+class TwoTerminalSubsystem: public Subsystem {
+  public:
+    TwoTerminalSubsystem(GridBus* first, GridBus* second): Subsystem("test_subsystem")
+    {
+        auto* line = new AcLine(0.01, 0.1, "internal_line");
+        add(line);
+        terminalLink[0] = line;
+        terminalLink[1] = line;
+        updateBus(first, 1);
+        updateBus(second, 2);
+        Pout = {0.3, -0.29};
+        Qout = {0.4, -0.38};
+    }
+};
+}  // namespace
+
+TEST(SubsystemTests, ConvertsTerminalPowerCacheToElectricalMeasurements)
+{
+    AcBus sending("sending");
+    AcBus receiving("receiving");
+    sending.set("v", 1.0);
+    receiving.set("v", 0.9);
+    sending.set("angle", 0.2);
+    receiving.set("angle", 0.1);
+    TwoTerminalSubsystem system(&sending, &receiving);
+    const double voltage = sending.getVoltage();
+    EXPECT_NEAR(system.getAngle(), 0.1, 1e-12);
+    EXPECT_NEAR(system.getAngle(nullptr, cLocalSolverMode), 0.1, 1e-12);
+    EXPECT_NEAR(system.getCurrent(), 0.5 / voltage, 1e-12);
+    EXPECT_NEAR(system.getRealCurrent(), 0.3 / voltage, 1e-12);
+    EXPECT_NEAR(system.getImagCurrent(), 0.4 / voltage, 1e-12);
+    EXPECT_NEAR(system.getRealImpedance(), voltage * voltage * 0.3 / 0.25, 1e-12);
+    EXPECT_NEAR(system.getImagImpedance(), -voltage * voltage * 0.4 / 0.25, 1e-12);
+    EXPECT_NEAR(system.getTotalImpedance(), voltage * voltage / 0.5, 1e-12);
+    EXPECT_NEAR(system.getCurrent(receiving.getID()), std::hypot(0.29, 0.38) / 0.9, 1e-12);
+    EXPECT_EQ(system.getRealPower(receiving.getID()), -0.29);
+    EXPECT_EQ(system.getReactivePower(receiving.getID()), -0.38);
+    EXPECT_EQ(system.getOutputs(2, emptyStateData, cLocalSolverMode), (IOdata{-0.29, -0.38}));
+    constexpr id_type_t absentTerminal = 9999999;
+    EXPECT_DOUBLE_EQ(system.getCurrent(absentTerminal), 0.0);
+    EXPECT_DOUBLE_EQ(system.getRealCurrent(absentTerminal), 0.0);
+    EXPECT_DOUBLE_EQ(system.getImagCurrent(absentTerminal), 0.0);
+    EXPECT_EQ(system.getRealImpedance(absentTerminal), kBigNum);
+    EXPECT_EQ(system.getImagImpedance(absentTerminal), kBigNum);
+    EXPECT_EQ(system.getTotalImpedance(absentTerminal), kBigNum);
+    EXPECT_FALSE(system.switchTest(3));
+    EXPECT_EQ(system.fixRealPower(0.1, 3, 1), 0);
+    EXPECT_EQ(system.fixPower(0.1, 0.1, 3, 1), 0);
+    EXPECT_EQ(system.getLink(0)->getBus(1), &sending);
+    EXPECT_EQ(system.getLink(0)->getBus(2), &receiving);
+    const auto lineSwitch = system.getLink(0)->switchTest(1);
+    EXPECT_EQ(system.switchTest(1), lineSwitch);
+    system.switchMode(1, !lineSwitch);
+    EXPECT_EQ(system.switchTest(1), system.getLink(0)->switchTest(1));
+    EXPECT_EQ(system.switchTest(), system.getLink(0)->switchTest());
+}
 
 TEST(LinkRatingTests, ReportsOverloadsAtEitherTerminalAndSelectsTransferLimit)
 {

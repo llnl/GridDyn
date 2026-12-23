@@ -18,6 +18,10 @@ class FrequencySensitiveLoad: public GridLoad {
     double dPdf = 0.0;  //!< factor for determining how sensitive Pout is to frequency
     double Pout = 0.0;  //!< Pout before applying frequency variation
     double Qout = 0.0;  //!< Qout before applying frequency variation
+    double inputFrequency(const IOdata& inputs,
+                          const StateData& stateData,
+                          const SolverMode& sMode) const;
+
   protected:
     model_parameter M = 0.0;  //!< load droop factor
     model_parameter H = 0.0;  //!< load inertia used in computing dPdf

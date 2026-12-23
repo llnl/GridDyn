@@ -9,6 +9,7 @@
 
 #include "../optObjectFactory.h"
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/ModelDescription.h"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "gridAreaOpt.h"
@@ -52,24 +53,8 @@ GridRelayOpt::GridRelayOpt(CoreObject* obj, const std::string& objName):
 
 CoreObject* GridRelayOpt::clone(CoreObject* obj) const
 {
-    GridRelayOpt* nobj;
-    if (obj == nullptr) {
-        nobj = new GridRelayOpt();
-    } else {
-        nobj = dynamic_cast<GridRelayOpt*>(obj);
-        if (nobj == nullptr) {
-            // if we can't cast the pointer clone at the next lower level
-            GridOptObject::clone(obj);
-            return obj;
-        }
-    }
-    GridOptObject::clone(nobj);
-
-    // now clone all the loads and generators
-    // cloning the links from this component would be bad
-    // clone the generators and loads
-
-    return nobj;
+    auto* nobj = cloneBase<GridRelayOpt, GridOptObject>(this, obj);
+    return nobj != nullptr ? nobj : obj;
 }
 
 CoreObject* GridRelayOpt::sourceObject() const

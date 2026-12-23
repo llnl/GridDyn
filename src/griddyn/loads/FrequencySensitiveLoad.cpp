@@ -72,7 +72,8 @@ void FrequencySensitiveLoad::timestep(CoreTime time, const IOdata& inputs, const
     if (subLoad != nullptr) {
         subLoad->timestep(time, inputs, sMode);
     }
-    const double freq = (inputs.size() > 2) ? inputs[FREQUENCY_IN_LOCATION] : 1.0;
+    const double freq =
+        (inputs.size() > FREQUENCY_IN_LOCATION) ? inputs[FREQUENCY_IN_LOCATION] : 1.0;
 
     updateOutputs(freq);
 }
@@ -135,6 +136,16 @@ void FrequencySensitiveLoad::set(std::string_view param, double val, units::unit
     }
 }
 
+double FrequencySensitiveLoad::inputFrequency(const IOdata& inputs,
+                                              const StateData& stateData,
+                                              const SolverMode& sMode) const
+{
+    if (inputs.size() > FREQUENCY_IN_LOCATION) {
+        return inputs[FREQUENCY_IN_LOCATION];
+    }
+    return bus != nullptr ? bus->getFreq(stateData, sMode) : 1.0;
+}
+
 void FrequencySensitiveLoad::updateLocalCache(const IOdata& inputs,
                                               const StateData& stateData,
                                               const SolverMode& sMode)
@@ -142,9 +153,7 @@ void FrequencySensitiveLoad::updateLocalCache(const IOdata& inputs,
     if (subLoad != nullptr) {
         subLoad->updateLocalCache(inputs, stateData, sMode);
     }
-    const double freq = (inputs.size() >= FREQUENCY_IN_LOCATION) ? inputs[FREQUENCY_IN_LOCATION] :
-                                                                   bus->getFreq(stateData, sMode);
-    updateOutputs(freq);
+    updateOutputs(inputFrequency(inputs, stateData, sMode));
 }
 
 void FrequencySensitiveLoad::setState(CoreTime time,
@@ -155,7 +164,7 @@ void FrequencySensitiveLoad::setState(CoreTime time,
     if (subLoad != nullptr) {
         subLoad->setState(time, state, dstateDt, sMode);
     }
-    updateOutputs(bus->getFreq());
+    updateOutputs(bus != nullptr ? bus->getFreq() : 1.0);
     prevTime = time;
 }
 
@@ -177,8 +186,7 @@ double FrequencySensitiveLoad::getRealPower(const IOdata& inputs,
         return GridLoad::getRealPower(inputs, stateData, sMode);
     }
     const double realPower = subLoad->getRealPower(inputs, stateData, sMode);
-    const double freq = (inputs.size() >= FREQUENCY_IN_LOCATION) ? inputs[FREQUENCY_IN_LOCATION] :
-                                                                   bus->getFreq(stateData, sMode);
+    const double freq = inputFrequency(inputs, stateData, sMode);
     return realPower + (realPower * (freq - 1.0) * M);
 }
 
@@ -190,8 +198,7 @@ double FrequencySensitiveLoad::getReactivePower(const IOdata& inputs,
         return GridLoad::getReactivePower(inputs, stateData, sMode);
     }
     const double reactivePower = subLoad->getReactivePower(inputs, stateData, sMode);
-    const double freq = (inputs.size() >= FREQUENCY_IN_LOCATION) ? inputs[FREQUENCY_IN_LOCATION] :
-                                                                   bus->getFreq(stateData, sMode);
+    const double freq = inputFrequency(inputs, stateData, sMode);
     return reactivePower + (reactivePower * (freq - 1.0) * M);
 }
 
@@ -201,7 +208,7 @@ double FrequencySensitiveLoad::getRealPower(double voltage) const
         return GridLoad::getRealPower(voltage);
     }
     const double realPower = subLoad->getRealPower(voltage);
-    const double freq = bus->getFreq();
+    const double freq = bus != nullptr ? bus->getFreq() : 1.0;
     return realPower + (realPower * (freq - 1.0) * M);
 }
 
@@ -211,7 +218,7 @@ double FrequencySensitiveLoad::getReactivePower(double voltage) const
         return GridLoad::getReactivePower(voltage);
     }
     const double reactivePower = subLoad->getReactivePower(voltage);
-    const double freq = bus->getFreq();
+    const double freq = bus != nullptr ? bus->getFreq() : 1.0;
     return reactivePower + (reactivePower * (freq - 1.0) * M);
 }
 
@@ -220,7 +227,7 @@ void FrequencySensitiveLoad::outputPartialDerivatives(const IOdata& inputs,
                                                       MatrixData<double>& matrixData,
                                                       const SolverMode& sMode)
 {
-    if (inputs.empty())  // we only have output derivatives if the input arguments are not counted
+    if (inputs.empty() && bus != nullptr)  // implicit input derivatives require an attached bus
     {
         auto argsBus = bus->getOutputs(noInputs, stateData, sMode);
         auto inputLocs = bus->getOutputLocs(sMode);

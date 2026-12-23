@@ -19,10 +19,11 @@ namespace griddyn::events {
 /** event type allowing multiple changes on multiple object at a set of given time points*/
 class CompoundEventPlayer: public CompoundEvent {
   protected:
-    CoreTime period = maxTime;  //!< period of the player
+    CoreTime period = timeZero;  //!< repeat period, zero for a one-shot schedule
     gmlc::utilities::TimeSeriesMulti<double, CoreTime>
         ts;  //!< the time series containing the data for the player
     index_t currIndex = kNullLocation;  //!< the current index of the player
+    CoreTime cycleStart = timeZero;  //!< absolute time of the first sample in the current cycle
     std::string eFile;  //!< the file name
     std::vector<index_t>
         columns;  //!< the columns of the time series to use for the different fields
@@ -37,7 +38,7 @@ class CompoundEventPlayer: public CompoundEvent {
 
     virtual void cloneTo(Event* event) const override;
 
-    // virtual void updateEvent(EventInfo &gdEI, CoreObject *rootObject) override;
+    void updateEvent(const EventInfo& gdEI, CoreObject* rootObject) override;
 
     virtual ChangeCode trigger() override;
     virtual ChangeCode trigger(CoreTime time) override;

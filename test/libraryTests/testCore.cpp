@@ -12,6 +12,7 @@
 #include "core/PropertyBuffer.h"
 #include "griddyn/Governor.h"
 #include "griddyn/GridComponent.h"
+#include "griddyn/OffsetTable.h"
 #include "griddyn/exciters/ExciterIEEEtype1.h"
 #include "griddyn/genmodels/GenModel4.h"
 #include "griddyn/loads/FileLoad.h"
@@ -34,6 +35,66 @@
 // test case for CoreObject object
 
 using namespace griddyn;
+
+TEST(OffsetTableTests, LoadsAndInvalidatesIndependentSolverModes)
+{
+    OffsetTable table;
+    auto algebraic = cPflowSolverMode;
+    algebraic.offsetIndex = 6;
+    auto dynamic = cDaeSolverMode;
+    dynamic.offsetIndex = 10;
+    EXPECT_FALSE(table.isLoaded(dynamic));
+    table.setDiffOffset(12, dynamic);
+    table.setAlgOffset(5, dynamic);
+    table.setVOffset(2, algebraic);
+    table.setAOffset(3, algebraic);
+    table.setAlgOffset(4, algebraic);
+    table.setRootOffset(7, dynamic);
+    EXPECT_EQ(table.getDiffOffset(dynamic), 12);
+    EXPECT_EQ(table.getVOffset(algebraic), 2);
+    EXPECT_EQ(table.getAOffset(algebraic), 3);
+    EXPECT_EQ(table.getRootOffset(dynamic), 7);
+
+    table.local().local.algSize = 2;
+    table.local().local.diffSize = 3;
+    table.local().local.algRoots = 1;
+    table.local().local.diffRoots = 2;
+    table.local().local.jacSize = 8;
+    table.localUpdateAll();
+    EXPECT_TRUE(table.isLoaded(dynamic));
+    EXPECT_TRUE(table.isLoaded(algebraic));
+    EXPECT_EQ(table.getOffsets(dynamic).total.diffSize, 3);
+    EXPECT_EQ(table.find(dynamic).offsetIndex, dynamic.offsetIndex);
+    auto unmatched = dynamic;
+    unmatched.extended_state = true;
+    EXPECT_EQ(table.find(unmatched).offsetIndex, kNullLocation);
+    unmatched = dynamic;
+    unmatched.approx.set(ApproxKey::DECOUPLED);
+    EXPECT_EQ(table.find(unmatched).offsetIndex, kNullLocation);
+    Lp locations;
+    table.getLocations(dynamic, &locations);
+    EXPECT_EQ(locations.algOffset, 5);
+    EXPECT_EQ(locations.diffOffset, 12);
+    EXPECT_EQ(table.maxIndex(dynamic), 15);
+
+    table.stateUnload(true);
+    EXPECT_FALSE(table.isStateCountLoaded(dynamic));
+    EXPECT_TRUE(table.isStateCountLoaded(algebraic));
+    table.local().local.algRoots = 4;
+    table.local().local.jacSize = 10;
+    table.localUpdateAll(true);
+    EXPECT_EQ(table.getOffsets(dynamic).total.algRoots, 4);
+    EXPECT_EQ(table.getOffsets(dynamic).total.jacSize, 10);
+    EXPECT_EQ(table.getOffsets(algebraic).total.algRoots, 1);
+    table.rootUnload(true);
+    EXPECT_FALSE(table.isRootCountLoaded(dynamic));
+    EXPECT_TRUE(table.isRootCountLoaded(algebraic));
+    table.jacobianUnload(true);
+    EXPECT_FALSE(table.isJacobianCountLoaded(dynamic));
+    EXPECT_TRUE(table.isJacobianCountLoaded(algebraic));
+    table.stateUnload(false);
+    EXPECT_FALSE(table.isStateCountLoaded(algebraic));
+}
 
 namespace {
 class ComponentFactoryProbe final: public ObjectFactory {
@@ -90,6 +151,40 @@ TEST(CoreTests, GridComponentOperationFlags)
     EXPECT_TRUE(component.getFlag("no_dynamics"));
     component.setFlag("SAMPLED_ONLY", false);
     EXPECT_FALSE(component.getFlag("sampled_only"));
+}
+
+TEST(CoreTests, ComponentPathsRouteParametersAndFlagsWithUnits)
+{
+    GridComponent parent("parent");
+    auto* child = new ZipLoad("child");
+    parent.addSubObject(child);
+    parent.set("basepower", 200.0, units::MW);
+    parent.set("child:p(MW)", 50.0);
+    parent.set("child:q", 10.0, units::MW);
+    EXPECT_NEAR(child->get("p"), 0.25, 1e-12);
+    EXPECT_NEAR(child->get("q"), 0.05, 1e-12);
+    EXPECT_NEAR(parent.get("child:p(MW)"), 50.0, 1e-12);
+    EXPECT_NEAR(parent.get("child:q", units::MW), 10.0, 1e-12);
+    parent.set("child:status", "disabled");
+    EXPECT_FALSE(child->isEnabled());
+    parent.setFlag("child:connected", false);
+    EXPECT_FALSE(child->isConnected());
+    parent.setFlag("child:connected", true);
+    EXPECT_TRUE(child->isConnected());
+    parent.set("child:status", "enabled");
+    EXPECT_TRUE(child->isEnabled());
+    EXPECT_THROW(parent.set("absent:p", 0.2), UnrecognizedParameter);
+    EXPECT_THROW(parent.set("absent:status", "disabled"), UnrecognizedParameter);
+    EXPECT_THROW(parent.setFlag("absent:connected", false), UnrecognizedParameter);
+    EXPECT_THROW(parent.get("absent:p"), UnrecognizedParameter);
+    EXPECT_EQ(parent.get("subobjectcount"), 1.0);
+    child->parentSetFlag(SEPARATE_PROCESSING, true, &parent);
+    EXPECT_TRUE(child->getFlag("separate_processing"));
+    GridComponent other;
+    child->parentSetFlag(SEPARATE_PROCESSING, false, &other);
+    EXPECT_TRUE(child->getFlag("separate_processing"));
+    child->parentSetFlag(SEPARATE_PROCESSING, false, &parent);
+    EXPECT_FALSE(child->getFlag("separate_processing"));
 }
 
 TEST(CoreTests, CoreObject)

@@ -21,6 +21,7 @@
 #include "griddyn/loads/ElectronicLoad.h"
 #include "griddyn/loads/FDepLoad.h"
 #include "griddyn/loads/FileLoad.h"
+#include "griddyn/loads/FrequencySensitiveLoad.h"
 #include "griddyn/loads/GridLabDLoad.h"
 #include "griddyn/loads/IEELLoad.h"
 #include "griddyn/loads/LoadTemplateAdapters.h"
@@ -68,6 +69,134 @@ TEST(LoadUnitTests, ZipParametersUseElectricalBasesAndPreserveNominalPowerUnits)
     EXPECT_NEAR(load.get("r"), 2.0, 1e-12);
     EXPECT_NEAR(load.get("x", units::ohm), 4.0, 1e-12);
     EXPECT_NEAR(load.get("y", units::S), 1.0 / std::hypot(8.0, 4.0), 1e-12);
+}
+
+TEST(LoadUnitTests, IncrementAndScaleAllZipCoefficients)
+{
+    ZipLoad load;
+    load.set("load p", 0.2);
+    load.set("load q", 0.1);
+    load.set("ip", 0.3);
+    load.set("iq", 0.2);
+    load.set("shunt g", 0.4);
+    load.set("shunt b", 0.3);
+    for (const auto* coefficient : {"p", "q", "ip", "iq", "yp", "yq"}) {
+        SCOPED_TRACE(coefficient);
+        const auto original = load.get(coefficient);
+        const std::string key(coefficient);
+        load.set(key + "+", 0.1);
+        EXPECT_NEAR(load.get(coefficient), original + 0.1, 1e-12);
+        load.set(key + "*", 2.0);
+        EXPECT_NEAR(load.get(coefficient), 2.0 * (original + 0.1), 1e-12);
+    }
+    const double oldP = load.getRealPower(1.0);
+    const double oldQ = load.getReactivePower(1.0);
+    load.set("scale", 0.5);
+    EXPECT_NEAR(load.getRealPower(1.0), oldP * 0.5, 1e-12);
+    EXPECT_NEAR(load.getReactivePower(1.0), oldQ * 0.5, 1e-12);
+    std::unique_ptr<CoreObject> cloned(load.clone());
+    auto* copy = dynamic_cast<ZipLoad*>(cloned.get());
+    ASSERT_NE(copy, nullptr);
+    EXPECT_TRUE(compareLoad(&load, copy));
+    for (const auto* coefficient : {"p", "q", "ip", "iq", "yp", "yq"}) {
+        SCOPED_TRACE(coefficient);
+        const auto original = copy->get(coefficient);
+        copy->set(coefficient, original + 0.1);
+        EXPECT_FALSE(compareLoad(&load, copy));
+        copy->set(coefficient, original);
+    }
+    EXPECT_TRUE(compareLoad(&load, copy));
+    EXPECT_THROW(load.set("j", 1.0), UnrecognizedParameter);
+    EXPECT_THROW(load.set("unknown+", 1.0), UnrecognizedParameter);
+    EXPECT_THROW(load.set("unknown*", 1.0), UnrecognizedParameter);
+}
+
+TEST(LoadUnitTests, FrequencySensitiveLoadWithoutChildUsesConfiguredDemand)
+{
+    AcBus bus;
+    auto* load = new FrequencySensitiveLoad("frequency_wrapper");
+    bus.add(load);
+    load->set("p", 0.6);
+    load->set("q", 0.2);
+    load->set("h", 5.0);
+    load->set("m", 2.0);
+    load->set("dpdf", 0.1);
+    load->set("name", "renamed_wrapper");
+    load->setFlag("enabled", true);
+    load->pFlowInitializeA(timeZero, 0);
+    load->pFlowInitializeB();
+    load->dynInitializeA(timeZero, 0);
+    const IOdata inputs{0.9, 0.2, 1.02};
+    load->timestep(1.0, inputs, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(load->getRealPower(), 0.6);
+    EXPECT_DOUBLE_EQ(load->getReactivePower(), 0.2);
+    EXPECT_DOUBLE_EQ(load->getRealPower(inputs, emptyStateData, cLocalSolverMode), 0.6);
+    EXPECT_DOUBLE_EQ(load->getReactivePower(inputs, emptyStateData, cLocalSolverMode), 0.2);
+    EXPECT_DOUBLE_EQ(load->getRealPower(0.9), 0.6);
+    EXPECT_DOUBLE_EQ(load->getReactivePower(0.9), 0.2);
+    load->updateLocalCache(inputs, emptyStateData, cLocalSolverMode);
+    load->timestep(2.0, {1.0, 0.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(load->getRealPower(), 0.6);
+    MatrixDataSparse<double> jacobian;
+    load->outputPartialDerivatives({}, emptyStateData, jacobian, cLocalSolverMode);
+    EXPECT_EQ(jacobian.size(), 0);
+    EXPECT_EQ(load->outputDependencyCount(0, cLocalSolverMode), 0);
+    std::unique_ptr<CoreObject> copy(load->clone());
+    EXPECT_EQ(copy->getName(), "renamed_wrapper");
+    EXPECT_DOUBLE_EQ(copy->get("h"), 5.0);
+    EXPECT_DOUBLE_EQ(copy->get("m"), 2.0);
+    EXPECT_DOUBLE_EQ(copy->get("dpdf"), 0.1);
+}
+
+TEST(LoadUnitTests, FrequencySensitiveLoadUsesBusFrequencyForShortInputVectors)
+{
+    struct WrappedFrequencyLoad: FrequencySensitiveLoad {
+        explicit WrappedFrequencyLoad(GridLoad& child) { subLoad = &child; }
+    };
+    GridLoad child(0.6, 0.2);
+    WrappedFrequencyLoad detached(child);
+    detached.set("m", 2.0);
+    const IOdata shortInputs{1.0, 0.0};
+    detached.updateLocalCache(shortInputs, emptyStateData, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(detached.getRealPower(), 0.6);
+    EXPECT_DOUBLE_EQ(detached.getReactivePower(), 0.2);
+    EXPECT_DOUBLE_EQ(detached.getRealPower(shortInputs, emptyStateData, cLocalSolverMode), 0.6);
+    EXPECT_DOUBLE_EQ(detached.getReactivePower(shortInputs, emptyStateData, cLocalSolverMode), 0.2);
+    EXPECT_DOUBLE_EQ(detached.getRealPower(1.0), 0.6);
+    EXPECT_DOUBLE_EQ(detached.getReactivePower(1.0), 0.2);
+    detached.setState(1.0, nullptr, nullptr, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(detached.getRealPower(), 0.6);
+    MatrixDataSparse<double> derivatives;
+    detached.outputPartialDerivatives({}, emptyStateData, derivatives, cLocalSolverMode);
+    EXPECT_EQ(derivatives.size(), 0);
+
+    AcBus bus;
+    auto* attached = new WrappedFrequencyLoad(child);
+    bus.add(attached);
+    attached->set("m", 2.0);
+    attached->pFlowInitializeA(timeZero, 0);
+    bus.set("frequency", 0.97);
+    ASSERT_NEAR(bus.getFreq(), 0.97, 1e-12);
+    const auto checkPower = [attached](const IOdata& inputs, double frequency) {
+        const double multiplier = 1.0 + (2.0 * (frequency - 1.0));
+        const double expectedP = 0.6 * multiplier;
+        const double expectedQ = 0.2 * multiplier;
+        EXPECT_NEAR(attached->getRealPower(inputs, emptyStateData, cLocalSolverMode),
+                    expectedP,
+                    1e-12);
+        EXPECT_NEAR(attached->getReactivePower(inputs, emptyStateData, cLocalSolverMode),
+                    expectedQ,
+                    1e-12);
+        attached->updateLocalCache(inputs, emptyStateData, cLocalSolverMode);
+        EXPECT_NEAR(attached->getRealPower(), expectedP, 1e-12);
+        EXPECT_NEAR(attached->getReactivePower(), expectedQ, 1e-12);
+    };
+    checkPower({}, 0.97);
+    checkPower({1.0}, 0.97);
+    checkPower(shortInputs, 0.97);
+    checkPower({1.0, 0.0, 1.03}, 1.03);
+    EXPECT_NEAR(attached->getRealPower(1.0), 0.6 * 0.94, 1e-12);
+    EXPECT_NEAR(attached->getReactivePower(1.0), 0.2 * 0.94, 1e-12);
 }
 
 TEST(LoadUnitTests, RampAndSwitchedShuntConvertEngineeringUnits)
@@ -690,6 +819,41 @@ TEST_F(LoadTests, FileLoadTest2)
     double val = ldT->getRealPower();
     auto tod = Tdata.data()[0];
     EXPECT_NEAR(val, tod, (std::abs(tod) * 1e-6) + 1e-12);
+}
+
+TEST(FileLoadTests, MappedColumnsUseEngineeringUnitsAndInterpolateAllZipTerms)
+{
+    FileLoad load;
+    load.set("filename", makeLoadTestPath("zip_schedule.csv"));
+    load.set("column0", "p,q,ip,iq,yp,yq");
+    load.set("units", "MW");
+    load.set("mode", "interpolate");
+    load.pFlowInitializeA(timeZero, 0);
+    constexpr double voltage = 0.85;
+    const IOdata inputs{voltage, 0.0, 1.0};
+    load.timestep(5.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(load.getRealPower(voltage),
+                0.3 + (0.06 * voltage) + (0.12 * voltage * voltage),
+                1e-12);
+    EXPECT_NEAR(load.getReactivePower(voltage),
+                0.15 + (0.03 * voltage) + (0.09 * voltage * voltage),
+                1e-12);
+    load.timestep(20.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(load.getRealPower(1.0), 0.96, 1e-12);
+    EXPECT_NEAR(load.getReactivePower(1.0), 0.54, 1e-12);
+    load.timestep(30.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(load.getRealPower(1.0), 0.96, 1e-12);
+
+    FileLoad ratio;
+    ratio.set("file", makeLoadTestPath("zip_schedule.csv"));
+    ratio.set("column0", "p,unused,ip,unused,yp,unused");
+    ratio.set("scaling", 0.01);
+    ratio.set("qratio", 0.5);
+    ratio.set("mode", "step");
+    ratio.pFlowInitializeA(timeZero, 0);
+    ratio.timestep(12.0, inputs, cLocalSolverMode);
+    EXPECT_NEAR(ratio.getRealPower(1.0), 0.64, 1e-12);
+    EXPECT_NEAR(ratio.getReactivePower(1.0), 0.32, 1e-12);
 }
 
 #ifndef GRIDDYN_ENABLE_MPI

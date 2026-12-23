@@ -25,7 +25,7 @@ bus data  [    8]             ty  vsched   volt     angle    ar zone  vmax   vmi
        6 "MOTOR2  "  13.80  :  2 1.00000 0.988076  -9.52783   1    0 0.0000 0.0000   400101   391231   0 0   0
        7 "MOTOR3  "  13.80  :  2 1.00000 1.024232  -4.70701   1    0 0.0000 0.0000   400101   391231   0 0   0
        8 "MIDBUSLO"  13.80  :  2 1.00000 1.000000   3.74445   1    0 0.0000 0.0000   400101   391231   0 0   0
-branch data  [    4]                                 ck  se  long_id_    st resist   react   charge   rate1  rate2  rate3  rate4 aloss  lngth 
+branch data  [    4]                                 ck  se  long_id_    st resist   react   charge   rate1  rate2  rate3  rate4 aloss  lngth
       1 "SWING   " 115.00       2 "MIDBUS  " 115.00 "1 "  1 "        " :  1 0.00000 0.05000  0.00000    0.0    0.0    0.0    0.0 0.000    0.0 /
   0    0 0.0000 0.000 0.000   400101   391231   0 0  0    0.0    0.0    0.0    0.0   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
       1 "SWING   " 115.00       2 "MIDBUS  " 115.00 "2 "  1 "        " :  1 0.00000 0.05000  0.00000    0.0    0.0    0.0    0.0 0.000    0.0 /
@@ -107,7 +107,7 @@ end
 #
 #bus data  [    8]            ty  vsched   volt     angle    ar zone  vmax   vmin   date_in date_out pid L own
 #
-#branch data  [    4]                                ck  se  long_id_    st resist   react   charge   rate1  rate2  rate3  rate4 aloss  lngth 
+#branch data  [    4]                                ck  se  long_id_    st resist   react   charge   rate1  rate2  rate3  rate4 aloss  lngth
 #ar zone trangi tap_f tap_t  date_in date_out pid N ty  rate5  rate6  rate7  rate8 ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8 ohm
 #
 #transformer data  [   5]                              ck   long_id_    st ty --no---    reg_name          zt         int                           tert               ar zone  tbase   ps_r    ps_x    pt_r    pt_x    ts_r    ts_x
@@ -128,9 +128,9 @@ end
 #
 #zone data  [   1]                           pnet     qnet
 #
-#interface data  [   0]                     pnet     qnet   -rate1- -rate2- -rate3- -rate4- 
+#interface data  [   0]                     pnet     qnet   -rate1- -rate2- -rate3- -rate4-
 #
-#interface branch data  [    0]                      ck      -i_no-  part_fac  
+#interface branch data  [    0]                      ck      -i_no-  part_fac
 #
 #dc bus data  [  0]           ty ar  zone   vsched     dc_volt  date_in date_out pid own
 #
@@ -145,13 +145,13 @@ end
 #
 #z table data  [ 0]  -tap2 fact2 -tap3 fact3 -tap4 fact4 -tap5 fact5 -tap6 fact6 -tap7 fact7 -tap8 fact8 -tap9 fact9 tap10 fac10 tap11 fac11
 #
-#ped data  [   0]                     
+#ped data  [   0]
 #
 #transaction data  [    0]             st    sch_mw   sch_mvar  flag stn pid         transaction name
 #
 #owner data  [    1]   owner name           s name       net_mw   net_mvar     sch_mw   sch_mvar  ar
 #
-#motor data  [    0]          ID   long_id  S -ar zone own flag  --type-- 
+#motor data  [    0]          ID   long_id  S -ar zone own flag  --type--
 #mbase- -pelec- -qelec- --pf--- --ls--- --tp0-- --lp--- -tpp0-- --lpp-- --ra--- ---h--- --rt--- --lt--- --bcap-
 #zppr-- -zppx-- -alt0-- -alt1-- -blt-- -alt2-- -blt2--  date_in date_out pid N
 #

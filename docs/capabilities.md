@@ -36,12 +36,12 @@ claim that every published wheel already contains them.
 | WEHGOV | Hydro governor; 50/36-field DYR/DYD curves and settled zero-flow shutdown/restart.                           |
 | ESAC8B | Separate legacy 15-field exciter with KA before TA; distinct from AC8B.                                      |
 | IEELBL | Existing IEEL characteristic attached to bus loads through 14-field DYR records; bus scope overrides IEELAL. |
-| URST5T | Ten-field exciter with two lead-lags and rectifier loading after the firing lag. |
-| EXDC1 | Sixteen-field DC exciter with saturation, speed scaling, and optional TF2 feedback lag. |
-| GENTPF | Nineteen-field Type-F synchronous machine, with native voltage compensation. |
-| MOTOR1 | Twelve-field PSLF transient induction motor; replaces its negative-output generator carrier. |
-| CIMTR2 | Twelve-field transient/subtransient induction motor; replaces its negative-output generator carrier. |
-| CIM5BL | Twenty-field bus-load induction motor with circuit types A/B and delayed disconnection. |
+| URST5T | Ten-field exciter with two lead-lags and rectifier loading after the firing lag.                             |
+| EXDC1  | Sixteen-field DC exciter with saturation, speed scaling, and optional TF2 feedback lag.                      |
+| GENTPF | Nineteen-field Type-F synchronous machine, with native voltage compensation.                                 |
+| MOTOR1 | Twelve-field PSLF transient induction motor; replaces its negative-output generator carrier.                 |
+| CIMTR2 | Twelve-field transient/subtransient induction motor; replaces its negative-output generator carrier.         |
+| CIM5BL | Twenty-field bus-load induction motor with circuit types A/B and delayed disconnection.                      |
 
 Explicit DYD `def` records for the three controllers load documented reference
 profiles and report their provenance. Verified PSLF-version defaults and

@@ -24,7 +24,7 @@ const ModelDescription& ExciterEXDC1::getModelDescription() const
          parameter({"ta"}, &ExciterEXDC1::mTa, units::second, "Regulator lag"),
          parameter({"tb"}, &ExciterEXDC1::mTb, units::second, "Lead-lag denominator"),
          parameter({"tc"}, &ExciterEXDC1::mTc, units::second, "Lead-lag numerator"),
-         parameter({"ke"}, &ExciterEXDC1::mKe, units::one, "Exciter feedback slope"),
+         parameter({"ke"}, &ExciterEXDC1::make, units::one, "Exciter feedback slope"),
          parameter({"te"}, &ExciterEXDC1::mTe, units::second, "Field time constant"),
          parameter({"kf"}, &ExciterEXDC1::mKf, units::one, "Rate feedback gain"),
          parameter({"tf", "tf1"}, &ExciterEXDC1::mTf1, units::second, "First rate feedback lag"),
@@ -52,7 +52,7 @@ CoreObject* ExciterEXDC1::clone(CoreObject* object) const
     copied->mTa = mTa;
     copied->mTb = mTb;
     copied->mTc = mTc;
-    copied->mKe = mKe;
+    copied->make = make;
     copied->mTe = mTe;
     copied->mKf = mKf;
     copied->mTf1 = mTf1;
@@ -75,8 +75,22 @@ void ExciterEXDC1::set(std::string_view name, double value, units::unit unit)
 void ExciterEXDC1::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
 {
     initializeBlockDynamics(time, flags);
-    for (double value :
-         {mTr, mKa, mTa, mTb, mTc, mKe, mTe, mKf, mTf1, mTf2, mE1, mSe1, mE2, mSe2, Vrmax, Vrmin}) {
+    for (double value : {mTr,
+                         mKa,
+                         mTa,
+                         mTb,
+                         mTc,
+                         make,
+                         mTe,
+                         mKf,
+                         mTf1,
+                         mTf2,
+                         mE1,
+                         mSe1,
+                         mE2,
+                         mSe2,
+                         Vrmax,
+                         Vrmin}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("EXDC1 nonfinite parameter");
         }
@@ -111,7 +125,7 @@ ExciterEXDC1::Evaluation ExciterEXDC1::evaluateBlocks(const IOdata& inputs,
         detail::applyFunction(field, mSaturation(field.value), mSaturation.deriv(field.value));
     const auto fieldRate = detail::scaleSignal(
         detail::subtractSignals(regulator,
-                                detail::addSignals(detail::scaleSignal(field, mKe), saturation)),
+                                detail::addSignals(detail::scaleSignal(field, make), saturation)),
         1.0 / mTe);
     result.mRates[3] = fieldRate;
     auto feedback = detail::constantSignal<6>(0.0);
@@ -168,7 +182,7 @@ void ExciterEXDC1::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("EXDC1 invalid initial field or speed");
     }
     const double field = desired[0] / speed;
-    const double regulator = mKe * field + mSaturation(field);
+    const double regulator = make * field + mSaturation(field);
     if (!adjustInitialUpperLimit(regulator, mEffectiveMaximum, "EXDC1 initial regulator output")) {
         throw InvalidParameterValue("EXDC1 initial regulator output above limit");
     }

@@ -7,13 +7,13 @@
 #include "../Generator.h"
 #include "../GridBus.h"
 #include "GenModelCSVGN1.h"
+#include "GenModelGENTPF.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "core/ObjectFactoryTemplates.hpp"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "otherGenModels.h"
-#include "GenModelGENTPF.h"
 #include "utilities/MatrixData.hpp"
 #include <array>
 #include <string>

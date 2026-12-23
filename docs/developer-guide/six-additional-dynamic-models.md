@@ -13,14 +13,14 @@ after removing quotes and trimming padding. These schemas require the exact
 parameter count and finite values; unsupported trailers and `def` profiles
 are rejected instead of silently supplying source-version defaults.
 
-| Model | Parameters in positional order | Native factory |
-| ----- | ------------------------------ | -------------- |
-| URST5T | TR TC1 TB1 TC2 TB2 KR VRMAX VRMIN T1 KC | exciter/urst5t |
-| EXDC1 | TR KA TA TB TC VRMAX VRMIN KE TE KF TF1 TF2 E1 SE1 E2 SE2 | exciter/exdc1 |
-| GENTPF | TDOP TDOPP TQOP TQOPP H D XD XQ XDP XQP XDPP XQPP XL S10 S12 RA RCOMP XCOMP ACCEL | genmodel/gentpf |
-| MOTOR1 | LS LP RA TPO H D SE1 SE2 VT TV FT TF | load/motor1_pslf |
-| CIMTR2 | TP TPP H X XP XPP XL E1 SE1 E2 SE2 D | load/cimtr2 |
-| CIM5BL | IT RA XA XM R1 X1 R2 X2 E1 SE1 E2 SE2 MBASE PMULT H VI TI TB D TNOM | load/cim5bl |
+| Model  | Parameters in positional order                                                    | Native factory   |
+| ------ | --------------------------------------------------------------------------------- | ---------------- |
+| URST5T | TR TC1 TB1 TC2 TB2 KR VRMAX VRMIN T1 KC                                           | exciter/urst5t   |
+| EXDC1  | TR KA TA TB TC VRMAX VRMIN KE TE KF TF1 TF2 E1 SE1 E2 SE2                         | exciter/exdc1    |
+| GENTPF | TDOP TDOPP TQOP TQOPP H D XD XQ XDP XQP XDPP XQPP XL S10 S12 RA RCOMP XCOMP ACCEL | genmodel/gentpf  |
+| MOTOR1 | LS LP RA TPO H D SE1 SE2 VT TV FT TF                                              | load/motor1_pslf |
+| CIMTR2 | TP TPP H X XP XPP XL E1 SE1 E2 SE2 D                                              | load/cimtr2      |
+| CIM5BL | IT RA XA XM R1 X1 R2 X2 E1 SE1 E2 SE2 MBASE PMULT H VI TI TB D TNOM               | load/cim5bl      |
 
 GENTPF's nineteen-field layout is the explicit PSLF layout, also accepted
 through normalized DYR input. It is not a claim that all PSS/E GENTPF

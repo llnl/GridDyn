@@ -5,15 +5,18 @@
  */
 
 #include "../gtestHelper.h"
+#include "griddyn/GridBus.h"
 #include "griddyn/simulation/Diagnostics.h"
 #include "griddyn/solvers/SolverInterface.h"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <gtest/gtest-spi.h>
 #include <gtest/gtest.h>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace griddyn;
@@ -23,7 +26,7 @@ namespace {
 // a small network has initialized successfully.
 class DiagnosticSimulation final: public GridDynSimulation {
   public:
-    enum class Fault {
+    enum class Fault : std::uint8_t {
         NONE,
         RESIDUAL,
         DIFFERENTIAL_RESIDUAL,
@@ -225,6 +228,31 @@ INSTANTIATE_TEST_SUITE_P(InvalidValues,
                          ::testing::Values(std::numeric_limits<double>::quiet_NaN(),
                                            std::numeric_limits<double>::infinity(),
                                            -std::numeric_limits<double>::infinity()));
+
+TEST(DiagnosticHelperTests, PowerflowInitializationSeedsStateBeforeDiagnostics)
+{
+    auto gds = readSimXMLFile(GRIDDYN_TEST_DIRECTORY "/gen_tests/test_gen_remote.xml");
+    ASSERT_NE(gds, nullptr);
+    const auto solver = gds->getSolverInterface(cPflowSolverMode);
+    ASSERT_NE(solver, nullptr);
+    // Make reused allocator memory deterministic before phase-B initialization.
+    gds->addInitOperation([solver] {
+        std::fill_n(solver->stateData(), solver->size(), std::numeric_limits<double>::quiet_NaN());
+        return 0;
+    });
+
+    ASSERT_EQ(gds->pFlowInitialize(), 0);
+    ASSERT_GT(solver->size(), 0U);
+    ASSERT_TRUE(std::all_of(solver->stateData(),
+                            solver->stateData() + solver->size(),
+                            [](double value) { return std::isfinite(value); }));
+    const auto* bus = dynamic_cast<GridBus*>(gds->find("bus4"));
+    ASSERT_NE(bus, nullptr);
+    const auto angleIndex = bus->getOutputLoc(cPflowSolverMode, ANGLE_IN_LOCATION);
+    ASSERT_LT(angleIndex, solver->size());
+    EXPECT_DOUBLE_EQ(solver->stateData()[angleIndex], -0.038);
+    EXPECT_EQ(runJacobianCheck(gds, cPflowSolverMode), 0);
+}
 
 TEST(DiagnosticHelperTests, UninitializedChecksReportFailureInsteadOfPassing)
 {

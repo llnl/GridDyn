@@ -8,6 +8,7 @@
 #include "griddyn/simulation/Diagnostics.h"
 #include "gtestHelper.h"
 #include <cmath>
+#include <exception>
 #include <gtest/gtest.h>
 #include <iostream>
 #include <string>
@@ -31,8 +32,19 @@ class GridDynGlobalEnvironment final: public ::testing::Environment {
     }
 };
 
-::testing::Environment* const registeredEnvironment =
-    ::testing::AddGlobalTestEnvironment(new GridDynGlobalEnvironment{});
+::testing::Environment* registerGridDynEnvironment() noexcept
+{
+    try {
+        return ::testing::AddGlobalTestEnvironment(new GridDynGlobalEnvironment{});
+    }
+    catch (...) {
+        // GoogleTest registration must finish before main; an allocation failure
+        // cannot escape static initialization.
+        std::terminate();
+    }
+}
+
+::testing::Environment* const registeredEnvironment = registerGridDynEnvironment();
 }  // namespace
 
 GridDynSimulationTestFixture::GridDynSimulationTestFixture()
@@ -46,22 +58,22 @@ GridDynSimulationTestFixture::GridDynSimulationTestFixture()
 
 GridDynSimulationTestFixture::~GridDynSimulationTestFixture() = default;
 
-void GridDynSimulationTestFixture::checkState(griddyn::GridDynSimulation::GridState state)
+void GridDynSimulationTestFixture::checkState(griddyn::GridDynSimulation::GridState state) const
 {
     EXPECT_EQ(gridStateString(gds->currentProcessState()), gridStateString(state));
 }
 
-void GridDynSimulationTestFixture::requireState(griddyn::GridDynSimulation::GridState state)
+void GridDynSimulationTestFixture::requireState(griddyn::GridDynSimulation::GridState state) const
 {
     ASSERT_EQ(gridStateString(gds->currentProcessState()), gridStateString(state));
 }
 
-void GridDynSimulationTestFixture::checkState2(griddyn::GridDynSimulation::GridState state)
+void GridDynSimulationTestFixture::checkState2(griddyn::GridDynSimulation::GridState state) const
 {
     EXPECT_EQ(gridStateString(gds2->currentProcessState()), gridStateString(state));
 }
 
-void GridDynSimulationTestFixture::requireState2(griddyn::GridDynSimulation::GridState state)
+void GridDynSimulationTestFixture::requireState2(griddyn::GridDynSimulation::GridState state) const
 {
     ASSERT_EQ(gridStateString(gds2->currentProcessState()), gridStateString(state));
 }
@@ -78,51 +90,33 @@ void requireStates(griddyn::GridDynSimulation::GridState state1,
     ASSERT_EQ(gridStateString(state1), gridStateString(state2));
 }
 
-static const char startupString[] = "startup";
-static const char initializedString[] = "initialized";
-static const char pflowString[] = "powerflow_complete";
-static const char dinitString[] = "dynamic init";
-static const char dcompString[] = "dynamic complete";
-static const char dpartString[] = "dynamic partial";
-static const char errorString[] = "error";
-static const char haltedString[] = "halted";
-static const char ukString[] = "unknown";
-static const std::string startupStringRef(startupString);
-static const std::string initializedStringRef(initializedString);
-static const std::string pflowStringRef(pflowString);
-static const std::string dinitStringRef(dinitString);
-static const std::string dcompStringRef(dcompString);
-static const std::string dpartStringRef(dpartString);
-static const std::string errorStringRef(errorString);
-static const std::string haltedStringRef(haltedString);
-static const std::string ukStringRef(ukString);
-const std::string& gridStateString(griddyn::GridDynSimulation::GridState state)
+std::string_view gridStateString(griddyn::GridDynSimulation::GridState state) noexcept
 {
     switch (state) {
         case GridDynSimulation::GridState::STARTUP:
-            return startupStringRef;
+            return "startup";
         case GridDynSimulation::GridState::INITIALIZED:
-            return initializedStringRef;
+            return "initialized";
         case GridDynSimulation::GridState::POWERFLOW_COMPLETE:
-            return pflowStringRef;
+            return "powerflow_complete";
         case GridDynSimulation::GridState::DYNAMIC_INITIALIZED:
-            return dinitStringRef;
+            return "dynamic init";
         case GridDynSimulation::GridState::DYNAMIC_PARTIAL:
-            return dpartStringRef;
+            return "dynamic partial";
         case GridDynSimulation::GridState::DYNAMIC_COMPLETE:
-            return dcompStringRef;
+            return "dynamic complete";
         case GridDynSimulation::GridState::GD_ERROR:
-            return errorStringRef;
+            return "error";
         case GridDynSimulation::GridState::HALTED:
-            return haltedStringRef;
+            return "halted";
         default:
-            return ukStringRef;
+            return "unknown";
     }
 }
-std::ostream& operator<<(std::ostream& os, griddyn::GridDynSimulation::GridState state)
+std::ostream& operator<<(std::ostream& output, griddyn::GridDynSimulation::GridState state)
 {
-    os << gridStateString(state);
-    return os;
+    output << gridStateString(state);
+    return output;
 }
 
 void GridDynSimulationTestFixture::simpleRunTestXML(const std::string& fileName)
@@ -240,17 +234,9 @@ GridLoadTestFixture::GridLoadTestFixture()
 
 GridLoadTestFixture::~GridLoadTestFixture()
 {
-    if (ld1) {
-        delete ld1;
-    }
-
-    if (ld2) {
-        delete ld2;
-    }
+    delete ld1;
+    delete ld2;
 }
-
-GlobalConfig::GlobalConfig() = default;
-GlobalConfig::~GlobalConfig() = default;
 
 namespace {
 int reportDiagnosticResult(GridDynSimulation* simulation,
@@ -328,16 +314,19 @@ int runAlgebraicCheck(std::unique_ptr<GridDynSimulation>& gds,
                                   checkRequired);
 }
 
-void printBusResultDeviations(const std::vector<double>& V1,
-                              const std::vector<double>& V2,
-                              const std::vector<double>& A1,
-                              const std::vector<double>& A2)
+void printBusResultDeviations(const std::vector<double>& firstVoltages,
+                              const std::vector<double>& secondVoltages,
+                              const std::vector<double>& firstAngles,
+                              const std::vector<double>& secondAngles)
 {
-    for (size_t kk = 0; kk < V1.size(); ++kk) {
-        if ((std::abs(V1[kk] - V2[kk]) > 0.0001) || (std::abs(A1[kk] - A2[kk]) > 0.0001)) {
-            std::cout << "Bus " << kk + 1 << "::" << V1[kk] << "vs." << V2[kk]
-                      << "::" << A1[kk] * 180.0 / kPI << "vs." << A2[kk] * 180.0 / kPI
-                      << "::" << V1[kk] - V2[kk] << ',' << (A1[kk] - A2[kk]) * 180.0 / kPI << "\n";
+    for (size_t kk = 0; kk < firstVoltages.size(); ++kk) {
+        if ((std::abs(firstVoltages[kk] - secondVoltages[kk]) > 0.0001) ||
+            (std::abs(firstAngles[kk] - secondAngles[kk]) > 0.0001)) {
+            std::cout << "Bus " << kk + 1 << "::" << firstVoltages[kk] << "vs."
+                      << secondVoltages[kk] << "::" << firstAngles[kk] * 180.0 / kPI << "vs."
+                      << secondAngles[kk] * 180.0 / kPI
+                      << "::" << firstVoltages[kk] - secondVoltages[kk] << ','
+                      << (firstAngles[kk] - secondAngles[kk]) * 180.0 / kPI << "\n";
         }
     }
 }

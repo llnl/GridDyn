@@ -79,6 +79,8 @@ alignment campaign and summarizes its historical inventory snapshots.
 
 ## Development process
 
+- [Test architecture and commands](test-architecture.md)
+- [Dynamic test coverage and organization review](dynamic-test-review.md)
 - [Command interface](../command-interface.md)
 - [Changelog](../../CHANGELOG.md)
 - [Naming migration plan](naming-migration-plan.md)

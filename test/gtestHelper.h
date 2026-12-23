@@ -10,6 +10,7 @@
 #include <iosfwd>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // #define WINDOWS_MEMORY_DEBUG
@@ -57,10 +58,10 @@ struct GridDynSimulationTestFixture {
                           griddyn::GridDynSimulation::GridState finalState);
     void dynamicInitializationCheck(const std::string& fileName);
 
-    void checkState(griddyn::GridDynSimulation::GridState state);
-    void requireState(griddyn::GridDynSimulation::GridState state);
-    void checkState2(griddyn::GridDynSimulation::GridState state);
-    void requireState2(griddyn::GridDynSimulation::GridState state);
+    void checkState(griddyn::GridDynSimulation::GridState state) const;
+    void requireState(griddyn::GridDynSimulation::GridState state) const;
+    void checkState2(griddyn::GridDynSimulation::GridState state) const;
+    void requireState2(griddyn::GridDynSimulation::GridState state) const;
 };
 
 struct GridLoadTestFixture {
@@ -74,13 +75,13 @@ struct GridLoadTestFixture {
 };
 
 struct GlobalConfig {
-    GlobalConfig();
-    ~GlobalConfig();
+    GlobalConfig() = default;
+    ~GlobalConfig() = default;
 };
 
-std::ostream& operator<<(std::ostream& os, griddyn::GridDynSimulation::GridState state);
+std::ostream& operator<<(std::ostream& output, griddyn::GridDynSimulation::GridState state);
 
-const std::string& gridStateString(griddyn::GridDynSimulation::GridState state);
+std::string_view gridStateString(griddyn::GridDynSimulation::GridState state) noexcept;
 
 void checkStates(griddyn::GridDynSimulation::GridState state1,
                  griddyn::GridDynSimulation::GridState state2);
@@ -114,7 +115,7 @@ int runAlgebraicCheck(std::unique_ptr<griddyn::GridDynSimulation>& gds,
                       const griddyn::SolverMode& sMode,
                       bool checkRequired = true);
 
-void printBusResultDeviations(const std::vector<double>& V1,
-                              const std::vector<double>& V2,
-                              const std::vector<double>& A1,
-                              const std::vector<double>& A2);
+void printBusResultDeviations(const std::vector<double>& firstVoltages,
+                              const std::vector<double>& secondVoltages,
+                              const std::vector<double>& firstAngles,
+                              const std::vector<double>& secondAngles);

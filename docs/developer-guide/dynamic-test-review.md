@@ -7,7 +7,7 @@ of an untested model behavior.
 The follow-up strengthens numerical diagnostics and named controller assertions,
 separates reader/interaction/reference tests, moves solver/governor description
 tests to dedicated files, and registers complementary quick/regular selections.
-See [the current test architecture guide](../../test/README.md) for ownership,
+See [the current test architecture guide](test-architecture.md) for ownership,
 labels, commands, and conventions. Timer/replay and the other proposed model
 coverage additions remain a separate work list.
 
@@ -267,4 +267,5 @@ voltage-reference step. This removes the former acceptance of changes at the
 
 Detailed XML results and build logs are under
 `build/dynamic-strengthening-results/` and `build/dynamic-strengthening-*.log`.
-The current architecture and commands are documented in `test/README.md`.
+The current architecture and commands are documented in the
+[test architecture guide](test-architecture.md).

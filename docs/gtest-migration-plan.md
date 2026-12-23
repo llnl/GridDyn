@@ -2,9 +2,9 @@
 
 This document is the historical plan and migration log for converting GridDyn's
 test suite from Boost.Test to GoogleTest. The current test tree uses GoogleTest;
-see [the test architecture guide](../test/README.md) for current file ownership,
-labels, and commands. The milestones and initial-state descriptions below are
-retained as migration history.
+see [the test architecture guide](developer-guide/test-architecture.md) for
+current file ownership, labels, and commands. The milestones and initial-state
+descriptions below are retained as migration history.
 
 ## Summary
 

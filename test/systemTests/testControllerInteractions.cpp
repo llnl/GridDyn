@@ -44,6 +44,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <gmock/gmock.h>
@@ -62,8 +63,8 @@ using griddyn::test::dynamicTestPath;
 using griddyn::test::loadDynamicTestCase;
 
 namespace {
-enum class ObservedSignal { OUTPUT, MACHINE_FREQUENCY };
-enum class StepInput { GENERATOR_POWER, EXCITER_REFERENCE };
+enum class ObservedSignal : std::uint8_t { OUTPUT, MACHINE_FREQUENCY };
+enum class StepInput : std::uint8_t { GENERATOR_POWER, EXCITER_REFERENCE };
 
 struct ControllerTarget {
     index_t busId;
@@ -149,7 +150,10 @@ void runControllerStepCase(const std::vector<std::string_view>& dyrFiles,
             ASSERT_NE(dynamic_cast<griddyn::GenModel*>(baselineController), nullptr);
         }
         ASSERT_NEAR(output, observedSignal(baselineController, target.signal), 1e-8);
-        observations.push_back({target, controller, baselineController, controller->getStates()});
+        observations.push_back({.target = target,
+                                .controller = controller,
+                                .baselineController = baselineController,
+                                .initialState = controller->getStates()});
     }
     const auto initialState = simulation->getState();
     ASSERT_FALSE(initialState.empty());
@@ -446,7 +450,7 @@ TEST(ControllerInteractionTests, GovernorVariantsRespondToGeneratorStep)
                             "ieee14_tgov1ndb.dyr",
                             "ieee14_hygov4.dyr"}) {
         SCOPED_TRACE(file);
-        runGeneratorSetpointStepCase({file}, {{1, "governor"}});
+        runGeneratorSetpointStepCase({file}, {{.busId = 1, .role = "governor"}});
     }
 }
 
@@ -548,8 +552,11 @@ TEST(NewControlInteractionTests, CoupledModelsRespondToSetpointSteps)
 {
     for (const auto file : {"ieee14_pss2b_esac2a.dyr", "ieee14_pss2b_esac2a.dyd"}) {
         SCOPED_TRACE(file);
-        runGeneratorSetpointStepCase(
-            {file}, {{2, "exciter"}, {2, "pss"}}, 0.8, "ieee14_genrou.dyr", 2);
+        runGeneratorSetpointStepCase({file},
+                                     {{.busId = 2, .role = "exciter"}, {.busId = 2, .role = "pss"}},
+                                     0.8,
+                                     "ieee14_genrou.dyr",
+                                     2);
     }
 }
 
@@ -803,12 +810,12 @@ TEST(Esst2aInteractionTests, RegulatorAndFieldLimitsEnterAndReleaseWithBothSolve
 
 TEST(ControllerInteractionTests, Tgov1RespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_tgov1.dyr"}, {{1, "governor"}});
+    runGeneratorSetpointStepCase({"ieee14_tgov1.dyr"}, {{.busId = 1, .role = "governor"}});
 }
 
 TEST(ControllerInteractionTests, IeeeG1RespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_ieeeg1.dyr"}, {{2, "governor"}});
+    runGeneratorSetpointStepCase({"ieee14_ieeeg1.dyr"}, {{.busId = 2, .role = "governor"}});
 }
 
 TEST(ControllerInteractionTests, ConventionalGovernorsRespondToGeneratorSetpointStep)
@@ -826,7 +833,7 @@ TEST(ControllerInteractionTests, ConventionalGovernorsRespondToGeneratorSetpoint
     for (const auto& testCase : cases) {
         SCOPED_TRACE(testCase.record);
         runGeneratorSetpointStepCase({testCase.record},
-                                     {{testCase.busId, "governor"}},
+                                     {{.busId = testCase.busId, .role = "governor"}},
                                      0.8,
                                      "ieee14_genrou.dyr",
                                      testCase.busId);
@@ -835,35 +842,35 @@ TEST(ControllerInteractionTests, ConventionalGovernorsRespondToGeneratorSetpoint
 
 TEST(ControllerInteractionTests, Esst3aRespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_esst3a.dyr"}, {{1, "exciter"}});
+    runGeneratorSetpointStepCase({"ieee14_esst3a.dyr"}, {{.busId = 1, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, Exst1RespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_exst1.dyr"}, {{2, "exciter"}});
+    runGeneratorSetpointStepCase({"ieee14_exst1.dyr"}, {{.busId = 2, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, ExacExcitersRespondToGeneratorSetpointStep)
 {
     for (const auto record :
          {"ieee14_exac1.dyr", "ieee14_exac2.dyr", "ieee14_exac4.dyr", "ieee14_esac1a_genrou.dyr"}) {
-        runGeneratorSetpointStepCase({record}, {{2, "exciter"}});
+        runGeneratorSetpointStepCase({record}, {{.busId = 2, .role = "exciter"}});
     }
 }
 
 TEST(ControllerInteractionTests, ScrxRespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_scrx.dyr"}, {{1, "exciter"}});
+    runGeneratorSetpointStepCase({"ieee14_scrx.dyr"}, {{.busId = 1, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, Esac6aRespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_esac6a.dyr"}, {{2, "exciter"}});
+    runGeneratorSetpointStepCase({"ieee14_esac6a.dyr"}, {{.busId = 2, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, Esac5aRespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_esac5a.dyr"}, {{1, "exciter"}});
+    runGeneratorSetpointStepCase({"ieee14_esac5a.dyr"}, {{.busId = 1, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, RecentExcitersRespondToGeneratorSetpointStep)
@@ -871,25 +878,27 @@ TEST(ControllerInteractionTests, RecentExcitersRespondToGeneratorSetpointStep)
     for (const auto record :
          {"ieee14_esst2a.dyr", "ieee14_ieeet3.dyr", "ieee14_ac7b.dyr", "ieee14_ac8b.dyr"}) {
         SCOPED_TRACE(record);
-        runGeneratorSetpointStepCase({record}, {{1, "exciter"}});
+        runGeneratorSetpointStepCase({record}, {{.busId = 1, .role = "exciter"}});
     }
 }
 
 TEST(ControllerInteractionTests, GensaeEsst1aRespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_gensae_esst1a.dyr"},
-                                 {{1, "genmodel", ObservedSignal::MACHINE_FREQUENCY}},
-                                 0.8,
-                                 "");
+    runGeneratorSetpointStepCase(
+        {"ieee14_gensae_esst1a.dyr"},
+        {{.busId = 1, .role = "genmodel", .signal = ObservedSignal::MACHINE_FREQUENCY}},
+        0.8,
+        "");
 }
 
 TEST(ControllerInteractionTests, GenroeIeeex1RespondsToGeneratorSetpointStep)
 {
-    runGeneratorSetpointStepCase({"ieee14_genroe_ieeex1.dyr"},
-                                 {{1, "genmodel", ObservedSignal::MACHINE_FREQUENCY}},
-                                 0.8,
-                                 "",
-                                 1);
+    runGeneratorSetpointStepCase(
+        {"ieee14_genroe_ieeex1.dyr"},
+        {{.busId = 1, .role = "genmodel", .signal = ObservedSignal::MACHINE_FREQUENCY}},
+        0.8,
+        "",
+        1);
 }
 
 TEST(ControllerInteractionTests, GovernorAndRecentExciterPlantsRespondToGeneratorSetpointStep)
@@ -900,7 +909,9 @@ TEST(ControllerInteractionTests, GovernorAndRecentExciterPlantsRespondToGenerato
           std::vector<std::string_view>{"ieee14_ieesgo.dyr", "ieee14_ac7b.dyr"},
           std::vector<std::string_view>{"ieee14_tgov1.dyr", "ieee14_ac8b.dyr"}}) {
         SCOPED_TRACE(testing::Message() << records[0] << " + " << records[1]);
-        runGeneratorSetpointStepCase(records, {{1, "governor"}, {1, "exciter"}});
+        runGeneratorSetpointStepCase(records,
+                                     {{.busId = 1, .role = "governor"},
+                                      {.busId = 1, .role = "exciter"}});
     }
 }
 
@@ -937,34 +948,45 @@ TEST(ControllerInteractionTests, GensalHygovEsst4bPlantInitializesAndRuns)
 TEST(ControllerInteractionTests, St2cutRespondsToGeneratorSetpointStep)
 {
     runGeneratorSetpointStepCase({"ieee14_esst3a.dyr", "ieee14_exst1.dyr", "ieee14_st2cut.dyr"},
-                                 {{1, "pss"}, {2, "pss"}, {1, "exciter"}, {2, "exciter"}});
+                                 {{.busId = 1, .role = "pss"},
+                                  {.busId = 2, .role = "pss"},
+                                  {.busId = 1, .role = "exciter"},
+                                  {.busId = 2, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, IeeestRespondsToGeneratorSetpointStep)
 {
     runGeneratorSetpointStepCase({"ieee14_esst3a.dyr", "ieee14_exst1.dyr", "ieee14_ieeest.dyr"},
-                                 {{3, "pss"}, {1, "exciter"}, {2, "exciter"}});
+                                 {{.busId = 3, .role = "pss"},
+                                  {.busId = 1, .role = "exciter"},
+                                  {.busId = 2, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, CombinedControllersRespondToGeneratorSetpointStep)
 {
     runGeneratorSetpointStepCase(
         {"ieee14_tgov1.dyr", "ieee14_ieeeg1.dyr", "ieee14_esst3a.dyr", "ieee14_exst1.dyr"},
-        {{1, "governor"}, {2, "governor"}, {1, "exciter"}, {2, "exciter"}});
+        {{.busId = 1, .role = "governor"},
+         {.busId = 2, .role = "governor"},
+         {.busId = 1, .role = "exciter"},
+         {.busId = 2, .role = "exciter"}});
 }
 
 TEST(ControllerInteractionTests, CombinedControllersRemainStableWithElevatedGeneratorSetpoint)
 {
     runGeneratorSetpointStepCase(
         {"ieee14_tgov1.dyr", "ieee14_ieeeg1.dyr", "ieee14_esst3a.dyr", "ieee14_exst1.dyr"},
-        {{1, "governor"}, {2, "governor"}, {1, "exciter"}, {2, "exciter"}},
+        {{.busId = 1, .role = "governor"},
+         {.busId = 2, .role = "governor"},
+         {.busId = 1, .role = "exciter"},
+         {.busId = 2, .role = "exciter"}},
         0.9);
 }
 
 TEST(ControllerInteractionTests, ExciterControllersRemainStableWithElevatedGeneratorSetpoint)
 {
     runGeneratorSetpointStepCase({"ieee14_esst3a.dyr", "ieee14_exst1.dyr"},
-                                 {{1, "exciter"}, {2, "exciter"}},
+                                 {{.busId = 1, .role = "exciter"}, {.busId = 2, .role = "exciter"}},
                                  0.9);
 }
 
@@ -1031,7 +1053,8 @@ TEST(ControllerInteractionTests, MissingTargetControllerCannotBeMaskedByAnotherM
 {
     // Bus 1 has a real TGOV1; bus 2 has no governor. The former all-controller
     // maximum could pass without checking the required connection on bus 2.
-    EXPECT_FATAL_FAILURE(runGeneratorSetpointStepCase({"ieee14_tgov1.dyr"}, {{2, "governor"}}),
+    EXPECT_FATAL_FAILURE(runGeneratorSetpointStepCase({"ieee14_tgov1.dyr"},
+                                                      {{.busId = 2, .role = "governor"}}),
                          "Required governor on bus 2");
 }
 
@@ -1039,7 +1062,7 @@ TEST(Esst2aInteractionTests, ImportedVariantsRespondToGeneratorSetpointStep)
 {
     for (const auto file : {"ieee14_esst2a.dyr", "ieee14_esst2a.dyd"}) {
         SCOPED_TRACE(file);
-        runGeneratorSetpointStepCase({file}, {{1, "exciter"}});
+        runGeneratorSetpointStepCase({file}, {{.busId = 1, .role = "exciter"}});
     }
 }
 
@@ -1124,7 +1147,7 @@ TEST(ControllerInteractionTests, Mnlex2DyrActsThroughCorpusExciterRoutes)
 TEST(ControllerInteractionTests, GensaeEsst1aRespondsToVoltageReferenceStep)
 {
     runControllerStepCase({"ieee14_gensae_esst1a.dyr"},
-                          {{1, "exciter"}},
+                          {{.busId = 1, .role = "exciter"}},
                           0.005,
                           "",
                           1,
@@ -1135,7 +1158,7 @@ TEST(ControllerInteractionTests, GensaeEsst1aRespondsToVoltageReferenceStep)
 TEST(ControllerInteractionTests, GenroeIeeex1RespondsToVoltageReferenceStep)
 {
     runControllerStepCase({"ieee14_genroe_ieeex1.dyr"},
-                          {{1, "exciter"}},
+                          {{.busId = 1, .role = "exciter"}},
                           0.005,
                           "",
                           1,

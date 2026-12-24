@@ -206,7 +206,7 @@ void ImportedInductionMotor::configureCircuit()
             mSubtransientTime = (((x1 + xm) * mX2) / (x1 + xm + mX2)) / (systemBaseFrequency * r1);
             mSubtransient = mTransient;
         } else {
-            mSubtransient = x + ((x1 * mX2 * xm) / (x1 * mX2 + x1 * xm + mX2 * xm));
+            mSubtransient = x + ((x1 * mX2 * xm) / ((x1 * mX2) + (x1 * xm) + (mX2 * xm)));
             mSubtransientTime = (mX2 + (x1 * xm / (x1 + xm))) / (systemBaseFrequency * mR2);
         }
         if (mBase == 0.0) {
@@ -345,7 +345,7 @@ ImportedInductionMotor::Equations ImportedInductionMotor::equations(const IOdata
                                         rotorVoltageDifferenceReal))) -
                                      signal_math::multiplySignals(internalVoltageImaginary, factor),
                                  1.0 / mTransientTime);
-    result.rates[2] = -(systemBaseFrequency * signal_math::multiplySignals(state[0], state[1])) -
+    result.rates[2] = ((-systemBaseFrequency) * signal_math::multiplySignals(state[0], state[1])) -
         signal_math::scaleSignal(state[2] -
                                      ((mSynchronous - mTransient) *
                                       (currentReal -
@@ -357,7 +357,7 @@ ImportedInductionMotor::Equations ImportedInductionMotor::equations(const IOdata
         result.rates[3] = (systemBaseFrequency * signal_math::multiplySignals(state[0], state[4])) +
             signal_math::scaleSignal(rotorVoltageDifferenceReal, 1.0 / mSubtransientTime);
         result.rates[4] =
-            -(systemBaseFrequency * signal_math::multiplySignals(state[0], state[3])) +
+            ((-systemBaseFrequency) * signal_math::multiplySignals(state[0], state[3])) +
             signal_math::scaleSignal(rotorVoltageDifferenceImaginary, 1.0 / mSubtransientTime);
     }
     if (!powerflow) {
@@ -485,7 +485,7 @@ void ImportedInductionMotor::dynObjectInitializeB(const IOdata& inputs,
                                                   [[maybe_unused]] IOdata& fieldSet)
 {
     if (mStarting) {
-        m_state.assign(static_cast<std::size_t>(rotorStates() + 4), 0.0);
+        m_state.assign(static_cast<std::size_t>(rotorStates()) + 4U, 0.0);
         m_state[2] = 1.0;
         mTorque = mStartingTorque > 0.0 ? mStartingTorque : Pmot / scale;
         updateCurrents(inputs, emptyStateData, cLocalSolverMode);
@@ -612,7 +612,7 @@ void ImportedInductionMotor::algebraicUpdate(const IOdata& inputs,
                                              const StateData& data,
                                              double update[],
                                              const SolverMode& mode,
-                                             [[maybe_unused]] double alpha)
+                                             [[maybe_unused]] double jacobianAlpha)
 {
     if (!hasAlgebraic(mode) || !isDynamic(mode)) {
         return;

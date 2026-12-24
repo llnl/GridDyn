@@ -280,6 +280,23 @@ namespace {
         return 0U;
     }
 
+    enum class AdditionalDydPayloadResult { NOT_HANDLED, INVALID, PREPARED };
+
+    AdditionalDydPayloadResult prepareAdditionalModelDydPayload(std::string_view source,
+                                                                const stringVec& sourcePayload,
+                                                                stringVec& payload)
+    {
+        const auto expectedSize = additionalModelDydPayloadSize(source);
+        if (expectedSize == 0U) {
+            return AdditionalDydPayloadResult::NOT_HANDLED;
+        }
+        if (sourcePayload.size() != expectedSize) {
+            return AdditionalDydPayloadResult::INVALID;
+        }
+        payload = sourcePayload;
+        return AdditionalDydPayloadResult::PREPARED;
+    }
+
     // Convert the positional PSLF fields to the order expected by the
     // existing PSS/E DYR loaders.  PSLF writes a number of model-specific
     // fields after the compatible prefix; those fields are deliberately
@@ -291,14 +308,10 @@ namespace {
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
 
-        const auto additionalExpectedSize = additionalModelDydPayloadSize(source);
-        if (additionalExpectedSize != 0U) {
-            const auto expected = additionalExpectedSize;
-            if (sourcePayload.size() != expected) {
-                return false;
-            }
-            payload = sourcePayload;
-            return true;
+        const auto additionalResult =
+            prepareAdditionalModelDydPayload(source, sourcePayload, payload);
+        if (additionalResult != AdditionalDydPayloadResult::NOT_HANDLED) {
+            return additionalResult == AdditionalDydPayloadResult::PREPARED;
         }
 
         if (source == "st6b" || source == "esst6b" || source == "st7b" || source == "esst7b" ||

@@ -85,6 +85,7 @@ CoreObject* ExciterST5B::clone(CoreObject* object) const
     result->mToc2 = mToc2;
     result->mTob2 = mTob2;
     result->mAbsoluteLimiterInputs = mAbsoluteLimiterInputs;
+    result->mUrst5t = mUrst5t;
     return result;
 }
 
@@ -238,7 +239,7 @@ ExciterST5B::Evaluation ExciterST5B::evaluateBlocks(const IOdata& inputs,
     const std::array leads{mTc1, mTc2, mTuc1, mTuc2, mToc1, mToc2};
     const std::array lags{mTb1, mTb2, mTub1, mTub2, mTob1, mTob2};
     std::array<Signal, 3> branches{};
-    for (std::size_t branch = 0; branch < branches.size(); ++branch) {
+    for (std::size_t branch = 0; branch < (mUrst5t ? 1U : branches.size()); ++branch) {
         const auto firstSlot = static_cast<index_t>(1 + (2 * branch));
         const auto first = limitedLeadLag(
             signals.mDrive, states, firstSlot, leads[2 * branch], lags[2 * branch], result);
@@ -246,16 +247,16 @@ ExciterST5B::Evaluation ExciterST5B::evaluateBlocks(const IOdata& inputs,
             first, states, firstSlot + 1, leads[(2 * branch) + 1], lags[(2 * branch) + 1], result);
     }
     std::size_t selected = 0;
-    if (mOverActive) {
+    if (!mUrst5t && mOverActive) {
         selected = 2;
-    } else if (mUnderActive) {
+    } else if (!mUrst5t && mUnderActive) {
         selected = 1;
     }
     const auto regulator =
         detail::boundedSignal(detail::scaleSignal(branches[selected], mKr), Vrmin, Vrmax);
-    const auto target = detail::subtractSignals(
-        regulator,
-        detail::scaleSignal(detail::inputSignal<8>(inputs, exciterXadIfdInLocation), mKc));
+    const auto rectifierDrop =
+        detail::scaleSignal(detail::inputSignal<8>(inputs, exciterXadIfdInLocation), mKc);
+    const auto target = mUrst5t ? regulator : detail::subtractSignals(regulator, rectifierDrop);
     const auto voltage = terminalVoltage(inputs);
     const auto minimum = detail::scaleSignal(voltage, Vrmin);
     const auto maximum = detail::scaleSignal(voltage, Vrmax);
@@ -270,7 +271,7 @@ ExciterST5B::Evaluation ExciterST5B::evaluateBlocks(const IOdata& inputs,
         result.mRates[fieldState] =
             detail::scaleSignal(detail::subtractSignals(target, field), 1.0 / mT1);
     }
-    result.mOutput = field;
+    result.mOutput = mUrst5t ? detail::subtractSignals(field, rectifierDrop) : field;
     return result;
 }
 
@@ -292,15 +293,19 @@ void ExciterST5B::dynObjectInitializeB(const IOdata& inputs,
     const double field = desiredOutput[0];
     const double voltage = terminalVoltage(inputs).value;
     const double regulator = field + (mKc * inputs[exciterXadIfdInLocation]);
+    const double firing = mUrst5t ? regulator : field;
     if (voltage <= 0.0 || !std::isfinite(regulator) || regulator < Vrmin - 1e-8 ||
         !adjustInitialUpperLimit(regulator, Vrmax, "ST5B initial regulator output") ||
-        field < (voltage * Vrmin) - 1e-8 || field > (voltage * Vrmax) + 1e-8) {
+        firing < (voltage * Vrmin) - 1e-8 || firing > (voltage * Vrmax) + 1e-8) {
         throw InvalidParameterValue("ST5B initial field or regulator output violates limits");
     }
     const double error = regulator / mKr;
     std::fill(m_state.begin(), m_state.end(), error);
     m_state[voltageState + 1] = inputs[exciterVoltageInLocation];
-    m_state[fieldState + 1] = field;
+    m_state[fieldState + 1] = firing;
+    if (mUrst5t) {
+        std::fill(m_state.begin() + 4, m_state.begin() + 8, 0.0);
+    }
     vBias = inputs[exciterVoltageInLocation] + error - Vref -
         (inputs[exciterVsetInLocation] - 1.0) - inputs[exciterVssInLocation];
     const auto signals = inputSignals(inputs, m_state.data() + 1);

@@ -13,7 +13,7 @@
 
 namespace griddyn::exciters {
 /** IEEE ST5B with independent voltage, UEL and OEL regulator filter paths. */
-class ExciterST5B final: public detail::ExciterBlockDynamics<8> {
+class ExciterST5B: public detail::ExciterBlockDynamics<8> {
   public:
     /// Construct an excitation model with the supplied object name.
     explicit ExciterST5B(const std::string& name = "exciterST5B_#");
@@ -61,6 +61,8 @@ class ExciterST5B final: public detail::ExciterBlockDynamics<8> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// URST5T uses one regulator path and places rectifier drop after the firing lag.
+    bool mUrst5t = false;
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
 

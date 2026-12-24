@@ -43,6 +43,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [IEEEG3, WPIDHY and MNLEX2](ieeeg3-wpidhy-mnlex2-models.md)
 - [WSIEG1, WEHGOV and legacy ESAC8B](wsieg1-wehgov-esac8b-models.md)
 - [IEELBL bus-load DYR compatibility](ieelbl-dyr-compatibility.md)
+- [URST5T, EXDC1, GENTPF, MOTOR1, CIMTR2, and CIM5BL](six-additional-dynamic-models.md)
 - [DQ induction motor](motor-dq-model.md)
 - [PSS2B and ESAC2A](pss2b-esac2a-models.md)
 - [SCRX and ESAC6A](scrx-esac6a-model-spec.md)
@@ -57,7 +58,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [ANDES compatibility](andes-compatibility.md)
 - [FSKIT retirement](fskit-retirement.md)
 - [GridKit induction motor assessment](gridkit-induction-motor-assessment.md)
-- [PSLF MOTOR1 assessment and deferred implementation](motor1-dyd-assessment.md)
+- [PSLF MOTOR1 import boundary](motor1-dyd-assessment.md)
 - [OpenIPSL compatibility](openipsl-compatibility.md)
 - [PowerDynamics compatibility](powerdynamics-compatibility.md)
 - [PowerWorld AUX reader](powerworld-aux-reader.md)
@@ -66,6 +67,8 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [SyntheticUSA compatibility](syntheticusa-compatibility.md)
 - [Test case import gaps](test-case-import-gap-worklist.md)
 - [Current external test-case coverage](test-case-coverage-refresh-2026-12.md)
+- [DYR/DYD missing names and next priorities](dyr-dyd-next-models-2026-12.md)
+- [Further external-case models and capabilities (December 23)](external-case-capability-review-2026-12-23.md)
 - [WECC model coverage](wecc-model-coverage-audit.md)
 
 ## Validation and investigations

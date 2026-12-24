@@ -13,5 +13,6 @@
 #include "GenModelGENROU.h"
 #include "GenModelGENSAE.h"
 #include "GenModelGENSAL.h"
+#include "GenModelGENTPF.h"
 #include "GenModelGENTPJ.h"
 #include "GenModelInverter.h"

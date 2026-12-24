@@ -37,6 +37,7 @@ set(formattedfileInput_sources
     gridDynReadAUX.cpp
     gridDynReadDYR.cpp
     gridDynReadDYD.cpp
+    gridDynReadAdditionalModels.cpp
     gridDynReadPSP.cpp
     gridDynReadPTI.cpp
     gridReadEPC.cpp

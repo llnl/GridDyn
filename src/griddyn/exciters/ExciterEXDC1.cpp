@@ -76,8 +76,22 @@ void ExciterEXDC1::set(std::string_view parameterName, double value, units::unit
 void ExciterEXDC1::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
 {
     initializeBlockDynamics(time, flags);
-    for (const double value :
-         {mTr, mKa, mTa, mTb, mTc, mKe, mTe, mKf, mTf1, mTf2, mE1, mSe1, mE2, mSe2, Vrmax, Vrmin}) {
+    for (const double value : {mTr,
+                               mKa,
+                               mTa,
+                               mTb,
+                               mTc,
+                               make,
+                               mTe,
+                               mKf,
+                               mTf1,
+                               mTf2,
+                               mE1,
+                               mSe1,
+                               mE2,
+                               mSe2,
+                               Vrmax,
+                               Vrmin}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("EXDC1 nonfinite parameter");
         }
@@ -169,7 +183,7 @@ void ExciterEXDC1::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("EXDC1 invalid initial field or speed");
     }
     const double field = desired[0] / speed;
-    const double regulator = (mKe * field) + mSaturation(field);
+    const double regulator = (make * field) + mSaturation(field);
     if (!adjustInitialUpperLimit(regulator, mEffectiveMaximum, "EXDC1 initial regulator output")) {
         throw InvalidParameterValue("EXDC1 initial regulator output above limit");
     }

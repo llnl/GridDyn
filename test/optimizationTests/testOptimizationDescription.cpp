@@ -7,6 +7,8 @@
 #include "core/CoreExceptions.h"
 #include "core/ModelDescription.h"
 #include "griddyn/Generator.h"
+#include "griddyn/Relay.h"
+#include "griddyn/loads/ZipLoad.h"
 #include "optimization/gridDynOpt.h"
 #include "optimization/gridOptObjects.h"
 #include "optimization/models/gridAreaOpt.h"
@@ -15,6 +17,8 @@
 #include "optimization/models/gridLinkOpt.h"
 #include "optimization/models/gridLoadOpt.h"
 #include "optimization/models/gridRelayOpt.h"
+#include "optimization/optObjectFactory.h"
+#include "optimization/optimizerInterface.h"
 #include <algorithm>
 #include <array>
 #include <gtest/gtest.h>
@@ -22,9 +26,205 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <vector>
 
 using namespace griddyn;
+
+TEST(OptimizationDescriptionTests, RegistryCreatesAndAssociatesLoadAndRelayModels)
+{
+    auto registry = CoreOptObjectFactory::instance();
+    EXPECT_TRUE(registry->isValidType("basic"));
+    EXPECT_FALSE(registry->isValidType("unregistered"));
+    const auto factories = registry->getFactoryNames();
+    EXPECT_NE(std::find(factories.begin(), factories.end(), "basic"), factories.end());
+    const auto names = registry->getObjNames("basic");
+    EXPECT_NE(std::find(names.begin(), names.end(), "load"), names.end());
+    EXPECT_NE(std::find(names.begin(), names.end(), "relay"), names.end());
+    EXPECT_TRUE(registry->getObjNames("unregistered").empty());
+    EXPECT_TRUE(registry->isValidObject("basic", "load"));
+    EXPECT_FALSE(registry->isValidObject("basic", "unregistered"));
+    EXPECT_FALSE(registry->isValidObject("unregistered", "load"));
+    EXPECT_EQ(registry->createObject("unregistered", "load"), nullptr);
+    EXPECT_EQ(registry->createObject("basic", "unregistered"), nullptr);
+    EXPECT_NE(registry->getFactory("basic")->getFactory("relay"), nullptr);
+    EXPECT_EQ(registry->getFactory("basic")->getFactory("unregistered"), nullptr);
+
+    ZipLoad load("source_load");
+    load.setUserID(47);
+    Relay relay("source_relay");
+    relay.setUserID(48);
+    std::unique_ptr<GridOptObject> loadModel(registry->createObject("basic", &load));
+    std::unique_ptr<GridOptObject> relayModel(registry->createObject("basic", &relay));
+    ASSERT_NE(dynamic_cast<GridLoadOpt*>(loadModel.get()), nullptr);
+    ASSERT_NE(dynamic_cast<GridRelayOpt*>(relayModel.get()), nullptr);
+    EXPECT_EQ(loadModel->sourceObject(), &load);
+    EXPECT_EQ(relayModel->sourceObject(), &relay);
+    EXPECT_EQ(loadModel->getUserID(), 47);
+    EXPECT_EQ(relayModel->getUserID(), 48);
+    EXPECT_EQ(relayModel->find("relay"), relayModel.get());
+    EXPECT_EQ(relayModel->find("missing"), nullptr);
+    EXPECT_EQ(relayModel->findByUserID("relay", 48), relayModel.get());
+    EXPECT_EQ(relayModel->findByUserID("relay", 47), nullptr);
+    EXPECT_EQ(registry->createObject("unregistered", &load), nullptr);
+    std::unique_ptr<GridOptObject> detached(registry->createObject("basic", "load"));
+    ASSERT_NE(detached, nullptr);
+    EXPECT_EQ(detached->sourceObject(), nullptr);
+    detached->add(&load);
+    EXPECT_EQ(detached->sourceObject(), &load);
+    EXPECT_THROW(detached->add(&relay), UnrecognizedObjectException);
+    EXPECT_THROW(relayModel->add(&load), UnrecognizedObjectException);
+    for (auto* model : {loadModel.get(), relayModel.get()}) {
+        std::unique_ptr<CoreObject> clone(model->clone());
+        ASSERT_NE(clone, nullptr);
+        const auto* cloned = clone.get();
+        EXPECT_EQ(typeid(*cloned), typeid(*model));
+        EXPECT_EQ(clone->getName(), model->getName());
+        EXPECT_EQ(clone->getUserID(), model->getUserID());
+        OptimizationMode mode{};
+        for (auto linearity :
+             {LinearityMode::LINEAR, LinearityMode::QUADRATIC, LinearityMode::NONLINEAR}) {
+            mode.linMode = linearity;
+            EXPECT_EQ(model->objSize(mode), 0);
+            EXPECT_EQ(model->contObjSize(mode), 0);
+            EXPECT_EQ(model->intObjSize(mode), 0);
+            EXPECT_EQ(model->constraintSize(mode), 0);
+        }
+    }
+    registry->prepObjects("basic", "load", 0, &load);
+    registry->prepObjects("basic", "unregistered", 2, &load);
+    registry->prepObjects("unregistered", "load", 2, &load);
+}
+
+TEST(OptimizationDescriptionTests, LoadAndRelayClonesRetainNewAndExistingAdapterNames)
+{
+    ZipLoad load("physical_load");
+    Relay relay("physical_relay");
+    GridLoadOpt loadModel(&load, "load_adapter");
+    GridRelayOpt relayModel(&relay, "relay_adapter");
+    GridLoadOpt loadDestination("custom_load_destination");
+    GridRelayOpt relayDestination("custom_relay_destination");
+    const auto checkName = [](GridOptObject& source, GridOptObject& destination) {
+        source.setUserID(42);
+        std::unique_ptr<CoreObject> clone(source.clone());
+        ASSERT_NE(clone, nullptr);
+        EXPECT_EQ(clone->getName(), source.getName());
+        EXPECT_EQ(clone->getUserID(), 42);
+        const auto destinationName = destination.getName();
+        EXPECT_EQ(source.clone(&destination), &destination);
+        EXPECT_EQ(destination.getName(), destinationName);
+        EXPECT_EQ(destination.getUserID(), 42);
+    };
+    checkName(loadModel, loadDestination);
+    checkName(relayModel, relayDestination);
+}
+
+TEST(OptimizationDescriptionTests, OffsetsAdvanceGroupedOrSeparateVariableRanges)
+{
+    OptimizationOffsets sizes;
+    sizes.local.aSize = 1;
+    sizes.local.vSize = 2;
+    sizes.local.genSize = 3;
+    sizes.local.qSize = 4;
+    sizes.local.contSize = 5;
+    sizes.local.intSize = 6;
+    sizes.local.constraintsSize = 7;
+    sizes.localLoad(true);
+    OptimizationOffsets grouped;
+    grouped.contOffset = 10;
+    grouped.constraintOffset = 20;
+    grouped.total = sizes.total;
+    grouped.increment();
+    EXPECT_EQ(grouped.contOffset, 31);
+    EXPECT_EQ(grouped.constraintOffset, 27);
+    grouped.increment(sizes);
+    EXPECT_EQ(grouped.contOffset, 52);
+    grouped.localIncrement(sizes);
+    EXPECT_EQ(grouped.contOffset, 73);
+
+    OptimizationOffsets separate;
+    separate.aOffset = 0;
+    separate.vOffset = 10;
+    separate.gOffset = 20;
+    separate.qOffset = 30;
+    separate.contOffset = 40;
+    separate.intOffset = 50;
+    separate.constraintOffset = 60;
+    separate.total = sizes.total;
+    separate.increment();
+    EXPECT_EQ(separate.aOffset, 1);
+    EXPECT_EQ(separate.vOffset, 12);
+    EXPECT_EQ(separate.gOffset, 23);
+    EXPECT_EQ(separate.qOffset, 34);
+    EXPECT_EQ(separate.contOffset, 45);
+    EXPECT_EQ(separate.intOffset, 56);
+    EXPECT_EQ(separate.constraintOffset, 67);
+
+    OptimizationOffsets assigned = sizes;
+    OptimizationOffsets base;
+    base.contOffset = 100;
+    base.constraintOffset = 200;
+    assigned.setOffsets(base);
+    EXPECT_EQ(assigned.aOffset, 100);
+    EXPECT_EQ(assigned.vOffset, 101);
+    EXPECT_EQ(assigned.gOffset, 103);
+    EXPECT_EQ(assigned.qOffset, 106);
+    EXPECT_EQ(assigned.contOffset, 110);
+    EXPECT_EQ(assigned.intOffset, 115);
+    EXPECT_EQ(assigned.constraintOffset, 200);
+    OptimizationOffsetTable table;
+    OptimizationMode mode{};
+    mode.offsetIndex = 3;
+    table.setContOffset(12, mode);
+    table.setIntOffset(24, mode);
+    EXPECT_EQ(table.getContOffset(mode), 12);
+    EXPECT_EQ(table.getIntOffset(mode), 24);
+}
+
+TEST(OptimizationDescriptionTests, OptimizerConfigurationAndArrayStatistics)
+{
+    BasicOptimizer optimizer;
+    optimizer.set("rtol", 1e-5);
+    optimizer.set("maxiterations", 17.0);
+    optimizer.set("index", 3.0);
+    EXPECT_DOUBLE_EQ(optimizer.get("tolerance"), 1e-5);
+    EXPECT_DOUBLE_EQ(optimizer.get("maxiterations"), 17.0);
+    EXPECT_DOUBLE_EQ(optimizer.get("index"), 3.0);
+    optimizer.set("mode", "dcopf");
+    EXPECT_EQ(optimizer.mode.flowMode, FlowModel::DC);
+    optimizer.set("mode", "acopf");
+    EXPECT_EQ(optimizer.mode.flowMode, FlowModel::AC);
+    optimizer.set("mode", "transport");
+    EXPECT_EQ(optimizer.mode.flowMode, FlowModel::TRANSPORT);
+    optimizer.set("flags", "dense");
+    EXPECT_TRUE(optimizer.getFlag("dense"));
+    EXPECT_FALSE(optimizer.getFlag("sparse"));
+    optimizer.setFlag("sparse", true);
+    EXPECT_TRUE(optimizer.getFlag("sparse"));
+    EXPECT_FALSE(optimizer.getFlag("dense"));
+    optimizer.set("solver_log", "true");
+    EXPECT_TRUE(optimizer.getFlag("directlogging"));
+    optimizer.setFlag("constantjacobian", true);
+    EXPECT_TRUE(optimizer.constantJacobian);
+    optimizer.setFlag("constantjacobian", false);
+    EXPECT_FALSE(optimizer.constantJacobian);
+    optimizer.setFlag("debug", true);
+    optimizer.setFlag("trap", true);
+    optimizer.setFlag("error", true);
+    ASSERT_EQ(optimizer.allocate(3, 2), 0);
+    optimizer.variableType[0] = INTEGER_OBJECTIVE_VARIABLE;
+    optimizer.variableType[1] = BINARY_OBJECTIVE_VARIABLE;
+    EXPECT_DOUBLE_EQ(optimizer.get("variables"), 3.0);
+    EXPECT_DOUBLE_EQ(optimizer.get("integer_variables"), 1.0);
+    EXPECT_DOUBLE_EQ(optimizer.get("binary_variables"), 1.0);
+    EXPECT_DOUBLE_EQ(optimizer.get("constraints"), 2.0);
+    EXPECT_DOUBLE_EQ(optimizer.get("nonzeros"), 0.0);
+    for (const auto* counter :
+         {"objective_calls", "gradient_calls", "constraint_calls", "jacobian_calls"}) {
+        EXPECT_DOUBLE_EQ(optimizer.get(counter), 0.0);
+    }
+    EXPECT_TRUE(optimizer.getFlag("directlogging"));
+}
 
 TEST(OptimizationDescriptionTests, ObjectiveNamesAndCountsFollowOffsets)
 {

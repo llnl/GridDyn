@@ -450,7 +450,10 @@ int GridDynSimulation::dynamicDAE(CoreTime tStop)
         dynData->logErrorWeights(PrintLevel::TRACE);
     }
 
-    // store the results to the buses
+    // Store the results to the components. If the run ended on an event, the solver holds the
+    // post-event initial condition while the components still hold pre-event values, and a later
+    // run() seeds its initial-condition solve from the components.
+    setState(currentTime, dynData->stateData(), dynData->derivData(), sMode);
     pState = GridState::DYNAMIC_COMPLETE;
     return out;
 }

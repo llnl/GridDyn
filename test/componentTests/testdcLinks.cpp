@@ -8,6 +8,7 @@
 #include "core/CoreExceptions.h"
 #include "fileInput/fileInput.h"
 #include "gmlc/utilities/TimeSeries.hpp"
+#include "griddyn/Generator.h"
 #include "griddyn/blocks/PidBlock.h"
 #include "griddyn/links/AcDcConverter.h"
 #include "griddyn/links/DcLink.h"
@@ -30,6 +31,78 @@
 class HvdcTests: public GridDynSimulationTestFixture, public ::testing::Test {};
 
 using namespace griddyn;
+
+TEST(DcBusTests, BusTypesSelectVoltageEquationsInEachSolverMode)
+{
+    DcBus bus;
+    for (const auto* type : {"slack", "pv", "pq", "afix"}) {
+        SCOPED_TRACE(type);
+        bus.set("type", type);
+        const auto typeValue = bus.getType();
+        EXPECT_EQ(bus.getMode(cPflowSolverMode), static_cast<int>(typeValue) | 1);
+        EXPECT_EQ(bus.useVoltage(cPflowSolverMode),
+                  typeValue != GridBus::BusType::SLK && typeValue != GridBus::BusType::PV);
+    }
+    bus.set("type", "infinite");
+    EXPECT_EQ(bus.getType(), GridBus::BusType::SLK);
+    EXPECT_FALSE(bus.useVoltage(cDaeSolverMode));
+    bus.set("type", "fixedangle");
+    EXPECT_TRUE(bus.useVoltage(cDaeSolverMode));
+    bus.set("type", "fixedvoltage");
+    EXPECT_FALSE(bus.useVoltage(cDaeSolverMode));
+    bus.set("type", "normal");
+    EXPECT_TRUE(bus.useVoltage(cDaeSolverMode));
+    for (const auto* type : {"slk", "ref", "fixedvoltage", "pq"}) {
+        bus.set("dyntype", type);
+        EXPECT_FALSE(bus.useVoltage(cDynDiffSolverMode));
+        EXPECT_EQ(bus.getMode(cDynDiffSolverMode), 3);
+    }
+    EXPECT_THROW(bus.set("type", "invalid"), InvalidParameterValue);
+    EXPECT_THROW(bus.set("dyntype", "invalid"), InvalidParameterValue);
+    bus.set("type", "pq");
+    bus.set("voltage", 1.08);
+    bus.pFlowInitializeA(timeZero, 0);
+    bus.setOffset(0, cPflowSolverMode);
+    const double state[] = {0.92};
+    EXPECT_DOUBLE_EQ(bus.getVoltage(state, cPflowSolverMode), 0.92);
+    EXPECT_DOUBLE_EQ(bus.getVoltage(state, cLocalSolverMode), 1.08);
+    EXPECT_EQ(bus.propogatePower(true), 0);
+    EXPECT_EQ(bus.getType(), GridBus::BusType::SLK);
+}
+
+TEST(DcBusTests, ControllerParticipationAndLimitsFollowMembership)
+{
+    DcBus bus;
+    Generator first("first");
+    Generator second("second");
+    first.set("participation", 0.8);
+    second.set("participation", 0.8);
+    first.set("pmax", 1.5);
+    first.set("pmin", 0.1);
+    second.set("pmax", 1.0);
+    second.set("pmin", 0.2);
+    DcBusControls controls(&bus);
+    EXPECT_FALSE(controls.hasAdjustments());
+    controls.addControlObject(&first, false);
+    controls.addControlObject(&first, false);
+    controls.addControlObject(&second, true);
+    ASSERT_EQ(controls.controlObjects.size(), 2U);
+    EXPECT_TRUE(controls.hasAdjustments(first.getID()));
+    EXPECT_TRUE(controls.hasAdjustments(second.getID()));
+    EXPECT_NEAR(controls.cfrac[0], 0.5, 1e-12);
+    EXPECT_NEAR(controls.cfrac[1], 0.5, 1e-12);
+    EXPECT_NEAR(controls.Pmax, 2.5, 1e-12);
+    EXPECT_NEAR(controls.Pmin, 0.3, 1e-12);
+    controls.removeControlObject(first.getID(), true);
+    EXPECT_FALSE(controls.hasAdjustments(first.getID()));
+    EXPECT_TRUE(controls.hasAdjustments(second.getID()));
+    EXPECT_DOUBLE_EQ(controls.Pmax, 1.0);
+    EXPECT_DOUBLE_EQ(controls.Pmin, 0.2);
+    controls.removeControlObject(second.getID(), true);
+    EXPECT_FALSE(controls.hasAdjustments());
+    EXPECT_DOUBLE_EQ(controls.Pmax, 0.0);
+    EXPECT_DOUBLE_EQ(controls.Pmin, 0.0);
+}
 
 TEST(DcLinkTests, DynamicTopologiesHaveConsistentResidualJacobians)
 {

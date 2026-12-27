@@ -13,6 +13,7 @@ style guide includes the decisions retained from the completed naming migration.
 - [Bus models](bus-models.md)
 - [Model parameters and declarations](model-parameters.md)
 - [Composite load framework](composite-load-framework.md)
+- [Load protection latch updates](load-protection-latch-updates.md)
 - [Control signal routing](control-signal-routing.md)
 - [Shared controller signal math](signal-math.md)
 - [Renewable generator architecture](renewable-generator-architecture-refinement.md)
@@ -67,11 +68,14 @@ style guide includes the decisions retained from the completed naming migration.
 - [ACTIVSg25k dynamics investigation](activsg25k-dynamic-investigation.md)
 - [GenModel8 review](genmodel8-review.md)
 - [IDA initial-condition diagnostics](ida-initial-condition-diagnostics.md)
+- [Model consistency review (December 2026)](model-review-2026-12.md)
 - [Partitioned solver performance benchmark](partitioned-solver-performance-benchmark.md)
 - [Power-flow validation follow-ups](powerflow-validation-followups.md)
 
 ## Development process
 
+- [Test architecture and commands](test-architecture.md)
+- [Dynamic test coverage and organization review](dynamic-test-review.md)
 - [Command interface](../command-interface.md)
 - [Changelog](https://github.com/LLNL/GridDyn/blob/main/CHANGELOG.md)
 - [Style guide](style.md)

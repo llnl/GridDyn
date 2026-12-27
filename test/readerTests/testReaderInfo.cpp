@@ -8,8 +8,18 @@
 
 #include "../gtestHelper.h"
 #include "fileInput/ReaderInfo.h"
+#include "fileInput/fileInput.h"
+#include "fileInput/readElement.h"
+#include "fileInput/readElementFile.h"
+#include "formatInterpreters/XmlReaderElement.h"
+#include "griddyn/GridBus.h"
+#include "griddyn/Link.h"
+#include "griddyn/Relay.h"
+#include "griddyn/events/Event.h"
 #include "griddyn/gridDynDefinitions.hpp"
+#include "griddyn/loads/ZipLoad.h"
 #include <gtest/gtest.h>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -20,6 +30,129 @@ static std::string makeXmlTestPath(std::string_view fileName)
     return std::string{xmlTestDirectory} + std::string{fileName};
 }
 using namespace griddyn;
+
+TEST(ReaderInfoTests, ConfigurationAttributesAndChildElementsSelectReaderOptions)
+{
+    struct ConfigurationGuard {
+        int print = readerConfig::printMode;
+        readerConfig::MatchType matching = readerConfig::defMatchType;
+        ~ConfigurationGuard()
+        {
+            readerConfig::printMode = print;
+            readerConfig::defMatchType = matching;
+        }
+    } guard;
+    auto xml = std::make_shared<XmlReaderElement>();
+    ASSERT_TRUE(xml->parse(R"(<simulation><configuration matching="exact" printlevel="none"/>
+        </simulation>)"));
+    std::shared_ptr<ReaderElement> root = xml;
+    ReaderInfo info;
+    readConfigurationFields(root, info);
+    EXPECT_EQ(readerConfig::defMatchType, readerConfig::MatchType::STRICT_CASE_MATCH);
+    EXPECT_EQ(readerConfig::printMode, READER_NO_PRINT);
+    ASSERT_TRUE(xml->parse(R"(<simulation><configuration><match_type>any</match_type>
+        <printlevel>summary</printlevel></configuration></simulation>)"));
+    readConfigurationFields(root, info);
+    EXPECT_EQ(readerConfig::defMatchType, readerConfig::MatchType::ANY_CASE_MATCH);
+    EXPECT_EQ(readerConfig::printMode, READER_SUMMARY_PRINT);
+    EXPECT_EQ(root->getName(), "simulation");
+}
+
+TEST(ReaderInfoTests, CsvSectionsResolveNamedAndNumberedTerminalsAndRelayEndpoints)
+{
+    GridDynSimulation simulation;
+    ReaderInfo info;
+    const std::string file = GRIDDYN_TEST_DIRECTORY "/input_tests/reader_coverage.csv";
+    loadCsv(&simulation, file, info);
+    ASSERT_EQ(simulation.get("totalbuscount"), 2.0);
+    auto* supply = simulation.getBus(0);
+    auto* demand = simulation.getBus(1);
+    ASSERT_NE(supply, nullptr);
+    ASSERT_NE(demand, nullptr);
+    EXPECT_EQ(supply->getName(), "supply");
+    EXPECT_EQ(demand->getName(), "demand");
+    EXPECT_EQ(supply->getType(), GridBus::BusType::SLK);
+    EXPECT_NEAR(supply->get("basevoltage", units::kV), 115.0, 1e-12);
+    EXPECT_NEAR(demand->getVoltage(), 0.98, 1e-12);
+    auto* feeder = simulation.getLink(0);
+    ASSERT_NE(feeder, nullptr);
+    EXPECT_EQ(feeder->getBus(1), supply);
+    EXPECT_EQ(feeder->getBus(2), demand);
+    EXPECT_DOUBLE_EQ(feeder->get("r"), 0.01);
+    auto* monitor = simulation.getRelay(0);
+    ASSERT_NE(monitor, nullptr);
+    EXPECT_EQ(monitor->find("source"), supply);
+    EXPECT_EQ(monitor->find("sink"), demand);
+}
+
+TEST(ReaderInfoTests, ElementDefinitionsDirectoriesAndTranslations)
+{
+    auto xml = std::make_shared<XmlReaderElement>();
+    ASSERT_TRUE(xml->parse(R"(<simulation>
+        <define name="integer" value="2+3" eval="true"/>
+        <define string="fraction" replacement="3/2" eval="true"/>
+        <define name="fixed" locked="1">initial</define>
+        <define name="recursive" value="recursive"/>
+        <define value="missing_name"/>
+        <directory value=")" +
+                           std::string(xmlTestDirectory) + R"("/>
+        <directory>.</directory>
+        <translate name="machine" component="generator"/>
+        <translate string="wire" component="link" type="ac"/>
+        <translate component="load" type="zip"/>
+        <translate name="bus" type="ac"/>
+        <translate name="repeat" component="repeat"/>
+        <translate/>
+        <custom name="custom_load" args="2"><load/></custom>
+        <custom/>
+    </simulation>)"));
+    std::shared_ptr<ReaderElement> root = xml;
+    ReaderInfo info;
+    loadDefines(root, info);
+    EXPECT_EQ(info.checkDefines("integer"), "5");
+    EXPECT_DOUBLE_EQ(std::stod(info.checkDefines("fraction")), 1.5);
+    info.addDefinition("fixed", "overwritten");
+    EXPECT_EQ(info.checkDefines("fixed"), "initial");
+    EXPECT_EQ(info.checkDefines("recursive"), "recursive");
+    loadDirectories(root, info);
+    std::string file = "test_xmltest1.xml";
+    EXPECT_TRUE(info.checkFileParam(file));
+    EXPECT_NE(file.find("xml_tests"), std::string::npos);
+    loadTranslations(root, info);
+    EXPECT_EQ(info.objectNameTranslate("machine"), "generator");
+    EXPECT_EQ(info.objectNameTranslate("wire"), "link");
+    EXPECT_EQ(info.objectNameTranslate("repeat"), "repeat");
+    loadCustomSections(root, info);
+    ASSERT_TRUE(info.isCustomElement("custom_load"));
+    const auto [element, arguments] = info.getCustomElement("custom_load");
+    EXPECT_EQ(arguments, 2);
+    EXPECT_TRUE(element->hasElement("load"));
+    EXPECT_EQ(root->getName(), "simulation");
+}
+
+TEST(ReaderInfoTests, HelperAttributesAndElementsApplyDefinitionsAndIgnoreUnknownFields)
+{
+    auto xml = std::make_shared<XmlReaderElement>();
+    ASSERT_TRUE(xml->parse(R"(<event name="event_name" time="start_time" value="5"
+        ignore="unused" unknown="ignored"><value>final_value</value>
+        <time>2+3</time><armed>0</armed><unknown>3</unknown><ignore>ignored</ignore>
+        </event>)"));
+    std::shared_ptr<ReaderElement> root = xml;
+    ReaderInfo info;
+    info.addDefinition("start_time", "2");
+    info.addDefinition("final_value", "7.5");
+    Event event;
+    ZipLoad target;
+    event.setTarget(&target, "p");
+    setAttributes(&event, root, "event", info, {"ignore"});
+    EXPECT_EQ(event.getName(), "event_name");
+    EXPECT_EQ(event.nextTriggerTime(), CoreTime(2.0));
+    setParams(&event, root, "event", info, {"ignore"});
+    EXPECT_EQ(event.nextTriggerTime(), CoreTime(5.0));
+    EXPECT_FALSE(event.isArmed());
+    EXPECT_EQ(event.trigger(), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.get("p"), 7.5);
+}
 
 TEST(ReaderInfoTests, Defines)
 {

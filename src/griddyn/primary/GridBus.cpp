@@ -618,12 +618,15 @@ void GridBus::set(std::string_view param, double val, units::unit unitType)
     if (param == "angle" || param == "ang") {
         angle = convert(val, unitType, rad);
     } else if ((param == "voltage") || (param == "vol")) {
-        if (voltage < 0.25) {
-            if (opFlags[DYN_INITIALIZED]) {
-                alert(this, POTENTIAL_FAULT_CHANGE);
-            }
+        const double newVoltage = convert(val, unitType, puV, localBaseVoltage * 1000.0);
+        // Restoring a fixed voltage can leave downstream buses on the lower branch of the new
+        // voltage-power curve, where the initial-condition Newton solve converges toward the
+        // zero-voltage solution of constant-impedance loads. Request the fault-reset voltage
+        // seeding for restoration from near zero and for any voltage increase.
+        if (opFlags[DYN_INITIALIZED] && ((voltage < 0.25) || (newVoltage > voltage))) {
+            alert(this, POTENTIAL_FAULT_CHANGE);
         }
-        voltage = convert(val, unitType, puV, localBaseVoltage * 1000.0);
+        voltage = newVoltage;
     } else if ((param == "freq") || (param == "frequency") || (param == "dadt")) {
         freq = convert(val, unitType, puHz, get("basefrequency", units::Hz));
     } else if ((param == "basevoltage") || (param == "base vol") || (param == "vbase") ||

@@ -67,8 +67,8 @@ class MatrixDataSparse: public MatrixData<ValueT> {
 
     bool moreData() override { return (cptr_ != data_.cend()); }
     /**
-     * @brief get the number nonzero of elements in each row
-     * @return a vector of the column counts
+     * @brief Count stored entries in each row, including unmerged duplicates.
+     * @return Counts through the highest stored row, with zero for gaps.
      */
     std::vector<count_t> columnCount();
 
@@ -220,7 +220,8 @@ class MatrixDataSparse: public MatrixData<ValueT> {
         }
     }
 
-    /// Multiply the sparse matrix by the supplied vector.
+    /// Multiply the sparse matrix by the supplied vector through the highest stored row.
+    /// Throws std::out_of_range if a stored column is beyond the supplied vector.
     std::vector<ValueT> vectorMult(std::vector<ValueT> V);
 
   private:

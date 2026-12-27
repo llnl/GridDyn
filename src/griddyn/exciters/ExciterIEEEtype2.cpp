@@ -75,7 +75,7 @@ void ExciterIEEEtype2::dynObjectInitializeB(const IOdata& inputs,
 
     vBias = inputs[VOLTAGE_IN_LOCATION] + (stateValues[1] / Ka) - Vref;
     const double correction = std::max(0.0, Vrmax - originalUpperLimit);
-    const double guard = 1e-3 + std::abs(Ka) * 1e-5;
+    const double guard = 1e-3 + (std::abs(Ka) * 1e-5);
     if ((Vrmax != 0.0) && (stateValues[1] >= Vrmax - initialLimitContactTolerance)) {
         vBias += std::max(0.2 * correction, guard) / Ka;
         opFlags.set(TRIGGER_HIGH);
@@ -194,7 +194,7 @@ void ExciterIEEEtype2::rootTest(const IOdata& inputs,
                                 double roots[],
                                 const SolverMode& sMode)
 {
-    const auto offset = offsets.getAlgOffset(sMode);
+    const auto offset = offsets.getDiffOffset(sMode);
     const int rootOffset = offsets.getRootOffset(sMode);
     const double* exciterState = stateData.state + offset;
 

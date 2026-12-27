@@ -63,6 +63,7 @@ class GovernorIeeeG2: public Governor {
                           MatrixData<double>& matrixData,
                           const IOlocs& inputLocs,
                           const SolverMode& sMode) override;
+    void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
     const std::vector<stringVec>& outputNames() const override;
 

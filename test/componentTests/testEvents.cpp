@@ -12,13 +12,16 @@
 #include "griddyn/Load.h"
 #include "griddyn/events/CompoundEventPlayer.h"
 #include "griddyn/events/Event.h"
+#include "griddyn/events/EventQueue.h"
 #include "griddyn/events/InterpolatingPlayer.h"
 #include "griddyn/events/ParameterOperator.h"
 #include "griddyn/events/Player.h"
 #include "griddyn/events/ReversibleEvent.h"
+#include "griddyn/loads/ZipLoad.h"
 #include "griddyn/measurement/Recorder.h"
 #include <gtest/gtest.h>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -50,6 +53,7 @@ class StringReversibleEvent: public griddyn::events::ReversibleEvent {
   public:
     StringReversibleEvent(): griddyn::events::ReversibleEvent(0.0) { stringEvent = true; }
 };
+
 }  // namespace
 
 TEST_F(EventTests, HelpersIgnoreEmptyAndCommentKeys)
@@ -122,6 +126,172 @@ TEST_F(EventTests, EventInfoParsesSampleListsFilesAndInvalidSchedules)
     EXPECT_THROW(griddyn::EventInfo("@1|value=nan", &target), griddyn::InvalidParameterValue);
     EXPECT_THROW(griddyn::EventInfo("@1|value", &target), griddyn::InvalidParameterValue);
     EXPECT_THROW(griddyn::EventInfo("@1|value={}", &target), griddyn::InvalidParameterValue);
+}
+
+TEST(EventFactoryTests, BasicEventFactoryConvertsUnitsAndReportsFailedUpdates)
+{
+    using namespace griddyn;
+    ZipLoad load("target");
+    load.set("basepower", 100.0);
+    auto event = makeEvent("p(MW)", 30.0, 2.0, &load);
+    ASSERT_NE(event, nullptr);
+    EXPECT_EQ(event->trigger(1.0), ChangeCode::NOT_TRIGGERED);
+    event->setValue(20000.0, units::kW);
+    EXPECT_EQ(event->trigger(2.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_NEAR(load.get("p"), 0.2, 1e-12);
+    EXPECT_FALSE(event->isArmed());
+    auto parsed = makeEvent("@3|q(MW)=15", &load);
+    ASSERT_NE(parsed, nullptr);
+    EXPECT_EQ(parsed->trigger(3.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_NEAR(load.get("q"), 0.15, 1e-12);
+    parsed->set("field", "invalid_field");
+    EXPECT_EQ(parsed->trigger(), ChangeCode::EXECUTION_FAILURE);
+    EXPECT_EQ(parsed->trigger(4.0), ChangeCode::EXECUTION_FAILURE);
+    Event unattached;
+    EXPECT_EQ(unattached.trigger(), ChangeCode::EXECUTION_FAILURE);
+    unattached.setTime(0.0);
+    EXPECT_EQ(unattached.trigger(1.0), ChangeCode::EXECUTION_FAILURE);
+    EXPECT_THROW(EventInfo("@1value=2", &load), InvalidParameterValue);
+    EXPECT_THROW(EventInfo("@1|p=2x", &load), InvalidParameterValue);
+    EXPECT_THROW(EventInfo("@1|p={samples.csv}bad", &load), InvalidParameterValue);
+}
+
+TEST(EventFactoryTests, CompoundPlayerClonesAndExecutesScheduledScalarAssignment)
+{
+    using namespace griddyn;
+    InterpolatingEventTarget target;
+    EventInfo info;
+    info.type = "compoundplayer";
+    info.targetObjs = {&target};
+    info.fieldList = {"value"};
+    info.units = {units::MW};
+    info.value = {1.0};
+    info.time = {2.0};
+    info.period = 3.0;
+    auto event = makeEvent(info, &target);
+    auto* compoundPlayer = dynamic_cast<events::CompoundEventPlayer*>(event.get());
+    ASSERT_NE(compoundPlayer, nullptr);
+    auto& player = *compoundPlayer;
+    ASSERT_TRUE(player.setTarget(&target, "value"));
+    player.setTimeValue(4.0, 8.0);
+    player.initialize();
+    EXPECT_NE(player.to_string().find("value(MW)"), std::string::npos);
+    EXPECT_EQ(player.trigger(3.0), ChangeCode::NOT_TRIGGERED);
+    auto copy = player.clone();
+    EXPECT_EQ(copy->nextTriggerTime(), CoreTime(4.0));
+    EXPECT_EQ(copy->trigger(), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 8.0);
+    player.setTime(5.0);
+    EXPECT_EQ(player.trigger(5.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 8.0);
+    EXPECT_EQ(player.nextTriggerTime(), CoreTime(8.0));
+    player.setTarget(&target, "invalid_field");
+    EXPECT_EQ(player.trigger(), ChangeCode::EXECUTION_FAILURE);
+    player.setTime(6.0);
+    EXPECT_EQ(player.trigger(6.0), ChangeCode::EXECUTION_FAILURE);
+    EXPECT_FALSE(player.setTarget(nullptr));
+    info.period = timeZero;
+    events::CompoundEventPlayer oneShot(info, &target);
+    ASSERT_TRUE(oneShot.setTarget(&target, "value"));
+    EXPECT_EQ(oneShot.trigger(2.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_FALSE(oneShot.isArmed());
+}
+
+TEST(EventFactoryTests, CompoundPlayerDefaultAndSentinelPeriodsFireOnlyOnce)
+{
+    using namespace griddyn;
+    InterpolatingEventTarget target;
+    events::CompoundEventPlayer player;
+    ASSERT_TRUE(player.setTarget(&target, "value"));
+    player.setTimeValue(2.0, 3.0);
+    EXPECT_EQ(player.trigger(1.0), ChangeCode::NOT_TRIGGERED);
+    EXPECT_EQ(player.trigger(2.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 3.0);
+    EXPECT_FALSE(player.isArmed());
+    target.value = 4.0;
+    EXPECT_EQ(player.trigger(3.0), ChangeCode::NOT_TRIGGERED);
+    EXPECT_DOUBLE_EQ(target.value, 4.0);
+
+    EventInfo info;
+    info.type = "compoundplayer";
+    info.time = {2.0};
+    info.value = {5.0};
+    info.fieldList = {"value"};
+    info.period = maxTime;
+    auto sentinel = makeEvent(info, &target);
+    ASSERT_NE(sentinel, nullptr);
+    EXPECT_EQ(sentinel->trigger(2.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 5.0);
+    EXPECT_FALSE(sentinel->isArmed());
+
+    auto queued = std::make_shared<events::CompoundEventPlayer>();
+    ASSERT_TRUE(queued->setTarget(&target, "value"));
+    queued->setTimeValue(4.0, 6.0);
+    EventQueue queue;
+    queue.insert(queued);
+    EXPECT_EQ(queue.getNextTime(), CoreTime(4.0));
+    EXPECT_EQ(queue.executeEvents(4.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_DOUBLE_EQ(target.value, 6.0);
+    EXPECT_FALSE(queued->isArmed());
+    EXPECT_EQ(queue.getNextTime(), maxTime);
+}
+
+TEST(EventFactoryTests, CompoundPlayerCatchesUpAndStopsAtTimeLimit)
+{
+    using namespace griddyn;
+    InterpolatingEventTarget target;
+    EventInfo info;
+    info.type = "compoundplayer";
+    info.time = {-1e-6};
+    info.value = {1.0};
+    info.fieldList = {"value"};
+    info.period = CoreTime(1e-6);
+    auto player = makeEvent(info, &target);
+    ASSERT_NE(player, nullptr);
+    EXPECT_EQ(player->trigger(1000.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(player->nextTriggerTime(), CoreTime(1000.0) + info.period);
+    EXPECT_TRUE(player->isArmed());
+
+    info.time = {maxTime - CoreTime(1.0)};
+    info.period = 2.0;
+    auto last = makeEvent(info, &target);
+    ASSERT_NE(last, nullptr);
+    EXPECT_EQ(last->trigger(info.time[0]), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(last->nextTriggerTime(), maxTime);
+    EXPECT_FALSE(last->isArmed());
+}
+
+TEST(EventFactoryTests, CompoundPlayerFileScheduleWrapsAndEndsSafely)
+{
+    using namespace griddyn;
+    InterpolatingEventTarget target;
+    EventInfo info;
+    info.fieldList = {"value"};
+    info.value = {1.0};
+    info.period = 5.0;
+    const std::string schedule = std::string(event_test_directory) + "compound_player_times.csv";
+    events::CompoundEventPlayer periodic(info, &target);
+    periodic.loadEventFile(schedule);
+    EXPECT_EQ(periodic.nextTriggerTime(), CoreTime(1.0));
+    EXPECT_EQ(periodic.trigger(1.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(periodic.nextTriggerTime(), CoreTime(3.0));
+    EXPECT_EQ(periodic.trigger(3.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(periodic.nextTriggerTime(), CoreTime(6.0));
+    EXPECT_EQ(periodic.trigger(6.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(periodic.nextTriggerTime(), CoreTime(8.0));
+    auto copy = periodic.clone();
+    EXPECT_EQ(copy->trigger(8.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(copy->nextTriggerTime(), CoreTime(11.0));
+    EXPECT_EQ(periodic.trigger(18.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(periodic.nextTriggerTime(), CoreTime(21.0));
+
+    info.period = timeZero;
+    events::CompoundEventPlayer oneShot(info, &target);
+    oneShot.loadEventFile(schedule);
+    EXPECT_EQ(oneShot.trigger(1.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_EQ(oneShot.trigger(3.0), ChangeCode::PARAMETER_CHANGE);
+    EXPECT_FALSE(oneShot.isArmed());
+    EXPECT_EQ(oneShot.trigger(4.0), ChangeCode::NOT_TRIGGERED);
 }
 
 TEST_F(EventTests, CompoundEventAppliesAndClonesMultipleAssignments)

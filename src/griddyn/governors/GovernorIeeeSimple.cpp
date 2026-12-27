@@ -131,32 +131,49 @@ void GovernorIeeeSimple::derivative(const IOdata& inputs,
 
     const double* state = locations.diffStateLoc;
     const double omega = inputs[govOmegaInLocation];
-    if (opFlags[POWER_LIMITED]) {
-        locations.destDiffLoc[0] = 0;
-    } else {
-        locations.destDiffLoc[0] = (effectivePowerSetpoint(inputs) - state[0] - (K * state[1]) -
-                                    (K * T2 * (omega - 1.0) / T1)) /
-            T3;
-    }
-
+    locations.destDiffLoc[0] = opFlags[POWER_LIMITED] ? 0.0 : valveDemandRate(inputs, state);
     locations.destDiffLoc[1] = (-state[1] + ((1 - (T2 / T1)) * (omega - 1.0))) / T1;
+}
+
+double GovernorIeeeSimple::valveDemandRate(const IOdata& inputs, const double diffState[]) const
+{
+    const double omega = inputs[govOmegaInLocation];
+    return (effectivePowerSetpoint(inputs) - diffState[0] - (K * diffState[1]) -
+            (K * T2 * (omega - 1.0) / T1)) /
+        T3;
 }
 
 void GovernorIeeeSimple::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
 {
-    GovernorIeeeSimple::derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
-    const double elapsed = time - prevTime;
-    m_state[0] += elapsed * m_dstate_dt[0];
-    m_state[1] += elapsed * m_dstate_dt[1];
+    const auto diffOffset = offsets.getDiffOffset(cLocalSolverMode);
+    double* diffState = m_state.data() + diffOffset;
+    // Release an active position limit once the demanded rate points back inside the range;
+    // this mirrors the root-driven release used by the DAE path.
     if (opFlags[POWER_LIMITED]) {
-    } else {
-        if (m_state[0] > Pmax) {
-            opFlags.set(POWER_LIMITED);
-            opFlags.set(POWER_LIMIT_HIGH);
-            m_state[0] = Pmax;
+        const double demand = valveDemandRate(inputs, diffState);
+        if (opFlags[POWER_LIMIT_HIGH] ? (demand < 0.0) : (demand > 0.0)) {
+            opFlags.reset(POWER_LIMITED);
+            opFlags.reset(POWER_LIMIT_HIGH);
         }
     }
-
+    derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
+    const double elapsed = time - prevTime;
+    const auto diffCount = offsets.local().local.diffSize;
+    for (index_t index = 0; index < diffCount; ++index) {
+        diffState[index] += elapsed * m_dstate_dt[diffOffset + index];
+    }
+    if (opFlags[USES_POWER_LIMITS] && !opFlags[POWER_LIMITED]) {
+        if (diffState[0] >= Pmax) {
+            opFlags.set(POWER_LIMITED);
+            opFlags.set(POWER_LIMIT_HIGH);
+            diffState[0] = Pmax;
+        } else if (diffState[0] <= Pmin) {
+            opFlags.set(POWER_LIMITED);
+            opFlags.reset(POWER_LIMIT_HIGH);
+            diffState[0] = Pmin;
+        }
+    }
+    updateExplicitOutputs();
     prevTime = time;
 }
 
@@ -210,11 +227,7 @@ void GovernorIeeeSimple::rootTest(const IOdata& inputs,
                 opFlags.reset(POWER_LIMIT_HIGH);
             }
         } else {
-            const double omega = inputs[govOmegaInLocation];
-            const double releaseRate =
-                (effectivePowerSetpoint(inputs) - mechanicalPower -
-                 (K * locations.diffStateLoc[1]) - (K * T2 * (omega - 1.0) / T1)) /
-                T3;
+            const double releaseRate = valveDemandRate(inputs, locations.diffStateLoc);
             roots[rootOffset] =
                 (opFlags[POWER_LIMIT_HIGH] ? releaseRate : -releaseRate) + powerLimitRootTolerance;
         }

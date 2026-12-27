@@ -195,7 +195,8 @@ void GovernorTG2::timestep(CoreTime time,
 {
     derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
     const auto diffOffset = offsets.getDiffOffset(cLocalSolverMode);
-    m_state[diffOffset] += (time - prevTime) * m_dstate_dt[diffOffset];
+    const double elapsed = time - prevTime;
+    m_state[diffOffset] += elapsed * m_dstate_dt[diffOffset];
     m_state[offsets.getAlgOffset(cLocalSolverMode)] = output(inputs, m_state[diffOffset]);
     prevTime = time;
 }

@@ -74,23 +74,14 @@ void MatrixDataSparse<ValueT>::compact()
 template<typename ValueT>
 std::vector<count_t> MatrixDataSparse<ValueT>::columnCount()
 {
-    if (!isSorted()) {
-        sortIndex(SparseOrdering::COLUMN_ORDERED);
+    if (data_.empty()) {
+        return {};
     }
-    auto dataEnd = data_.end();
-    std::vector<count_t> colCount((*(dataEnd - 1)).row, 0);
-    count_t cnt = 1;
-
-    index_t testRow = data_.front().row;
-    for (auto testData = data_.begin(); testData != dataEnd; ++testData) {
-        if (testRow != testData->row) {
-            colCount[testRow] = cnt;
-            cnt = 0;
-            testRow = testData->row;
-        }
-        ++cnt;
+    const auto maxRow = std::max_element(data_.begin(), data_.end(), compareRow<ValueT>)->row;
+    std::vector<count_t> colCount(static_cast<std::size_t>(maxRow) + 1, 0);
+    for (const auto& element : data_) {
+        ++colCount[element.row];
     }
-    colCount[testRow] = cnt;
     return colCount;
 }
 
@@ -203,16 +194,13 @@ void MatrixDataSparse<ValueT>::cascade(MatrixDataSparse<ValueT>& a2, index_t ele
 template<typename ValueT>
 std::vector<ValueT> MatrixDataSparse<ValueT>::vectorMult(std::vector<ValueT> V)
 {
-    sortIndex(SparseOrdering::ROW_ORDERED);
-    auto maxRow = data_.back().row;
-    std::vector<ValueT> out(maxRow, 0);
-    auto res = data_.begin();
-    auto term = data_.end();
-    for (index_t nn = 0; nn <= maxRow; ++nn) {
-        while ((res != term) && (res->row == nn)) {
-            out[nn] += res->data * V[res->col];
-            ++res;
-        }
+    if (data_.empty()) {
+        return {};
+    }
+    const auto maxRow = std::max_element(data_.begin(), data_.end(), compareRow<ValueT>)->row;
+    std::vector<ValueT> out(static_cast<std::size_t>(maxRow) + 1, ValueT{0});
+    for (const auto& element : data_) {
+        out[element.row] += element.data * V.at(element.col);
     }
     return out;
 }

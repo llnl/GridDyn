@@ -125,8 +125,10 @@ class Exciter: public GridSubModel {
                                  const StateData& stateData,
                                  const SolverMode& SolverMode,
                                  CheckLevel level) override;
+    /** Advance all differential states with one explicit Euler step, then let rootCheck()
+     * engage or release the model's limiter branch on the stepped states. */
+    virtual void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
 
-    // virtual void setTime(CoreTime time){prevTime=time;};
     virtual const std::vector<stringVec>& inputNames() const override;
     virtual const std::vector<stringVec>& outputNames() const override;
     /** Whether this exciter implements the named external limiter action. */

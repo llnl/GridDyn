@@ -402,6 +402,18 @@ ChangeCode Exciter::rootCheck(const IOdata& inputs,
     return ret;
 }
 
+void Exciter::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
+{
+    const auto diffOffset = offsets.getDiffOffset(cLocalSolverMode);
+    derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
+    const double elapsed = time - prevTime;
+    for (index_t index = 0; index < offsets.local().local.diffSize; ++index) {
+        m_state[diffOffset + index] += elapsed * m_dstate_dt[diffOffset + index];
+    }
+    rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
+    prevTime = time;
+}
+
 const std::vector<stringVec>& Exciter::inputNames() const
 {
     static const std::vector<stringVec> inputNamesStr{

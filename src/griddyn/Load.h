@@ -105,6 +105,11 @@ class GridLoad: public GridSecondary {
     void setQ(double newQ);
     /** check if there was a change in the load around a fault and if so notify the bus*/
     void checkFaultChange();
+    /** Use the default half-cycle update period for sampled protection latches.
+    @details Loads whose reference model evaluates hysteresis or minimum-hold latches once per
+    integration step sample them through updateA at a fixed period during dynamic simulation.
+    A period set by the user through "period", "updateperiod", or "updaterate" is kept.*/
+    void useDefaultLatchUpdatePeriod();
 
   private:
     /** due some additional work required by the constructor*/

@@ -410,6 +410,37 @@ TEST(OptimizationDcFormulationTests, NativeDenseSolverSolvesBoundedConvexQp)
     EXPECT_LE(result.maximumStationarity, 1e-8);
 }
 
+TEST(OptimizationDcFormulationTests, NativeDenseSolverRejectsInvalidAndUnsupportedProblems)
+{
+    using namespace griddyn;
+    const auto problem = makeNativeTestProblem(1, 0);
+    auto malformed = problem;
+    malformed.initialValues.clear();
+    EXPECT_EQ(NativeDenseSolver::solve(malformed).status, NativeSolveStatus::NUMERICAL_FAILURE);
+    auto unsupported = problem;
+    unsupported.valid = false;
+    EXPECT_EQ(NativeDenseSolver::solve(unsupported).status, NativeSolveStatus::UNSUPPORTED);
+    unsupported = problem;
+    unsupported.classification = NativeProblemClass::UNSUPPORTED_NONLINEAR;
+    EXPECT_EQ(NativeDenseSolver::solve(unsupported).status, NativeSolveStatus::UNSUPPORTED);
+    unsupported.classification = NativeProblemClass::UNSUPPORTED_INTEGER;
+    EXPECT_EQ(NativeDenseSolver::solve(unsupported).status, NativeSolveStatus::UNSUPPORTED);
+    unsupported.classification = NativeProblemClass::SUPPORTED_MIXED_INTEGER_LINEAR;
+    unsupported.variableTypes[0] = INTEGER_OBJECTIVE_VARIABLE;
+    EXPECT_EQ(NativeDenseSolver::solve(unsupported).status, NativeSolveStatus::UNSUPPORTED);
+    auto nonconvex = problem;
+    nonconvex.quadraticObjective[0] = -1.0;
+    EXPECT_EQ(NativeDenseSolver::solve(nonconvex).status, NativeSolveStatus::NONCONVEX);
+    NativeDenseSolverOptions options;
+    options.maxIterations = 0;
+    EXPECT_EQ(NativeDenseSolver::solve(problem, options).status,
+              NativeSolveStatus::NUMERICAL_FAILURE);
+    options = NativeDenseSolverOptions{};
+    options.feasibilityTolerance = 0.0;
+    EXPECT_EQ(NativeDenseSolver::solve(problem, options).status,
+              NativeSolveStatus::NUMERICAL_FAILURE);
+}
+
 TEST(OptimizationDcFormulationTests, NativeDenseSolverActivatesLowerRowLimit)
 {
     auto problem = makeNativeTestProblem(1, 1);

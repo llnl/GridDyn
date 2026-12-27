@@ -3,6 +3,7 @@
 
 FormatStyle: file
 
+# Match the root configuration's exclusion for dependent virtual MatrixData members.
 Checks: >
   -*,
   google-*,
@@ -23,6 +24,7 @@ Checks: >
   cert-*,
   -cert-err58-cpp,
   portability-*,
+  -portability-template-virtual-member-function,
   readability-*,
   -readability-function-cognitive-complexity,
   -readability-magic-numbers,
@@ -48,6 +50,7 @@ WarningsAsErrors: >
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
   portability-*,
+  -portability-template-virtual-member-function,
   readability-*,
   -readability-function-cognitive-complexity,
   -readability-magic-numbers,

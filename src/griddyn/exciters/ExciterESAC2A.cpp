@@ -494,8 +494,9 @@ bool ExciterESAC2A::projectLimits(const IOdata& inputs)
 void ExciterESAC2A::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
 {
     derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
+    const double elapsed = time - prevTime;
     for (index_t stateIndex = 0; stateIndex < layout().count; ++stateIndex) {
-        m_state[stateIndex + 1] += (time - prevTime) * m_dstate_dt[stateIndex + 1];
+        m_state[stateIndex + 1] += elapsed * m_dstate_dt[stateIndex + 1];
     }
     projectLimits(inputs);
     m_state[0] = evaluate(inputs, m_state.data() + 1).field.value;

@@ -824,10 +824,12 @@ if(GRIDDYN_BUILD_TESTS AND BUILD_TESTING)
 
     find_program(CTEST_MEMORYCHECK_COMMAND valgrind)
 
-    add_test(NAME Example179BusDynamicTest
+    add_test(NAME ExampleIeee300PowerFlowTest
              COMMAND gridDynMain ${PROJECT_SOURCE_DIR}/test/test_files/IEEE_test_cases/ieee300.cdf
     )
-    set_property(TEST Example179BusDynamicTest PROPERTY LABELS Quick Continuous Nightly)
+    set_property(
+        TEST ExampleIeee300PowerFlowTest PROPERTY LABELS Continuous Nightly Example Powerflow
+    )
 
 endif()
 

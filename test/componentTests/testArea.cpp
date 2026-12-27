@@ -9,6 +9,7 @@
 #include "gmlc/utilities/vectorOps.hpp"
 #include "griddyn/GridBus.h"
 #include "griddyn/Link.h"
+#include "griddyn/Relay.h"
 #include "griddyn/controllers/AGControl.h"
 #include "griddyn/controllers/Scheduler.h"
 #include "griddyn/generators/DynamicGenerator.h"
@@ -643,4 +644,92 @@ TEST_F(AreaTests, AreaTestAdd)
     catch (...) {
         FAIL();
     }
+}
+
+TEST(AreaOperationsTests, BulkSettingsAndRemovalKeepTypedListsConsistent)
+{
+    GridArea area("root");
+    auto* child = new GridArea("child");
+    area.add(child);
+    auto* bus = new AcBus("first");
+    auto* second = new AcBus("second");
+    auto* nested = new AcBus("nested");
+    area.add(bus);
+    area.add(second);
+    child->add(nested);
+    auto* load = new ZipLoad("local_load");
+    auto* remoteLoad = new ZipLoad("remote_load");
+    bus->add(load);
+    nested->add(remoteLoad);
+    auto* generator = new DynamicGenerator("machine");
+    bus->add(generator);
+    auto* line = new AcLine(0.01, 0.1, "line");
+    area.add(line);
+    line->updateBus(bus, 1);
+    line->updateBus(second, 2);
+    auto* relay = new Relay("relay");
+    area.add(relay);
+
+    area.setAll("load", "p", 0.4);
+    EXPECT_DOUBLE_EQ(load->get("p"), 0.4);
+    EXPECT_DOUBLE_EQ(remoteLoad->get("p"), 0.4);
+    area.setAll("generator", "p", 0.7);
+    EXPECT_DOUBLE_EQ(generator->get("p"), -0.7);
+    area.setAll("secondary", "basepower", 200.0);
+    EXPECT_DOUBLE_EQ(generator->get("basepower"), 200.0);
+    EXPECT_DOUBLE_EQ(load->get("basepower"), 200.0);
+    area.setAll("bus", "v", 1.04);
+    EXPECT_DOUBLE_EQ(bus->getVoltage(), 1.04);
+    EXPECT_DOUBLE_EQ(second->getVoltage(), 1.04);
+    area.setAll("link", "x", 0.2);
+    EXPECT_DOUBLE_EQ(line->get("x"), 0.2);
+    area.setAll("relay", "basepower", 150.0);
+    EXPECT_DOUBLE_EQ(relay->get("basepower"), 150.0);
+    area.setAll("area", "basepower", 100.0);
+    EXPECT_DOUBLE_EQ(child->get("basepower"), 100.0);
+    for (const auto* type : {"area", "bus", "link", "relay", "load", "generator", "secondary"}) {
+        EXPECT_NO_THROW(area.setAll(type, "unrecognized_test_parameter", 1.0));
+    }
+    EXPECT_EQ(area.findByUserID("bus", nested->getUserID()), nested);
+    EXPECT_EQ(area.findByUserID("relay", relay->getUserID()), relay);
+    EXPECT_EQ(area.findByUserID("gen", generator->getUserID()), generator);
+    EXPECT_EQ(area.findByUserID("load", remoteLoad->getUserID()), remoteLoad);
+    EXPECT_EQ(area.get("totalrelaycount"), 1.0);
+    EXPECT_EQ(area.get("totalareacount"), 1.0);
+
+    area.remove(static_cast<CoreObject*>(line));
+    EXPECT_EQ(area.getLink(0), nullptr);
+    delete line;
+    area.remove(static_cast<CoreObject*>(relay));
+    EXPECT_EQ(area.get("relaycount"), 0.0);
+    delete relay;
+    area.remove(static_cast<CoreObject*>(bus));
+    EXPECT_EQ(area.getBus(0), second);
+    EXPECT_EQ(second->locIndex, 0);
+    delete bus;
+    area.remove(static_cast<CoreObject*>(child));
+    EXPECT_EQ(area.get("totalbuscount"), 1.0);
+    delete child;
+    EXPECT_NO_THROW(area.remove(static_cast<CoreObject*>(nullptr)));
+}
+
+TEST(AreaOperationsTests, InertialBusAveragesAndCapacityIncludeOnlyEligibleBuses)
+{
+    GridArea area;
+    auto* first = new AcBus("first");
+    auto* second = new AcBus("second");
+    auto* passive = new AcBus("passive");
+    area.add(first);
+    area.add(second);
+    area.add(passive);
+    first->add(new DynamicGenerator("g1"));
+    second->add(new DynamicGenerator("g2"));
+    first->set("angle", 0.1);
+    second->set("angle", 0.3);
+    passive->set("angle", 0.9);
+    EXPECT_NEAR(area.getAvgAngle(), 0.2, 1e-12);
+    EXPECT_NEAR(area.getAvgAngle(emptyStateData, cLocalSolverMode), 0.2, 1e-12);
+    EXPECT_DOUBLE_EQ(area.getAvgFreq(), 1.0);
+    EXPECT_DOUBLE_EQ(area.getAdjustableCapacityUp(timeZero), 0.0);
+    EXPECT_DOUBLE_EQ(area.getAdjustableCapacityDown(timeZero), 0.0);
 }

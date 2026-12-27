@@ -36,6 +36,9 @@ class ElectronicLoad: public GridLoad {
     void pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
     void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
     void timestep(CoreTime time, const IOdata& inputs, const SolverMode& sMode) override;
+    /** Sample the bus voltage into the minimum-voltage hold during dynamic simulation.
+    @details Updates are armed at a half-cycle period by default when Frcel < 1.*/
+    void updateA(CoreTime time) override;
 
     using GridLoad::set;
     void set(std::string_view param, double val, units::unit unitType = units::defunit) override;
@@ -72,6 +75,7 @@ class ElectronicLoad: public GridLoad {
     double tripFactor(double voltage) const;
     double tripDerivative(double voltage) const;
     double reactiveBasePower() const;
+    void updateMinimumVoltage(double voltage);
     double
         frequency(const IOdata& inputs, const StateData& stateData, const SolverMode& sMode) const;
     void validateTripParameters() const;

@@ -69,6 +69,20 @@ namespace {
         return derivative;
     }
 
+    /// Linear ramp from zero at lowVoltage to one at highVoltage, clamped to [0, 1].
+    double contactorCurve(double voltage, double lowVoltage, double highVoltage)
+    {
+        return std::clamp((voltage - lowVoltage) / (highVoltage - lowVoltage), 0.0, 1.0);
+    }
+
+    /// Slope of contactorCurve, zero outside the open ramp interval.
+    double contactorCurveSlope(double voltage, double lowVoltage, double highVoltage)
+    {
+        return ((voltage > lowVoltage) && (voltage < highVoltage)) ?
+            1.0 / (highVoltage - lowVoltage) :
+            0.0;
+    }
+
 }  // namespace
 
 const ModelDescription& MotorDLoad::getModelDescription() const
@@ -265,11 +279,11 @@ const ModelDescription& MotorDLoad::getModelDescription() const
                                                             localState(
                                                                 "contactorFraction",
                                                                 &Model::contactorFraction,
-                                                                "Contactor fraction"),
-                                                            localState("previousContactorVoltage",
+                                                                "Held contactor fraction"),
+                                                            localState("inverseStallPending",
                                                                        &Model::
-                                                                           previousContactorVoltage,
-                                                                       "Previous contactor voltage"),
+                                                                           inverseStallPending,
+                                                                       "Inverse time stall pending"),
                                                             localState(
                                                                 "inverseTimeActive",
                                                                 &Model::inverseTimeActive,
@@ -299,27 +313,21 @@ const ModelDescription& MotorDLoad::getModelDescription() const
                                                             state<Model>(
                                                                 {"thermal_a"},
                                                                 units::one,
-                                                                [](const auto& model) {
-                                                                    return model
-                                                                               .thermalProtectionEnabled() ?
-                                                                        (model.voltageMeasurementLag >
-                                                                                 0.0 ?
-                                                                             1 :
-                                                                             0) :
-                                                                        kInvalidLocation;
+                                                                [](const auto& model) -> index_t {
+                                                                    if (!model.thermalProtectionEnabled()) {
+                                                                        return kInvalidLocation;
+                                                                    }
+                                                                    return (model.voltageMeasurementLag > 0.0) ? 1 : 0;
                                                                 },
                                                                 "Solver variable thermal_a when active"),
                                                             state<Model>(
                                                                 {"thermal_b"},
                                                                 units::one,
-                                                                [](const auto& model) {
-                                                                    return model
-                                                                               .thermalProtectionEnabled() ?
-                                                                        (model.voltageMeasurementLag >
-                                                                                 0.0 ?
-                                                                             2 :
-                                                                             1) :
-                                                                        kInvalidLocation;
+                                                                [](const auto& model) -> index_t {
+                                                                    if (!model.thermalProtectionEnabled()) {
+                                                                        return kInvalidLocation;
+                                                                    }
+                                                                    return (model.voltageMeasurementLag > 0.0) ? 2 : 1;
                                                                 },
                                                                 "Solver variable thermal_b when active")});
     return description;
@@ -374,7 +382,7 @@ CoreObject* MotorDLoad::clone(CoreObject* obj) const
         copied->tripStart1 = tripStart1;
         copied->tripStart2 = tripStart2;
         copied->contactorFraction = contactorFraction;
-        copied->previousContactorVoltage = previousContactorVoltage;
+        copied->inverseStallPending = inverseStallPending;
         copied->inverseTimeActive = inverseTimeActive;
         copied->inverseTimeStart = inverseTimeStart;
         copied->inverseTimeCycles = inverseTimeCycles;
@@ -456,17 +464,15 @@ void MotorDLoad::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
         }
     }
     contactorFraction = 1.0;
-    previousContactorVoltage = voltage;
-    if (contactorProtectionEnabled() && (voltage < contactorVoltageOff1)) {
-        contactorFraction = std::clamp((voltage - contactorVoltageOff2) /
-                                           (contactorVoltageOff1 - contactorVoltageOff2),
-                                       0.0,
-                                       1.0);
-    }
+    contactorFraction = contactorFractionAt(voltage);
     inverseTimeActive = false;
+    inverseStallPending = false;
     inverseTimeStart = time0;
     inverseTimeAccumulation = 0.0;
     inverseTimeCycles = 0.0;
+    if (contactorProtectionEnabled() || (stallDelay < 0.0)) {
+        useDefaultLatchUpdatePeriod();
+    }
     const auto voltageIndex = voltageStateIndex();
     if (voltageIndex != kNullLocation) {
         m_state[voltageIndex] = voltage;
@@ -576,7 +582,7 @@ double MotorDLoad::thermalFraction(double temperature) const
 
 std::pair<count_t, count_t> MotorDLoad::LocalRootCount(const SolverMode& /*sMode*/) const
 {
-    return {0, 8};
+    return {0, 9};
 }
 
 void MotorDLoad::rootTest(const IOdata& inputs,
@@ -609,6 +615,9 @@ void MotorDLoad::rootTest(const IOdata& inputs,
         1.0;
     roots[rootOffset + 7] =
         tripTimerActive2 ? static_cast<double>(stateData.time - tripStart2) - tripDelay2 : 1.0;
+    // A sampled update that completes the inverse-time stall flips this root's sign, so the
+    // solver locates it right after the update and rootTrigger applies the stall with a reset.
+    roots[rootOffset + 8] = (inverseStallPending && !hasStalled) ? -1.0 : 1.0;
 }
 
 void MotorDLoad::rootTrigger(CoreTime time,
@@ -699,6 +708,9 @@ void MotorDLoad::rootTrigger(CoreTime time,
             tripTimerActive1 = false;
             tripTimerActive2 = false;
         }
+    }
+    if ((rootDirection(8) != 0) && inverseStallPending && !hasStalled) {
+        applyInverseTimeStall();
     }
     if ((wasStalled != hasStalled) || (wasRestartablePartStalled != restartablePartStalled) ||
         (wasUndervoltageTripped != undervoltageTripped)) {
@@ -806,8 +818,11 @@ double MotorDLoad::measuredVoltage(const IOdata& inputs,
                                    const SolverMode& sMode) const
 {
     const auto stateIndex = voltageStateIndex();
-    return (stateIndex != kNullLocation) ? stateValue(stateData, sMode, stateIndex) :
-                                           voltageInput(inputs, stateData, sMode);
+    if ((stateIndex == kNullLocation) ||
+        (m_state.empty() && ((stateData.state == nullptr) || !hasDifferential(sMode)))) {
+        return voltageInput(inputs, stateData, sMode);
+    }
+    return stateValue(stateData, sMode, stateIndex);
 }
 
 double MotorDLoad::thermalHeating(double voltage, double frequency, bool stalled) const
@@ -826,64 +841,98 @@ double MotorDLoad::thermalHeating(double voltage, double frequency, bool stalled
         stallResistance;
 }
 
-void MotorDLoad::updateContactor(double voltage)
+double MotorDLoad::contactorFractionAt(double voltage) const
 {
-    const double previousFraction = contactorFraction;
     if (!contactorProtectionEnabled()) {
-        contactorFraction = 1.0;
-        previousContactorVoltage = voltage;
-        return;
+        return 1.0;
     }
-    if (voltage < previousContactorVoltage) {
-        const double offFraction = std::clamp((voltage - contactorVoltageOff2) /
-                                                  (contactorVoltageOff1 - contactorVoltageOff2),
-                                              0.0,
-                                              1.0);
-        contactorFraction = std::min(contactorFraction, offFraction);
-    } else if (voltage > previousContactorVoltage) {
-        const double onFraction = std::clamp((voltage - contactorVoltageOn2) /
-                                                 (contactorVoltageOn1 - contactorVoltageOn2),
-                                             0.0,
-                                             1.0);
-        contactorFraction = std::max(contactorFraction, onFraction);
-    }
-    previousContactorVoltage = voltage;
-    if (previousFraction != contactorFraction) {
-        alert(this, POTENTIAL_FAULT_CHANGE);
-    }
+    // With Vc1on >= Vc1off and Vc2on >= Vc2off the reconnect curve lies at or below the
+    // drop-out curve, and the clamp matches direction-based min/max hysteresis while staying
+    // continuous in voltage between samples.
+    const double offFraction = contactorCurve(voltage, contactorVoltageOff2, contactorVoltageOff1);
+    const double onFraction = contactorCurve(voltage, contactorVoltageOn2, contactorVoltageOn1);
+    return std::clamp(contactorFraction,
+                      std::min(onFraction, offFraction),
+                      std::max(onFraction, offFraction));
 }
 
-void MotorDLoad::updateInverseTimeStall(CoreTime time, double voltage)
+double MotorDLoad::contactorFractionDerivative(double voltage) const
+{
+    if (!contactorProtectionEnabled()) {
+        return 0.0;
+    }
+    const double offFraction = contactorCurve(voltage, contactorVoltageOff2, contactorVoltageOff1);
+    const double onFraction = contactorCurve(voltage, contactorVoltageOn2, contactorVoltageOn1);
+    const double offSlope =
+        contactorCurveSlope(voltage, contactorVoltageOff2, contactorVoltageOff1);
+    const double onSlope = contactorCurveSlope(voltage, contactorVoltageOn2, contactorVoltageOn1);
+    const bool onIsLower = onFraction <= offFraction;
+    if (contactorFraction < std::min(onFraction, offFraction)) {
+        return onIsLower ? onSlope : offSlope;
+    }
+    if (contactorFraction > std::max(onFraction, offFraction)) {
+        return onIsLower ? offSlope : onSlope;
+    }
+    return 0.0;
+}
+
+double MotorDLoad::storedMeasuredVoltage(double terminalVoltage) const
+{
+    const auto stateIndex = voltageStateIndex();
+    // Before dynamic initialization there is no filter state, so use the terminal voltage.
+    return ((stateIndex != kNullLocation) && !m_state.empty()) ? memberStateValue(stateIndex) :
+                                                                 terminalVoltage;
+}
+
+void MotorDLoad::updateContactor(double voltage)
+{
+    contactorFraction = contactorFractionAt(voltage);
+}
+
+void MotorDLoad::applyInverseTimeStall()
+{
+    inverseStallPending = false;
+    inverseTimeActive = false;
+    hasStalled = true;
+    restartablePartStalled = restartableFraction > 0.0;
+}
+
+void MotorDLoad::updateInverseTimeStall(CoreTime time, double voltage, bool applyStall)
 {
     if (stallDelay >= 0.0 || hasStalled) {
         return;
     }
-    if (voltage >= 0.565) {
-        inverseTimeAccumulation = 0.0;
+    if (!inverseStallPending) {
+        if (voltage >= 0.565) {
+            inverseTimeAccumulation = 0.0;
+            inverseTimeActive = false;
+            inverseTimeStart = time;
+            inverseTimeCycles = 0.0;
+            return;
+        }
+        const double cycles = inverseStallCycles(voltage);
+        if (!inverseTimeActive) {
+            inverseTimeActive = true;
+            inverseTimeStart = time;
+            inverseTimeCycles = cycles;
+            return;
+        }
+        const double elapsed = static_cast<double>(time - inverseTimeStart);
+        if (elapsed > 0.0) {
+            const double nominalFrequency = systemBaseFrequency / (2.0 * std::numbers::pi);
+            inverseTimeAccumulation +=
+                elapsed * nominalFrequency * 0.5 * ((1.0 / cycles) + (1.0 / inverseTimeCycles));
+            inverseTimeStart = time;
+            inverseTimeCycles = cycles;
+        }
+        if (inverseTimeAccumulation < 1.0) {
+            return;
+        }
+        inverseStallPending = true;
         inverseTimeActive = false;
-        inverseTimeStart = time;
-        inverseTimeCycles = 0.0;
-        return;
     }
-    const double cycles = inverseStallCycles(voltage);
-    if (!inverseTimeActive) {
-        inverseTimeActive = true;
-        inverseTimeStart = time;
-        inverseTimeCycles = cycles;
-        return;
-    }
-    const double elapsed = static_cast<double>(time - inverseTimeStart);
-    if (elapsed > 0.0) {
-        const double nominalFrequency = systemBaseFrequency / (2.0 * std::numbers::pi);
-        inverseTimeAccumulation +=
-            elapsed * nominalFrequency * 0.5 * ((1.0 / cycles) + (1.0 / inverseTimeCycles));
-        inverseTimeStart = time;
-        inverseTimeCycles = cycles;
-    }
-    if (inverseTimeAccumulation >= 1.0) {
-        hasStalled = true;
-        restartablePartStalled = restartableFraction > 0.0;
-        inverseTimeActive = false;
+    if (applyStall) {
+        applyInverseTimeStall();
         alert(this, POTENTIAL_FAULT_CHANGE);
     }
 }
@@ -893,13 +942,15 @@ MotorDPower MotorDLoad::modelPower(double voltage, double frequency) const
     return modelPower(voltage,
                       frequency,
                       thermalFraction(memberStateValue(thermalAStateIndex())),
-                      thermalFraction(memberStateValue(thermalBStateIndex())));
+                      thermalFraction(memberStateValue(thermalBStateIndex())),
+                      contactorFractionAt(storedMeasuredVoltage(voltage)));
 }
 
 MotorDPower MotorDLoad::modelPower(double voltage,
                                    double frequency,
                                    double thermalFractionA,
-                                   double thermalFractionB) const
+                                   double thermalFractionB,
+                                   double contactorOnlineFraction) const
 {
     const double activePowerBase = (motorBaseScale > 0.0) ? getP() / motorBaseScale : 0.0;
     const auto runningPower = characteristicPower(
@@ -914,8 +965,8 @@ MotorDPower MotorDLoad::modelPower(double voltage,
                               .q = ((1.0 - restartableFraction) * thermalFractionA * motorA.q) +
                                   (restartableFraction * thermalFractionB * motorB.q)};
     const double onlineFraction = undervoltageTripped ? 1.0 - undervoltageFraction : 1.0;
-    selectedPower.p *= motorBaseScale * onlineFraction * contactorFraction;
-    selectedPower.q *= motorBaseScale * onlineFraction * contactorFraction;
+    selectedPower.p *= motorBaseScale * onlineFraction * contactorOnlineFraction;
+    selectedPower.q *= motorBaseScale * onlineFraction * contactorOnlineFraction;
     return selectedPower;
 }
 
@@ -940,7 +991,18 @@ void MotorDLoad::timestep(CoreTime time, const IOdata& inputs, const SolverMode&
     const StateData stateData(time, m_state.data());
     const double voltage = measuredVoltage(inputs, stateData, cLocalSolverMode);
     updateContactor(voltage);
-    updateInverseTimeStall(time, voltage);
+    updateInverseTimeStall(time, voltage, true);
+}
+
+void MotorDLoad::updateA(CoreTime time)
+{
+    GridLoad::updateA(time);
+    if (!isConnected() || !isEnabled() || (bus == nullptr)) {
+        return;
+    }
+    const double voltage = storedMeasuredVoltage(bus->getVoltage());
+    updateContactor(voltage);
+    updateInverseTimeStall(time, voltage, false);
 }
 
 void MotorDLoad::residual(const IOdata& inputs,
@@ -1055,13 +1117,33 @@ void MotorDLoad::outputPartialDerivatives(const IOdata& inputs,
                                           MatrixData<double>& matrixData,
                                           const SolverMode& sMode)
 {
+    const auto voltageIndex = voltageStateIndex();
     const auto thermalAIndex = thermalAStateIndex();
     const auto thermalBIndex = thermalBStateIndex();
-    if (thermalAIndex == kNullLocation || !isDynamic(sMode) || isAlgebraicOnly(sMode)) {
+    if (!isDynamic(sMode) || isAlgebraicOnly(sMode)) {
         return;
     }
     const double voltage = voltageInput(inputs, stateData, sMode);
     const double frequency = frequencyInput(inputs, stateData, sMode);
+    const auto diffOffset = offsets.getDiffOffset(sMode);
+    const double protectionVoltage = measuredVoltage(inputs, stateData, sMode);
+    if (voltageIndex != kNullLocation) {
+        // With a measurement lag the contactor fraction depends on the filtered voltage state.
+        const double contactorSlope = contactorFractionDerivative(protectionVoltage);
+        if (contactorSlope != 0.0) {
+            const auto unscaled =
+                modelPower(voltage,
+                           frequency,
+                           thermalFraction(stateValue(stateData, sMode, thermalAIndex)),
+                           thermalFraction(stateValue(stateData, sMode, thermalBIndex)),
+                           contactorSlope);
+            matrixData.assign(POUT_LOCATION, diffOffset + voltageIndex, unscaled.p);
+            matrixData.assign(QOUT_LOCATION, diffOffset + voltageIndex, unscaled.q);
+        }
+    }
+    if (thermalAIndex == kNullLocation) {
+        return;
+    }
     const double activePowerBase = (motorBaseScale > 0.0) ? getP() / motorBaseScale : 0.0;
     const auto run = characteristicPower(
         activePowerBase, compPF, voltage, frequency - 1.0, stallBreak, gStall, bStall);
@@ -1069,7 +1151,7 @@ void MotorDLoad::outputPartialDerivatives(const IOdata& inputs,
     const MotorDPower motorA = hasStalled ? locked : run;
     const MotorDPower motorB = (hasStalled && restartablePartStalled) ? locked : run;
     const double uvFraction = undervoltageTripped ? 1.0 - undervoltageFraction : 1.0;
-    const double outputScale = motorBaseScale * uvFraction * contactorFraction;
+    const double outputScale = motorBaseScale * uvFraction * contactorFractionAt(protectionVoltage);
     const double thermalRange = thermalTripComplete - thermalTripStart;
     const auto dThermalA = (thermalFraction(stateValue(stateData, sMode, thermalAIndex)) > 0.0 &&
                             thermalFraction(stateValue(stateData, sMode, thermalAIndex)) < 1.0) ?
@@ -1079,7 +1161,6 @@ void MotorDLoad::outputPartialDerivatives(const IOdata& inputs,
                             thermalFraction(stateValue(stateData, sMode, thermalBIndex)) < 1.0) ?
         -1.0 / thermalRange :
         0.0;
-    const auto diffOffset = offsets.getDiffOffset(sMode);
     const auto aLoc = diffOffset + thermalAIndex;
     const auto block = diffOffset + thermalBIndex;
     matrixData.assign(POUT_LOCATION,
@@ -1106,7 +1187,8 @@ double MotorDLoad::getRealPower(const IOdata& inputs,
     return modelPower(voltageInput(inputs, stateData, sMode),
                       frequencyInput(inputs, stateData, sMode),
                       thermalFraction(stateValue(stateData, sMode, thermalAStateIndex())),
-                      thermalFraction(stateValue(stateData, sMode, thermalBStateIndex())))
+                      thermalFraction(stateValue(stateData, sMode, thermalBStateIndex())),
+                      contactorFractionAt(measuredVoltage(inputs, stateData, sMode)))
         .p;
 }
 
@@ -1120,7 +1202,8 @@ double MotorDLoad::getReactivePower(const IOdata& inputs,
     return modelPower(voltageInput(inputs, stateData, sMode),
                       frequencyInput(inputs, stateData, sMode),
                       thermalFraction(stateValue(stateData, sMode, thermalAStateIndex())),
-                      thermalFraction(stateValue(stateData, sMode, thermalBStateIndex())))
+                      thermalFraction(stateValue(stateData, sMode, thermalBStateIndex())),
+                      contactorFractionAt(measuredVoltage(inputs, stateData, sMode)))
         .q;
 }
 
@@ -1183,22 +1266,36 @@ void MotorDLoad::ioPartialDerivatives(const IOdata& inputs,
         (restartableFraction * thermalB * derivativeB.mPFrequency);
     const double qFrequency = ((1.0 - restartableFraction) * thermalA * derivativeA.mQFrequency) +
         (restartableFraction * thermalB * derivativeB.mQFrequency);
-    const double outputScale = motorBaseScale * onlineFraction * contactorFraction;
+    const double outputScale = motorBaseScale * onlineFraction;
+    const double protectionVoltage = measuredVoltage(inputs, stateData, sMode);
+    const double contactor = contactorFractionAt(protectionVoltage);
+    double pContactorVoltage = 0.0;
+    double qContactorVoltage = 0.0;
+    // Without a measurement lag the contactor sees the terminal voltage input directly.
+    if (voltageStateIndex() == kNullLocation) {
+        const double contactorSlope = contactorFractionDerivative(protectionVoltage);
+        if (contactorSlope != 0.0) {
+            const auto unscaled =
+                modelPower(voltage, frequency, thermalA, thermalB, contactorSlope);
+            pContactorVoltage = unscaled.p;
+            qContactorVoltage = unscaled.q;
+        }
+    }
     if (inputLocs[VOLTAGE_IN_LOCATION] != kNullLocation) {
         matrixData.assignCheckCol(POUT_LOCATION,
                                   inputLocs[VOLTAGE_IN_LOCATION],
-                                  pVoltage * outputScale);
+                                  (pVoltage * outputScale * contactor) + pContactorVoltage);
         matrixData.assignCheckCol(QOUT_LOCATION,
                                   inputLocs[VOLTAGE_IN_LOCATION],
-                                  qVoltage * outputScale);
+                                  (qVoltage * outputScale * contactor) + qContactorVoltage);
     }
     if (inputLocs[FREQUENCY_IN_LOCATION] != kNullLocation) {
         matrixData.assignCheckCol(POUT_LOCATION,
                                   inputLocs[FREQUENCY_IN_LOCATION],
-                                  pFrequency * outputScale);
+                                  pFrequency * outputScale * contactor);
         matrixData.assignCheckCol(QOUT_LOCATION,
                                   inputLocs[FREQUENCY_IN_LOCATION],
-                                  qFrequency * outputScale);
+                                  qFrequency * outputScale * contactor);
     }
 }
 
@@ -1210,7 +1307,11 @@ count_t MotorDLoad::outputDependencyCount(index_t /*outputNum*/, const SolverMod
     // In addition to thermal states, Motor D's output depends directly on the
     // bus frequency input. Count that possible column for sparse bus Jacobian
     // allocation, even when the current bus mode has no frequency state.
-    return 1 + ((thermalAStateIndex() != kNullLocation) ? 2U : 0U);
+    // A lagged contactor voltage adds the filtered voltage state column.
+    const bool contactorUsesVoltageState =
+        contactorProtectionEnabled() && (voltageStateIndex() != kNullLocation);
+    return 1 + ((thermalAStateIndex() != kNullLocation) ? 2U : 0U) +
+        (contactorUsesVoltageState ? 1U : 0U);
 }
 
 }  // namespace griddyn::loads

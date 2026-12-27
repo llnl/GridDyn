@@ -275,7 +275,7 @@ implementation or comparative timing was established by the assessment.
 
 ## Probe history and further verification
 
-The [standalone probe](../../scripts/hdf5_probe/README.md) records the build
+The [standalone probe](https://github.com/LLNL/GridDyn/blob/main/scripts/hdf5_probe/README.md) records the build
 commands and scope. In October 2026, HDF5 2.2.0 C/C++ static and shared builds
 and consumer round trips passed with MSVC 19.44 and clang-cl 19.1.5 on Windows.
 These probes cover numeric representation and selections. They do not establish

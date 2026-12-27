@@ -3,7 +3,6 @@
 # See the top-level NOTICE for additional details. All rights reserved.
 # SPDX-License-Identifier: BSD-3-Clause
 
-
 localdir=$(pwd)
 
 #change to wherever boost was downloaded

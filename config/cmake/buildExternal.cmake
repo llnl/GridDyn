@@ -2,7 +2,7 @@
 # See the top-level NOTICE for additional details. All rights reserved.
 # SPDX-License-Identifier: BSD-3-Clause
 
-#build an external cmake project
+# build an external cmake project
 
 function(build_external_project target prefix url) # FOLLOWING ARGUMENTS are the CMAKE_ARGS of
                                                    # ExternalProject_Add

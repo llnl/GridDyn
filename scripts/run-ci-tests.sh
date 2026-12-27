@@ -1,7 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-3-Clause
 
-
 CTEST_OPTIONS=()
 
 #TEST_CONFIG="Continuous"

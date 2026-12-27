@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+
 set(CMAKE_C_FLAGS "-fsanitize=thread -g -O1"
     CACHE STRING "Flags used by the compiler during all build types."
 )

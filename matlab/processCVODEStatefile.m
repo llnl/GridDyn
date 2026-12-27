@@ -1,3 +1,7 @@
+% Copyright (c) 2017-2026, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 function [state, deriv, time] = processCVODEStatefile(filename, doPlot, key)
 %PROCESSCVODESTATEFILE Extract and optionally plot GridDyn state records.
 %   [STATE, DERIV, TIME] = PROCESSCVODESTATEFILE(FILENAME, DOPLOT) returns

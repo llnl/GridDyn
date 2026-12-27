@@ -8,6 +8,7 @@
 % Produced at the Lawrence Livermore National Laboratory.
 % All rights reserved.
 % For details, see the LICENSE file.
+% SPDX-License-Identifier: BSD-3-Clause
 % LLNS Copyright End
 
 %script to scan files for class information and check the cloning functions

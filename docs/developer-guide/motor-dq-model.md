@@ -12,9 +12,15 @@ commit `9c211f32`. That component's indexing and apparent mutual-coupling
 errors prevent treating it as an authoritative implementation. The GridDyn
 model uses the symmetric single-cage inductance relation, consistent
 synchronous-frame signs, and independent steady-state equivalent-circuit and
-energy checks. It is not a claim of GridKit trajectory parity. The original
-[integration assessment](gridkit-induction-motor-assessment.md) records the
-source defects and the architectural comparison.
+energy checks. It is not a claim of GridKit trajectory parity.
+
+The assessed GridKit revision reads internal derivative index 7 with five
+internal variables, appears to couple stator and rotor axes incorrectly, and
+leaves initialization and the manual Jacobian unimplemented. Its instantaneous
+phase-current and shared-shaft ports require a different network interface.
+GridDyn's balanced phasor model uses a symmetric inductance matrix and its
+own initialization and Jacobian checks. The original assessment is available
+in the Git history of `gridkit-induction-motor-assessment.md`.
 
 ## Equations and conventions
 

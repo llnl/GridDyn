@@ -6,8 +6,7 @@ from maintained interface descriptions to dated investigations; each page
 states its scope and source snapshot where that distinction matters.
 
 Start with the [style guide](style.md) for conventions. The
-[naming migration plan](naming-migration-plan.md) records the completed
-alignment campaign and summarizes its historical inventory snapshots.
+style guide includes the decisions retained from the completed naming migration.
 
 ## Architecture and reusable APIs
 
@@ -22,7 +21,6 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Reader elements](reader-elements.md)
 - [Checkpointing and restore boundaries](checkpointing.md)
 - [HDF5 state, diagnostic and recorder output](binary-state-output.md)
-- [HDF5 integration assessment](hdf5-integration-assessment.md)
 
 ## Model implementation references
 
@@ -54,8 +52,6 @@ alignment campaign and summarizes its historical inventory snapshots.
 
 - [ACTIVSg DYR compatibility](activsg-dyr-compatibility-plan.md)
 - [ANDES compatibility](andes-compatibility.md)
-- [FSKIT retirement](fskit-retirement.md)
-- [GridKit induction motor assessment](gridkit-induction-motor-assessment.md)
 - [PSLF MOTOR1 assessment and deferred implementation](motor1-dyd-assessment.md)
 - [OpenIPSL compatibility](openipsl-compatibility.md)
 - [PowerDynamics compatibility](powerdynamics-compatibility.md)
@@ -63,15 +59,12 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [PSS/E RAW DC power-flow support](psse-raw-dc-compatibility.md)
 - [RAW model coverage worklist](raw-model-coverage-worklist.md)
 - [SyntheticUSA compatibility](syntheticusa-compatibility.md)
-- [Test case import gaps](test-case-import-gap-worklist.md)
-- [Current external test-case coverage](test-case-coverage-refresh-2026-12.md)
+- [External test-case coverage and import worklist](test-case-coverage-refresh-2026-12.md)
 - [WECC model coverage](wecc-model-coverage-audit.md)
 
 ## Validation and investigations
 
-- [ACTIVSg10k three-winding transformer investigation](activsg10k-three-winding-investigation.md)
 - [ACTIVSg25k dynamics investigation](activsg25k-dynamic-investigation.md)
-- [ACTIVSg25k dynamic model audit](activsg25k-dynamics-audit.md)
 - [GenModel8 review](genmodel8-review.md)
 - [IDA initial-condition diagnostics](ida-initial-condition-diagnostics.md)
 - [Partitioned solver performance benchmark](partitioned-solver-performance-benchmark.md)
@@ -81,7 +74,6 @@ alignment campaign and summarizes its historical inventory snapshots.
 
 - [Command interface](../command-interface.md)
 - [Changelog](https://github.com/LLNL/GridDyn/blob/main/CHANGELOG.md)
-- [Naming migration plan](naming-migration-plan.md)
 - [Style guide](style.md)
 
 Case-specific investigations are retained as engineering records. Check their

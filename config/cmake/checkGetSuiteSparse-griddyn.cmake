@@ -1,3 +1,7 @@
+# Copyright (c) 2019-2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 # checkGetSuiteSparse.cmake
 #
 # This will check if SuiteSparse project already downloaded or not

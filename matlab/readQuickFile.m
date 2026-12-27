@@ -1,3 +1,7 @@
+% Copyright (c) 2017, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 function ts=readQuickFile(filename)
 %function reads a quick binary file with double precision for the data
 

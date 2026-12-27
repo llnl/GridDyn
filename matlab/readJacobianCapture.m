@@ -1,3 +1,7 @@
+% Copyright (c) 2026, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 function [state, Jac, names] = readJacobianCapture(filename)
 %READJACOBIANCAPTURE Read a GridDyn state and sparse Jacobian capture.
 %   [STATE, JAC, NAMES] = READJACOBIANCAPTURE(FILENAME) reads the diagnostic file

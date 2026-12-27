@@ -25,7 +25,6 @@ tree also includes the complete namespace and file lists.
 
 - @subpage gd_user_guides
 - @subpage md_developer-guide_2index
-- @subpage md_documentation-release-plan
 
 The [GridDyn user documentation](https://griddyn.readthedocs.io/en/latest/) includes the
 Python interface and installation guides.

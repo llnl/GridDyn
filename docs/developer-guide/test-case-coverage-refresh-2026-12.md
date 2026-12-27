@@ -1,4 +1,4 @@
-# External test-case coverage refresh — December 14, 2026
+# External test-case coverage and import worklist
 
 Implementation follow-up: **IEELBL is now supported** through the existing
 IEEL load factory; see [reader notes](ieelbl-dyr-compatibility.md).
@@ -21,9 +21,9 @@ For power flow, prioritize **grouped remote switched shunts, EPC remote
 generator regulation, RAW VSC active-transfer import, and the older EPC DC
 converter modes**. These gaps are exercised by files already in the corpus.
 
-This review supersedes the historical unsupported counts in
-[the earlier import worklist](test-case-import-gap-worklist.md). It does not
-replace model-specific validation notes or the broader
+This worklist consolidates the corpus scan and earlier import findings. The
+scan dates and counts below describe the reviewed corpus. Model-specific
+validation limits remain in the linked notes and the
 [WECC catalog crosswalk](wecc-model-coverage-audit.md).
 
 ## Scope and evidence
@@ -36,16 +36,16 @@ members in memory and did not change the corpus. RAR contents and nested
 archives were not inspected. Binary SAV/PWB files and sequence-network SEQ
 data are outside this text-record inventory.
 
-| Format      | Loose files | ZIP members | Exact-content unique files |
+| Format | Loose files | ZIP members | Exact-content unique files |
 | ----------- | ----------: | ----------: | -------------------------: |
-| DYR         |          19 |           2 |                         16 |
-| DYD         |          20 |           0 |                         20 |
-| AUX         |           5 |           0 |                          5 |
-| RAW         |          84 |          47 |                         85 |
-| EPC         |          35 |           4 |                         33 |
-| MATLAB `.m` |          12 |           0 |                         11 |
-| `.ieee`     |          10 |           0 |                          9 |
-| `.uct`      |           6 |           0 |                          5 |
+| DYR | 19 | 2 | 16 |
+| DYD | 20 | 0 | 20 |
+| AUX | 5 | 0 | 5 |
+| RAW | 84 | 47 | 85 |
+| EPC | 35 | 4 | 33 |
+| MATLAB `.m` | 12 | 0 | 11 |
+| `.ieee` | 10 | 0 | 9 |
+| `.uct` | 6 | 0 | 5 |
 
 The name inventory was generated using a local copy of
 `scripts/audit_test_case_coverage.py`, which is outside the checked-in source:
@@ -83,16 +83,16 @@ percentage: name dispatch is only the first compatibility check.
 
 ### Base.dyr: 46 remaining records
 
-| Model         | Records | Assessment                                                                                                    |
+| Model | Records | Assessment |
 | ------------- | ------: | ------------------------------------------------------------------------------------------------------------- |
-| CRCMGV        |      24 | Cross-machine control needs an exact schema and coupling design; these records reference another bus/machine. |
-| WESGOV        |       6 | Dedicated governor/reader gap; obtain its exact diagram.                                                      |
-| TGOV2         |       5 | Dedicated variant gap; do not substitute TGOV1/TGOV3 by name.                                                 |
-| PTIST3        |       5 | Legacy stabilizer/control needs its exact schema and measurement interpretation.                              |
-| PTIST1        |       3 | Same documentation prerequisite.                                                                              |
-| HYGOV2        |       1 | Dedicated hydro variant gap.                                                                                  |
-| SYSANG        |       1 | Reference-angle/measurement semantics need documentation.                                                     |
-| USRMDL CSTATC |       1 | The missing user model is CSTATC; USRMDL is the wrapper.                                                      |
+| CRCMGV | 24 | Cross-machine control needs an exact schema and coupling design; these records reference another bus/machine. |
+| WESGOV | 6 | Dedicated governor/reader gap; obtain its exact diagram. |
+| TGOV2 | 5 | Dedicated variant gap; do not substitute TGOV1/TGOV3 by name. |
+| PTIST3 | 5 | Legacy stabilizer/control needs its exact schema and measurement interpretation. |
+| PTIST1 | 3 | Same documentation prerequisite. |
+| HYGOV2 | 1 | Dedicated hydro variant gap. |
+| SYSANG | 1 | Reference-angle/measurement semantics need documentation. |
+| USRMDL CSTATC | 1 | The missing user model is CSTATC; USRMDL is the wrapper. |
 
 The old count of 1,599 unsupported Base records is obsolete. Current source
 has paths for GENROE, GENSAE, CSVGN1, COMP, IEEEG3, WPIDHY, MNLEX2,
@@ -104,12 +104,12 @@ unsupported-mode notes still apply.
 
 File: `interpss/psse/v30/Bus200/200bus-gen-0805.dyr`.
 
-| Model  | Records | Assessment                                                                                                                 |
+| Model | Records | Assessment |
 | ------ | ------: | -------------------------------------------------------------------------------------------------------------------------- |
-| DISTR1 |     229 | Distribution-oriented family; retain in inventory, defer from the transmission implementation wave.                        |
-| IEELBL |     109 | Implemented bus-scoped integration using the existing IEEL load equations; retained here to show the supported population. |
-| CGEN1  |      31 | Dedicated machine family; requires exact equations.                                                                        |
-| OEX12T |      19 | Legacy protection/limiter family requiring documentation.                                                                  |
+| DISTR1 | 229 | Distribution-oriented family; retain in inventory, defer from the transmission implementation wave. |
+| IEELBL | 109 | Implemented bus-scoped integration using the existing IEEL load equations; retained here to show the supported population. |
+| CGEN1 | 31 | Dedicated machine family; requires exact equations. |
+| OEX12T | 19 | Legacy protection/limiter family requiring documentation. |
 
 All IEELBL records have 14 parameters and the selector/ID `BL`. The implemented
 IEELAL path also reads 14 parameters, using the existing IEEL load/template
@@ -131,25 +131,25 @@ same population across the two versions. Of the original 191 missing records,
 67 now have controller implementations; the table retains these three rows
 to show the supported population alongside the remaining gaps.
 
-| Model           | Records per export | Parameters | Assessment                                                                                            |
+| Model | Records per export | Parameters | Assessment |
 | --------------- | -----------------: | ---------: | ----------------------------------------------------------------------------------------------------- |
-| REXSYS          |                 51 |         31 | Largest new excitation gap; exact vendor/reference equations needed.                                  |
-| ESAC8B          |                 39 |         15 | Implemented as a distinct legacy model; KA precedes TA. See model notes for defaults and validation.  |
-| WSIEG1          |                 24 |         36 | Implemented with explicit standalone/cross-compound lists and nonzero backlash memory.                |
-| EX2000          |                 23 |         47 | Dedicated excitation/control model, not an ESST4B alias.                                              |
-| WSHYGP          |                 10 |         30 | Hydro governor variant; documentation and model work.                                                 |
-| CSSCS1          |                 10 |          8 | Dedicated control/device model; obtain its schema and equations.                                      |
-| MAXEX2          |                  5 |         12 | Excitation limiter family.                                                                            |
-| STAB4           |                  5 |          7 | Stabilizer variant.                                                                                   |
-| CSTATT          |                  5 |          8 | Dedicated device/control family.                                                                      |
-| CIM5BL          |                  4 |         20 | Motor import gap; native CIM5/6 are useful references, not proof of compatibility.                    |
-| CIMTR2          |                  4 |         12 | Motor variant/import gap.                                                                             |
-| WEHGOV          |                  4 |         50 | Implemented with full/compact curves, PID, hydraulic dynamics and settled zero-flow shutdown/restart. |
-| WSHYDD          |                  2 |         30 | Hydro governor variant.                                                                               |
-| CHESVC / CHSVCT |                  2 |         14 | v32 uses CHESVC; v33 uses CHSVCT. Verify their relationship before aliasing.                          |
-| PIDGOV          |                  1 |         18 | Hydro/control variant.                                                                                |
-| URST5T          |                  1 |          5 | Dedicated device/control family.                                                                      |
-| MAXEX1          |                  1 |         11 | Excitation limiter family.                                                                            |
+| REXSYS | 51 | 31 | Largest new excitation gap; exact vendor/reference equations needed. |
+| ESAC8B | 39 | 15 | Implemented as a distinct legacy model; KA precedes TA. See model notes for defaults and validation. |
+| WSIEG1 | 24 | 36 | Implemented with explicit standalone/cross-compound lists and nonzero backlash memory. |
+| EX2000 | 23 | 47 | Dedicated excitation/control model, not an ESST4B alias. |
+| WSHYGP | 10 | 30 | Hydro governor variant; documentation and model work. |
+| CSSCS1 | 10 | 8 | Dedicated control/device model; obtain its schema and equations. |
+| MAXEX2 | 5 | 12 | Excitation limiter family. |
+| STAB4 | 5 | 7 | Stabilizer variant. |
+| CSTATT | 5 | 8 | Dedicated device/control family. |
+| CIM5BL | 4 | 20 | Motor import gap; native CIM5/6 are useful references, not proof of compatibility. |
+| CIMTR2 | 4 | 12 | Motor variant/import gap. |
+| WEHGOV | 4 | 50 | Implemented with full/compact curves, PID, hydraulic dynamics and settled zero-flow shutdown/restart. |
+| WSHYDD | 2 | 30 | Hydro governor variant. |
+| CHESVC / CHSVCT | 2 | 14 | v32 uses CHESVC; v33 uses CHSVCT. Verify their relationship before aliasing. |
+| PIDGOV | 1 | 18 | Hydro/control variant. |
+| URST5T | 1 | 5 | Dedicated device/control family. |
+| MAXEX1 | 1 | 11 | Excitation limiter family. |
 
 REXSYS and EX2000 deserve reference-document collection immediately because
 they affect 74 machines per export. Their high counts alone do not make them
@@ -162,18 +162,18 @@ The unique-file inventory contains 540 in-service records: 425 name-dispatched,
 records. The last group is LSDT1 (46), VMETR (35), and FMETR (13), largely
 expanded by `guam/base080626.dyd`. Ignored records are not implemented models.
 
-| Missing name | Records | Corpus examples                   | Assessment                                                                                                                                           |
+| Missing name | Records | Corpus examples | Assessment |
 | ------------ | ------: | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MOTOR1       |       4 | `pslf/motor.dyd`                  | The 12-field record attaches a transient induction machine to a negative-output generator; the native one-state load is not an exact implementation. |
-| GENCC        |       4 | `pslf/t3ps.dyd`, `pslf/t3ps1.dyd` | Cross-compound machine needs dedicated equations/coupling.                                                                                           |
-| EXDC1        |       4 | Same two files                    | Review exact legacy DC exciter mapping against native DC exciter equations.                                                                          |
-| GENTPF       |       2 | `pslf/2tdc.dyd`                   | Type-F machine is distinct from implemented Type-J GENTPJ.                                                                                           |
-| DCMT         |       2 | `pslf/mtdc-PDCI.dyd`              | Multiterminal DC dynamics; coordinate with static topology import.                                                                                   |
-| DC2T         |       1 | `pslf/2tdc.dyd`                   | Two-terminal HVDC dynamics, beyond the existing static LCC path.                                                                                     |
-| ESDC3A       |       1 | `pslf/test21exc-V161.dyd`         | Dedicated exciter gap; supplied record is `def`.                                                                                                     |
-| EXELI2       |       1 | Same file                         | Dedicated exciter gap; supplied record is `def`.                                                                                                     |
-| UPFC         |       1 | `pslf/upfc.dyd`                   | Dedicated FACTS device and dynamics.                                                                                                                 |
-| EPCMOD       |       1 | Same file                         | Requires its exact relationship to the UPFC/static EPC model.                                                                                        |
+| MOTOR1 | 4 | `pslf/motor.dyd` | The 12-field record attaches a transient induction machine to a negative-output generator; the native one-state load is not an exact implementation. |
+| GENCC | 4 | `pslf/t3ps.dyd`, `pslf/t3ps1.dyd` | Cross-compound machine needs dedicated equations/coupling. |
+| EXDC1 | 4 | Same two files | Review exact legacy DC exciter mapping against native DC exciter equations. |
+| GENTPF | 2 | `pslf/2tdc.dyd` | Type-F machine is distinct from implemented Type-J GENTPJ. |
+| DCMT | 2 | `pslf/mtdc-PDCI.dyd` | Multiterminal DC dynamics; coordinate with static topology import. |
+| DC2T | 1 | `pslf/2tdc.dyd` | Two-terminal HVDC dynamics, beyond the existing static LCC path. |
+| ESDC3A | 1 | `pslf/test21exc-V161.dyd` | Dedicated exciter gap; supplied record is `def`. |
+| EXELI2 | 1 | Same file | Dedicated exciter gap; supplied record is `def`. |
+| UPFC | 1 | `pslf/upfc.dyd` | Dedicated FACTS device and dynamics. |
+| EPCMOD | 1 | Same file | Requires its exact relationship to the UPFC/static EPC model. |
 
 ### Existing models with remaining DYD compatibility work
 
@@ -220,20 +220,20 @@ behavior. Repeated network object tables are updates, not additional devices.
 
 ## Power-flow aspects still missing or reduced
 
-| Priority                    | Aspect                                                      | Current behavior and corpus evidence                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Priority | Aspect | Current behavior and corpus evidence |
 | --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| High                        | Grouped remote switched-shunt participation in RAW          | 43 exact-content unique RAW files have active shunts sharing remote SWREM targets. Current `psseReadSwitchedShunt` throws when a second active controller uses the same target. For example, the AESO 2015SL R1 v32 export has shunts at buses 3159 and 4159 regulating bus 159. This is a source-level import blocker, not just missing metadata.                                                                                        |
-| High                        | Remote generator voltage control in EPC                     | `epcReadGen` reads the regulating bus but leaves its handling as a TODO. Nine generators in `pslf/sample.epc` and one in each PDCI EPC export regulate another bus. RAW/AUX already provide useful implementation patterns. Preserve Q limits, targets, participation, and limit transitions.                                                                                                                                             |
-| High                        | Nonzero RAW VSC transfer and limits                         | RAW VSC import explicitly sets `pset=0`. It preserves some data in the description and applies selected AC-voltage control, but does not faithfully import active DC control, all losses, or converter limits. The 42-bus RAW sample has two VSC records. A converged AC solve does not establish correct DC transfer.                                                                                                                    |
-| High                        | Older EPC DC converter modes and multiterminal AC coupling  | The current LCC pairing requires isolated endpoints, rectifier role/mode 1/2 and inverter role/mode 2/3. `pslf/2tdc.epc` instead has rectifier mode 1. Each PDCI EPC export has 10 DC buses, 8 lines, and 6 converters; unmatched converters are diagnosed and are not coupled to the AC network. Native DC buses/lines do not complete that converter behavior.                                                                          |
-| Medium-high                 | FACTS/UPFC static models                                    | Both 42-bus RAW variants have two FACTS device cards, with nonzero electrical control data; the section is skipped with diagnostics. `pslf/upfc.epc` has one GCD record, which EPC ignores, and matching UPFC/EPCMOD dynamics are absent. Implement the static electrical device before its dynamics.                                                                                                                                     |
-| Medium-high                 | Three-winding transformer regulation in RAW                 | The star equivalent preserves fixed taps, angles, impedances, magnetization and initial values, but does not apply winding COD/CONT controls, bands, or steps. Both 42-bus variants have four three-winding transformers and one winding with positive COD. Also review independent winding correction tables.                                                                                                                            |
-| Medium                      | Multiterminal DC in RAW                                     | The 42-bus sample has 14 physical cards in its MULTI-TERMINAL DC section, which is skipped. Coordinate a topology/converter implementation with the EPC PDCI and DYD DCMT work. Do not interpret the 14 cards as 14 DC links.                                                                                                                                                                                                             |
-| Medium                      | RAW shunt modes 3–6 and ADJM ordering                       | Current code reduces all modes 3–6 to stepped reactive control. One unique RAW file in this scan contains mode 4. Full PSS/E semantics and adjustment ordering remain open. Ordinary fixed/stepped/continuous voltage control is already implemented.                                                                                                                                                                                     |
-| Medium                      | Area schedules, transactions, and interface constraints     | RAW retains area/inter-area schedules and has AGC infrastructure; retaining a schedule does not automatically enforce it in the inner AC solve. EPC retains area IDs/names but ignores schedules/transactions/interfaces. There are 28 interface definitions in each of the Portugal/UCTE EPC cases, one in PSERC-1, and 27 EPC transaction records in Texas2000. AUX StudyMWTransactions and broader area/OPF controls are also skipped. |
-| Medium                      | Imported solver/control flags in EPC/AUX                    | EPC parses `tap`, `phas`, `area`, `svd`, `dctap`, `gcd`, and `jump` without applying them. AUX implements four named solution-option values but not the entire Sim_Solution_Options table or PostPowerFlowActions. Matching topology can therefore yield different control behavior.                                                                                                                                                      |
-| Lower for ordinary AC PF    | Multi-section line grouping                                 | Nonempty RAW groups occur in CR113Bus, savnw, PSSE_GuideSample, and both 42-bus variants. Physical branch sections still carry the segments; missing grouping mainly affects circuit identity, grouped limits, outages, and reporting.                                                                                                                                                                                                    |
-| Lower / broader-format work | Ratings, emergency limits and unrepresented device sections | RAW v35 extra ratings/NOD/newer remote-control fields, emergency bus-voltage limits, induction-machine sections, GNE and substation topology remain broader coverage work. This corpus's explicit RAW version headers are v30–33; no v35 case, induction-machine section, or GNE section was found. Do not rank these as observed blockers here.                                                                                          |
+| High | Grouped remote switched-shunt participation in RAW | 43 exact-content unique RAW files have active shunts sharing remote SWREM targets. Current `psseReadSwitchedShunt` throws when a second active controller uses the same target. For example, the AESO 2015SL R1 v32 export has shunts at buses 3159 and 4159 regulating bus 159. This is a source-level import blocker, not just missing metadata. |
+| High | Remote generator voltage control in EPC | `epcReadGen` reads the regulating bus but leaves its handling as a TODO. Nine generators in `pslf/sample.epc` and one in each PDCI EPC export regulate another bus. RAW/AUX already provide useful implementation patterns. Preserve Q limits, targets, participation, and limit transitions. |
+| High | Nonzero RAW VSC transfer and limits | RAW VSC import explicitly sets `pset=0`. It preserves some data in the description and applies selected AC-voltage control, but does not faithfully import active DC control, all losses, or converter limits. The 42-bus RAW sample has two VSC records. A converged AC solve does not establish correct DC transfer. |
+| High | Older EPC DC converter modes and multiterminal AC coupling | The current LCC pairing requires isolated endpoints, rectifier role/mode 1/2 and inverter role/mode 2/3. `pslf/2tdc.epc` instead has rectifier mode 1. Each PDCI EPC export has 10 DC buses, 8 lines, and 6 converters; unmatched converters are diagnosed and are not coupled to the AC network. Native DC buses/lines do not complete that converter behavior. |
+| Medium-high | FACTS/UPFC static models | Both 42-bus RAW variants have two FACTS device cards, with nonzero electrical control data; the section is skipped with diagnostics. `pslf/upfc.epc` has one GCD record, which EPC ignores, and matching UPFC/EPCMOD dynamics are absent. Implement the static electrical device before its dynamics. |
+| Medium-high | Three-winding transformer regulation in RAW | The star equivalent preserves fixed taps, angles, impedances, magnetization and initial values, but does not apply winding COD/CONT controls, bands, or steps. Both 42-bus variants have four three-winding transformers and one winding with positive COD. Also review independent winding correction tables. |
+| Medium | Multiterminal DC in RAW | The 42-bus sample has 14 physical cards in its MULTI-TERMINAL DC section, which is skipped. Coordinate a topology/converter implementation with the EPC PDCI and DYD DCMT work. Do not interpret the 14 cards as 14 DC links. |
+| Medium | RAW shunt modes 3–6 and ADJM ordering | Current code reduces all modes 3–6 to stepped reactive control. One unique RAW file in this scan contains mode 4. Full PSS/E semantics and adjustment ordering remain open. Ordinary fixed/stepped/continuous voltage control is already implemented. |
+| Medium | Area schedules, transactions, and interface constraints | RAW retains area/inter-area schedules and has AGC infrastructure; retaining a schedule does not automatically enforce it in the inner AC solve. EPC retains area IDs/names but ignores schedules/transactions/interfaces. There are 28 interface definitions in each of the Portugal/UCTE EPC cases, one in PSERC-1, and 27 EPC transaction records in Texas2000. AUX StudyMWTransactions and broader area/OPF controls are also skipped. |
+| Medium | Imported solver/control flags in EPC/AUX | EPC parses `tap`, `phas`, `area`, `svd`, `dctap`, `gcd`, and `jump` without applying them. AUX implements four named solution-option values but not the entire Sim_Solution_Options table or PostPowerFlowActions. Matching topology can therefore yield different control behavior. |
+| Lower for ordinary AC PF | Multi-section line grouping | Nonempty RAW groups occur in CR113Bus, savnw, PSSE_GuideSample, and both 42-bus variants. Physical branch sections still carry the segments; missing grouping mainly affects circuit identity, grouped limits, outages, and reporting. |
+| Lower / broader-format work | Ratings, emergency limits and unrepresented device sections | RAW v35 extra ratings/NOD/newer remote-control fields, emergency bus-voltage limits, induction-machine sections, GNE and substation topology remain broader coverage work. This corpus's explicit RAW version headers are v30–33; no v35 case, induction-machine section, or GNE section was found. Do not rank these as observed blockers here. |
 
 The historical claim that all 40 AESO RAW cases passed refers to an earlier
 implementation/checkpoint. It should not be reused as evidence for current
@@ -267,13 +267,13 @@ Rerun representative cases after defining coordinated participation semantics.
 
 ## Suggested implementation sequence and completion criteria
 
-| Order | Target                                                | Why now                                                                      | Concrete completion criteria                                                                                                                                                                                                        |
+| Order | Target | Why now | Concrete completion criteria |
 | ----- | ----------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | IEELBL DYR integration — completed                    | 109 records; existing IEEL equations and system-level IEELAL mapping.        | BUS/BL scope and precedence implemented; five focused tests and all 109 corpus records pass, including changed-voltage response.                                                                                                    |
-| 2     | WSIEG1 native model and DYR/DYD readers — implemented | 24 machines per AESO export.                                                 | Exact full/standalone lists, valve curve, blocking, raw shaft fractions and cross-machine outputs; nonzero DB2 and explicit reference-default profiles are implemented; independent trajectories remain open.                       |
-| 3     | MOTOR1 native machine and DYD integration — deferred  | Four records plus a small paired EPC case; exact 12-field schema identified. | Implement transient rotor/speed states, saturation/damping and protection; attach to the matched negative-output generator without changing the separate ordinary load; verify initialization, voltage response and trips.          |
-| 4     | Legacy ESAC8B support — implemented                   | 39 machines per AESO export.                                                 | Dedicated 15-field PID/regulator/field model, reference zero-value initialization conventions and explicit bypasses; independent limiter trajectories remain open.                                                                  |
-| 5     | WEHGOV native model and DYR/DYD readers — implemented | Four machines per export.                                                    | Full 50-field and explicit compact 36-field lists, all supplied curve points, PID feedback and gate limits; settled shutdown/restart and explicit reference-default profiles are implemented; independent trajectories remain open. |
+| 1 | IEELBL DYR integration — completed | 109 records; existing IEEL equations and system-level IEELAL mapping. | BUS/BL scope and precedence implemented; five focused tests and all 109 corpus records pass, including changed-voltage response. |
+| 2 | WSIEG1 native model and DYR/DYD readers — implemented | 24 machines per AESO export. | Exact full/standalone lists, valve curve, blocking, raw shaft fractions and cross-machine outputs; nonzero DB2 and explicit reference-default profiles are implemented; independent trajectories remain open. |
+| 3 | MOTOR1 native machine and DYD integration — deferred | Four records plus a small paired EPC case; exact 12-field schema identified. | Implement transient rotor/speed states, saturation/damping and protection; attach to the matched negative-output generator without changing the separate ordinary load; verify initialization, voltage response and trips. |
+| 4 | Legacy ESAC8B support — implemented | 39 machines per AESO export. | Dedicated 15-field PID/regulator/field model, reference zero-value initialization conventions and explicit bypasses; independent limiter trajectories remain open. |
+| 5 | WEHGOV native model and DYR/DYD readers — implemented | Four machines per export. | Full 50-field and explicit compact 36-field lists, all supplied curve points, PID feedback and gate limits; settled shutdown/restart and explicit reference-default profiles are implemented; independent trajectories remain open. |
 
 Local references for WSIEG1 and WEHGOV are under
 `C:\data\Documents\codeProjects\OpenIPSL\OpenIPSL\Electrical\Controls\PSSE\TG`.
@@ -308,3 +308,81 @@ convergence alone is insufficient evidence of faithful import.
   import, named solution options and metadata/OPF boundaries.
 - `src/fileInput/fileInput.cpp`, `gridReadMatPower.cpp`, `gridReadPSAT.cpp`,
   `gridDynReadCDF.cpp`: extension routing and other-format boundaries.
+
+## Earlier import findings to recheck
+
+The following items retain the earlier worklist IDs for traceability. Source
+inspection establishes the behavior described here. Reproduce corpus failures
+before treating an older smoke result as a current failure.
+
+| ID | Current scope and next action |
+| --- | --- |
+| FILE-001 / FILE-005 | Unsupported extensions, including UCT, now throw an explicit format error. Decide whether UCT conversion or a native reader is needed. Assess other binary formats separately. |
+| FILE-002 / FILE-003 | Dispatch routes `.cdf` and `.txt` to CDF and does not recognize `.ieee`. Add format recognition and header validation. The comma-delimited IEEE case needs separate handling. |
+| DYD-001 | Extended HYGOV records use a 12-field prefix. Audit trip, deadband, curve and blade-control fields before implementing the extension. |
+| DYD-002 / DYD-003 | Nonzero or invalid IEEEST `Tdelay` and ESAC1A `Spdmlt` are diagnosed as ignored. Add the delay and speed scaling only with source-backed equations and disturbed tests. |
+| DYR-003 | The strict reader reports unsupported families. Use the current dispatch scan above to prioritize new models and distinguish provisional mappings. |
+| DYR-005 | Exact machine-ID matching and a legacy numeric fallback exist. Recheck Bus200 and improve unmatched-record diagnostics with file, model, bus, ID and candidates. |
+| RAW-001 / RAW-002 / RAW-003 | FACTS, multi-terminal DC and multi-section line sections are explicitly classified as unsupported. Preserve diagnostics while adding electrical models or group metadata as needed. |
+| RAW-005 | LCC support is limited and VSC transfer remains reduced. See the power-flow findings above and the [RAW DC reference](psse-raw-dc-compatibility.md). |
+| EPC-001 / EPC-002 | EPC reads converter sections for supported topologies and modes. Validate older modes and multiterminal coupling; decide which ignored metadata and control sections require preservation. |
+| MATLAB-001 | MATPOWER already imports areas, ramp fields, costs and scheduled DC lines. Audit remaining optional fields against the intended analysis scope. |
+| MATLAB-002 / MATLAB-003 | Re-run `d_iceland.m` to confirm the old object-add failure. PSAT `Tg.con` registration is commented out and `Pss.con` is absent. Verify network import and dynamic arrays independently. |
+
+## Controller equation and source notes
+
+The `Base.dyr` review identified 39 records using native IEET1A, EXAC1A,
+BBSEX1 and GAST2A implementations.
+
+- **IEET1A** reads 13 parameters. The field loop uses saturated exciter feedback
+  for the rate washout. The field-output clamp is downstream of that loop.
+  `EFDMAX` also supplies the voltage for the second saturation point.
+  For zero `VRMAX` or `KE`, GridDyn uses its automatic DC-exciter initialization.
+  The zero-ceiling record at bus 18274 yields ±5.18308 pu, matching the explicit
+  ±5.1831 pu at buses 18275 and 18297 to DYR precision. With zero `KE`, initial
+  regulator voltage is one tenth of the effective ceiling. These zero-value
+  conventions still need confirmation against a PSS/E IEET1A trajectory.
+  [DC-exciter initialization equations](type5-compound-exciters.md) and
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20IEET1A.htm)
+- **EXAC1A** reads 17 parameters. The washout sees rectified `EFD` and the
+  field integrator and OEL3C's exciter-current input see
+  `VFE = VE * (KE + SE(VE)) + KD * XadIfd`. The PSS/E variant uses unity
+  speed multiplication. GridDyn evaluates saturation on `VE` as drawn in
+  PowerWorld and used in OPAL-RT initialization. The OPAL-RT runtime diagram
+  connects the saturation input to rectified `EFD`.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20EXAC1A.htm) and
+  [OPAL-RT equations](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/Excitation/EXAC1A.mo)
+- **BBSEX1** reads 11 parameters. Its regulator lag uses the limited regulator
+  voltage as feedback, and the field limits scale with machine terminal
+  voltage. The switch places the supplemental signal at the input or output.
+  Its stabilizing feedback export is zero because the diagram has no washout.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20BBSEX1.htm)
+- **GAST2A** reads 31 parameters. The speed governor supports droop and
+  isochronous operation. The lower speed or temperature request drives fuel
+  flow, and entering the hot region resets the temperature PI output to the
+  speed request. The three transport delays use OPAL-RT's second-order Padé
+  realization and bypass at zero delay. Mechanical power is converted from
+  turbine MW rating to machine MVA base. The turbine torque uses the positive
+  fuel-flow slope in OPAL-RT's `TurbineF2` equations.
+  [OPAL-RT governor](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/GAST2A.mo)
+  and [turbine and combustion blocks](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/Internal.mo)
+
+GridDyn reads the seven-field `STAB1` and 18-field `TGOV3` records in `Base.dyr`.
+
+- **STAB1** applies `K*s/(1+s*T)` to rotor speed deviation. The first DYR
+  field is `K/T`, so a speed step of size `d` gives an initial washout
+  output of `(K/T)*d` that decays with time constant `T`. Two lead-lag
+  stages use the DYR ratios `T1/T3` and `T2/T4`, followed by symmetric
+  clipping at `HLIM`.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Stabilizer%20STAB1.htm)
+  and [OPAL-RT equations](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/Stabilizer/STAB1.mo).
+- **TGOV3** sums steam-bowl, reheater-outlet, and crossover flows using
+  the supplied `K1`, `K2`, and `K3`. Its intercept valve uses OPAL-RT's
+  fixed position-to-flow curve, which passes about 0.51% of reheater
+  pressure at full closure. Set `fast_valve_time` in seconds to schedule
+  a single operation. The default leaves the valve open. From the trigger,
+  `TA` is time to full closure, `TB` is time to start reopening, and `TC`
+  is time to full reopening. GridDyn requires positive `T3`, `T4`, `T5`,
+  and `T6` and bypasses the speed filter when both `T1` and `T2` are zero.
+  [OPAL-RT governor](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/TGOV3.mo)
+  and [intercept-valve curve](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/Common/FlowValvePosition.mo).

@@ -1,3 +1,7 @@
+% Copyright (c) 2017, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 t2=timeSeries2('C:\gridDyn\transmission\build\test\scalable.dat');
 
 N=50;

@@ -100,3 +100,15 @@ GridDyn contains a substantial amount of legacy code that predates these
 conventions. New code should follow this guide immediately. Existing code should
 be migrated incrementally, with changes grouped into small, reviewable refactors
 that preserve public interfaces unless the rename is intentional and coordinated.
+
+## Completed naming migration
+
+The first-party naming campaign completed phases 0–9, including filename
+and include alignment, public interface migration, and final enforcement.
+The conventions above govern new changes. Keep generated wrappers outside
+direct renaming unless the project owns their regeneration. Remove temporary
+compatibility aliases after migration unless a public compatibility contract
+requires them. Keep third-party code outside naming-only changes.
+
+The original campaign and PR-by-PR record are available in the Git history of
+`docs/developer-guide/naming-migration-plan.md`.

@@ -1,3 +1,7 @@
+# Copyright (c) 2019-2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 # GridDyn compatibility shim for newer SUNDIALS KLU detection.
 #
 # The upstream SUNDIALS module expects to discover KLU and to create the

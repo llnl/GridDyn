@@ -1,10 +1,9 @@
 # ACTIVSg PSS/E compatibility plan
 
 For the current ACTIVSg25k renewable parameter and format audit, see
-[ACTIVSg25k dynamic-model audit](activsg25k-dynamics-audit.md). The renewable
-"Missing" labels in the historical inventory below predate the current
-REGCA1/REECA1 implementation; the audit describes the remaining case-specific
-gaps and is the source of truth for ACTIVSg25k renewable status.
+[ACTIVSg25k dynamic-model audit](activsg25k-dynamic-investigation.md#activsg25k-model-inventory-and-fidelity-audit).
+The inventory counts describe the scanned case files. Reader support and
+trajectory validation are tracked separately in the model notes.
 The latest whole-case initialization diagnosis and reproducible method are in
 [the ACTIVSg25k dynamic investigation](activsg25k-dynamic-investigation.md).
 
@@ -17,15 +16,15 @@ than by case-file size.
 
 The source cases remain outside the repository:
 
-| Case        | RAW source                                                      | DYR source                                                               | DYR records |
+| Case | RAW source | DYR source | DYR records |
 | ----------- | --------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------: |
-| ACTIVSg500  | `C:\Users\phlpt\Downloads\ACTIVSg500\ACTIVSg500.RAW`            | `C:\Users\phlpt\Downloads\ACTIVSg500\ACTIVSg500_dynamics.dyr`            |         272 |
-| ACTIVSg2000 | `C:\Users\phlpt\Downloads\ACTIVSg2000\ACTIVSg2000.RAW`          | `C:\Users\phlpt\Downloads\ACTIVSg2000\ACTIVSg2000_dynamics.dyr`          |       1,739 |
-| ACTIVSg10k  | `C:\Users\phlpt\Downloads\ACTIVSg10k\ACTIVSg10k.RAW`            | `C:\Users\phlpt\Downloads\ACTIVSg10k\ACTIVSg10k_dynamics.dyr`            |       7,404 |
-| ACTIVSg25k  | `C:\Users\phlpt\Downloads\ACTIVSg25k\ACTIVSg25k.RAW`            | `C:\Users\phlpt\Downloads\ACTIVSg25k\ACTIVSg25k.dyr`                     |      18,108 |
-| ACTIVSg70k  | `C:\Users\phlpt\Documents\test_cases\ACTIVSg70k\ACTIVSg70k.RAW` | `C:\Users\phlpt\Documents\test_cases\ACTIVSg70k\ACTIVSg70k_dynamics.dyr` |      40,418 |
+| ACTIVSg500 | `C:\Users\phlpt\Downloads\ACTIVSg500\ACTIVSg500.RAW` | `C:\Users\phlpt\Downloads\ACTIVSg500\ACTIVSg500_dynamics.dyr` | 272 |
+| ACTIVSg2000 | `C:\Users\phlpt\Downloads\ACTIVSg2000\ACTIVSg2000.RAW` | `C:\Users\phlpt\Downloads\ACTIVSg2000\ACTIVSg2000_dynamics.dyr` | 1,739 |
+| ACTIVSg10k | `C:\Users\phlpt\Downloads\ACTIVSg10k\ACTIVSg10k.RAW` | `C:\Users\phlpt\Downloads\ACTIVSg10k\ACTIVSg10k_dynamics.dyr` | 7,404 |
+| ACTIVSg25k | `C:\Users\phlpt\Downloads\ACTIVSg25k\ACTIVSg25k.RAW` | `C:\Users\phlpt\Downloads\ACTIVSg25k\ACTIVSg25k.dyr` | 18,108 |
+| ACTIVSg70k | `C:\Users\phlpt\Documents\test_cases\ACTIVSg70k\ACTIVSg70k.RAW` | `C:\Users\phlpt\Documents\test_cases\ACTIVSg70k\ACTIVSg70k_dynamics.dyr` | 40,418 |
 
-The five files contain 67,941 DYR records. Based on current DYR dispatch,
+The five files contain 67,941 DYR records. At the recorded dispatch checkpoint,
 56,260 records are recognized and 11,681 remain unsupported. This count
 includes the provisional `WT3P1` and `WT3T1` adapters; recognition does not
 establish equation equivalence or dynamic validation. A model is complete only
@@ -155,13 +154,13 @@ remains a separate limitation.
 
 ## Power-flow readiness
 
-| Case        | MATPOWER                                               | RAW                                                                                                                     | EPC                                                                       | Current conclusion                                                                                                                                                                                                                                                                                                                                                |
+| Case | MATPOWER | RAW | EPC | Current conclusion |
 | ----------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ACTIVSg500  | Solves                                                 | Solves                                                                                                                  | Solves                                                                    | Outputs agree within the established tolerance.                                                                                                                                                                                                                                                                                                                   |
-| ACTIVSg2000 | `case_ACTIVSg2000.m` solves                            | Solves but differs from EPC by up to 0.03746 pu V / 0.00589 rad                                                         | Solves                                                                    | Control-device interpretation still needs parity work.                                                                                                                                                                                                                                                                                                            |
-| ACTIVSg10k  | `case_ACTIVSg10k.m` solves: 10,000 buses, 12,706 links | Solves: 10,000 buses / 12,706 links; max source-state V error 0.000743 pu                                               | Solves: 10,000 buses / 12,706 links; max source-state V error 0.002317 pu | Three-winding topology is validated across all 300 units; RAW convergence defect was negative fixed phase-shifter `COD` interpretation.                                                                                                                                                                                                                           |
-| ACTIVSg25k  | `case_ACTIVSg25k.m` provides a 25,000-bus solved state | Solves: 25,000 buses / 32,230 links; stays within 0.000101 pu V and 0.000124 rad of the RAW-supplied terminal-bus state | Not assessed                                                              | RAW and MATPOWER source states differ by up to 0.07851 pu V / 0.02221 rad on 24,250 common terminal buses, so cross-format parity is not yet established.                                                                                                                                                                                                         |
-| ACTIVSg70k  | Solves: 70,000 buses / 88,207 links                    | Solves: 70,000 buses / 88,207 links                                                                                     | Solves: 70,000 buses / 88,207 links                                       | Max bus P residual is at most 0.00001 MW and max Q residual at most 0.08494 MVAr across the three formats. RAW+DYR DAE initialization and a near-flat 1 s run pass; full EPC+DYD remains blocked by the `WLWSCC` active-current load curve. The diagnostic EPC+DYD overlay is solver-consistent between DAE and partitioned runs, but is not the unmodified pair. |
+| ACTIVSg500 | Solves | Solves | Solves | Outputs agree within the established tolerance. |
+| ACTIVSg2000 | `case_ACTIVSg2000.m` solves | Solves but differs from EPC by up to 0.03746 pu V / 0.00589 rad | Solves | Control-device interpretation still needs parity work. |
+| ACTIVSg10k | `case_ACTIVSg10k.m` solves: 10,000 buses, 12,706 links | Solves: 10,000 buses / 12,706 links; max source-state V error 0.000743 pu | Solves: 10,000 buses / 12,706 links; max source-state V error 0.002317 pu | Three-winding topology is validated across all 300 units; RAW convergence defect was negative fixed phase-shifter `COD` interpretation. |
+| ACTIVSg25k | `case_ACTIVSg25k.m` provides a 25,000-bus solved state | Solves: 25,000 buses / 32,230 links; stays within 0.000101 pu V and 0.000124 rad of the RAW-supplied terminal-bus state | Not assessed | RAW and MATPOWER source states differ by up to 0.07851 pu V / 0.02221 rad on 24,250 common terminal buses, so cross-format parity is not yet established. |
+| ACTIVSg70k | Solves: 70,000 buses / 88,207 links | Solves: 70,000 buses / 88,207 links | Solves: 70,000 buses / 88,207 links | Max bus P residual is at most 0.00001 MW and max Q residual at most 0.08494 MVAr across the three formats. RAW+DYR DAE initialization and a near-flat 1 s run pass; full EPC+DYD remains blocked by the `WLWSCC` active-current load curve. The diagnostic EPC+DYD overlay is solver-consistent between DAE and partitioned runs, but is not the unmodified pair. |
 
 ### MATPOWER generator step-up-transformer limitation
 
@@ -187,37 +186,39 @@ consistently in both models.
 
 ## Dynamic-model inventory
 
-| PSS/E model | ACTIVSg500 | ACTIVSg2000 | ACTIVSg10k | ACTIVSg25k | ACTIVSg70k |  Total | Current status / required work                                                                                                                                                                                                                                |
+| PSS/E model | ACTIVSg500 | ACTIVSg2000 | ACTIVSg10k | ACTIVSg25k | ACTIVSg70k | Total | Current status / required work |
 | ----------- | ---------: | ----------: | ---------: | ---------: | ---------: | -----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GENROU`    |         90 |         410 |      1,136 |      2,857 |      6,937 | 11,430 | Reader supported; continue initialization and trajectory validation.                                                                                                                                                                                          |
-| `SEXS`      |         90 |           0 |          0 |          0 |          0 |     90 | Reader supported; validate case configurations.                                                                                                                                                                                                               |
-| `TGOV1`     |         21 |           0 |          0 |          0 |          0 |     21 | Reader supported; validate case configurations.                                                                                                                                                                                                               |
-| `IEEEST`    |          2 |         434 |      1,851 |      4,101 |      9,243 | 15,631 | Reader supported for local-input configurations; validate variants used.                                                                                                                                                                                      |
-| `IEEEG1`    |          0 |          43 |        162 |      1,115 |      3,518 |  4,838 | Reader supported; validate case configurations.                                                                                                                                                                                                               |
-| `ESDC1A`    |          0 |          12 |        163 |        123 |        427 |    725 | Reader supported; validate case configurations.                                                                                                                                                                                                               |
-| `EXAC2`     |          0 |          38 |        106 |        239 |        486 |    869 | **Implemented and merged; external trajectory pending.** Zero-`TR` and bypassed-state paths, initialization, active limits, and root rearming have regression coverage.                                                                                       |
-| `GGOV1`     |          0 |         367 |        974 |      1,742 |      3,419 |  6,502 | **Reader/model implemented.** Equation, initialization, DYR-order, coupling, residual, and analytic-Jacobian tests exist. Nonzero `TENG` is rejected.                                                                                                         |
-| `ESST4B`    |          0 |         278 |        745 |      1,396 |      3,187 |  5,606 | **Reader/model implemented.** Exact DYR mapping and GENSAL-coupled residual/Jacobian tests exist; external UEL/OEL inputs remain unrouted.                                                                                                                    |
-| `GENSAL`    |          0 |          25 |        715 |      1,244 |      2,306 |  4,290 | **Implemented and merged.** Salient-pole equations, quadratic saturation, initialization, controller signals, Jacobians, and the valid `Xdp == Xdpp` degenerate case are covered.                                                                             |
-| `HYGOV`     |         39 |          25 |        715 |      1,244 |      2,306 |  4,329 | Dedicated `GovernorHygov` and DYR mapping implemented; validate case initialization, limits, and trajectories.                                                                                                                                                |
-| `SCRX`      |          0 |           5 |        312 |        446 |      1,053 |  1,816 | **Reader/model implemented; external trajectory open.** OpenIPSL/PowerDynamics equations, source selection, crowbar behavior, and DYR mapping are covered.                                                                                                    |
-| `IEEET1`    |          0 |          23 |        214 |        942 |      1,907 |  3,086 | **Implemented; external trajectory open.** Native IEEE Type 1 model and exact DYR mapping are available; validate representative case configurations and trajectories.                                                                                        |
-| `EXPIC1`    |          0 |          61 |        153 |        287 |        569 |  1,070 | **Implemented; external trajectory open.** GridKit-specified equations, exact DYR schema, full block tests, and whole-case residual/Jacobian coverage are present.                                                                                            |
-| `ESDC2A`    |          0 |           1 |         87 |        202 |        104 |    394 | **Implemented and merged; external trajectory pending.** Shares DC2A/EXDC2 equations and DYR schema; nonzero unsupported `Switch` is rejected.                                                                                                                |
-| `ESAC6A`    |          0 |           7 |         26 |        194 |        583 |    810 | **Reader/model implemented; external trajectory open.** GridKit AC6A equations, saturation/rectifier behavior, initialization, and DYR mapping are covered.                                                                                                   |
-| `EXAC1`     |          0 |           6 |         22 |        130 |        381 |    539 | **Implemented and merged; external trajectory pending.** `TA=0` algebraic-regulator and bypassed-state paths, limits, and root behavior have regression coverage.                                                                                             |
-| `ESAC1A`    |          0 |           4 |         23 |        142 |        546 |    715 | **Implemented and merged; external trajectory pending.** Dedicated AC1A DYR mapping and control-element limits reuse the AC-exciter core; UEL/OEL routing remains open.                                                                                       |
-| `GAST`      |         30 |           0 |          0 |          0 |          0 |     30 | **Implemented; external trajectory open.** OpenIPSL/ANDES/GridKit equations, DYR mapping, initialization, selector/limit, and Jacobian tests are present.                                                                                                     |
-| `REECA1`    |          0 |           0 |          0 |        614 |        571 |  1,185 | **Implemented; validation pending.** Native renewable electrical control and DYR mapping are available with the associated `REGCA1` converter; complete external and whole-case trajectory checks.                                                            |
-| `REGCA1`    |          0 |           0 |          0 |        614 |        571 |  1,185 | **Implemented; validation pending.** Native renewable converter and DYR mapping are available with `REECA1`; complete external and whole-case trajectory checks.                                                                                              |
-| `WT3E1`     |          0 |           0 |          0 |        119 |        576 |    695 | **Dedicated model; validation pending.** Electrical controller, DYR mapping, initialization, and host-Jacobian coverage are present; whole-plant trajectories remain open.                                                                                    |
-| `WT3G1`     |          0 |           0 |          0 |        119 |        576 |    695 | **Dedicated model; validation pending.** Electrical interface, DYR mapping, initialization, and host-Jacobian coverage are present; whole-plant trajectories remain open.                                                                                     |
-| `WT3P1`     |          0 |           0 |          0 |        119 |        576 |    695 | **Provisional adapter.** The DYR field order now follows PowerWorld's documented `Tp, Kpp, Kip, Kpc, Kic, ThetaMin, ThetaMax, RThetaMax, Pset` list when translating to WTPTA1. Equation, initialization, base, and trajectory equivalence remain unverified. |
-| `WT3T1`     |          0 |           0 |          0 |        119 |        576 |    695 | **Provisional adapter.** DYR records translate to `WTARA1` plus `WTDS`/`WTDTA1`; source field semantics and equation/trajectory equivalence remain unverified.                                                                                                |
+| `GENROU` | 90 | 410 | 1,136 | 2,857 | 6,937 | 11,430 | Reader supported; continue initialization and trajectory validation. |
+| `SEXS` | 90 | 0 | 0 | 0 | 0 | 90 | Reader supported; validate case configurations. |
+| `TGOV1` | 21 | 0 | 0 | 0 | 0 | 21 | Reader supported; validate case configurations. |
+| `IEEEST` | 2 | 434 | 1,851 | 4,101 | 9,243 | 15,631 | Reader supported for local-input configurations; validate variants used. |
+| `IEEEG1` | 0 | 43 | 162 | 1,115 | 3,518 | 4,838 | Reader supported; validate case configurations. |
+| `ESDC1A` | 0 | 12 | 163 | 123 | 427 | 725 | Reader supported; validate case configurations. |
+| `EXAC2` | 0 | 38 | 106 | 239 | 486 | 869 | **Implemented and merged; external trajectory pending.** Zero-`TR` and bypassed-state paths, initialization, active limits, and root rearming have regression coverage. |
+| `GGOV1` | 0 | 367 | 974 | 1,742 | 3,419 | 6,502 | **Reader/model implemented.** Equation, initialization, DYR-order, coupling, residual, and analytic-Jacobian tests exist. Nonzero `TENG` is rejected. |
+| `ESST4B` | 0 | 278 | 745 | 1,396 | 3,187 | 5,606 | **Reader/model implemented.** Exact DYR mapping and GENSAL-coupled residual/Jacobian tests exist; external UEL/OEL inputs remain unrouted. |
+| `GENSAL` | 0 | 25 | 715 | 1,244 | 2,306 | 4,290 | **Implemented and merged.** Salient-pole equations, quadratic saturation, initialization, controller signals, Jacobians, and the valid `Xdp == Xdpp` degenerate case are covered. |
+| `HYGOV` | 39 | 25 | 715 | 1,244 | 2,306 | 4,329 | Dedicated `GovernorHygov` and DYR mapping implemented; validate case initialization, limits, and trajectories. |
+| `SCRX` | 0 | 5 | 312 | 446 | 1,053 | 1,816 | **Reader/model implemented; external trajectory open.** OpenIPSL/PowerDynamics equations, source selection, crowbar behavior, and DYR mapping are covered. |
+| `IEEET1` | 0 | 23 | 214 | 942 | 1,907 | 3,086 | **Implemented; external trajectory open.** Native IEEE Type 1 model and exact DYR mapping are available; validate representative case configurations and trajectories. |
+| `EXPIC1` | 0 | 61 | 153 | 287 | 569 | 1,070 | **Implemented; external trajectory open.** GridKit-specified equations, exact DYR schema, full block tests, and whole-case residual/Jacobian coverage are present. |
+| `ESDC2A` | 0 | 1 | 87 | 202 | 104 | 394 | **Implemented and merged; external trajectory pending.** Shares DC2A/EXDC2 equations and DYR schema; nonzero unsupported `Switch` is rejected. |
+| `ESAC6A` | 0 | 7 | 26 | 194 | 583 | 810 | **Reader/model implemented; external trajectory open.** GridKit AC6A equations, saturation/rectifier behavior, initialization, and DYR mapping are covered. |
+| `EXAC1` | 0 | 6 | 22 | 130 | 381 | 539 | **Implemented and merged; external trajectory pending.** `TA=0` algebraic-regulator and bypassed-state paths, limits, and root behavior have regression coverage. |
+| `ESAC1A` | 0 | 4 | 23 | 142 | 546 | 715 | **Implemented and merged; external trajectory pending.** Dedicated AC1A DYR mapping and control-element limits reuse the AC-exciter core; UEL/OEL routing remains open. |
+| `GAST` | 30 | 0 | 0 | 0 | 0 | 30 | **Implemented; external trajectory open.** OpenIPSL/ANDES/GridKit equations, DYR mapping, initialization, selector/limit, and Jacobian tests are present. |
+| `REECA1` | 0 | 0 | 0 | 614 | 571 | 1,185 | **Implemented; validation pending.** Native renewable electrical control and DYR mapping are available with the associated `REGCA1` converter; complete external and whole-case trajectory checks. |
+| `REGCA1` | 0 | 0 | 0 | 614 | 571 | 1,185 | **Implemented; validation pending.** Native renewable converter and DYR mapping are available with `REECA1`; complete external and whole-case trajectory checks. |
+| `WT3E1` | 0 | 0 | 0 | 119 | 576 | 695 | **Dedicated model; validation pending.** Electrical controller, DYR mapping, initialization, and host-Jacobian coverage are present; whole-plant trajectories remain open. |
+| `WT3G1` | 0 | 0 | 0 | 119 | 576 | 695 | **Dedicated model; validation pending.** Electrical interface, DYR mapping, initialization, and host-Jacobian coverage are present; whole-plant trajectories remain open. |
+| `WT3P1` | 0 | 0 | 0 | 119 | 576 | 695 | **Provisional adapter.** The DYR field order now follows PowerWorld's documented `Tp, Kpp, Kip, Kpc, Kic, ThetaMin, ThetaMax, RThetaMax, Pset` list when translating to WTPTA1. Equation, initialization, base, and trajectory equivalence remain unverified. |
+| `WT3T1` | 0 | 0 | 0 | 119 | 576 | 695 | **Provisional adapter.** DYR records translate to `WTARA1` plus `WTDS`/`WTDTA1`; source field semantics and equation/trajectory equivalence remain unverified. |
 
 The broader model-by-model mapping is maintained in the
 [ANDES compatibility roadmap](andes-compatibility.md); this table is the
-authoritative ACTIVSg demand inventory.
+ACTIVSg demand inventory. Counts describe the scanned inputs. Reader support,
+local regression coverage and independent trajectory validation are separate
+claims. Consult the model notes before treating a record as numerically equivalent.
 
 ### GridKit equation and case overlay
 
@@ -228,12 +229,12 @@ artifacts. It materially improves the source position for `GAST` and
 paths, while its EXPIC1 documentation contains the complete PI, filter,
 feedback, source/rectifier, saturation, and initialization equations.
 
-| GridKit artifact                         | Models/case coverage                                                                                                 | How GridDyn should use it                                                                                                        |
+| GridKit artifact | Models/case coverage | How GridDyn should use it |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Native model sources                     | `GENROU`, `GENSAL`, `GASTPTI`, `HYGOV`, `TGOV1`, `IEEET1`, `ESDC1A`, `SEXS-PTI`, `IEEEST`, `REGCA`, `REECB`, `REPCA` | Compare model equations and, where the interfaces align, capture initialization and trajectory references.                       |
-| Documented but not GridKit-native models | `EXPIC1`, `SCRX`, `ESAC6A`, `ESDC2A`, `ESST4B`, `EXAC1`, `EXAC2`, `EXDC1`, `GGOV1`, `IEEEG1`, `PSS1A`                | Use as equation specifications only; do not claim GridKit trajectory validation until a runnable implementation/case is present. |
-| Self-contained regression examples       | Two-bus `IEEET1`, `TGOV1`, and `GENSAL`, with `.case.json`, `.solver.json`, and `.ref.csv`                           | Port as small GridDyn trajectory fixtures before relying on a large-case comparison.                                             |
-| Large JSON cases                         | ACTIVSg200, ACTIVSg500, ACTIVSg10k, and WECC240                                                                      | ACTIVSg500 has supplied validation traces; WECC240 additionally exercises GAST/HYGOV/TGOV1 plus `REGCA`/`REECB`/`REPCA`.         |
+| Native model sources | `GENROU`, `GENSAL`, `GASTPTI`, `HYGOV`, `TGOV1`, `IEEET1`, `ESDC1A`, `SEXS-PTI`, `IEEEST`, `REGCA`, `REECB`, `REPCA` | Compare model equations and, where the interfaces align, capture initialization and trajectory references. |
+| Documented but not GridKit-native models | `EXPIC1`, `SCRX`, `ESAC6A`, `ESDC2A`, `ESST4B`, `EXAC1`, `EXAC2`, `EXDC1`, `GGOV1`, `IEEEG1`, `PSS1A` | Use as equation specifications only; do not claim GridKit trajectory validation until a runnable implementation/case is present. |
+| Self-contained regression examples | Two-bus `IEEET1`, `TGOV1`, and `GENSAL`, with `.case.json`, `.solver.json`, and `.ref.csv` | Port as small GridDyn trajectory fixtures before relying on a large-case comparison. |
+| Large JSON cases | ACTIVSg200, ACTIVSg500, ACTIVSg10k, and WECC240 | ACTIVSg500 has supplied validation traces; WECC240 additionally exercises GAST/HYGOV/TGOV1 plus `REGCA`/`REECB`/`REPCA`. |
 
 The local GridKit ACTIVSg2000 directory is **not** a runnable dynamic input:
 it contains its README and image only, and the README lists EXPIC1 among its
@@ -266,11 +267,11 @@ run with the rebuilt Release `gridDynMain.exe`. All three static inputs
 returned exit code 0 and reported 70,000 buses and 88,207 links. Following the
 local PV Q redispatch correction, the bus-44359 results are:
 
-| Input               | Exit | Voltage (pu) | Angle (deg) | Qgen (MVAr) | Qlink (MVAr) | Q residual (MVAr) |
+| Input | Exit | Voltage (pu) | Angle (deg) | Qgen (MVAr) | Qlink (MVAr) | Q residual (MVAr) |
 | ------------------- | ---: | -----------: | ----------: | ----------: | -----------: | ----------------: |
-| `case_ACTIVSg70k.m` |    0 |     1.044000 |   -112.7940 |   -71.42619 |     71.42619 |           0.00000 |
-| `ACTIVSg70k.RAW`    |    0 |     1.044000 |   -112.7471 |   -71.40720 |     71.40720 |           0.00000 |
-| `ACTIVSg70k.EPC`    |    0 |     1.044000 |   -112.8664 |   -71.40098 |     71.40098 |           0.00000 |
+| `case_ACTIVSg70k.m` | 0 | 1.044000 | -112.7940 | -71.42619 | 71.42619 | 0.00000 |
+| `ACTIVSg70k.RAW` | 0 | 1.044000 | -112.7471 | -71.40720 | 71.40720 | 0.00000 |
+| `ACTIVSg70k.EPC` | 0 | 1.044000 | -112.8664 | -71.40098 | 71.40098 | 0.00000 |
 
 All three outputs report 70,000 buses, 88,207 links, and 10,390 generators.
 The MATPOWER import reports 34,449 load objects; RAW and EPC report 42,619.
@@ -377,13 +378,13 @@ artifacts are useful cross-tool references, but are not substitutes for the
 RAW/DYR import. The DYR is a complete plant assembly, so a run must attach
 every record for a machine ID before initializing the case.
 
-| Dynamic assembly                | DYR families required together                                          |                                  Records | Execution consequence                                                                                                                                                                                        |
+| Dynamic assembly | DYR families required together | Records | Execution consequence |
 | ------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Round-rotor conventional plants | `GENROU`, applicable exciters/governors, and optional `IEEEG1`/`IEEEST` |                   6,937 `GENROU` records | Import recognizes the attached model families; whole-plant initialization, limit behavior, and disturbed trajectories still need validation. Do not drop controller records from a plant assembly.           |
-| Salient-pole hydro plants       | `GENSAL` + `HYGOV` + exciter + optional `IEEEST`                        | 2,306 `GENSAL` and 2,306 `HYGOV` records | Native machine and governor models are implemented; validate whole-plant initialization, bases, limits, controller interfaces, and disturbed trajectories.                                                   |
-| General-governor plants         | `GENROU` + `GGOV1` + exciter + optional `IEEEST`                        |                    3,419 `GGOV1` records | Native selectable governor/turbine modes are implemented; validate case parameter combinations and reject nonzero `TENG` until transport delay is added.                                                     |
-| Renewable converter plants      | `REGCA1` + `REECA1`                                                     |                              571 of each | Components and DYR mappings are implemented; whole-case initialization and disturbed-trajectory validation remain required.                                                                                  |
-| Type-3 wind plants              | `WT3G1` + `WT3E1` + `WT3P1` + `WT3T1`                                   |                              576 of each | `WT3G1`/`WT3E1` are dedicated models; WT3P1's documented field order is translated to WTPTA1, and WT3T1 translates to WTARA1 plus WTDS/WTDTA1. Model behavior and full-plant trajectories remain unverified. |
+| Round-rotor conventional plants | `GENROU`, applicable exciters/governors, and optional `IEEEG1`/`IEEEST` | 6,937 `GENROU` records | Import recognizes the attached model families; whole-plant initialization, limit behavior, and disturbed trajectories still need validation. Do not drop controller records from a plant assembly. |
+| Salient-pole hydro plants | `GENSAL` + `HYGOV` + exciter + optional `IEEEST` | 2,306 `GENSAL` and 2,306 `HYGOV` records | Native machine and governor models are implemented; validate whole-plant initialization, bases, limits, controller interfaces, and disturbed trajectories. |
+| General-governor plants | `GENROU` + `GGOV1` + exciter + optional `IEEEST` | 3,419 `GGOV1` records | Native selectable governor/turbine modes are implemented; validate case parameter combinations and reject nonzero `TENG` until transport delay is added. |
+| Renewable converter plants | `REGCA1` + `REECA1` | 571 of each | Components and DYR mappings are implemented; whole-case initialization and disturbed-trajectory validation remain required. |
+| Type-3 wind plants | `WT3G1` + `WT3E1` + `WT3P1` + `WT3T1` | 576 of each | `WT3G1`/`WT3E1` are dedicated models; WT3P1's documented field order is translated to WTPTA1, and WT3T1 translates to WTARA1 plus WTDS/WTDTA1. Model behavior and full-plant trajectories remain unverified. |
 
 The 70k MATPOWER, RAW, and EPC power-flow paths complete with small bus
 residuals. The RAW+DYR DAE initialization completes at a maximum residual of
@@ -501,32 +502,20 @@ That overlay distinguishes models that can be ported from an inspected
 OpenIPSL/ANDES/PowerDynamics implementation from source gaps that require
 equations before implementation.
 
-1. **Power-flow prerequisites:** resolve the remaining ACTIVSg2000
-   control-device parity difference, add grouped PSS/E remote-voltage
-   regulation, and investigate the ACTIVSg25k RAW-versus-MATPOWER source-state
-   mismatch. ACTIVSg10k RAW/EPC three-winding topology is validated.
-2. **P1 conventional machine/governor validation:** `GENSAL`, `GGOV1`,
-   `HYGOV`, and the merged `IEESGO` realization are implemented; add captured
-   external trajectories and whole-case initialization coverage. GGOV1
-   deliberately rejects nonzero `TENG` transport delay.
-3. **P1 synchronous excitation:** `ESST4B`, `IEEET1`, `SCRX`, `EXPIC1`, and
-   `ESAC6A` are implemented with exact DYR mappings and focused equation
-   tests. Capture external trajectories; ANDES's `SEXS` conversion remains
-   only an approximation for SCRX/ESAC6A.
-4. **P1 renewable generation:** validate the implemented `REGCA1` plus
-   `REECA1` (and `REPCA1` for Texas7k), then compare the provisional
-   `WT3P1`/`WT3T1` adapters with authoritative source equations and complete
-   whole-case Type-3 trajectory checks. Keep the adapter status distinct from
-   dedicated-model equivalence.
-5. **P2 remaining excitation/source gaps:** `ESDC2A`, `ESAC1A`, `EXPIC1`, and
-   `ESAC6A` are merged; capture independent trajectories and finish
-   model-specific UEL/OEL action points where the exciter needs them.
-6. **Reader and validation hardening:** table-driven DYR dispatch, strict
-   unknown-model diagnostics, exact bus-plus-machine-ID resolution, minimized
-   fixtures, and whole-case trajectory regressions. Add dedicated
-   representative-parameter stability cases for `EXPIC1` and `GAST`, including
-   EXPIC1 limiter/rectifier behavior and GAST temperature-selector and valve
-   anti-windup transitions.
+1. **Power flow:** resolve grouped remote shunts, EPC remote regulation and
+   DC converter modes, and RAW VSC transfer. See the
+   [external case worklist](test-case-coverage-refresh-2026-12.md#aux-findings)
+   for corpus evidence and additional power-flow gaps.
+2. **Conventional dynamics:** compare implemented GENSAL, GGOV1, HYGOV,
+   IEESGO, ESST4B, IEEET1, SCRX and EXPIC1 against independent trajectories.
+   GGOV1 rejects nonzero `TENG`; some exciter limiter inputs remain unrouted.
+3. **Renewables:** validate the implemented converter, electrical and plant
+   controls together. WT3G1/WT3E1 have dedicated components; WT3P1/WT3T1
+   remain provisional translations until their equation and base mappings
+   are verified.
+4. **Reader and case checks:** retain strict unsupported-record diagnostics,
+   exact bus/ID matching and minimized fixtures. Test initialization, limits
+   and disturbed whole-case trajectories for each supported configuration.
 
 ## Guardrails and acceptance criteria
 

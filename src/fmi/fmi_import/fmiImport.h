@@ -49,7 +49,9 @@ class FmiLogger: public std::enable_shared_from_this<FmiLogger> {
     std::function<void(std::string_view logCategory, std::string_view)> loggerCallback;
 
   public:
+    /// Value a valid logger holds in checkCode; the destructor resets checkCode to zero.
     static constexpr int validationCode{0x2566'1FA2};
+    /// Set to validationCode on construction and cleared on destruction.
     int checkCode{0};
 };
 
@@ -269,6 +271,7 @@ class FmiLibrary {
     /// Return a shared handle to the extraction directory that keeps its owner alive.
     std::shared_ptr<const std::filesystem::path> shareExtractionDirectory() const;
 
+    /// Sentinel value for an unknown count.
     static constexpr int invalidCount{-1};
     /// Forward a message to the loader's logger.
     void logMessage(std::string_view message) const;

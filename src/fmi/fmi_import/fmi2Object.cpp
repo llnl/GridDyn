@@ -5,10 +5,15 @@
  */
 
 #include "fmiObjects.h"
+#include <cctype>
+#include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <print>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,12 +22,19 @@ Fmi2Object::Fmi2Object(fmi2Component cmp,
                        std::shared_ptr<const FmiCommonFunctions> comFunc):
     comp(cmp), info(std::move(keyInfo)), commonFunctions(std::move(comFunc))
 {
+    componentOwner = std::shared_ptr<void>(comp, [functions = commonFunctions](void* ptr) {
+        if (ptr != nullptr) {
+            try {
+                functions->fmi2FreeInstance(ptr);
+            }
+            catch (...) {
+                static_cast<void>(std::fputs("Failed to free FMI 2 instance\n", stderr));
+            }
+        }
+    });
 }
 
-Fmi2Object::~Fmi2Object()
-{
-    commonFunctions->fmi2FreeInstance(comp);
-}
+Fmi2Object::~Fmi2Object() = default;
 void Fmi2Object::setupExperiment(fmi2Boolean toleranceDefined,
                                  fmi2Real tolerance,
                                  fmi2Real startTime,
@@ -91,7 +103,7 @@ void Fmi2Object::setMode(FmuMode newMode)  // NOLINT(misc-no-recursion)
             break;
     }
 
-    if (ret == fmi2OK) {
+    if (ret == fmi2OK || ret == fmi2Warning) {
         currentMode = newMode;
     } else if (currentMode == newMode) {
         ret = fmi2OK;
@@ -101,27 +113,11 @@ void Fmi2Object::setMode(FmuMode newMode)  // NOLINT(misc-no-recursion)
 
 void Fmi2Object::reset()
 {
-    currentMode = FmuMode::INSTANTIATED_MODE;
     auto ret = commonFunctions->fmi2Reset(comp);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
     }
-}
-
-template<>
-std::string Fmi2Object::get<std::string>(const std::string& param) const
-{
-    auto ref = info->getVariableInformation(param);
-    if (ref.type != FmiVariableType::STRING) {
-        handleNonOKReturnValues(fmi2Status::fmi2Discard);
-        return "";  // if we get here just return an empty string otherwise we threw an exception
-    }
-    fmi2String res;
-    auto retval = commonFunctions->fmi2GetString(comp, &(ref.valueRef), 1, &res);
-    if (retval != fmi2Status::fmi2OK) {
-        handleNonOKReturnValues(retval);
-    }
-    return {res};  // this should copy the actual the string
+    currentMode = FmuMode::INSTANTIATED_MODE;
 }
 
 void Fmi2Object::get(const FmiVariableSet& vrset, fmi2Real value[]) const
@@ -154,7 +150,7 @@ void Fmi2Object::get(const FmiVariableSet& vrset, fmi2String value[]) const
 
 void Fmi2Object::set(const FmiVariableSet& vrset, fmi2Integer value[])
 {
-    auto ret = commonFunctions->fmi2GetInteger(comp,
+    auto ret = commonFunctions->fmi2SetInteger(comp,
                                                vrset.getValueReferences(),
                                                vrset.getVrCount(),
                                                value);
@@ -174,26 +170,57 @@ void Fmi2Object::set(const FmiVariableSet& vrset, fmi2Real value[])
 
 void Fmi2Object::set(const std::string& param, const char* val)
 {
-    auto ref = info->getVariableInformation(param);
-    if (!(ref.type == FmiVariableType::STRING)) {
-        handleNonOKReturnValues(fmi2Status::fmi2Discard);
+    const auto& ref = info->getVariableInformation(param);
+    if (val == nullptr) {
+        throw std::invalid_argument("Null FMI 2 value");
+    }
+    if (ref.type == FmiVariableType::STRING) {
+        auto ret = commonFunctions->fmi2SetString(comp, &ref.valueRef, 1, &val);
+        if (ret != fmi2Status::fmi2OK) {
+            handleNonOKReturnValues(ret);
+        }
         return;
     }
-    auto ret = commonFunctions->fmi2SetString(comp, &(ref.valueRef), 1, &val);
-    if (ret != fmi2Status::fmi2OK) {
-        handleNonOKReturnValues(ret);
+    if (ref.type == FmiVariableType::BOOLEAN) {
+        const std::string_view text(val);
+        if (text == "true" || text == "false") {
+            set(param, text == "true");
+            return;
+        }
     }
+    if (ref.type == FmiVariableType::REAL || ref.type == FmiVariableType::INTEGER ||
+        ref.type == FmiVariableType::ENUMERATION || ref.type == FmiVariableType::BOOLEAN) {
+        errno = 0;
+        char* end = nullptr;
+        const double value = std::strtod(val, &end);
+        const auto parseError = errno;
+        if (end == val) {
+            throw std::invalid_argument("Invalid FMI 2 numeric value: " + std::string(val));
+        }
+        while (std::isspace(static_cast<unsigned char>(*end)) != 0) {
+            ++end;
+        }
+        if (*end != '\0') {
+            throw std::invalid_argument("Invalid FMI 2 numeric value: " + std::string(val));
+        }
+        if (parseError == ERANGE) {
+            throw std::out_of_range("FMI 2 numeric value is out of range: " + std::string(val));
+        }
+        set(param, value);
+        return;
+    }
+    handleNonOKReturnValues(fmi2Status::fmi2Discard);
 }
 
 void Fmi2Object::set(const std::string& param, const std::string& val)
 {
-    auto ref = info->getVariableInformation(param);
+    const auto& ref = info->getVariableInformation(param);
     if (!(ref.type == FmiVariableType::STRING)) {
         handleNonOKReturnValues(fmi2Status::fmi2Discard);
         return;
     }
     fmi2String val2 = val.c_str();
-    auto ret = commonFunctions->fmi2SetString(comp, &(ref.valueRef), 1, &val2);
+    auto ret = commonFunctions->fmi2SetString(comp, &ref.valueRef, 1, &val2);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
     }
@@ -201,13 +228,13 @@ void Fmi2Object::set(const std::string& param, const std::string& val)
 
 void Fmi2Object::setFlag(const std::string& param, bool val)
 {
-    auto ref = info->getVariableInformation(param);
-    if (!(ref.type == FmiVariableType::STRING)) {
+    const auto& ref = info->getVariableInformation(param);
+    if (!(ref.type == FmiVariableType::BOOLEAN)) {
         handleNonOKReturnValues(fmi2Status::fmi2Discard);
         return;
     }
     const fmi2Boolean val2 = val ? fmi2True : fmi2False;
-    auto ret = commonFunctions->fmi2SetBoolean(comp, &(ref.valueRef), 1, &val2);
+    auto ret = commonFunctions->fmi2SetBoolean(comp, &ref.valueRef, 1, &val2);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
     }
@@ -215,6 +242,9 @@ void Fmi2Object::setFlag(const std::string& param, bool val)
 
 void Fmi2Object::getFmuState(fmi2FMUstate* fmuState)
 {
+    if (!commonFunctions->canGetAndSetState || fmuState == nullptr) {
+        throw std::runtime_error("FMI 2 FMU state is not available or output is null");
+    }
     auto ret = commonFunctions->fmi2GetFMUstate(comp, fmuState);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
@@ -222,15 +252,66 @@ void Fmi2Object::getFmuState(fmi2FMUstate* fmuState)
 }
 void Fmi2Object::setFmuState(fmi2FMUstate fmuState)
 {
+    if (!commonFunctions->canGetAndSetState || fmuState == nullptr) {
+        throw std::runtime_error("FMI 2 FMU state is not available or is null");
+    }
     auto ret = commonFunctions->fmi2SetFMUstate(comp, fmuState);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
     }
 }
 
+void Fmi2Object::freeFmuState(fmi2FMUstate* fmuState)
+{
+    if (!commonFunctions->canGetAndSetState || fmuState == nullptr) {
+        throw std::runtime_error("FMI 2 FMU state is not available or output is null");
+    }
+    const auto ret = commonFunctions->fmi2FreeFMUstate(comp, fmuState);
+    if (ret != fmi2Status::fmi2OK) {
+        handleNonOKReturnValues(ret);
+    }
+}
+
+Fmi2SavedState Fmi2Object::saveState()
+{
+    fmi2FMUstate raw{nullptr};
+    getFmuState(&raw);
+    if (raw == nullptr) {
+        throw std::runtime_error("FMI 2 returned a null FMU state");
+    }
+    Fmi2SavedState result;
+    result.component = comp;
+    result.mode = currentMode;
+    result.state = std::shared_ptr<void>(
+        raw, [owner = componentOwner, functions = commonFunctions](void* ptr) {
+            // The captured owner keeps the instance alive until the state is freed.
+            try {
+                if (functions->fmi2FreeFMUstate(owner.get(), &ptr) > fmi2Status::fmi2Warning) {
+                    static_cast<void>(std::fputs("Unable to free FMI 2 state\n", stderr));
+                }
+            }
+            catch (...) {
+                static_cast<void>(std::fputs("Unable to free FMI 2 state\n", stderr));
+            }
+        });
+    return result;
+}
+
+void Fmi2Object::restoreState(const Fmi2SavedState& state)
+{
+    if (!state || state.component != comp) {
+        throw std::invalid_argument("FMI 2 state belongs to a different instance or is empty");
+    }
+    setFmuState(state.state.get());
+    currentMode = state.mode;
+}
+
 size_t Fmi2Object::serializedStateSize(fmi2FMUstate fmuState)
 {
-    size_t serializedSize;
+    if (!commonFunctions->canSerializeState || fmuState == nullptr) {
+        throw std::runtime_error("FMI 2 state serialization is not available or state is null");
+    }
+    size_t serializedSize{};
     auto ret = commonFunctions->fmi2SerializedFMUstateSize(comp, fmuState, &serializedSize);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
@@ -239,6 +320,9 @@ size_t Fmi2Object::serializedStateSize(fmi2FMUstate fmuState)
 }
 void Fmi2Object::serializeState(fmi2FMUstate fmuState, fmi2Byte serializedState[], size_t size)
 {
+    if (!commonFunctions->canSerializeState || fmuState == nullptr) {
+        throw std::runtime_error("FMI 2 state serialization is not available or state is null");
+    }
     auto ret = commonFunctions->fmi2SerializeFMUstate(comp, fmuState, serializedState, size);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
@@ -248,6 +332,9 @@ void Fmi2Object::deserializeState(const fmi2Byte serializedState[],
                                   size_t size,
                                   fmi2FMUstate* fmuState)
 {
+    if (!commonFunctions->canSerializeState || fmuState == nullptr) {
+        throw std::runtime_error("FMI 2 state deserialization is not available or output is null");
+    }
     auto ret = commonFunctions->fmi2DeSerializeFMUstate(comp, serializedState, size, fmuState);
     if (ret != fmi2Status::fmi2OK) {
         handleNonOKReturnValues(ret);
@@ -260,6 +347,9 @@ void Fmi2Object::getDirectionalDerivative(const fmi2ValueReference vUnknownRef[]
                                           const fmi2Real dvKnown[],
                                           fmi2Real dvUnknown[])
 {
+    if (!commonFunctions->providesDirectionalDerivative) {
+        throw std::runtime_error("FMI 2 directional derivatives are not available");
+    }
     auto ret = commonFunctions->fmi2GetDirectionalDerivative(
         comp, vUnknownRef, nUnknown, vKnownRef, unknown, dvKnown, dvUnknown);
     if (ret != fmi2Status::fmi2OK) {
@@ -269,14 +359,19 @@ void Fmi2Object::getDirectionalDerivative(const fmi2ValueReference vUnknownRef[]
 
 fmi2Real Fmi2Object::getPartialDerivative(int indexX, int indexY, double deltaX)
 {
-    double deltaY;
-    commonFunctions->fmi2GetDirectionalDerivative(comp,
-                                                  &(info->getVariableInformation(indexX).valueRef),
-                                                  1,
-                                                  &(info->getVariableInformation(indexY).valueRef),
-                                                  1,
-                                                  &deltaX,
-                                                  &deltaY);
+    if (!commonFunctions->providesDirectionalDerivative) {
+        throw std::runtime_error("FMI 2 directional derivatives are not available");
+    }
+    double deltaY{};
+    auto ret = commonFunctions->fmi2GetDirectionalDerivative(
+        comp,
+        &(info->getVariableInformation(indexX).valueRef),
+        1,
+        &(info->getVariableInformation(indexY).valueRef),
+        1,
+        &deltaX,
+        &deltaY);
+    handleNonOKReturnValues(ret);
     return deltaY;
 }
 

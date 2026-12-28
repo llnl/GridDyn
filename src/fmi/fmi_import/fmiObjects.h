@@ -7,10 +7,12 @@
 #pragma once
 
 #include "fmiImport.h"
+#include "fmiNumericCast.h"
 #include <exception>
 #include <memory>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 /** base fmiException*/
@@ -37,6 +39,32 @@ class FmiFatalException: public FmiException {
     virtual const char* what() const noexcept override { return "return fmiFatal"; }
 };
 
+class Fmi2Object;
+
+/** A saved FMI 2 state. Keeps its originating instance and binary alive until release. */
+class Fmi2SavedState {
+  public:
+    /// Create an empty state that does not refer to any FMU state.
+    Fmi2SavedState() = default;
+    /// Transfer ownership of a saved state.
+    Fmi2SavedState(Fmi2SavedState&&) noexcept = default;
+    /// Transfer ownership of a saved state.
+    Fmi2SavedState& operator=(Fmi2SavedState&&) noexcept = default;
+    Fmi2SavedState(const Fmi2SavedState&) = delete;
+    Fmi2SavedState& operator=(const Fmi2SavedState&) = delete;
+    /// Return true when the object holds a saved FMU state.
+    explicit operator bool() const noexcept { return static_cast<bool>(state); }
+
+  private:
+    friend class Fmi2Object;
+    /// Owns the FMU state handle; released through the instance that created it.
+    std::shared_ptr<void> state;
+    /// Component that produced the state, used to reject restores on another instance.
+    fmi2Component component{nullptr};
+    /// Operating mode of the instance when the state was saved.
+    FmuMode mode{FmuMode::INSTANTIATED_MODE};
+};
+
 /** base class containing the operation functions for working with an FMU*/
 class Fmi2Object {
   public:
@@ -49,6 +77,7 @@ class Fmi2Object {
     Fmi2Object(fmi2Component cmp,
                std::shared_ptr<const FmiInfo> keyInfo,
                std::shared_ptr<const FmiCommonFunctions> comFunc);
+    /// Release the component once this object and any saved states that refer to it are gone.
     virtual ~Fmi2Object();
     /// Configure the FMU experiment before entering initialization mode.
     /// @param toleranceDefined Whether to pass a relative tolerance to the FMU.
@@ -72,39 +101,28 @@ class Fmi2Object {
     template<typename T>
     T get(const std::string& param) const
     {
-        auto ref = info->getVariableInformation(param);
-        fmi2Status retval = fmi2Status::fmi2Discard;
-        T ret(0);
-        switch (ref.type.value()) {
-            case FmiVariableType::REAL: {
-                fmi2Real res;
-                retval = commonFunctions->fmi2GetReal(comp, &(ref.valueRef), 1, &res);
-                ret = T(res);
-            } break;
-            case FmiVariableType::INTEGER: {
-                fmi2Integer res;
-                retval = commonFunctions->fmi2GetInteger(comp, &(ref.valueRef), 1, &res);
-                ret = T(res);
-            } break;
-            case FmiVariableType::BOOLEAN: {
-                fmi2Boolean res;
-                retval = commonFunctions->fmi2GetBoolean(comp, &(ref.valueRef), 1, &res);
-                ret = T(res);
-            } break;
-            case FmiVariableType::ENUMERATION: {
-                fmi2Integer res;
-                retval = commonFunctions->fmi2GetInteger(comp, &(ref.valueRef), 1, &res);
-                ret = T(res);
-            } break;
-            default:
-                retval = fmi2Status::fmi2Discard;
-                break;
+        const auto& ref = info->getVariableInformation(param);
+        if constexpr (std::is_arithmetic_v<T>) {
+            switch (ref.type.value()) {
+                case FmiVariableType::REAL:
+                    return getScalar<T, fmi2Real>(ref, commonFunctions->fmi2GetReal);
+                case FmiVariableType::INTEGER:
+                case FmiVariableType::ENUMERATION:
+                    return getScalar<T, fmi2Integer>(ref, commonFunctions->fmi2GetInteger);
+                case FmiVariableType::BOOLEAN:
+                    return getScalar<T, fmi2Boolean>(ref, commonFunctions->fmi2GetBoolean);
+                default:
+                    break;
+            }
+        } else if constexpr (std::is_constructible_v<T, fmi2String>) {
+            if (ref.type == FmiVariableType::STRING) {
+                fmi2String result = nullptr;
+                const auto status = commonFunctions->fmi2GetString(comp, &ref.valueRef, 1, &result);
+                return T{readableStatus(status) && result != nullptr ? result : ""};
+            }
         }
-
-        if (retval != fmi2Status::fmi2OK) {
-            handleNonOKReturnValues(retval);
-        }
-        return ret;
+        handleNonOKReturnValues(fmi2Discard);
+        return T{};
     }
 
     /// Read real values into a buffer with one entry per value reference.
@@ -126,33 +144,35 @@ class Fmi2Object {
     void set(const std::string& param, const std::string& val);
 
     /// Write a numeric value to the named FMI variable, converting to its scalar type.
+    /// Values that cannot be represented in the variable's type are rejected.
     template<typename T>
+        requires std::is_arithmetic_v<T>
     void set(const std::string& param, T val)
     {
-        auto ref = info->getVariableInformation(param);
-        fmi2Status ret = fmi2Status::fmi2Discard;
+        const auto& ref = info->getVariableInformation(param);
+        fmi2Status status = fmi2Discard;
         switch (ref.type.value()) {
             case FmiVariableType::REAL: {
-                fmi2Real val2 = static_cast<fmi2Real>(val);
-                ret = commonFunctions->fmi2SetReal(comp, &(ref.valueRef), 1, &val2);
+                const auto value = fmi_detail::checkedNumericCast<fmi2Real>(val, "FMI 2 Real");
+                status = commonFunctions->fmi2SetReal(comp, &ref.valueRef, 1, &value);
             } break;
-            case FmiVariableType::INTEGER: {
-                fmi2Integer val2 = static_cast<fmi2Integer>(val);
-                ret = commonFunctions->fmi2SetInteger(comp, &(ref.valueRef), 1, &val2);
+            case FmiVariableType::INTEGER:
+            case FmiVariableType::ENUMERATION: {
+                const auto value =
+                    fmi_detail::checkedNumericCast<fmi2Integer>(val, "FMI 2 Integer");
+                status = commonFunctions->fmi2SetInteger(comp, &ref.valueRef, 1, &value);
             } break;
             case FmiVariableType::BOOLEAN: {
-                fmi2Boolean val2 = static_cast<fmi2Boolean>(val);
-                ret = commonFunctions->fmi2SetBoolean(comp, &(ref.valueRef), 1, &val2);
-            } break;
-            case FmiVariableType::ENUMERATION: {
-                fmi2Integer val2 = static_cast<fmi2Integer>(val);
-                ret = commonFunctions->fmi2SetInteger(comp, &(ref.valueRef), 1, &val2);
+                const auto value = fmi_detail::checkedNumericCast<bool>(val, "FMI 2 Boolean") ?
+                    fmi2True :
+                    fmi2False;
+                status = commonFunctions->fmi2SetBoolean(comp, &ref.valueRef, 1, &value);
             } break;
             default:
                 break;
         }
-        if (ret != fmi2Status::fmi2OK) {
-            handleNonOKReturnValues(ret);
+        if (status != fmi2OK) {
+            handleNonOKReturnValues(status);
         }
     }
 
@@ -162,6 +182,13 @@ class Fmi2Object {
     void getFmuState(fmi2FMUstate* fmuState);
     /// Restore the FMU from a previously captured or deserialized state.
     void setFmuState(fmi2FMUstate fmuState);
+    /// Release a state handle captured by getFmuState or deserializeState.
+    void freeFmuState(fmi2FMUstate* fmuState);
+    /// Capture the current state with automatic release and instance ownership checks.
+    Fmi2SavedState saveState();
+    /// Restore a state captured by this instance, returning the instance to the saved mode.
+    /// @throw std::invalid_argument if the state is empty or was captured by another instance.
+    void restoreState(const Fmi2SavedState& state);
 
     /// Return the byte count required to serialize the supplied state.
     size_t serializedStateSize(fmi2FMUstate fmuState);
@@ -258,12 +285,36 @@ class Fmi2Object {
     void setDefaultOutputs();
 
   private:
-    std::shared_ptr<const FmiCommonFunctions> commonFunctions;
-};
+    /// Return true when a status is usable. Pending is an error here; warnings are reported
+    /// through handleNonOKReturnValues.
+    bool readableStatus(fmi2Status status) const
+    {
+        if (status == fmi2OK) {
+            return true;
+        }
+        if (status == fmi2Pending) {
+            throw FmiErrorException();
+        }
+        handleNonOKReturnValues(status);
+        return status == fmi2Warning;
+    }
 
-/** template overload for getting strings*/
-template<>
-std::string Fmi2Object::get<std::string>(const std::string& param) const;
+    /// Read one scalar through a getter, returning a default value when the status is unusable.
+    template<class T, class Native, class Getter>
+    T getScalar(const VariableInformation& ref, const Getter& getter) const
+    {
+        Native result{};
+        const auto status = getter(comp, &ref.valueRef, 1, &result);
+        if (!readableStatus(status)) {
+            return T{};
+        }
+        return fmi_detail::checkedNumericCast<T>(result, "FMI 2 getter result");
+    }
+
+    std::shared_ptr<const FmiCommonFunctions> commonFunctions;
+    /// Keeps the component alive; its deleter frees the instance when the last owner is released.
+    std::shared_ptr<void> componentOwner;
+};
 
 /** class containing the information for working with a model exchange object*/
 class Fmi2ModelExchangeObject: public Fmi2Object {
@@ -275,6 +326,8 @@ class Fmi2ModelExchangeObject: public Fmi2Object {
                             std::shared_ptr<const FmiModelExchangeFunctions> meFunc);
     /// Perform one discrete-state update and populate the FMI event information.
     void updateDiscreteStates(fmi2EventInfo* fmi2eventInfo);
+    /// Iterate event equations and enter continuous-time mode if the FMU continues.
+    fmi2EventInfo finishEventIteration();
     /** call for a completed integrator step
     @param[in] noSetFMUStatePriorToCurrentPoint flag indicating that the state will not be updated
     at a prior time point
@@ -324,7 +377,6 @@ class Fmi2ModelExchangeObject: public Fmi2Object {
   private:
     size_t numStates = 0;  //!< the number of states in the FMU
     size_t numIndicators = 0;  //!< the number of event Indicators in the FMU
-    bool hasTime = true;  //!< flag indicating that there is a time variable in the system
     std::shared_ptr<const FmiModelExchangeFunctions>
         ModelExchangeFunctions;  //!< pointer the library model exchange functions
 };

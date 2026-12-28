@@ -8,9 +8,13 @@
 
 #include "formatInterpreters/XmlReaderElement.h"
 #include "gmlc/utilities/stringConversion.h"
+#include <algorithm>
+#include <bitset>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 using gmlc::utilities::convertToLowerCase;
@@ -24,17 +28,44 @@ FmiInfo::FmiInfo(const std::string& xmlFile)
     loadFile(xmlFile);
 }
 
+FmiUnitMapping FmiInfo::unitMapping(const VariableInformation& variable) const
+{
+    if (variable.type != FmiVariableType::REAL || variable.index < 0) {
+        return {};
+    }
+    const auto type = std::ranges::find(types, variable.declType, &FmiTypeDefinition::name);
+    const bool hasType = type != types.end() && type->type == FmiVariableType::REAL;
+    const auto& name = variable.unit.empty() && hasType ? type->unit : variable.unit;
+    return resolveFmiUnit(name,
+                          variable.relativeQuantity.value_or(hasType && type->relativeQuantity),
+                          units);
+}
+
 int FmiInfo::loadFile(const std::string& xmlFile)
 {
+    // Clear the old description even when a subsequent load fails.
+    *this = FmiInfo{};
     std::shared_ptr<ReaderElement> readerElementPtr = std::make_shared<XmlReaderElement>(xmlFile);
-    if (!readerElementPtr->isValid()) {
-        return (-1);
+    if (!readerElementPtr->isValid() || readerElementPtr->getName() != "fmiModelDescription") {
+        return invalidDescription;
+    }
+    const auto version = readerElementPtr->getAttributeText("fmiVersion");
+    if (version.empty()) {
+        return invalidVersion;
+    }
+    headerInfo["fmiVersion"] = version;
+    headerInfo["fmiversion"] = version;
+    // FMI 2 uses ScalarVariable and index-based structure entries. Do not pass
+    // descriptions of other versions to that parser.
+    if (version != "2.0") {
+        return unsupportedVersion;
     }
     headerInfo["xmlfile"] = xmlFile;
     headerInfo["xmlfilename"] = xmlFile;
 
     loadFmiHeader(readerElementPtr);
     loadUnitInformation(readerElementPtr);
+    loadTypeInformation(readerElementPtr);
     loadVariables(readerElementPtr);
     loadStructure(readerElementPtr);
     return 0;
@@ -54,6 +85,8 @@ static const std::map<std::string, int>& flagMap()
         {"canHandleVariableCommunicationStepSize", CAN_HANDLE_VARIABLE_COMMUNICATION_STEP_SIZE},
         {"canInterpolateInputs", CAN_INTERPOLATE_INPUTS},
         {"canRunAsynchronously", CAN_RUN_ASYNCHRONOUSLY},
+        // the FMI 2.0 schema spells this attribute with an extra "u"
+        {"canRunAsynchronuously", CAN_RUN_ASYNCHRONOUSLY},
         {"canBeInstantiatedOnlyOncePerProcess", CAN_BE_INSTANTIATED_ONLY_ONCE_PER_PROCESS},
         {"canNotUseMemoryManagementFunctions", CAN_NOT_USE_MEMORY_MANAGEMENT_FUNCTIONS}};
     return *capabilityFlagMap;
@@ -64,13 +97,24 @@ static void loadFmuFlag(std::bitset<32>& capabilities, const ReaderAttribute& at
     const auto& capabilityFlagMap = flagMap();
     auto fnd = capabilityFlagMap.find(att.getName());
     if (fnd != capabilityFlagMap.end()) {
-        capabilities.set(fnd->second, (att.getText() == "true"));
+        capabilities.set(fnd->second, att.getText() == "true" || att.getText() == "1");
     }
 }
 
 bool FmiInfo::checkFlag(FmuCapabilityFlags flag) const
 {
     return capabilities[flag];
+}
+
+bool FmiInfo::checkFlag(FmuCapabilityFlags flag, FmuType interfaceType) const
+{
+    if (interfaceType == FmuType::MODEL_EXCHANGE) {
+        return meCapabilities[flag];
+    }
+    if (interfaceType == FmuType::COSIMULATION) {
+        return csCapabilities[flag];
+    }
+    return checkFlag(flag);
 }
 
 int FmiInfo::getCounts(const std::string& countType) const
@@ -94,6 +138,8 @@ int FmiInfo::getCounts(const std::string& countType) const
         cnt = static_cast<int>(inputs.size());
     } else if (countType == "nonzeros") {
         cnt = static_cast<int>(derivDep.size());
+    } else if (countType == "events") {
+        cnt = eventIndicators;
     }
     if (cnt == -1) {
         return (-1);
@@ -168,7 +214,7 @@ FmiVariableSet FmiInfo::getReferenceSet(const std::vector<std::string>& variable
     FmiVariableSet vset;
     for (const auto& vname : variableList) {
         auto vref = getVariableInformation(vname);
-        if (vref.valueRef > 0) {
+        if (vref.index >= 0) {
             vset.push(vref.valueRef);
         }
     }
@@ -178,7 +224,7 @@ FmiVariableSet FmiInfo::getReferenceSet(const std::vector<std::string>& variable
 FmiVariableSet FmiInfo::getVariableSet(const std::string& variable) const
 {
     auto vref = getVariableInformation(variable);
-    if (vref.valueRef > 0) {
+    if (vref.index >= 0) {
         return {vref.valueRef};
     }
     return emptyVset();
@@ -293,8 +339,12 @@ void FmiInfo::loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr)
     if (versionFind != headerInfo.end()) {
         fmiVersion = std::stod(versionFind->second);
     }
+    if (readerElementPtr->hasAttribute("numberOfEventIndicators")) {
+        eventIndicators =
+            static_cast<int>(readerElementPtr->getAttribute("numberOfEventIndicators").getInt());
+    }
     if (readerElementPtr->hasElement("ModelExchange")) {
-        capabilities.set(MODEL_EXCHANGE_CAPABLE, true);
+        meCapabilities.set(MODEL_EXCHANGE_CAPABLE, true);
         readerElementPtr->moveToFirstChild("ModelExchange");
         att = readerElementPtr->getFirstAttribute();
         while (att.isValid()) {
@@ -302,7 +352,7 @@ void FmiInfo::loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr)
                 headerInfo["MEIdentifier"] = att.getText();
                 headerInfo["meidentifier"] = att.getText();
             } else {
-                loadFmuFlag(capabilities, att);
+                loadFmuFlag(meCapabilities, att);
             }
 
             att = readerElementPtr->getNextAttribute();
@@ -311,7 +361,7 @@ void FmiInfo::loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr)
     }
     if (readerElementPtr->hasElement("CoSimulation")) {
         readerElementPtr->moveToFirstChild("CoSimulation");
-        capabilities.set(CO_SIMULATION_CAPABLE, true);
+        csCapabilities.set(CO_SIMULATION_CAPABLE, true);
         att = readerElementPtr->getFirstAttribute();
         while (att.isValid()) {
             if (att.getName() == "modelIdentifier") {
@@ -320,13 +370,14 @@ void FmiInfo::loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr)
             } else if (att.getName() == "maxOutputDerivativeOrder") {
                 maxOrder = std::stoi(att.getText());
             } else {
-                loadFmuFlag(capabilities, att);
+                loadFmuFlag(csCapabilities, att);
             }
 
             att = readerElementPtr->getNextAttribute();
         }
         readerElementPtr->moveToParent();
     }
+    capabilities |= meCapabilities | csCapabilities;
     if (readerElementPtr->hasElement("DefaultExperiment")) {
         readerElementPtr->moveToFirstChild("DefaultExperiment");
         att = readerElementPtr->getFirstAttribute();
@@ -376,6 +427,7 @@ static void loadUnitInfo(std::shared_ptr<ReaderElement>& readerElementPtr, FmiUn
 {
     unitInfo.name = readerElementPtr->getAttributeText("name");
     if (readerElementPtr->hasElement("BaseUnit")) {
+        unitInfo.hasBaseUnit = true;
         readerElementPtr->moveToFirstChild("BaseUnit");
         auto att = readerElementPtr->getFirstAttribute();
         while (att.isValid()) {
@@ -384,11 +436,12 @@ static void loadUnitInfo(std::shared_ptr<ReaderElement>& readerElementPtr, FmiUn
             } else if (att.getName() == "factor") {
                 unitInfo.factor = att.getValue();
             } else {
-                // unitInfo.baseUnits.emplace_back(att.getName(), att.getValue());
+                unitInfo.baseUnits.emplace_back(att.getName(), att.getValue());
             }
             att = readerElementPtr->getNextAttribute();
         }
         readerElementPtr->moveToParent();
+        unitInfo.buildBaseUnit();
     }
 
     if (readerElementPtr->hasElement("DisplayUnit")) {
@@ -396,12 +449,108 @@ static void loadUnitInfo(std::shared_ptr<ReaderElement>& readerElementPtr, FmiUn
         while (readerElementPtr->isValid()) {
             UnitDef displayUnit;
             displayUnit.name = readerElementPtr->getAttributeText("name");
-            displayUnit.factor = readerElementPtr->getAttributeValue("factor");
-            displayUnit.offset = readerElementPtr->getAttributeValue("offset");
+            if (readerElementPtr->hasAttribute("factor")) {
+                displayUnit.factor = readerElementPtr->getAttributeValue("factor");
+            }
+            if (readerElementPtr->hasAttribute("offset")) {
+                displayUnit.offset = readerElementPtr->getAttributeValue("offset");
+            }
             unitInfo.displayUnits.push_back(displayUnit);
             readerElementPtr->moveToNextSibling("DisplayUnit");
         }
         readerElementPtr->moveToParent();
+    }
+}
+
+static void loadTypeInfo(std::shared_ptr<ReaderElement>& readerElementPtr,
+                         FmiTypeDefinition& typeInfo);
+
+void FmiInfo::loadTypeInformation(std::shared_ptr<ReaderElement>& readerElementPtr)
+{
+    readerElementPtr->bookmark();
+    readerElementPtr->moveToFirstChild("TypeDefinitions");
+    readerElementPtr->moveToFirstChild("SimpleType");
+    int vcount{0};
+    while (readerElementPtr->isValid()) {
+        readerElementPtr->moveToNextSibling("SimpleType");
+        ++vcount;
+    }
+    types.resize(vcount);
+    readerElementPtr->moveToParent();
+    // now load the types
+    readerElementPtr->moveToFirstChild("SimpleType");
+    int typeIndex{0};
+    while (readerElementPtr->isValid()) {
+        loadTypeInfo(readerElementPtr, types[typeIndex]);
+        readerElementPtr->moveToNextSibling("SimpleType");
+        ++typeIndex;
+    }
+    readerElementPtr->restore();
+}
+
+static void loadTypeInfo(std::shared_ptr<ReaderElement>& readerElementPtr,
+                         FmiTypeDefinition& typeInfo)
+{
+    typeInfo.name = readerElementPtr->getAttributeText("name");
+    if (readerElementPtr->hasAttribute("description")) {
+        typeInfo.description = readerElementPtr->getAttributeText("description");
+    }
+
+    if (readerElementPtr->hasElement("Real")) {
+        typeInfo.type = FmiVariableType::REAL;
+        readerElementPtr->moveToFirstChild("Real");
+        auto att = readerElementPtr->getFirstAttribute();
+        while (att.isValid()) {
+            if (att.getName() == "quantity") {
+                typeInfo.quantity = att.getText();
+            } else if (att.getName() == "unit") {
+                typeInfo.unit = att.getText();
+            } else if (att.getName() == "displayUnit") {
+                typeInfo.displayUnit = att.getText();
+            } else if (att.getName() == "relativeQuantity") {
+                typeInfo.relativeQuantity = att.getText() == "true" || att.getText() == "1";
+            } else if (att.getName() == "min") {
+                typeInfo.min = att.getValue();
+            } else if (att.getName() == "max") {
+                typeInfo.max = att.getValue();
+            } else if (att.getName() == "nominal") {
+                typeInfo.nominal = att.getValue();
+            } else if (att.getName() == "unbounded") {
+                typeInfo.unbounded = att.getValue() != 0;
+            }
+            att = readerElementPtr->getNextAttribute();
+        }
+        readerElementPtr->moveToParent();
+    } else if (readerElementPtr->hasElement("Integer")) {
+        typeInfo.type = FmiVariableType::INTEGER;
+        readerElementPtr->moveToFirstChild("Integer");
+        auto att = readerElementPtr->getFirstAttribute();
+        while (att.isValid()) {
+            if (att.getName() == "quantity") {
+                typeInfo.quantity = att.getText();
+            } else if (att.getName() == "min") {
+                typeInfo.min = att.getValue();
+            } else if (att.getName() == "max") {
+                typeInfo.max = att.getValue();
+            }
+            att = readerElementPtr->getNextAttribute();
+        }
+        readerElementPtr->moveToParent();
+    } else if (readerElementPtr->hasElement("Enumeration")) {
+        typeInfo.type = FmiVariableType::ENUMERATION;
+        readerElementPtr->moveToFirstChild("Enumeration");
+        auto att = readerElementPtr->getFirstAttribute();
+        while (att.isValid()) {
+            if (att.getName() == "quantity") {
+                typeInfo.quantity = att.getText();
+            }
+            att = readerElementPtr->getNextAttribute();
+        }
+        readerElementPtr->moveToParent();
+    } else if (readerElementPtr->hasElement("String")) {
+        typeInfo.type = FmiVariableType::STRING;
+    } else if (readerElementPtr->hasElement("Boolean")) {
+        typeInfo.type = FmiVariableType::BOOLEAN;
     }
 }
 
@@ -495,6 +644,10 @@ static void loadVariableInfo(std::shared_ptr<ReaderElement>& readerElementPtr,
                 vInfo.declType = att.getText();
             } else if (att.getName() == "unit") {
                 vInfo.unit = att.getText();
+            } else if (att.getName() == "displayUnit") {
+                vInfo.displayUnit = att.getText();
+            } else if (att.getName() == "relativeQuantity") {
+                vInfo.relativeQuantity = att.getText() == "true" || att.getText() == "1";
             } else if (att.getName() == "start") {
                 vInfo.start = att.getValue();
             } else if (att.getName() == "derivative") {
@@ -621,7 +774,8 @@ void FmiInfo::loadStructure(std::shared_ptr<ReaderElement>& readerElementPtr)
     if (readerElementPtr->isValid()) {
         loadDependencies(readerElementPtr, deriv, derivDep);
         for (const auto& der : deriv) {
-            states.push_back(variables[der].derivativeIndex);
+            // FMI 2 XML indices are one-based, while our variable indices are zero-based.
+            states.push_back(variables[der].derivativeIndex - 1);
         }
     }
 

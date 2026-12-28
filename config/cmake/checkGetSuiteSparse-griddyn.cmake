@@ -1,16 +1,20 @@
+# Copyright (c) 2019-2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 # checkGetSuiteSparse.cmake
 #
-# This will check if SuiteSparse project already downloaded or not
-# and try to auto download the last version if needed to the source dir.
+# This will check if SuiteSparse project already downloaded or not and try to auto download the last
+# version if needed to the source dir.
 #
-# The SUITESPARSE_DL_LAST bool cached cmake variable (GUI) :
-#    allow to auto download and install the last version of SuiteSparse.
+# The SUITESPARSE_DL_LAST bool cached cmake variable (GUI) : allow to auto download and install the
+# last version of SuiteSparse.
 #
-# The SUITESPARSE_URL is the download link to use (must be public)
-# The SUITESPARSE_ZIP is the destination (after extraction, will be removed)
+# The SUITESPARSE_URL is the download link to use (must be public) The SUITESPARSE_ZIP is the
+# destination (after extraction, will be removed)
 #
-# Created by jesnault (jerome.esnault@inria.fr) 2014-01-21
-# Updated by jesnault (jerome.esnault@inria.fr) 2014-01-21
+# Created by jesnault (jerome.esnault@inria.fr) 2014-01-21 Updated by jesnault
+# (jerome.esnault@inria.fr) 2014-01-21
 
 # use standard cmake tar command
 macro(SuiteSparse_unzip whichZipFile)

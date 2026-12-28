@@ -1,3 +1,7 @@
+% Copyright (c) 2017, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 
 tfile='C:\Users\top1\Documents\codeProjects\transmission\gridDyn\loadModels\otherLoads.h';
 

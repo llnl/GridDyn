@@ -1,3 +1,7 @@
+# Copyright (c) 2018-2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 # Set a default build type if none was specified
 set(default_build_type "Release")
 

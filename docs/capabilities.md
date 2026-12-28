@@ -52,5 +52,10 @@ defaults and vendor trajectory comparisons remain pending; MOTOR1's modern
 reconnection and subtransient trailers are outside the twelve-field schema.
 See [model equations, schemas, and validation](developer-guide/six-additional-dynamic-models.md).
 
+For PSS/E RAW and PowerWorld EPC transformer imports, GridDyn represents a
+three-winding transformer as a star bus and three links. The readers convert
+winding voltage bases and impedance corrections into the network equivalents.
+Case-specific controls and unsupported variants still require validation.
+
 Parameter mappings, evidence, and remaining implementation work are in the
 repository's [developer guide](https://github.com/LLNL/GridDyn/blob/main/docs/developer-guide/index.md).

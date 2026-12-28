@@ -1,10 +1,9 @@
 # ACTIVSg PSS/E compatibility plan
 
 For the current ACTIVSg25k renewable parameter and format audit, see
-[ACTIVSg25k dynamic-model audit](activsg25k-dynamics-audit.md). The renewable
-"Missing" labels in the historical inventory below predate the current
-REGCA1/REECA1 implementation; the audit describes the remaining case-specific
-gaps and is the source of truth for ACTIVSg25k renewable status.
+[ACTIVSg25k dynamic-model audit](activsg25k-dynamic-investigation.md#activsg25k-model-inventory-and-fidelity-audit).
+The inventory counts describe the scanned case files. Reader support and
+trajectory validation are tracked separately in the model notes.
 The latest whole-case initialization diagnosis and reproducible method are in
 [the ACTIVSg25k dynamic investigation](activsg25k-dynamic-investigation.md).
 
@@ -25,7 +24,7 @@ The source cases remain outside the repository:
 | ACTIVSg25k  | `C:\Users\phlpt\Downloads\ACTIVSg25k\ACTIVSg25k.RAW`            | `C:\Users\phlpt\Downloads\ACTIVSg25k\ACTIVSg25k.dyr`                     |      18,108 |
 | ACTIVSg70k  | `C:\Users\phlpt\Documents\test_cases\ACTIVSg70k\ACTIVSg70k.RAW` | `C:\Users\phlpt\Documents\test_cases\ACTIVSg70k\ACTIVSg70k_dynamics.dyr` |      40,418 |
 
-The five files contain 67,941 DYR records. Based on current DYR dispatch,
+The five files contain 67,941 DYR records. At the recorded dispatch checkpoint,
 56,260 records are recognized and 11,681 remain unsupported. This count
 includes the provisional `WT3P1` and `WT3T1` adapters; recognition does not
 establish equation equivalence or dynamic validation. A model is complete only
@@ -217,7 +216,9 @@ consistently in both models.
 
 The broader model-by-model mapping is maintained in the
 [ANDES compatibility roadmap](andes-compatibility.md); this table is the
-authoritative ACTIVSg demand inventory.
+ACTIVSg demand inventory. Counts describe the scanned inputs. Reader support,
+local regression coverage and independent trajectory validation are separate
+claims. Consult the model notes before treating a record as numerically equivalent.
 
 ### GridKit equation and case overlay
 
@@ -501,32 +502,20 @@ That overlay distinguishes models that can be ported from an inspected
 OpenIPSL/ANDES/PowerDynamics implementation from source gaps that require
 equations before implementation.
 
-1. **Power-flow prerequisites:** resolve the remaining ACTIVSg2000
-   control-device parity difference, add grouped PSS/E remote-voltage
-   regulation, and investigate the ACTIVSg25k RAW-versus-MATPOWER source-state
-   mismatch. ACTIVSg10k RAW/EPC three-winding topology is validated.
-2. **P1 conventional machine/governor validation:** `GENSAL`, `GGOV1`,
-   `HYGOV`, and the merged `IEESGO` realization are implemented; add captured
-   external trajectories and whole-case initialization coverage. GGOV1
-   deliberately rejects nonzero `TENG` transport delay.
-3. **P1 synchronous excitation:** `ESST4B`, `IEEET1`, `SCRX`, `EXPIC1`, and
-   `ESAC6A` are implemented with exact DYR mappings and focused equation
-   tests. Capture external trajectories; ANDES's `SEXS` conversion remains
-   only an approximation for SCRX/ESAC6A.
-4. **P1 renewable generation:** validate the implemented `REGCA1` plus
-   `REECA1` (and `REPCA1` for Texas7k), then compare the provisional
-   `WT3P1`/`WT3T1` adapters with authoritative source equations and complete
-   whole-case Type-3 trajectory checks. Keep the adapter status distinct from
-   dedicated-model equivalence.
-5. **P2 remaining excitation/source gaps:** `ESDC2A`, `ESAC1A`, `EXPIC1`, and
-   `ESAC6A` are merged; capture independent trajectories and finish
-   model-specific UEL/OEL action points where the exciter needs them.
-6. **Reader and validation hardening:** table-driven DYR dispatch, strict
-   unknown-model diagnostics, exact bus-plus-machine-ID resolution, minimized
-   fixtures, and whole-case trajectory regressions. Add dedicated
-   representative-parameter stability cases for `EXPIC1` and `GAST`, including
-   EXPIC1 limiter/rectifier behavior and GAST temperature-selector and valve
-   anti-windup transitions.
+1. **Power flow:** resolve grouped remote shunts, EPC remote regulation and
+   DC converter modes, and RAW VSC transfer. See the
+   [external case worklist](test-case-coverage-refresh-2026-12.md#aux-findings)
+   for corpus evidence and additional power-flow gaps.
+2. **Conventional dynamics:** compare implemented GENSAL, GGOV1, HYGOV,
+   IEESGO, ESST4B, IEEET1, SCRX and EXPIC1 against independent trajectories.
+   GGOV1 rejects nonzero `TENG`; some exciter limiter inputs remain unrouted.
+3. **Renewables:** validate the implemented converter, electrical and plant
+   controls together. WT3G1/WT3E1 have dedicated components; WT3P1/WT3T1
+   remain provisional translations until their equation and base mappings
+   are verified.
+4. **Reader and case checks:** retain strict unsupported-record diagnostics,
+   exact bus/ID matching and minimized fixtures. Test initialization, limits
+   and disturbed whole-case trajectories for each supported configuration.
 
 ## Guardrails and acceptance criteria
 

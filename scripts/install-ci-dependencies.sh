@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Set variables based on build environment
 if [[ "$TRAVIS" == "true" ]]; then

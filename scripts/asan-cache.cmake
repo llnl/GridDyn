@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+
 set(CMAKE_C_FLAGS "-fsanitize=address -fno-omit-frame-pointer -g -O1"
     CACHE STRING "Flags used by the compiler during all build types."
 )

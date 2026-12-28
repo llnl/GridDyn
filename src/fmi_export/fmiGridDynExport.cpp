@@ -98,7 +98,17 @@ fmi2Component fmi2Instantiate(fmi2String instanceName,
 {
     if ((fmuType == fmi2Type::fmi2CoSimulation) || (fmuType == fmi2Type::fmi2ModelExchange)) {
         auto locString = std::string(fmuResourceLocation);
-        if (locString.starts_with("file:/")) {
+        if (locString.starts_with("file://")) {
+            // Keep the leading slash of the absolute path: file:///abs/path, or file:///C:/path
+            // on Windows. Also accept the file:////abs/path form older GridDyn builds produced.
+            locString.erase(0, 7);
+            if (locString.starts_with("//")) {
+                locString.erase(0, 1);
+            }
+            if (locString.size() >= 3 && locString[0] == '/' && locString[2] == ':') {
+                locString.erase(0, 1);
+            }
+        } else if (locString.starts_with("file:/")) {
             if (locString[6] == '/') {
                 if (locString[7] == '/') {
                     locString.erase(0, 8);

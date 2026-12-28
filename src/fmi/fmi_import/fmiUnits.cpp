@@ -34,8 +34,14 @@ void FmiUnit::buildBaseUnit()
     }};
     unitValue = units::precise::one;
     for (const auto& entry : baseUnits) {
-        const auto base = std::ranges::find(bases, entry.name, &Base::first);
-        if (base == bases.end() || !std::isfinite(entry.factor) ||
+        const Base* base = nullptr;
+        for (const auto& candidate : bases) {
+            if (candidate.first == entry.name) {
+                base = &candidate;
+                break;
+            }
+        }
+        if (base == nullptr || !std::isfinite(entry.factor) ||
             std::trunc(entry.factor) != entry.factor ||
             entry.factor < std::numeric_limits<int>::min() ||
             entry.factor > std::numeric_limits<int>::max()) {

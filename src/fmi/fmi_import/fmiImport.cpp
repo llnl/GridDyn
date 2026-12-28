@@ -29,18 +29,17 @@
 
 using std::filesystem::create_directories;
 using std::filesystem::exists;
-using std::filesystem::is_directory;
 using std::filesystem::path;
 
 namespace {
 bool validModelIdentifier(std::string_view identifier)
 {
-    const auto letter = [](char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+    const auto letter = [](char ch) {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
     };
     return !identifier.empty() && letter(identifier.front()) &&
-        std::all_of(identifier.begin() + 1, identifier.end(), [&](char c) {
-            return letter(c) || (c >= '0' && c <= '9');
+        std::all_of(identifier.begin() + 1, identifier.end(), [&](char ch) {
+            return letter(ch) || (ch >= '0' && ch <= '9');
         });
 }
 
@@ -97,14 +96,14 @@ std::string resourceUrl(const path& directory)
 
 /// Owns an archive extraction directory. The directory is removed on release only when requested.
 struct FmiLibrary::Extraction {
-    std::filesystem::path directory;  //!< the extraction directory created for the archive
-    bool removeOnRelease{false};  //!< whether the directory is removed when this owner is released
+    std::filesystem::path mDirectory;  //!< the extraction directory created for the archive
+    bool mRemoveOnRelease{false};  //!< whether the directory is removed when this owner is released
 
     ~Extraction()
     {
-        if (removeOnRelease) {
+        if (mRemoveOnRelease) {
             std::error_code error;
-            std::filesystem::remove_all(directory, error);
+            std::filesystem::remove_all(mDirectory, error);
             if (error) {
                 static_cast<void>(
                     std::fputs("Unable to clean up FMU extraction directory\n", stderr));
@@ -134,14 +133,14 @@ void FmiLibrary::deleteFMUdirectory(bool deleteDir)
 {
     deleteDirectory = deleteDir;
     if (extraction) {
-        extraction->removeOnRelease = deleteDir;
+        extraction->mRemoveOnRelease = deleteDir;
     }
 }
 
 std::shared_ptr<const std::filesystem::path> FmiLibrary::shareExtractionDirectory() const
 {
     if (extraction) {
-        return {extraction, &extraction->directory};
+        return {extraction, &extraction->mDirectory};
     }
     return std::make_shared<const std::filesystem::path>(extractDirectory);
 }
@@ -226,11 +225,11 @@ bool FmiLibrary::loadFmu(const std::string& fmupath, const std::string& extractP
     // different model, an older revision of this archive, or a live instance.
     auto owned = std::make_shared<Extraction>();
     if (extractPath.empty()) {
-        owned->directory = reserve(source.parent_path());
-        if (owned->directory.empty()) {
+        owned->mDirectory = reserve(source.parent_path());
+        if (owned->mDirectory.empty()) {
             const auto temporary = std::filesystem::temp_directory_path(error);
             if (!error) {
-                owned->directory = reserve(temporary);
+                owned->mDirectory = reserve(temporary);
             }
         }
     } else {
@@ -239,22 +238,22 @@ bool FmiLibrary::loadFmu(const std::string& fmupath, const std::string& extractP
             create_directories(root, error);
         }
         if (!error) {
-            owned->directory = reserve(root);
+            owned->mDirectory = reserve(root);
         }
     }
-    if (owned->directory.empty()) {
+    if (owned->mDirectory.empty()) {
         errorCode = FmiInfo::invalidDescription;
         logMessage("Unable to create extraction directory for " + fmupath);
         return false;
     }
 
-    owned->removeOnRelease = true;
-    errorCode = utilities::unzip(source.string(), owned->directory.string());
+    owned->mRemoveOnRelease = true;
+    errorCode = utilities::unzip(source.string(), owned->mDirectory.string());
     if (errorCode != 0) {
         return false;
     }
-    owned->removeOnRelease = deleteDirectory;
-    extractDirectory = owned->directory;
+    owned->mRemoveOnRelease = deleteDirectory;
+    extractDirectory = owned->mDirectory;
     extraction = std::move(owned);
     return loadInformation();
 }
@@ -676,7 +675,7 @@ void FmiLibrary::logMessage(std::string_view message) const
 static constexpr std::size_t cStringBufferSize{1024};
 
 // FMI 2 requires a printf-style variadic callback.
-// NOLINTNEXTLINE(modernize-avoid-variadic-functions)
+// NOLINTNEXTLINE(modernize-avoid-variadic-functions, cert-dcl50-cpp)
 void loggerFunc(fmi2ComponentEnvironment compEnv,
                 [[maybe_unused]] fmi2String instanceName,
                 [[maybe_unused]] fmi2Status status,
@@ -685,7 +684,7 @@ void loggerFunc(fmi2ComponentEnvironment compEnv,
                 ...) noexcept
 {
     std::array<char, cStringBufferSize> buffer{};
-    va_list arglist;
+    va_list arglist;  // NOLINT(hicpp-vararg)
     va_start(arglist, message);
     const int written =
         message == nullptr ? 0 : std::vsnprintf(buffer.data(), buffer.size(), message, arglist);

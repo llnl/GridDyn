@@ -64,44 +64,48 @@ class Fmi2ObjectTest: public ::testing::Test {
                 calls.emplace_back("fmi2SetupExperiment");
                 return fmi2OK;
             };
-        common->fmi2GetReal =
-            [this](fmi2Component, const fmi2ValueReference vr[], size_t nvr, fmi2Real values[]) {
-                for (size_t i = 0; i < nvr; ++i) {
-                    values[i] = realStore[vr[i]];
-                }
-                return getStatus;
-            };
+        common->fmi2GetReal = [this](fmi2Component,
+                                     const fmi2ValueReference valueRefs[],
+                                     size_t nvr,
+                                     fmi2Real values[]) {
+            for (size_t i = 0; i < nvr; ++i) {
+                values[i] = realStore[valueRefs[i]];
+            }
+            return getStatus;
+        };
         common->fmi2SetReal = [this](fmi2Component,
-                                     const fmi2ValueReference vr[],
+                                     const fmi2ValueReference valueRefs[],
                                      size_t nvr,
                                      const fmi2Real values[]) {
             for (size_t i = 0; i < nvr; ++i) {
-                realWrites.emplace_back(vr[i], values[i]);
+                realWrites.emplace_back(valueRefs[i], values[i]);
             }
             return fmi2OK;
         };
-        common->fmi2GetInteger =
-            [this](fmi2Component, const fmi2ValueReference vr[], size_t nvr, fmi2Integer values[]) {
-                for (size_t i = 0; i < nvr; ++i) {
-                    values[i] = integerStore[vr[i]];
-                }
-                return fmi2OK;
-            };
+        common->fmi2GetInteger = [this](fmi2Component,
+                                        const fmi2ValueReference valueRefs[],
+                                        size_t nvr,
+                                        fmi2Integer values[]) {
+            for (size_t i = 0; i < nvr; ++i) {
+                values[i] = integerStore[valueRefs[i]];
+            }
+            return fmi2OK;
+        };
         common->fmi2SetInteger = [this](fmi2Component,
-                                        const fmi2ValueReference vr[],
+                                        const fmi2ValueReference valueRefs[],
                                         size_t nvr,
                                         const fmi2Integer values[]) {
             for (size_t i = 0; i < nvr; ++i) {
-                integerWrites.emplace_back(vr[i], values[i]);
+                integerWrites.emplace_back(valueRefs[i], values[i]);
             }
             return fmi2OK;
         };
         common->fmi2SetBoolean = [this](fmi2Component,
-                                        const fmi2ValueReference vr[],
+                                        const fmi2ValueReference valueRefs[],
                                         size_t nvr,
                                         const fmi2Boolean values[]) {
             for (size_t i = 0; i < nvr; ++i) {
-                booleanWrites.emplace_back(vr[i], values[i]);
+                booleanWrites.emplace_back(valueRefs[i], values[i]);
             }
             return fmi2OK;
         };
@@ -140,23 +144,24 @@ class Fmi2ObjectTest: public ::testing::Test {
         };
 
         cs->fmi2SetRealInputDerivatives = [this](fmi2Component,
-                                                 const fmi2ValueReference vr[],
+                                                 const fmi2ValueReference valueRefs[],
                                                  size_t nvr,
                                                  const fmi2Integer order[],
                                                  const fmi2Real value[]) {
             for (size_t i = 0; i < nvr; ++i) {
-                inputDerivatives.push_back({vr[i], order[i], value[i]});
+                inputDerivatives.push_back(
+                    {.vr = valueRefs[i], .order = order[i], .value = value[i]});
             }
             return fmi2OK;
         };
         cs->fmi2GetRealOutputDerivatives = [this](fmi2Component,
-                                                  const fmi2ValueReference vr[],
+                                                  const fmi2ValueReference valueRefs[],
                                                   size_t nvr,
                                                   const fmi2Integer order[],
                                                   fmi2Real value[]) {
             for (size_t i = 0; i < nvr; ++i) {
                 value[i] = 4.0 * order[i];
-                outputDerivativeRequests.emplace_back(vr[i], order[i]);
+                outputDerivativeRequests.emplace_back(valueRefs[i], order[i]);
             }
             return fmi2OK;
         };

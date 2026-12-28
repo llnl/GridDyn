@@ -20,24 +20,26 @@ namespace {
 /// Path to the complete stub binary, supplied by the build.
 std::filesystem::path stubBinaryPath()
 {
-    return std::filesystem::path(GRIDDYN_FMI2_TEST_BINARY);
+    return {GRIDDYN_FMI2_TEST_BINARY};
 }
 
 /// Path to the stub binary that omits fmi2DoStep, supplied by the build.
 std::filesystem::path stubNoDoStepBinaryPath()
 {
-    return std::filesystem::path(GRIDDYN_FMI2_TEST_BINARY_NO_DOSTEP);
+    return {GRIDDYN_FMI2_TEST_BINARY_NO_DOSTEP};
 }
 
 /// Location of a binary inside a directory FMU for the platform this test was built for.
 std::filesystem::path binaryRelativePath(const std::string& identifier)
 {
-#if defined(_WIN32)
+#ifdef _WIN32
     return std::filesystem::path("binaries/win64") / (identifier + ".dll");
-#elif defined(__APPLE__)
-    return std::filesystem::path("binaries/darwin64") / (identifier + ".dylib");
 #else
+#    ifdef __APPLE__
+    return std::filesystem::path("binaries/darwin64") / (identifier + ".dylib");
+#    else
     return std::filesystem::path("binaries/linux64") / (identifier + ".so");
+#    endif
 #endif
 }
 

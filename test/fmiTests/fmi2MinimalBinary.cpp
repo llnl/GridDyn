@@ -11,7 +11,7 @@
 // The prototypes from the FMI header are intentionally not included so the stub can use plain
 // signatures; the loader only calls these through its own function types.
 
-#if defined(_WIN32)
+#ifdef _WIN32
 #    define GRIDDYN_FMI2_EXPORT extern "C" __declspec(dllexport)
 #else
 #    define GRIDDYN_FMI2_EXPORT extern "C" __attribute__((visibility("default")))

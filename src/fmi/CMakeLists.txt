@@ -51,9 +51,14 @@ set(fmiGD_headers
     fmi_models/CymeDistLoad.h
     fmiGDinfo.h
 )
-set(fmiImport_headers fmi_import/fmiInfo.h fmi_import/fmiImport.h fmi_import/fmiObjects.h
-                      fmi_import/fmiEnumDefinitions.h fmi_import/fmiLibraryManager.h
-                      fmi_import/fmiUnits.h fmi_import/fmiNumericCast.h
+set(fmiImport_headers
+    fmi_import/fmiInfo.h
+    fmi_import/fmiImport.h
+    fmi_import/fmiObjects.h
+    fmi_import/fmiEnumDefinitions.h
+    fmi_import/fmiLibraryManager.h
+    fmi_import/fmiUnits.h
+    fmi_import/fmiNumericCast.h
 )
 
 add_library(

@@ -110,9 +110,14 @@ if(NOT GRIDDYN_ENABLE_MPI)
     list(APPEND optional_component_gtest_sources componentTests/testGridLab.cpp)
 endif()
 if(GRIDDYN_ENABLE_FMI)
-    list(APPEND optional_component_gtest_sources
-         componentTests/testFMI.cpp fmiTests/fmi2ObjectTests.cpp fmiTests/fmi2LoaderTests.cpp
-         fmiTests/fmi2UtilityTests.cpp fmiTests/fmi2ReferenceFmuTests.cpp
+    list(
+        APPEND
+        optional_component_gtest_sources
+        componentTests/testFMI.cpp
+        fmiTests/fmi2ObjectTests.cpp
+        fmiTests/fmi2LoaderTests.cpp
+        fmiTests/fmi2UtilityTests.cpp
+        fmiTests/fmi2ReferenceFmuTests.cpp
     )
 endif()
 if(GRIDDYN_ENABLE_NETWORKING_LIBRARY AND GRIDDYN_ENABLE_ZMQ)
@@ -213,16 +218,15 @@ if(GRIDDYN_ENABLE_FMI)
     # Minimal FMI 2 binaries for the loader tests; the second leaves out fmi2DoStep.
     add_library(griddyn_fmi2_test_binary SHARED fmiTests/fmi2MinimalBinary.cpp)
     add_library(griddyn_fmi2_test_binary_no_dostep SHARED fmiTests/fmi2MinimalBinary.cpp)
-    target_compile_definitions(griddyn_fmi2_test_binary_no_dostep
-                               PRIVATE GRIDDYN_FMI2_OMIT_DOSTEP
-    )
+    target_compile_definitions(griddyn_fmi2_test_binary_no_dostep PRIVATE GRIDDYN_FMI2_OMIT_DOSTEP)
     add_dependencies(
         OptionalComponentTests griddyn_fmi2_test_binary griddyn_fmi2_test_binary_no_dostep
     )
     target_compile_definitions(
         OptionalComponentTests
-        PRIVATE "GRIDDYN_FMI2_TEST_BINARY=\"$<TARGET_FILE:griddyn_fmi2_test_binary>\""
-                "GRIDDYN_FMI2_TEST_BINARY_NO_DOSTEP=\"$<TARGET_FILE:griddyn_fmi2_test_binary_no_dostep>\""
+        PRIVATE
+            "GRIDDYN_FMI2_TEST_BINARY=\"$<TARGET_FILE:griddyn_fmi2_test_binary>\""
+            "GRIDDYN_FMI2_TEST_BINARY_NO_DOSTEP=\"$<TARGET_FILE:griddyn_fmi2_test_binary_no_dostep>\""
     )
 endif()
 

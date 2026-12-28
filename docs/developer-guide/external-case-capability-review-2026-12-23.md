@@ -194,7 +194,7 @@ use an old `../IEEE_test_cases` layout; the coupled cases need generated
 The root **`Ieee14Bus.xml` is an HTML "Error 404" page**, not a network case.
 Two `sim3-griddyn-config` files still reference retired FSKIT communication.
 Migrate that boundary to the supported HELICS interface as appropriate;
-see [FSKIT retirement](fskit-retirement.md).
+see [HELICS integration and FSKIT migration](../building.md#build-and-run-with-helics).
 
 Do repairs on separate working copies, record the original source, and check
 expected objects and resolved imports before attributing failures to missing

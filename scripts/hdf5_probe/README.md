@@ -62,5 +62,5 @@ HDF5 headers are treated as system headers. This does not establish that the
 upstream libraries themselves build without warnings. Compression, failures,
 crash recovery, concurrency, full GridDyn linkage and performance are not tested.
 
-See the [integration assessment](../../docs/developer-guide/hdf5-integration-assessment.md)
-for findings and the remaining acceptance matrix.
+See the [format reference](../../docs/developer-guide/binary-state-output.md#storage-decision-and-limits)
+for the storage decision and further verification.

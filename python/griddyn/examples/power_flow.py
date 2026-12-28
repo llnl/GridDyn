@@ -1,3 +1,7 @@
+# Copyright (c) 2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Load a MATPOWER case, solve a power flow, and inspect bus results."""
 
 import griddyn as gd

@@ -1,3 +1,7 @@
+% Copyright (c) 2017, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 tfile='E:\My_Documents\Code_projects\transmission_git\build\gridDynMain\dynfault.dat';
 Tm2=timeSeries2(tfile);
 

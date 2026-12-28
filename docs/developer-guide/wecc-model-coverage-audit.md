@@ -58,7 +58,7 @@ The catalog distinguishes older and updated variants. In particular, the approve
 
 GridDyn imports PSS/E EXAC1A and BBSEX1 into distinct native exciters.
 PSLF EXAC1A and EXBBC still need DYD mappings and variant checks.
-See the [controller equations and source comparison](test-case-import-gap-worklist.md).
+See the [controller equations and source comparison](test-case-coverage-refresh-2026-12.md#controller-equation-and-source-notes).
 
 ## Synchronous generator models
 
@@ -108,7 +108,7 @@ The CMPLDW implementation details and known limits are recorded in [Composite lo
 GridDyn also reads native GAST2A, TGOV3, and STAB1 from PSS/E DYR for
 legacy cases. Exact DYD spellings and the catalog GAST2AD and
 TGOV3D variants remain open.
-[Controller records and implementation details](test-case-import-gap-worklist.md)
+[Controller records and implementation details](test-case-coverage-refresh-2026-12.md#controller-equation-and-source-notes)
 
 Additional legacy-case compatibility includes native WSIEG1, WEHGOV, and
 ESAC8B with positional DYR/DYD readers, WSIEG1 backlash, and WEHGOV settled

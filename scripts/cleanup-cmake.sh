@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 
 cmake_install_path=${CI_DEPENDENCY_DIR}/cmake
 

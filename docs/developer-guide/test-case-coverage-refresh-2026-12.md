@@ -1,4 +1,4 @@
-# External test-case coverage refresh — December 14, 2026
+# External test-case coverage and import worklist
 
 Implementation follow-up: **IEELBL is now supported** through the existing
 IEEL load factory; see [reader notes](ieelbl-dyr-compatibility.md).
@@ -21,9 +21,9 @@ For power flow, prioritize **grouped remote switched shunts, EPC remote
 generator regulation, RAW VSC active-transfer import, and the older EPC DC
 converter modes**. These gaps are exercised by files already in the corpus.
 
-This review supersedes the historical unsupported counts in
-[the earlier import worklist](test-case-import-gap-worklist.md). It does not
-replace model-specific validation notes or the broader
+This worklist consolidates the corpus scan and earlier import findings. The
+scan dates and counts below describe the reviewed corpus. Model-specific
+validation limits remain in the linked notes and the
 [WECC catalog crosswalk](wecc-model-coverage-audit.md).
 
 ## Scope and evidence
@@ -308,3 +308,81 @@ convergence alone is insufficient evidence of faithful import.
   import, named solution options and metadata/OPF boundaries.
 - `src/fileInput/fileInput.cpp`, `gridReadMatPower.cpp`, `gridReadPSAT.cpp`,
   `gridDynReadCDF.cpp`: extension routing and other-format boundaries.
+
+## Earlier import findings to recheck
+
+The following items retain the earlier worklist IDs for traceability. Source
+inspection establishes the behavior described here. Reproduce corpus failures
+before treating an older smoke result as a current failure.
+
+| ID                          | Current scope and next action                                                                                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| FILE-001 / FILE-005         | Unsupported extensions, including UCT, now throw an explicit format error. Decide whether UCT conversion or a native reader is needed. Assess other binary formats separately.             |
+| FILE-002 / FILE-003         | Dispatch routes `.cdf` and `.txt` to CDF and does not recognize `.ieee`. Add format recognition and header validation. The comma-delimited IEEE case needs separate handling.              |
+| DYD-001                     | Extended HYGOV records use a 12-field prefix. Audit trip, deadband, curve and blade-control fields before implementing the extension.                                                      |
+| DYD-002 / DYD-003           | Nonzero or invalid IEEEST `Tdelay` and ESAC1A `Spdmlt` are diagnosed as ignored. Add the delay and speed scaling only with source-backed equations and disturbed tests.                    |
+| DYR-003                     | The strict reader reports unsupported families. Use the current dispatch scan above to prioritize new models and distinguish provisional mappings.                                         |
+| DYR-005                     | Exact machine-ID matching and a legacy numeric fallback exist. Recheck Bus200 and improve unmatched-record diagnostics with file, model, bus, ID and candidates.                           |
+| RAW-001 / RAW-002 / RAW-003 | FACTS, multi-terminal DC and multi-section line sections are explicitly classified as unsupported. Preserve diagnostics while adding electrical models or group metadata as needed.        |
+| RAW-005                     | LCC support is limited and VSC transfer remains reduced. See the power-flow findings above and the [RAW DC reference](psse-raw-dc-compatibility.md).                                       |
+| EPC-001 / EPC-002           | EPC reads converter sections for supported topologies and modes. Validate older modes and multiterminal coupling; decide which ignored metadata and control sections require preservation. |
+| MATLAB-001                  | MATPOWER already imports areas, ramp fields, costs and scheduled DC lines. Audit remaining optional fields against the intended analysis scope.                                            |
+| MATLAB-002 / MATLAB-003     | Re-run `d_iceland.m` to confirm the old object-add failure. PSAT `Tg.con` registration is commented out and `Pss.con` is absent. Verify network import and dynamic arrays independently.   |
+
+## Controller equation and source notes
+
+The `Base.dyr` review identified 39 records using native IEET1A, EXAC1A,
+BBSEX1 and GAST2A implementations.
+
+- **IEET1A** reads 13 parameters. The field loop uses saturated exciter feedback
+  for the rate washout. The field-output clamp is downstream of that loop.
+  `EFDMAX` also supplies the voltage for the second saturation point.
+  For zero `VRMAX` or `KE`, GridDyn uses its automatic DC-exciter initialization.
+  The zero-ceiling record at bus 18274 yields ±5.18308 pu, matching the explicit
+  ±5.1831 pu at buses 18275 and 18297 to DYR precision. With zero `KE`, initial
+  regulator voltage is one tenth of the effective ceiling. These zero-value
+  conventions still need confirmation against a PSS/E IEET1A trajectory.
+  [DC-exciter initialization equations](type5-compound-exciters.md) and
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20IEET1A.htm)
+- **EXAC1A** reads 17 parameters. The washout sees rectified `EFD` and the
+  field integrator and OEL3C's exciter-current input see
+  `VFE = VE * (KE + SE(VE)) + KD * XadIfd`. The PSS/E variant uses unity
+  speed multiplication. GridDyn evaluates saturation on `VE` as drawn in
+  PowerWorld and used in OPAL-RT initialization. The OPAL-RT runtime diagram
+  connects the saturation input to rectified `EFD`.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20EXAC1A.htm) and
+  [OPAL-RT equations](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/Excitation/EXAC1A.mo)
+- **BBSEX1** reads 11 parameters. Its regulator lag uses the limited regulator
+  voltage as feedback, and the field limits scale with machine terminal
+  voltage. The switch places the supplemental signal at the input or output.
+  Its stabilizing feedback export is zero because the diagram has no washout.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Exciter%20BBSEX1.htm)
+- **GAST2A** reads 31 parameters. The speed governor supports droop and
+  isochronous operation. The lower speed or temperature request drives fuel
+  flow, and entering the hot region resets the temperature PI output to the
+  speed request. The three transport delays use OPAL-RT's second-order Padé
+  realization and bypass at zero delay. Mechanical power is converted from
+  turbine MW rating to machine MVA base. The turbine torque uses the positive
+  fuel-flow slope in OPAL-RT's `TurbineF2` equations.
+  [OPAL-RT governor](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/GAST2A.mo)
+  and [turbine and combustion blocks](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/Internal.mo)
+
+GridDyn reads the seven-field `STAB1` and 18-field `TGOV3` records in `Base.dyr`.
+
+- **STAB1** applies `K*s/(1+s*T)` to rotor speed deviation. The first DYR
+  field is `K/T`, so a speed step of size `d` gives an initial washout
+  output of `(K/T)*d` that decays with time constant `T`. Two lead-lag
+  stages use the DYR ratios `T1/T3` and `T2/T4`, followed by symmetric
+  clipping at `HLIM`.
+  [PowerWorld diagram](https://www.powerworld.com/WebHelp/Content/TransientModels_HTML/Stabilizer%20STAB1.htm)
+  and [OPAL-RT equations](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/Stabilizer/STAB1.mo).
+- **TGOV3** sums steam-bowl, reheater-outlet, and crossover flows using
+  the supplied `K1`, `K2`, and `K3`. Its intercept valve uses OPAL-RT's
+  fixed position-to-flow curve, which passes about 0.51% of reheater
+  pressure at full closure. Set `fast_valve_time` in seconds to schedule
+  a single operation. The default leaves the valve open. From the trigger,
+  `TA` is time to full closure, `TB` is time to start reopening, and `TC`
+  is time to full reopening. GridDyn requires positive `T3`, `T4`, `T5`,
+  and `T6` and bypasses the speed filter when both `T1` and `T2` are zero.
+  [OPAL-RT governor](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/TGOV3.mo)
+  and [intercept-valve curve](https://github.com/Opal-RT-Technologies-public/ephasorsim-modelica-library/blob/073f454a4f0883a05b5f51e29a7a222f45a07d82/modelica/OpalRT/Electrical/Control/TurbineGovernor/Common/FlowValvePosition.mo).

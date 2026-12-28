@@ -38,14 +38,6 @@ capabilities
 building
 ```
 
-```{toctree}
-:maxdepth: 2
-:caption: Maintainer notes
-
-documentation-release-plan
-```
-
 The Doxygen API reference is generated from the C++ source separately. Its
-build command and current documentation work plan are described in
-[Building GridDyn](building.md) and the
-[documentation release plan](documentation-release-plan.md).
+build command and release documentation checks are described in
+[Building GridDyn](building.md).

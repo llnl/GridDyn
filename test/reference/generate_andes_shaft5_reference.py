@@ -1,3 +1,7 @@
+# Copyright (c) 2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Refresh the IEEE 14-bus SHAFT5 reference from the frozen ANDES checkout."""
 
 import argparse

@@ -1,3 +1,7 @@
+# Copyright (c) 2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Paths to input files shipped with the examples."""
 
 from pathlib import Path

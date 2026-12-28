@@ -252,6 +252,37 @@ Then add `matlab` and `matlab/tests` to the MATLAB path and run
 The C++ tests also exercise malformed/truncated files, mode mismatch, a failed
 unpublished frame, selected reads, and contained diagnostic I/O failure.
 [Recorder HDF5 output](https://griddyn.readthedocs.io/en/latest/recorders-and-grabbers.html#saving-and-resetting) also uses this schema.
-See the [checkpointing guide](checkpointing.md) for runtime restore coverage
-and the [HDF5 integration assessment](hdf5-integration-assessment.md) for
-the storage decision, historical build probes and future applications.
+See the [checkpointing guide](checkpointing.md) for runtime restore coverage.
+
+## Storage decision and limits
+
+The shared C API owner supports typed arrays, extendible datasets and bounded
+selections for results, state and diagnostics. Domain adapters define the
+meaning and publication of each record. A file session owns writes, and
+GridDyn serializes HDF5 calls across sessions, including destruction. External
+clients using the same non-thread-safe HDF5 library must coordinate separately.
+The current configuration does not provide MPI, SWMR or concurrent writers.
+
+Solver callback buffers are borrowed. Any future asynchronous writer must own
+its data until the write completes. Keep required-write failures distinct from
+optional diagnostic failures and contain exceptions at C callback boundaries.
+
+Parquet remains a possible result-table export for column-oriented, many-run
+analysis. HDF5 also supports selected reads and appends with an appropriate
+chunk layout. Parquet publication normally requires finalized files or parts,
+so a future export should use the same logical result tables. No Parquet
+implementation or comparative timing was established by the assessment.
+
+## Probe history and further verification
+
+The [standalone probe](https://github.com/LLNL/GridDyn/blob/main/scripts/hdf5_probe/README.md) records the build
+commands and scope. In October 2026, HDF5 2.2.0 C/C++ static and shared builds
+and consumer round trips passed with MSVC 19.44 and clang-cl 19.1.5 on Windows.
+These probes cover numeric representation and selections. They do not establish
+cross-platform performance or crash recovery. The integrated tests above cover
+additional application behavior.
+
+For new workloads, compare equal precision, compression and publication intervals.
+Measure write and close cost, selected and full reads, peak memory, file size
+and solver slowdown. Verify installed builds and language readers on each
+supported platform when changing the dependency or schema.

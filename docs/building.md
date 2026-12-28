@@ -61,6 +61,10 @@ ctest --test-dir build -C Release --output-on-failure -L HELICS
 
 CTest runs each HELICS case in its own process to isolate broker and core state.
 
+HELICS is the supported co-simulation interface. FSKIT and its build option,
+headers, and test fixtures have been removed. Downstream FSKIT integrations
+need to migrate their coupling configuration and code to the supported interface.
+
 The {download}`all-bindings JSON example <../examples/helics/all_bindings.json>`
 shows all GridDyn HELICS binding forms together, including scalar, complex,
 vector, and string values, one-way and bidirectional endpoints, and a relay
@@ -292,6 +296,22 @@ For a test-enabled build, configure with `-DBUILD_TESTING=ON` and
 ctest --test-dir build --output-on-failure -L Continuous
 ```
 
+The GoogleTest executables are grouped into library, reader, model comparison,
+component and system targets. Build a specific target to run a smaller suite.
+
+```powershell
+cmake --build build --config Debug --target FileReaderTests --parallel 4
+ctest --test-dir build -C Debug --output-on-failure -R FileReaderTests
+```
+
+Use `-C` for multi-configuration generators. A GoogleTest executable can also
+list tests with `--gtest_list_tests` and select cases with
+`--gtest_filter=SuiteName.TestName`. CTest registers continuous suites and
+the `ExtraTests` nightly suite. Individual case discovery depends on
+`GOOGLE_TEST_INDIVIDUAL`. Optional targets depend on the corresponding CMake
+features. `GenModel8Audit` is an explicit diagnostic target and is not a
+passing CTest check.
+
 The CI workflow is the reference for compiler-specific flags and the test
 labels used in automation.
 
@@ -352,3 +372,30 @@ python -m sphinx -W -n -b html docs build/sphinx
 
 Open `build/sphinx/index.html` for the generated user guides. Use the
 Doxygen target above for the C++ reference.
+
+## Python binding maintenance
+
+The Python package builds the `griddyn._core` nanobind extension through
+scikit-build-core and CMake. Enable `GRIDDYN_BUILD_PYTHON_LIBRARY` for a
+native build of the bindings. The extension links the internal simulation
+libraries directly. The maintained package has no dependency on the former
+SWIG interface or C shared library.
+
+Keep Python object ownership explicit in binding adapters. Translate C++
+exceptions through the shared Python exception hierarchy. Long-running calls
+can release the GIL while they work entirely with C++ data. Reacquire it before
+accessing Python-owned objects or raising Python exceptions. The binding
+implementation is in `python/griddyn_python.cpp`.
+
+## Documentation maintenance
+
+For a release, build the Sphinx user guides with warnings treated as errors
+using the command above. Check the README and package metadata links, run the
+packaged examples, and confirm the published Python and platform requirements.
+Build the Doxygen reference with the documentation-only target and check its
+diagnostic log. Keep the Sphinx and Doxygen builds independently usable.
+
+Review supported features and limits against the current bindings, readers,
+and tests. Record model parameter mappings and validation evidence in the
+developer guide. The publication location for the generated C++ HTML remains
+a maintainer decision.

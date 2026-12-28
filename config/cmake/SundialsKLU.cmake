@@ -1,8 +1,12 @@
+# Copyright (c) 2019-2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 # GridDyn compatibility shim for newer SUNDIALS KLU detection.
 #
-# The upstream SUNDIALS module expects to discover KLU and to create the
-# imported target SUNDIALS::KLU. GridDyn may already have KLU/SuiteSparse
-# targets available from addKLU/addlibSuiteSparse, so we bridge them here.
+# The upstream SUNDIALS module expects to discover KLU and to create the imported target
+# SUNDIALS::KLU. GridDyn may already have KLU/SuiteSparse targets available from
+# addKLU/addlibSuiteSparse, so we bridge them here.
 
 set(KLU_FOUND TRUE)
 set(KLU_WORKS TRUE CACHE BOOL "KLU works with SUNDIALS as configured" FORCE)

@@ -87,3 +87,40 @@ MATPOWER initialization).
   regression solves after that change.
 - ACTIVSg v30, v31, and v32 179-bus RAW cases, negative phase-control cases,
   and three-winding-transformer regressions pass.
+
+## ACTIVSg10k transformer comparison
+
+The August 2026 RAW/EPC comparison imported 10,000 buses and 12,706 links in
+both formats. All 300 three-winding transformer keys mapped one-to-one after
+matching source and synthetic star-bus IDs. Maximum leg R/X difference was
+`2.4e-6` pu, tap difference was about `1.1e-16`, and rating-A difference
+was 0.05 MVA. Source rounding accounts for the observed differences.
+
+For pairwise impedances, the star conversion is
+
+```text
+Z1 = (Z12 + Z13 - Z23) / 2
+Z2 = (Z12 + Z23 - Z13) / 2
+Z3 = (Z13 + Z23 - Z12) / 2
+```
+
+EPC winding taps are relative to winding nominal voltage. For a three-winding
+leg, multiply the EPC tap by nominal kV divided by terminal base kV. For a
+two-winding transformer, with `scale1` and `scale2` defined by those
+ratios, the GridDyn tap is `EPC tap * scale1 / scale2` and impedance is
+`EPC Z * scale2^2 * system base / transformer base`.
+
+The RAW convergence fault came from assigning voltage-tap limits to a fixed
+phase shifter with `COD=-3`. The reader must use `abs(COD)` for the
+control family and the sign for manual operation. Impedance-correction tables
+also affect the converted branch flows. The minimized regressions
+`RawThreeWindingTransformerCreatesStarEquivalent` and
+`RawNegativePhaseControlRetainsFixedTap` cover the two principal defects.
+The historical full-case comparison found maximum voltage errors of
+0.000743 pu for RAW and 0.002317 pu for EPC against the supplied MATPOWER
+state. These results depend on the source case and solver configuration.
+
+Independent winding-2/3 EPC correction tables, uncommon `CW=2/3` forms and
+three-winding `CM=2` still need dedicated fixtures. Dynamic remote-voltage
+control requires its own validation. The original investigation remains in
+the Git history of `activsg10k-three-winding-investigation.md`.

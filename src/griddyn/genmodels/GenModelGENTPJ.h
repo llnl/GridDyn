@@ -100,7 +100,7 @@ namespace griddyn::genmodels {
  * - OpenIPSL scaled saturation function:
  *   https://github.com/OpenIPSL/OpenIPSL/blob/master/OpenIPSL/NonElectrical/Functions/SE.mo
  */
-class GenModelGENTPJ final: public GenModel5 {
+class GenModelGENTPJ: public GenModel5 {
   public:
     /// Construct a generator model with the supplied object name.
     explicit GenModelGENTPJ(const std::string& objName = "gentpj_#");

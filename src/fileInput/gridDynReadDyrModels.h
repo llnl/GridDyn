@@ -15,6 +15,8 @@ class Generator;
 class LoadTemplateManager;
 
 namespace detail {
+    /** Read the explicit URST5T, EXDC1, GENTPF, CIM5BL, CIMTR2 and MOTOR1 schemas. */
+    void loadAdditionalDynamicModel(CoreObject* network, stringVec& tokens);
     Generator*
         findDynamicGenerator(CoreObject* network, std::string_view bus, std::string_view machine);
 

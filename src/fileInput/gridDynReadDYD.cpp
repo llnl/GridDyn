@@ -114,7 +114,8 @@ namespace {
             "comp",   "oel3c",  "oel4c",  "uel1",    "uel2c",   "ieeex2", "ieex2a", "exac3",
             "esac3a", "exst3",  "ieeet4", "ieeex4",  "exdc4",   "st5b",   "esst5b", "ieeet5",
             "ieet5a", "ieeex3", "exst2",  "exst2a",  "st6b",    "esst6b", "st7b",   "esst7b",
-            "st7c",   "wsieg1", "wehgov", "esac8b"};
+            "st7c",   "wsieg1", "wehgov", "esac8b",  "urst5t",  "exdc1",  "gentpf", "cim5bl",
+            "cimtr2", "motor1"};
         const auto normalized = gmlc::utilities::convertToLowerCase(modelName);
         return std::ranges::any_of(directModels, [normalized](const char* directModel) {
             return normalized == directModel;
@@ -259,6 +260,43 @@ namespace {
         return normalized;
     }
 
+    std::size_t additionalModelDydPayloadSize(std::string_view source)
+    {
+        if (source == "urst5t") {
+            return 10U;
+        }
+        if (source == "exdc1") {
+            return 16U;
+        }
+        if (source == "gentpf") {
+            return 19U;
+        }
+        if (source == "cim5bl") {
+            return 20U;
+        }
+        if (source == "cimtr2" || source == "motor1") {
+            return 12U;
+        }
+        return 0U;
+    }
+
+    enum class AdditionalDydPayloadResult { NOT_HANDLED, INVALID, PREPARED };
+
+    AdditionalDydPayloadResult prepareAdditionalModelDydPayload(std::string_view source,
+                                                                const stringVec& sourcePayload,
+                                                                stringVec& payload)
+    {
+        const auto expectedSize = additionalModelDydPayloadSize(source);
+        if (expectedSize == 0U) {
+            return AdditionalDydPayloadResult::NOT_HANDLED;
+        }
+        if (sourcePayload.size() != expectedSize) {
+            return AdditionalDydPayloadResult::INVALID;
+        }
+        payload = sourcePayload;
+        return AdditionalDydPayloadResult::PREPARED;
+    }
+
     // Convert the positional PSLF fields to the order expected by the
     // existing PSS/E DYR loaders.  PSLF writes a number of model-specific
     // fields after the compatible prefix; those fields are deliberately
@@ -269,6 +307,12 @@ namespace {
                            stringVec& payload)
     {
         const auto source = gmlc::utilities::convertToLowerCase(sourceModelName);
+
+        const auto additionalResult =
+            prepareAdditionalModelDydPayload(source, sourcePayload, payload);
+        if (additionalResult != AdditionalDydPayloadResult::NOT_HANDLED) {
+            return additionalResult == AdditionalDydPayloadResult::PREPARED;
+        }
 
         if (source == "st6b" || source == "esst6b" || source == "st7b" || source == "esst7b" ||
             source == "st7c") {

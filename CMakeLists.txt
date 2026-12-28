@@ -444,8 +444,16 @@ endif(GRIDDYN_ENABLE_MULTITHREADING)
 # -------------------------------------------------------------
 include(updateGitSubmodules)
 
-if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/containers/gmlc/containers/BlockingQueue.hpp")
+if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/containers/gmlc/containers/BlockingQueue.hpp"
+   OR NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/containers/gmlc/containers/mapOps.hpp"
+)
     submod_update(ThirdParty/containers)
+endif()
+if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/containers/gmlc/containers/mapOps.hpp")
+    message(
+        FATAL_ERROR
+            "Missing ThirdParty/containers/gmlc/containers/mapOps.hpp. Run git submodule update --init -- ThirdParty/containers before configuring GridDyn."
+    )
 endif()
 
 if(NOT EXISTS "${PROJECT_SOURCE_DIR}/ThirdParty/concurrency/gmlc/concurrency/TriggerVariable.hpp")

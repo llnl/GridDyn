@@ -1,0 +1,161 @@
+# history file date Fri Feb 16 15:32:18 2001
+# present file date Fri Feb 16 15:33:04 2001
+# Version   9.5
+title
+!
+comments
+!
+solution parameters
+tap    0    tcul  enabled/disabled
+phas   0    ps    enabled/disabled
+area   0    area  enabled/disabled
+svd    0    svd   enabled/disabled
+dctap  1    dc    enabled/disabled
+ped    0    ped   enabled/disabled
+jump  0.000500    jumper threshold
+toler   0.000001    newton tolerance
+sbase    100.0    system mva base
+!
+bus data  [    8]             ty  vsched   volt     angle    ar zone  vmax   vmin   date_in date_out pid L own
+       1 "SWING   " 115.00  :  0 1.01500 1.015000   0.00000   1    0 0.0000 0.0000   400101   391231   0 0   0
+       2 "MIDBUS  " 115.00  :  1 1.00000 0.998480  -0.67844   1    0 0.0000 0.0000   400101   391231   0 0   0
+       3 "HISIDE  " 115.00  :  1 1.00000 0.982631  -2.18234   1    0 0.0000 0.0000   400101   391231   0 0   0
+       4 "GENBUS  "  13.80  :  2 1.00000 1.000000   4.58160   1    0 0.0000 0.0000   400101   391231   0 0   0
+       5 "MOTOR1  "  13.80  :  2 1.00000 0.988076  -9.52783   1    0 0.0000 0.0000   400101   391231   0 0   0
+       6 "MOTOR2  "  13.80  :  2 1.00000 0.988076  -9.52783   1    0 0.0000 0.0000   400101   391231   0 0   0
+       7 "MOTOR3  "  13.80  :  2 1.00000 1.024232  -4.70701   1    0 0.0000 0.0000   400101   391231   0 0   0
+       8 "MIDBUSLO"  13.80  :  2 1.00000 1.000000   3.74445   1    0 0.0000 0.0000   400101   391231   0 0   0
+branch data  [    4]                                 ck  se  long_id_    st resist   react   charge   rate1  rate2  rate3  rate4 aloss  lngth
+      1 "SWING   " 115.00       2 "MIDBUS  " 115.00 "1 "  1 "        " :  1 0.00000 0.05000  0.00000    0.0    0.0    0.0    0.0 0.000    0.0 /
+  0    0 0.0000 0.000 0.000   400101   391231   0 0  0    0.0    0.0    0.0    0.0   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+      1 "SWING   " 115.00       2 "MIDBUS  " 115.00 "2 "  1 "        " :  1 0.00000 0.05000  0.00000    0.0    0.0    0.0    0.0 0.000    0.0 /
+  0    0 0.0000 0.000 0.000   400101   391231   0 0  0    0.0    0.0    0.0    0.0   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+      2 "MIDBUS  " 115.00       3 "HISIDE  " 115.00 "1 "  1 "        " :  1 0.00000 0.05000  0.00000    0.0    0.0    0.0    0.0 0.000    0.0 /
+  0    0 0.0000 0.000 0.000   400101   391231   0 0  0    0.0    0.0    0.0    0.0   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+      2 "MIDBUS  " 115.00       3 "HISIDE  " 115.00 "2 "  1 "        " :  1 0.00000 0.05000  0.00000    0.0    0.0    0.0    0.0 0.000    0.0 /
+  0    0 0.0000 0.000 0.000   400101   391231   0 0  0    0.0    0.0    0.0    0.0   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+transformer data  [   5]                               ck   long_id_    st ty --no---    reg_name          zt         int                           tert               ar zone  tbase   ps_r    ps_x    pt_r    pt_x    ts_r    ts_x
+       2 "MIDBUS  " 115.00        8 "MIDBUSLO"  13.80 "1 " "        " :  1  1   -1      "        " 000.00   0   -1      "        " 000.00   -1      "        " 000.00    1    0  100.0 0.00000 0.14000 0.00000 0.00000 0.00000 0.00000 /
+115.00  13.80   0.00    0.0 0.00000 0.00000    0.0    0.0    0.0    0.0 0.000 0.0000 0.0000 0.0000 0.0000 0.00000 1.0000 1.0000 1.0000 1.0000   400101   391231   0 0     0.0    0.0    0.0    0.0 /
+   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+       3 "HISIDE  " 115.00        4 "GENBUS  "  13.80 "1 " "        " :  1  1   -1      "        " 000.00   0   -1      "        " 000.00   -1      "        " 000.00    1    0   75.0 0.00000 0.14000 0.00000 0.00000 0.00000 0.00000 /
+115.00  13.80   0.00    0.0 0.00000 0.00000    0.0    0.0    0.0    0.0 0.000 0.0000 0.0000 0.0000 0.0000 0.00000 1.0000 1.0000 1.0000 1.0000   400101   391231   0 0     0.0    0.0    0.0    0.0 /
+   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+       3 "HISIDE  " 115.00        5 "MOTOR1  "  13.80 "1 " "        " :  1  1   -1      "        " 000.00   0   -1      "        " 000.00   -1      "        " 000.00    1    0   75.0 0.00000 0.14000 0.00000 0.00000 0.00000 0.00000 /
+115.00  13.80   0.00    0.0 0.00000 0.00000    0.0    0.0    0.0    0.0 0.000 0.0000 0.0000 0.0000 0.0000 0.00000 0.9500 1.0000 1.0000 1.0000   400101   391231   0 0     0.0    0.0    0.0    0.0 /
+   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+       3 "HISIDE  " 115.00        6 "MOTOR2  "  13.80 "1 " "        " :  1  1   -1      "        " 000.00   0   -1      "        " 000.00   -1      "        " 000.00    1    0   75.0 0.00000 0.14000 0.00000 0.00000 0.00000 0.00000 /
+115.00  13.80   0.00    0.0 0.00000 0.00000    0.0    0.0    0.0    0.0 0.000 0.0000 0.0000 0.0000 0.0000 0.00000 0.9500 1.0000 1.0000 1.0000   400101   391231   0 0     0.0    0.0    0.0    0.0 /
+   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+       3 "HISIDE  " 115.00        7 "MOTOR3  "  13.80 "1 " "        " :  1  1   -1      "        " 000.00   0   -1      "        " 000.00   -1      "        " 000.00    1    0   75.0 0.00000 0.14000 0.00000 0.00000 0.00000 0.00000 /
+115.00  13.80   0.00    0.0 0.00000 0.00000    0.0    0.0    0.0    0.0 0.000 0.0000 0.0000 0.0000 0.0000 0.00000 0.9500 1.0000 1.0000 1.0000   400101   391231   0 0     0.0    0.0    0.0    0.0 /
+   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000  0
+generator data  [   7]     id   long_id_    st ---no--     reg_name       prf  qrf  ar zone   pgen   pmax   pmin   qgen   qmax   qmin   mbase   cmp_r cmp_x gen_r gen_x           hbus                    tbus           date_in date_out pid N
+      1 "SWING   " 115.00 "1 " "        " :  1       1 "SWING   " 115.00  1.00 1.00   1    0 3048.00    0.0   0.0   67.4  999.0 -999.0 5000.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+      4 "GENBUS  "  13.80 "1 " "        " :  1       4 "GENBUS  "  13.80  1.00 1.00   1    0   62.00    0.0   0.0   13.0   25.0  -15.0 75.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+      5 "MOTOR1  "  13.80 "m " "        " :  1       5 "MOTOR1  "  13.80  1.00 1.00   1    0  -45.00    0.0   0.0  -15.0  -15.0  -15.0 50.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+      6 "MOTOR2  "  13.80 "m " "        " :  1       6 "MOTOR2  "  13.80  1.00 1.00   1    0  -45.00    0.0   0.0  -15.0  -15.0  -15.0 50.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+      7 "MOTOR3  "  13.80 "m " "        " :  0       7 "MOTOR3  "  13.80  1.00 1.00   1    0  -45.00    0.0   0.0  -15.0  -15.0  -15.0 50.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+      8 "MIDBUSLO"  13.80 "1 " "        " :  1       8 "MIDBUSLO"  13.80  1.00 1.00   1    0  110.00    0.0   0.0   17.2   35.0  -20.0 125.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+      8 "MIDBUSLO"  13.80 "m " "        " :  1       8 "MIDBUSLO"  13.80  1.00 1.00   1    0  -35.00    0.0   0.0  -10.0  -10.0  -10.0 40.0000 0.000 0.000 0.000 0.000       1 "SWING   " 115.00        1 "SWING   " 115.00    400101   391231   0 0 /
+ 0.0000 0.0000 1.0000   0 1.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000   0 0.000
+load data  [   5]           id   long_id_     st      mw      mvar    mw_i    mvar_i  mw_z      mvar_z  ar zone  date_in date_out pid N own
+       1 "SWING   " 115.00 "1 " "        "  :  1 3000.000    0.000    0.000    0.000    0.000    0.000   1    0   400101   391231   0 0   0
+       5 "MOTOR1  "  13.80 "1 " "        "  :  1   25.000    5.000    0.000    0.000    0.000    0.000   1    0   400101   391231   0 0   0
+       6 "MOTOR2  "  13.80 "1 " "        "  :  1   25.000    5.000    0.000    0.000    0.000    0.000   1    0   400101   391231   0 0   0
+       7 "MOTOR3  "  13.80 "1 " "        "  :  1   25.000    5.000    0.000    0.000    0.000    0.000   1    0   400101   391231   0 0   0
+       8 "MIDBUSLO"  13.80 "1 " "        "  :  1   20.000    4.000    0.000    0.000    0.000    0.000   1    0   400101   391231   0 0   0
+area data  [  2]                            swing  desired    tol      pnet     qnet
+    1 "AREA1                           "       0      0.0      1.0    327.0   -460.3
+    0 "AREA0                           "       0      0.0      1.0   -846.8   1127.3
+zone data  [   1]                            pnet     qnet
+    0 "ZONE0                           "  779.994  157.584
+owner data  [    1]    owner name           s name       net_mw   net_mvar     sch_mw   sch_mvar  ar
+       0 "OWNER0                          " "    " :       0.00       0.00       0.00       0.00   0
+end
+#
+#
+#
+#This file was written by General Electric International, Inc.
+#  PSLF load flow program on Fri Feb 16 15:33:04 2001
+#  using the following solution parameters:
+#
+#  TCUL tap ratio adjustment off
+#
+#  Automatic SVD control off
+#
+#  AREA interchange control off
+#
+#  Automatic phase shifter adjustment off
+#
+#  DC converter control enabled
+#
+#  PED control off
+#
+#  Jumper Threshold Impedance   0.0005
+#
+#  Newton Solution Tolerance    0.1000
+#
+#
+#     template for epc format
+#
+#bus data  [    8]            ty  vsched   volt     angle    ar zone  vmax   vmin   date_in date_out pid L own
+#
+#branch data  [    4]                                ck  se  long_id_    st resist   react   charge   rate1  rate2  rate3  rate4 aloss  lngth
+#ar zone trangi tap_f tap_t  date_in date_out pid N ty  rate5  rate6  rate7  rate8 ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8 ohm
+#
+#transformer data  [   5]                              ck   long_id_    st ty --no---    reg_name          zt         int                           tert               ar zone  tbase   ps_r    ps_x    pt_r    pt_x    ts_r    ts_x
+#vnomp -vnoms -vnomt anglep -gmag-- -bmag--  rate1  rate2  rate3  rate4 -loss  -tmax- -tmin- -vmax- -vmin- -step-- -tap-- -ftapp -ftaps -ftapt  date_in date_out pid N   rate5  rate6  rate7  rate8
+#ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8 ohm
+#
+#generator data  [   7]    id   long_id_    st ---no--     reg_name       prf  qrf  ar zone   pgen   pmax   pmin   qgen   qmax   qmin   mbase   cmp_r cmp_x gen_r gen_x           hbus                    tbus           date_in date_out pid N
+#-rtran -xtran -gtap- ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8
+#
+#load data  [   5]          id   long_id_     st      mw      mvar    mw_i    mvar_i  mw_z      mvar_z  ar zone  date_in date_out pid N own
+#
+#shunt data  [   0]         id                               ck  se  long_id_     st ar zone    pu_mw  pu_mvar    date_in date_out pid N own part1 own part2 own part3 own part4 --num--  --name--  --kv--
+#
+#svd data  [  0]            id   long_id_    st ty --no---     reg_name       ar zone      g      b  min_c  max_c  vband   bmin   bmax  date_in date_out pid N own part1 own part2 own part3 own part4
+#N1 -step- N2 -step- N3 -step- N4 -step- N5 -step- N6 -step- N7 -step- N8 -step-
+#
+#area data  [  2]                           swing  desired    tol      pnet     qnet
+#
+#zone data  [   1]                           pnet     qnet
+#
+#interface data  [   0]                     pnet     qnet   -rate1- -rate2- -rate3- -rate4-
+#
+#interface branch data  [    0]                      ck      -i_no-  part_fac
+#
+#dc bus data  [  0]           ty ar  zone   vsched     dc_volt  date_in date_out pid own
+#
+#dc line data  [  0]                                  ck   long_id_     st ar zone   resist   react    capac   rate1  rate2  rate3  rate4  len  aloss    date_in date_out PID N  rate5  rate6  rate7  rate8
+#len-- -loss-  date_in date_out pid N  rate5  rate6  rate7  rate8 ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8
+#
+#dc converter data  [  0]                             id   long_id_    st ty md nb fg  --no---           reg   ar zone  date_in date_out
+#-idc-- -vdc-- -pac-- -qac-- p_schd i_schd v_schd i_marg -rcomp vmin_p vmin_c vac_bs vdc_bs
+#-alpha al_min al_max -gamma ga_min ga_max vdiode -xcomm r_tran x_tran
+#-tbase tapfac tapfdc tap_ac tap_dc -tmin- -tmax- -tstep -vtmax -vtmin -loss- i_rate x_smoot pid N
+#ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8
+#
+#z table data  [ 0]  -tap2 fact2 -tap3 fact3 -tap4 fact4 -tap5 fact5 -tap6 fact6 -tap7 fact7 -tap8 fact8 -tap9 fact9 tap10 fac10 tap11 fac11
+#
+#ped data  [   0]
+#
+#transaction data  [    0]             st    sch_mw   sch_mvar  flag stn pid         transaction name
+#
+#owner data  [    1]   owner name           s name       net_mw   net_mvar     sch_mw   sch_mvar  ar
+#
+#motor data  [    0]          ID   long_id  S -ar zone own flag  --type--
+#mbase- -pelec- -qelec- --pf--- --ls--- --tp0-- --lp--- -tpp0-- --lpp-- --ra--- ---h--- --rt--- --lt--- --bcap-
+#zppr-- -zppx-- -alt0-- -alt1-- -blt-- -alt2-- -blt2--  date_in date_out pid N
+#
+#line   data  [    0]                                ck  se  long_id_    st  pole name  length w1  ---cond name---   w2  ---cond name---
+#w3 ---cond name--- w4 ---cond name--- w5 ---cond name--- area zone nc rating  date_in date_out pid N
+#ow1 part1 ow2 part2 ow3 part3 ow4 part4 ow5 part5 ow6 part6 ow7 part7 ow8 part8
+#--r--- --x--- --char-- --r0-- --x0--- -char0-- ampc1 ampc2 ampc3 ampc4 ampc5 -loss

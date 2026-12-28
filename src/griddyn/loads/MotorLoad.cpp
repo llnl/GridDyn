@@ -8,6 +8,7 @@
 
 #include "../GridBus.h"
 #include "CIMLoad.h"
+#include "ImportedInductionMotor.h"
 #include "MotorLoad5.h"
 #include "MotorLoadDQ.h"
 #include "core/CoreExceptions.h"
@@ -36,6 +37,12 @@ static TypeFactory<MotorLoad5> gMlf5("load",
                                      std::to_array<std::string_view>({"motor5", "motorIV", "m5"}));
 static TypeFactory<CIM5> gCim5Factory("load", std::to_array<std::string_view>({"cim5"}));
 static TypeFactory<CIM6> gCim6Factory("load", std::to_array<std::string_view>({"cim6"}));
+static TypeFactory<MotorLoadMOTOR1>
+    gPslfMotorFactory("load", std::to_array<std::string_view>({"motor1_pslf"}));
+static TypeFactory<MotorLoadCIMTR2> gCimtr2Factory("load",
+                                                   std::to_array<std::string_view>({"cimtr2"}));
+static TypeFactory<MotorLoadCIM5BL> gCim5blFactory("load",
+                                                   std::to_array<std::string_view>({"cim5bl"}));
 static TypeFactory<MotorLoadDQ> gMotorDQFactory("load",
                                                 std::to_array<std::string_view>({"motor_dq"}));
 

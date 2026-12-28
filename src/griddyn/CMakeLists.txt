@@ -24,6 +24,7 @@ set(genmodel_headers
     genmodels/GenModelGENSAE.h
     genmodels/GenModelGENSAL.h
     genmodels/GenModelGENTPJ.h
+    genmodels/GenModelGENTPF.h
     genmodels/GenModel8.h
     genmodels/GenModelInverter.h
     genmodels/otherGenModels.h
@@ -208,6 +209,8 @@ set(exciter_headers
     exciters/ExciterIEEEX4.h
     exciters/ExciterEXDC4.h
     exciters/ExciterST5B.h
+    exciters/ExciterURST5T.h
+    exciters/ExciterEXDC1.h
     exciters/ExciterST6B.h
     exciters/ExciterST7B.h
     exciters/ExciterST7C.h
@@ -255,6 +258,7 @@ set(exciter_sources
     exciters/ExciterEXST3.cpp
     exciters/ExciterRheostat.cpp
     exciters/ExciterST5B.cpp
+    exciters/ExciterEXDC1.cpp
     exciters/ExciterST6B.cpp
     exciters/ExciterST7B.cpp
     exciters/ExciterIEEET5.cpp
@@ -383,6 +387,7 @@ set(load_headers
     loads/MotorLoad5.h
     loads/MotorLoadDQ.h
     loads/CIMLoad.h
+    loads/ImportedInductionMotor.h
     loads/MotorProtectionGroups.h
     loads/WECCMotor3.h
     loads/MotorDLoad.h
@@ -413,6 +418,7 @@ set(load_sources
     loads/MotorLoad5.cpp
     loads/MotorLoadDQ.cpp
     loads/CIMLoad.cpp
+    loads/ImportedInductionMotor.cpp
     loads/MotorProtectionGroups.cpp
     loads/WECCMotor3.cpp
     loads/MotorDLoad.cpp

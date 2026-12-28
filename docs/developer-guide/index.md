@@ -41,6 +41,7 @@ style guide includes the decisions retained from the completed naming migration.
 - [IEEEG3, WPIDHY and MNLEX2](ieeeg3-wpidhy-mnlex2-models.md)
 - [WSIEG1, WEHGOV and legacy ESAC8B](wsieg1-wehgov-esac8b-models.md)
 - [IEELBL bus-load DYR compatibility](ieelbl-dyr-compatibility.md)
+- [URST5T, EXDC1, GENTPF, MOTOR1, CIMTR2, and CIM5BL](six-additional-dynamic-models.md)
 - [DQ induction motor](motor-dq-model.md)
 - [PSS2B and ESAC2A](pss2b-esac2a-models.md)
 - [SCRX and ESAC6A](scrx-esac6a-model-spec.md)
@@ -53,6 +54,8 @@ style guide includes the decisions retained from the completed naming migration.
 
 - [ACTIVSg DYR compatibility](activsg-dyr-compatibility-plan.md)
 - [ANDES compatibility](andes-compatibility.md)
+- [HELICS integration and FSKIT migration](../building.md#build-and-run-with-helics)
+- [PSLF MOTOR1 import boundary](motor1-dyd-assessment.md)
 - [PSLF MOTOR1 assessment and deferred implementation](motor1-dyd-assessment.md)
 - [OpenIPSL compatibility](openipsl-compatibility.md)
 - [PowerDynamics compatibility](powerdynamics-compatibility.md)
@@ -60,6 +63,9 @@ style guide includes the decisions retained from the completed naming migration.
 - [PSS/E RAW DC power-flow support](psse-raw-dc-compatibility.md)
 - [RAW model coverage worklist](raw-model-coverage-worklist.md)
 - [SyntheticUSA compatibility](syntheticusa-compatibility.md)
+- [Current external test-case coverage](test-case-coverage-refresh-2026-12.md)
+- [DYR/DYD missing names and next priorities](dyr-dyd-next-models-2026-12.md)
+- [Further external-case models and capabilities (December 23)](external-case-capability-review-2026-12-23.md)
 - [External test-case coverage and import worklist](test-case-coverage-refresh-2026-12.md)
 - [WECC model coverage](wecc-model-coverage-audit.md)
 

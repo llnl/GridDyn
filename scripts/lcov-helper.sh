@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 
 if [[ "$1" ]]; then
     subcmd=$(tr '[:upper:]' '[:lower:]' <<<"$1")

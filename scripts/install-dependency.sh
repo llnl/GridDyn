@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: BSD-3-Clause
 
 if [[ ${DEBUG_INSTALL_DEPENDENCY+x} ]]; then
     set -x

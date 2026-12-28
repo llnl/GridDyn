@@ -6,8 +6,7 @@ from maintained interface descriptions to dated investigations; each page
 states its scope and source snapshot where that distinction matters.
 
 Start with the [style guide](style.md) for conventions. The
-[naming migration plan](naming-migration-plan.md) records the completed
-alignment campaign and summarizes its historical inventory snapshots.
+style guide includes the decisions retained from the completed naming migration.
 
 ## Architecture and reusable APIs
 
@@ -23,7 +22,6 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Reader elements](reader-elements.md)
 - [Checkpointing and restore boundaries](checkpointing.md)
 - [HDF5 state, diagnostic and recorder output](binary-state-output.md)
-- [HDF5 integration assessment](hdf5-integration-assessment.md)
 
 ## Model implementation references
 
@@ -59,6 +57,7 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [FSKIT retirement](fskit-retirement.md)
 - [GridKit induction motor assessment](gridkit-induction-motor-assessment.md)
 - [PSLF MOTOR1 import boundary](motor1-dyd-assessment.md)
+- [PSLF MOTOR1 assessment and deferred implementation](motor1-dyd-assessment.md)
 - [OpenIPSL compatibility](openipsl-compatibility.md)
 - [PowerDynamics compatibility](powerdynamics-compatibility.md)
 - [PowerWorld AUX reader](powerworld-aux-reader.md)
@@ -69,13 +68,12 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Current external test-case coverage](test-case-coverage-refresh-2026-12.md)
 - [DYR/DYD missing names and next priorities](dyr-dyd-next-models-2026-12.md)
 - [Further external-case models and capabilities (December 23)](external-case-capability-review-2026-12-23.md)
+- [External test-case coverage and import worklist](test-case-coverage-refresh-2026-12.md)
 - [WECC model coverage](wecc-model-coverage-audit.md)
 
 ## Validation and investigations
 
-- [ACTIVSg10k three-winding transformer investigation](activsg10k-three-winding-investigation.md)
 - [ACTIVSg25k dynamics investigation](activsg25k-dynamic-investigation.md)
-- [ACTIVSg25k dynamic model audit](activsg25k-dynamics-audit.md)
 - [GenModel8 review](genmodel8-review.md)
 - [IDA initial-condition diagnostics](ida-initial-condition-diagnostics.md)
 - [Model consistency review (December 2026)](model-review-2026-12.md)
@@ -88,7 +86,6 @@ alignment campaign and summarizes its historical inventory snapshots.
 - [Dynamic test coverage and organization review](dynamic-test-review.md)
 - [Command interface](../command-interface.md)
 - [Changelog](https://github.com/LLNL/GridDyn/blob/main/CHANGELOG.md)
-- [Naming migration plan](naming-migration-plan.md)
 - [Style guide](style.md)
 
 Case-specific investigations are retained as engineering records. Check their

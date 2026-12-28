@@ -1,3 +1,7 @@
+% Copyright (c) 2017, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 t179=timeSeries2('C:\gridDyn\transmission\build\gridDynMain\dynfault-vis.dat');
 
 [res,tx,adata]=sheetread('C:\Users\top1\Documents\MATLAB\bus_WECC.csv');

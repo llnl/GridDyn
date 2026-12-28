@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 
 import os
 import tomllib
@@ -33,10 +37,6 @@ exclude_patterns = [
     "GridDyn style guide.docx",
     "presentations",
     "developer-guide/**",
-    "branch-retirement-audit.md",
-    "gtest-migration-plan.md",
-    "python-nanobind-migration-plan.md",
-    "status.md",
     "state_estimation.tex",
     "mainpage.dox",
     "simple_help.txt",

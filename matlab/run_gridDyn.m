@@ -1,3 +1,7 @@
+% Copyright (c) 2017, Lawrence Livermore National Security
+% See the top-level NOTICE for additional details. All rights reserved.
+% SPDX-License-Identifier: BSD-3-Clause
+
 %modelfile='E:\My_Documents\Code_projects\transmission_git\test\test_files\link_tests\link_fault2.xml';
 %modelfile='E:\My_Documents\Code_projects\transmission_git\test\test_files\relay_tests\relay_test_multi.xml';
 %modelfile='E:\My_Documents\Code_projects\transmission_git\test\test_files\input_tests\test_mat_dyn.xml';

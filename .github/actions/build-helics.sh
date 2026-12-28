@@ -1,4 +1,8 @@
 #!/bin/bash
+# Copyright (c) 2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 set -euo pipefail
 
 build_dir="$1"

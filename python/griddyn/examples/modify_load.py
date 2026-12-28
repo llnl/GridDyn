@@ -1,3 +1,7 @@
+# Copyright (c) 2026, Lawrence Livermore National Security
+# See the top-level NOTICE for additional details. All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+
 """Increase a load, resolve the power flow, and compare the bus voltages."""
 
 import griddyn as gd

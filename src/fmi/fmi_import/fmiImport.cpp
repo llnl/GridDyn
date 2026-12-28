@@ -34,12 +34,13 @@ using std::filesystem::path;
 namespace {
 bool validModelIdentifier(std::string_view identifier)
 {
-    const auto letter = [](char ch) {
-        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
+    const auto letter = [](char character) {
+        return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z') ||
+            character == '_';
     };
     return !identifier.empty() && letter(identifier.front()) &&
-        std::all_of(identifier.begin() + 1, identifier.end(), [&](char ch) {
-            return letter(ch) || (ch >= '0' && ch <= '9');
+        std::all_of(identifier.begin() + 1, identifier.end(), [&](char character) {
+            return letter(character) || (character >= '0' && character <= '9');
         });
 }
 

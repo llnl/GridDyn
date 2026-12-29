@@ -467,7 +467,7 @@ path FmiLibrary::findSoPath(FmuType type)
         sopathDebug = sopath / (identifier + "d.dll");
         sopath /= identifier + ".dll";
 #else
-#    ifdef MACOS
+#    ifdef __APPLE__
         sopath /= "darwin64";
         sopathDebug = sopath / (identifier + "d.dylib");
         sopath /= identifier + ".dylib";
@@ -484,7 +484,7 @@ path FmiLibrary::findSoPath(FmuType type)
         sopathDebug = sopath / (identifier + "d.dll");
         sopath /= identifier + ".dll";
 #else
-#    ifdef MACOS
+#    ifdef __APPLE__
         sopath /= "darwin32";
         sopathDebug = sopath / (identifier + "d.dylib");
         sopath /= identifier + ".dylib";

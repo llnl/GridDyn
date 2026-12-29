@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <string>
 
 namespace griddyn::limiters::detail {
 template<std::size_t N>
@@ -95,6 +96,13 @@ struct Evaluation {
 
 /** Solver equations of a limiter with one algebraic output and N differential states. */
 template<count_t N>
-using LimiterDynamics = block_dynamics::
-    BlockEquations<ExcitationLimiter, Evaluation<N>, N, 1, excitationLimiterInputCount>;
+class LimiterDynamics:
+    public block_dynamics::BlockEquations<ExcitationLimiter, Evaluation<N>, N, 1> {
+  public:
+    /// Construct a limiter model with the supplied object name.
+    explicit LimiterDynamics(const std::string& name):
+        block_dynamics::BlockEquations<ExcitationLimiter, Evaluation<N>, N, 1>(name)
+    {
+    }
+};
 }  // namespace griddyn::limiters::detail

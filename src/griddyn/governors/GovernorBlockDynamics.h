@@ -133,17 +133,14 @@ struct GovernorBlockEvaluation {
         mUpper.fill(std::numeric_limits<double>::infinity());
     }
 };
-/// Solver equations and state limits shared with the other block-diagram models.
-template<index_t N, index_t O>
-using GovernorBlockEquations =
-    block_dynamics::LimitedBlockEquations<Governor, GovernorBlockEvaluation<N, O>, N, O, 3>;
-
 /** Limiter transitions and RK4 integration for governor block diagrams. */
 template<index_t N, index_t O = 1>
-class GovernorBlockDynamics: public GovernorBlockEquations<N, O> {
+class GovernorBlockDynamics:
+    public block_dynamics::LimitedBlockEquations<Governor, GovernorBlockEvaluation<N, O>, N, O> {
   public:
     /// Construct a governor model with the supplied object name.
-    explicit GovernorBlockDynamics(const std::string& name): GovernorBlockEquations<N, O>(name)
+    explicit GovernorBlockDynamics(const std::string& name):
+        block_dynamics::LimitedBlockEquations<Governor, GovernorBlockEvaluation<N, O>, N, O>(name)
     {
         this->m_inputSize = 3;
         this->m_outputSize = O;

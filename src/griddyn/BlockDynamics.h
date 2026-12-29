@@ -24,6 +24,8 @@
  * its state rates in mRates. Models with bounded states also supply mLower and mUpper.
  */
 namespace griddyn::block_dynamics {
+// Name these templates directly, on one line, when deriving from them. Doxygen does not inherit
+// documentation through an alias template or a base name wrapped after its scope operator.
 /// Access an output of an evaluation that stores one signal or an array of signals.
 template<class Evaluation>
 const auto& outputSignal(const Evaluation& evaluation, [[maybe_unused]] index_t index)
@@ -116,24 +118,22 @@ void writeJacobian(const Evaluation& evaluation,
  * @tparam EvaluationType outputs and state rates of the diagram
  * @tparam StateCount number of differential states
  * @tparam OutputCount number of algebraic outputs, stored ahead of the differential states
- * @tparam InputCount number of input signals
  */
-template<class Base,
-         class EvaluationType,
-         index_t StateCount,
-         index_t OutputCount,
-         index_t InputCount>
+template<class Base, class EvaluationType, index_t StateCount, index_t OutputCount>
 class BlockEquations: public Base {
   public:
     /// Construct the component and size its solver storage.
     explicit BlockEquations(const std::string& objName): Base(objName)
     {
+        using Signal = typename decltype(EvaluationType::mRates)::value_type;
+        constexpr index_t inputCount = std::tuple_size_v<decltype(Signal::input)>;
         auto& local = this->offsets.local().local;
         local.algSize = OutputCount;
         local.diffSize = StateCount;
-        local.jacSize = (StateCount + OutputCount) * (StateCount + OutputCount + InputCount);
+        local.jacSize = (StateCount + OutputCount) * (StateCount + OutputCount + inputCount);
     }
 
+    /// Compute output and state-rate residuals, with held states given a zero rate.
     void residual(const IOdata& inputs,
                   const StateData& data,
                   double residual[],
@@ -153,6 +153,7 @@ class BlockEquations: public Base {
         }
     }
 
+    /// Compute the state rates for partitioned solutions.
     void derivative(const IOdata& inputs,
                     const StateData& data,
                     double derivative[],
@@ -167,6 +168,7 @@ class BlockEquations: public Base {
         }
     }
 
+    /// Evaluate the algebraic outputs from the current states.
     void algebraicUpdate(const IOdata& inputs,
                          const StateData& data,
                          double update[],
@@ -182,6 +184,7 @@ class BlockEquations: public Base {
         }
     }
 
+    /// Assemble the analytic Jacobian of the residual equations.
     void jacobianElements(const IOdata& inputs,
                           const StateData& data,
                           MatrixData<double>& matrix,
@@ -209,21 +212,17 @@ class BlockEquations: public Base {
  * A held state has a zero rate until its rate or a moving bound releases it. Models choose their
  * own limit transitions and explicit integration method.
  */
-template<class Base,
-         class EvaluationType,
-         index_t StateCount,
-         index_t OutputCount,
-         index_t InputCount>
-class LimitedBlockEquations:
-    public BlockEquations<Base, EvaluationType, StateCount, OutputCount, InputCount> {
+template<class Base, class EvaluationType, index_t StateCount, index_t OutputCount>
+class LimitedBlockEquations: public BlockEquations<Base, EvaluationType, StateCount, OutputCount> {
   public:
     /// Construct the component and reserve one root per state.
     explicit LimitedBlockEquations(const std::string& objName):
-        BlockEquations<Base, EvaluationType, StateCount, OutputCount, InputCount>(objName)
+        BlockEquations<Base, EvaluationType, StateCount, OutputCount>(objName)
     {
         this->offsets.local().local.algRoots = StateCount;
     }
 
+    /// Compute the distance of each state from its next limit transition.
     void rootTest(const IOdata& inputs,
                   const StateData& data,
                   double roots[],

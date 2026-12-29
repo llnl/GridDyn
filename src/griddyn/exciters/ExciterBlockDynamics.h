@@ -59,17 +59,14 @@ struct ExciterBlockEvaluation {
     }
 };
 
-/// Solver equations and state limits shared with the other block-diagram models.
-template<index_t N>
-using ExciterBlockEquations = block_dynamics::
-    LimitedBlockEquations<Exciter, ExciterBlockEvaluation<N>, N, 1, exciterInputCount>;
-
 /** Root-driven anti-windup and explicit integration for block-diagram exciters. */
 template<index_t N>
-class ExciterBlockDynamics: public ExciterBlockEquations<N> {
+class ExciterBlockDynamics:
+    public block_dynamics::LimitedBlockEquations<Exciter, ExciterBlockEvaluation<N>, N, 1> {
   public:
     /// Create an exciter with one algebraic output, N differential states, and one root per state.
-    explicit ExciterBlockDynamics(const std::string& objName): ExciterBlockEquations<N>(objName)
+    explicit ExciterBlockDynamics(const std::string& objName):
+        block_dynamics::LimitedBlockEquations<Exciter, ExciterBlockEvaluation<N>, N, 1>(objName)
     {
         this->m_inputSize = exciterInputCount;
     }

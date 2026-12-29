@@ -13,10 +13,12 @@
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace griddyn {
@@ -26,6 +28,12 @@ using gmlc::utilities::stringOps::trim;
 using units::deg;
 
 namespace {
+    GridBus* findPspBus(const std::vector<GridBus*>& busList, std::string_view field)
+    {
+        const auto number = parseIntegerField<unsigned int>(field);
+        return number && number.value < busList.size() ? busList[number.value] : nullptr;
+    }
+
     void pspReadBus(GridBus* bus,
                     const std::string& line,
                     double base,
@@ -67,114 +75,68 @@ void loadPsp(CoreObject* parentObject,
     auto file = openInputFile(fileName);
     std::string line;  // line storage
     std::string line2;  // line 2 storage for transformers
-    std::string temp;  // temporary storage for substrings
     bool nobus = true;
     std::vector<GridBus*> busList;
-    int index;
     const double base = 100;
-    int code;
     // loop over the sections
     while (std::getline(file, line)) {
-        temp = line.substr(0, 3);
-        gmlc::utilities::stringOps::trimString(temp);
-        if (temp.empty()) {
-            continue;
-        }
-
-        try {
-            code = std::stoi(temp);
-        }
-        catch (std::invalid_argument&) {
-            continue;
-        }
-        switch (code) {
+        switch (parseIntegerField<int>(std::string_view{line}.substr(0, 3)).valueOr(0)) {
             case 1:
-                std::getline(file, line);
-                if (readerOptions.prefix.empty()) {
+                if (std::getline(file, line) && readerOptions.prefix.empty()) {
                     parentObject->setName(line);
                 }
                 break;
             case 5: {
-                bool morebus = true;
-                while (morebus) {
-                    if (std::getline(file, line)) {
-                        temp = line.substr(0, 4);
-                        if (temp == "9999") {
-                            morebus = false;
-                            continue;
-                        }
-                        // because we can read the line section before the bus section and that is
-                        // confusing so we just make sure we read the bus section first
-                        if (!nobus) {
-                            continue;
-                        }
-                        if (temp.length() < 4) {
-                            continue;
-                        }
-                        // trimString(temp);
-                        index = std::stoi(temp);
-                        if (static_cast<size_t>(index) >= busList.size()) {
-                            busList.resize((2 * index) + 1, nullptr);
-                        }
-                        if (busList[index] == nullptr) {
-                            busList[index] = new AcBus();
-                            pspReadBus(busList[index], line, base, readerOptions);
-                            try {
-                                parentObject->add(busList[index]);
-                            }
-                            catch (const ObjectAddFailure&) {
-                                addToParentWithRename(busList[index], parentObject);
-                            }
-                        } else {
-                            std::cerr << "Invalid bus code " << index << '\n';
-                        }
-                    } else {
-                        morebus = false;
+                while (std::getline(file, line) && !line.starts_with("9999")) {
+                    // Load the buses on the first pass, then rewind for the branch section.
+                    if (!nobus || line.size() < 65) {
+                        continue;
                     }
+                    const auto field = std::string_view{line}.substr(0, 4);
+                    const auto number = parseIntegerField<unsigned int>(field);
+                    if (!number) {
+                        std::cerr << "Invalid PSP bus number '" << field << "'\n";
+                        continue;
+                    }
+                    const auto index = number.value;
+                    if (index >= busList.size()) {
+                        busList.resize((2 * index) + 1, nullptr);
+                    }
+                    if (busList[index] != nullptr) {
+                        std::cerr << "Invalid bus code " << index << '\n';
+                        continue;
+                    }
+                    auto* bus = new AcBus();
+                    pspReadBus(bus, line, base, readerOptions);
+                    try {
+                        parentObject->add(bus);
+                    }
+                    catch (const ObjectAddFailure&) {
+                        addToParentWithRename(bus, parentObject);
+                    }
+                    busList[index] = bus;
                 }
                 if (nobus) {
                     nobus = false;
+                    file.clear();
                     file.seekg(0);  // reset the file now
                 }
             } break;
             case 4: {
-                bool morebranch = true;
-                while (morebranch) {
-                    if (std::getline(file, line)) {
-                        temp = line.substr(0, 4);
-                        if (temp == "9999") {
-                            morebranch = false;
-                            continue;
-                        }
-                        if (nobus) {
-                            continue;
-                        }
-                        if (temp.length() < 4) {
-                            continue;
-                        }
-                        if (line[6] == 'C') {
-                            std::getline(file, line2);
-                        } else {
-                            line2 = "";
-                        }
-                        pspReadBranch(parentObject, line, line2, base, busList, readerOptions);
-                    } else {
-                        morebranch = false;
+                while (std::getline(file, line) && !line.starts_with("9999")) {
+                    if (nobus) {
+                        continue;
                     }
+                    line2.clear();
+                    if (line.size() > 6 && line[6] == 'C' &&
+                        (!std::getline(file, line2) || line2.starts_with("9999"))) {
+                        break;
+                    }
+                    pspReadBranch(parentObject, line, line2, base, busList, readerOptions);
                 }
             } break;
             case 15: {
-                bool morebranch = true;
-                while (morebranch) {
-                    if (std::getline(file, line)) {
-                        temp = line.substr(0, 4);
-                        if (temp == "9999") {
-                            morebranch = false;
-                            continue;
-                        }
-                    } else {
-                        morebranch = false;
-                    }
+                while (std::getline(file, line) && !line.starts_with("9999")) {
                 }
             } break;
             default:
@@ -419,43 +381,37 @@ namespace {
                        const std::vector<GridBus*>& busList,
                        const BasicReaderInfo& readerOptions)
     {
-        const auto& bri = readerOptions;
-        GridBus* bus1;
-        GridBus* bus2;
-        Link* lnk;
-        int ind1;
-        int ind2;
-        double val;
-        bool istransformer = false;
-        std::string temp = line.substr(0, 4);
-        ind1 = std::stoi(temp);
-        std::string temp2;
-        if (!bri.prefix.empty()) {
-            temp2 = bri.prefix + '_' + temp + "_to_";
-        } else {
-            temp2 = temp + "_to_";
+        if (line.size() < 29) {
+            return;
+        }
+        const std::string_view card{line};
+        const auto fromField = card.substr(0, 4);
+        const auto toField = card.substr(8, 4);
+        auto* bus1 = findPspBus(busList, fromField);
+        auto* bus2 = findPspBus(busList, toField);
+        if (bus1 == nullptr || bus2 == nullptr) {
+            std::cerr << "Invalid buses for PSP branch '" << fromField << "' to '" << toField
+                      << "'\n";
+            return;
         }
 
-        temp = line.substr(8, 4);
-        ind2 = std::stoi(temp);
+        const auto& bri = readerOptions;
+        Link* lnk;
+        double val;
+        const bool istransformer = line[6] == 'C';
+        auto name = std::string{fromField} + "_to_";
+        name.append(toField);
+        if (!bri.prefix.empty()) {
+            name = bri.prefix + '_' + name;
+        }
 
-        temp2 = temp2 + temp;
-        bus1 = busList[ind1];
-        bus2 = busList[ind2];
-        if (line[6] == 'C') {
-            istransformer = true;
-            temp = line2.substr(66, 4);
-            gmlc::utilities::stringOps::trimString(temp);
-            if (temp.empty()) {
-                lnk = new AcLine();
-                // lnk->set ("type", "transformer");
-            } else {
-                lnk = new links::AdjustableTransformer();
-
-                const int numTaps = std::stoi(temp);
-                lnk->set("steps", static_cast<double>(numTaps));
-                /*TODO add the controls for an adjustable transformer*/
-            }
+        const auto taps = istransformer && line2.size() > 66 ?
+            parseIntegerField<unsigned int>(std::string_view{line2}.substr(66, 4)) :
+            NumericParseResult<unsigned int>{.error = NumericParseError::EMPTY};
+        if (taps) {
+            lnk = new links::AdjustableTransformer();
+            lnk->set("nsteps", static_cast<double>(taps.value));
+            /*TODO add the controls for an adjustable transformer*/
         } else {
             lnk = new AcLine();
         }
@@ -464,20 +420,17 @@ namespace {
         // get the circuit number
         if (line[13] != ' ') {
             if (line[13] != '1') {
-                temp2.push_back('_');
-                temp2.push_back(line[13]);
+                name.push_back('_');
+                name.push_back(line[13]);
             }
         }
-        lnk->setName(temp2);
+        lnk->setName(name);
         addToParentWithRename(lnk, parentObject);
 
         // skip the load flow area and loss zone and circuit for now
 
-        // get the branch type
-        temp = trim(line.substr(6, 1));
-
         // get the branch impedance
-        temp = line.substr(17, 6);
+        auto temp = line.substr(17, 6);
         const auto resistance = numeric_conversion<double>(temp, 0.0);
         temp = line.substr(23, 6);
         const auto reactance = numeric_conversion<double>(temp, 0.0);
@@ -490,14 +443,14 @@ namespace {
         lnk->set("b", val / base);
 
         // turns ratio
-        if (istransformer) {
+        if (istransformer && line.size() >= 35) {
             temp = line.substr(35, 5);
             val = numeric_conversion<double>(temp, 0.0);
             if (val > 0.0) {
                 lnk->set("tap", val / 1000.0);
             }
             // tapAngle
-            val = numeric_conversion(trim(line.substr(50, 5)), 0.0);
+            val = line.size() >= 50 ? numeric_conversion(trim(line.substr(50, 5)), 0.0) : 0.0;
             if (val != 0.0) {
                 lnk->set("tapangle", val / 1000.0);
             }

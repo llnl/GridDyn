@@ -6,7 +6,7 @@
 
 #include "iniReaderElement.h"
 
-#include "gmlc/utilities/stringConversion.h"
+#include "utilities/NumericParser.hpp"
 #if defined(__GNUC__) && !defined(__clang__)
 #    pragma GCC diagnostic push
 #    pragma GCC diagnostic ignored "-Wstringop-truncation"
@@ -64,7 +64,7 @@ static constexpr char invalidString[] = ";";
 
 bool IniReaderElement::isValid() const
 {
-    return (mCurrentSection != invalidString);
+    return mDoc && mCurrentSection != invalidString;
 }
 bool IniReaderElement::isDocument() const
 {
@@ -136,7 +136,7 @@ bool IniReaderElement::hasAttribute(const std::string& attributeName) const
 
 bool IniReaderElement::hasElement(const std::string& elementName) const
 {
-    if (!mCurrentSection.empty()) {
+    if (!isValid() || !mCurrentSection.empty()) {
         return false;
     }
     const auto& sec = mDoc->Sections();
@@ -192,11 +192,7 @@ std::string IniReaderElement::getAttributeText(const std::string& attributeName)
 
 double IniReaderElement::getAttributeValue(const std::string& attributeName) const
 {
-    if (!isValid()) {
-        return readerNullVal;
-    }
-    return gmlc::utilities::numeric_conversionComplete(
-        mDoc->Get(mCurrentSection, attributeName, ""), readerNullVal);
+    return griddyn::parseRealToken(getAttributeText(attributeName)).valueOr(readerNullVal);
 }
 
 std::shared_ptr<ReaderElement> IniReaderElement::firstChild() const

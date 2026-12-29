@@ -1,0 +1,20 @@
+title
+EPC bus identifiers and permissive numeric fields
+!
+solution parameters
+sbase 100.0
+!
+bus data [6 records]
+invalid "Invalid bus" 230 : 1 1.0 1.0 0 1 1 1.2 0.8
+0 "Zero bus" 230 : 1 1.0 1.0 0 1 1 1.2 0.8
+2147483648 "Integer overflow" 230 : 1 1.0 1.0 0 1 1 1.2 0.8
+100000000 "Index limit" 230 : 1 1.0 1.0 0 1 1 1.2 0.8
+1 "Source" 230 : 0 1.0 1.0 0 1 1 1.2 0.8
+003 "Terminal" 230 : 1 1.0 1.0 0 1 1 1.2 0.8
+load data [5]
+0 "Zero bus" 230 "1" "Invalid load" : 1 99 5 0 0 0 0
+2 "Missing bus" 230 "1" "Invalid load" : 1 99 5 0 0 0 0
+2147483648 "Integer overflow" 230 "1" "Invalid load" : 1 99 5 0 0 0 0
+100000001 "Out of range" 230 "1" "Invalid load" : 1 99 5 0 0 0 0
+003 "Terminal" 230 "1" "Valid load" : 1 12.5MW DEFAULT 0 0 0 0
+end

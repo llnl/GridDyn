@@ -5,15 +5,20 @@
  */
 
 #include "../gtestHelper.h"
+#include "core/CoreExceptions.h"
 #include "fileInput/fileInput.h"
 #include "formatInterpreters/jsonReaderElement.h"
+#include "griddyn/Link.h"
 #include "griddyn/links/DcLink.h"
 #include "griddyn/links/VSCShunt.h"
 #include "griddyn/loads/FDepLoad.h"
 #include "griddyn/loads/ShuntTD.h"
 #include "griddyn/loads/Svd.h"
+#include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/primary/DcBus.h"
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
@@ -87,6 +92,18 @@ TEST(JsonElementReaderTests, ReadsObjectAttributesAndArrayElements)
     EXPECT_FALSE(firstChild->isValid());
     firstChild->moveToParent();
     EXPECT_EQ(firstChild->getName(), makeElementReaderTestPath("json_test1.json"));
+}
+
+TEST(JsonElementReaderTests, PreservesTypedNumbersAndUnsignedIntegerText)
+{
+    JsonReaderElement reader;
+    ASSERT_TRUE(reader.parse(R"({"large":18446744073709551615,"value":[0.25],"none":null,
+                                "flag":true})"));
+    EXPECT_EQ(reader.getAttributeText("large"), "18446744073709551615");
+    EXPECT_DOUBLE_EQ(reader.getAttributeValue("large"), 0x1p64);
+    EXPECT_DOUBLE_EQ(reader.firstChild("value")->getValue(), 0.25);
+    EXPECT_EQ(reader.getAttributeValue("none"), readerNullVal);
+    EXPECT_EQ(reader.getAttributeValue("flag"), readerNullVal);
 }
 
 TEST(JsonElementReaderTests, ReadsNestedObjectsAfterMissingFile)
@@ -297,4 +314,78 @@ TEST(AndesShuntModelReaderTests, KeepsInvalidFLoadBusFrequencyLinkLocal)
     EXPECT_EQ(simulation->dynInitialize(), 0);
     EXPECT_NEAR(fload->getRealPower(), 0.45, 1.0e-12);
     EXPECT_NEAR(fload->getReactivePower(), 0.16, 1.0e-12);
+}
+
+TEST(AndesShuntModelReaderTests, ImportsNumericFieldsAndPreservesOpaqueBusKeys)
+{
+    using namespace griddyn;
+    GridDynSimulation simulation;
+    const std::string file = GRIDDYN_TEST_DIRECTORY "/input_tests/andes_numeric_fields.json";
+    ASSERT_NO_THROW(loadFile(&simulation, file));
+
+    ASSERT_EQ(simulation.getInt("totalbuscount"), 3);
+    const auto* source = dynamic_cast<GridBus*>(simulation.find("source"));
+    const auto* named = dynamic_cast<GridBus*>(simulation.find("named_bus"));
+    const auto* wide = dynamic_cast<GridBus*>(simulation.find("wide_index_bus"));
+    ASSERT_NE(source, nullptr);
+    ASSERT_NE(named, nullptr);
+    ASSERT_NE(wide, nullptr);
+    EXPECT_EQ(source->getUserID(), 1);
+    EXPECT_GT(wide->getUserID(), 0);
+    EXPECT_DOUBLE_EQ(source->getVoltage(), 1.02);
+    EXPECT_DOUBLE_EQ(source->getAngle(), 0.0);
+
+    const auto* namedFeeder = dynamic_cast<Link*>(simulation.find("Line_named_feeder"));
+    const auto* wideFeeder = dynamic_cast<Link*>(simulation.find("Line_wide_feeder"));
+    ASSERT_NE(namedFeeder, nullptr);
+    ASSERT_NE(wideFeeder, nullptr);
+    EXPECT_EQ(namedFeeder->getBus(1), source);
+    EXPECT_EQ(namedFeeder->getBus(2), named);
+    EXPECT_EQ(wideFeeder->getBus(2), wide);
+    EXPECT_DOUBLE_EQ(namedFeeder->get("r"), 0.015);
+
+    const auto* load = named->getLoad(0);
+    ASSERT_NE(load, nullptr);
+    EXPECT_TRUE(load->isEnabled());
+    EXPECT_DOUBLE_EQ(load->get("p"), 0.25);
+    EXPECT_DOUBLE_EQ(load->get("q"), 0.0);
+    const auto* bank = dynamic_cast<loads::Svd*>(named->getLoad(1));
+    ASSERT_NE(bank, nullptr);
+    EXPECT_DOUBLE_EQ(bank->get("dt"), 30.0);
+    EXPECT_DOUBLE_EQ(bank->get("vref"), 1.0);
+    EXPECT_DOUBLE_EQ(bank->get("andesstep"), 2.0);
+    EXPECT_DOUBLE_EQ(bank->get("effectiveb"), 0.15);
+}
+
+TEST(AndesShuntModelReaderTests, RejectsInvalidSwitchedShuntStepCounts)
+{
+    struct TemporaryCase {
+        std::filesystem::path path;
+        ~TemporaryCase()
+        {
+            std::error_code error;
+            std::filesystem::remove(path, error);
+        }
+    } file{std::filesystem::temp_directory_path() / "griddyn_andes_invalid_step_counts.json"};
+
+    const auto expectRejected = [&](std::string_view counts, std::string_view diagnostic) {
+        SCOPED_TRACE(counts);
+        std::ofstream output(file.path);
+        ASSERT_TRUE(output.is_open());
+        output << R"({"Bus":[{"idx":1}],"ShuntSw":[{"idx":"bank","bus":1,"ns":)"
+               << counts << "}]}";
+        output.close();
+        griddyn::GridDynSimulation simulation;
+        try {
+            griddyn::loadFile(&simulation, file.path.string());
+            ADD_FAILURE() << "Expected invalid switched shunt step counts";
+        }
+        catch (const griddyn::InvalidParameterValue& error) {
+            EXPECT_NE(std::string_view{error.what()}.find(diagnostic), std::string_view::npos);
+        }
+    };
+    expectRejected("[1.5]", "field 'ns'");
+    expectRejected(R"("[4294967296]")", "field 'ns'");
+    expectRejected(R"(["2junk"])", "field 'ns'");
+    expectRejected("[2147483646, 2]", "Too many steps");
 }

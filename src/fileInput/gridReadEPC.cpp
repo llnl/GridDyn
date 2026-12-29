@@ -22,6 +22,7 @@
 #include "griddyn/simulation/GridSimulation.h"
 #include "lccDcReader.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -393,8 +394,9 @@ namespace {
     int getLineIndex(string_view line)
     {
         gmlc::utilities::string_viewOps::trimString(line);
-        auto pos = line.find_first_not_of("0123456789");
-        return numeric_conversion<int>(line.substr(0, pos), -1);
+        // Retain the EPC leading digit field. The rest of the line is separate card data.
+        const auto end = line.find_first_not_of("0123456789");
+        return parseIntegerToken<int>(line.substr(0, end)).valueOr(-1);
     }
 
     void ignoreSection(std::string line, std::ifstream& file)
@@ -405,11 +407,7 @@ namespace {
         if (cnt < 0) {
             cnt = kBigINT;
         }
-        while (bcount < cnt) {
-            nextLine(file, line);
-            const int index = getLineIndex(line);
-            if (index < 0) {
-            }
+        while (bcount < cnt && nextLine(file, line)) {
             ++bcount;
         }
     }
@@ -427,9 +425,6 @@ namespace {
         while (bcount < cnt) {
             if (!nextLine(file, line)) {
                 break;
-            }
-            const int index = getLineIndex(line);
-            if (index < 0) {
             }
             ++bcount;
             func(line);
@@ -453,21 +448,17 @@ namespace {
             if (!nextLine(file, line)) {
                 break;
             }
-            const int index = getLineIndex(line);
-            if (index < 0) {
-            }
             ++bcount;
-
-            if (std::cmp_greater(index, busList.size())) {
-                std::cerr << "Invalid bus number for " << oname << " " << index << '\n';
+            const int index = getLineIndex(line);
+            if (index <= 0 || std::cmp_greater(index, busList.size()) ||
+                busList[index - 1] == nullptr) {
+                std::cerr << "Invalid EPC bus number for " << oname << ": "
+                          << line.substr(0, 30) << '\n';
+                continue;
             }
-            if (busList[index - 1] == nullptr) {
-                std::cerr << "Invalid bus number for " << oname << " " << index << '\n';
-            } else {
-                auto* obj = new X();
-                busList[index - 1]->add(obj);
-                func(obj, line);
-            }
+            auto* obj = new X();
+            busList[index - 1]->add(obj);
+            func(obj, line);
         }
     }
 
@@ -490,10 +481,7 @@ void loadEpc(CoreObject* parentObject,
     std::vector<std::string> dcBuses;
     std::vector<std::string> dcLines;
     std::vector<std::string> dcConverters;
-    int index;
     double base = 100;
-    int cnt;
-    int bcount;
 
     /* Process the first line
     First card in file.
@@ -539,28 +527,22 @@ void loadEpc(CoreObject* parentObject,
                 parentObject->set("description", parentObject->getDescription() + comments);
             }
         } else if (tokens[0] == "bus") {
-            cnt = getSectionCount(line);
+            constexpr int busIndexLimit = 100000000;
+            int cnt = getSectionCount(line);
 
-            bcount = 0;
             if (cnt < 0) {
                 cnt = kBigINT;
-            } else if (std::cmp_greater(cnt, busList.size())) {
+            } else if (cnt < busIndexLimit && std::cmp_greater(cnt, busList.size())) {
                 busList.resize(cnt + 2);
             }
-            while (bcount < cnt) {
-                nextLine(file, line);
-                index = getLineIndex(line);
-                if (index < 0) {
+            for (int bcount = 0; bcount < cnt && nextLine(file, line); ++bcount) {
+                const int index = getLineIndex(line);
+                if (index <= 0 || index >= busIndexLimit) {
+                    std::cerr << "Invalid EPC bus number: " << line.substr(0, 30) << '\n';
+                    continue;
                 }
-                ++bcount;
                 if (std::cmp_greater(index, busList.size())) {
-                    if (index < 100000000) {
-                        busList.resize(static_cast<std::vector<GridBus*>::size_type>(
-                                           static_cast<std::int64_t>(2) * index),
-                                       nullptr);
-                    } else {
-                        std::cerr << "Bus index overload " << index << '\n';
-                    }
+                    busList.resize(static_cast<std::size_t>(2) * index, nullptr);
                 }
                 if (busList[index - 1] == nullptr) {
                     busList[index - 1] = new AcBus();

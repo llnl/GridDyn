@@ -11,7 +11,7 @@
 #include "NullObject.h"
 #include "gmlc/utilities/stringOps.h"
 #include "gmlc/utilities/string_viewOps.h"
-#include "utilities/dataDictionary.h"
+#include "utilities/dataDictionary.hpp"
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -79,7 +79,7 @@ const ModelDescription& CoreObject::getModelDescription() const
     return description;
 }
 
-static dataDictionary<id_type_t, std::string> gDescriptionDictionary;
+static utilities::dataDictionary<id_type_t, std::string> gDescriptionDictionary;
 
 // inherited copy construction method
 CoreObject* CoreObject::clone(CoreObject* obj) const

@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -216,19 +217,24 @@ void getElementParam(const std::shared_ptr<ReaderElement>& element, GridParamete
 
 void checkForEndUnits(GridParameter& param, const std::string& parameterString)
 {
-    const double numericValue = numeric_conversion(parameterString, readerNullVal);
-    if (numericValue != readerNullVal) {
-        const auto lastNumericPos = parameterString.find_last_of("012345689. )]");
-        if (lastNumericPos < parameterString.size() - 1) {
-            auto unitValue =
-                units::unit_cast_from_string(parameterString.substr(lastNumericPos + 1));
-            if (units::is_valid(unitValue)) {
-                param.value = numericValue;
-                param.paramUnits = unitValue;
-                param.stringType = false;
-                return;
+    try {
+        const double numericValue = numeric_conversion(parameterString, readerNullVal);
+        if (numericValue != readerNullVal) {
+            const auto lastNumericPos = parameterString.find_last_of("012345689. )]");
+            if (lastNumericPos < parameterString.size() - 1) {
+                auto unitValue =
+                    units::unit_cast_from_string(parameterString.substr(lastNumericPos + 1));
+                if (units::is_valid(unitValue)) {
+                    param.value = numericValue;
+                    param.paramUnits = unitValue;
+                    param.stringType = false;
+                    return;
+                }
             }
         }
+    }
+    catch (const std::out_of_range&) {
+        // Keep the text for the usual string parameter handling.
     }
     param.strVal = parameterString;
     param.stringType = true;

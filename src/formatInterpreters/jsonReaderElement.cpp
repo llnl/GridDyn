@@ -6,8 +6,8 @@
 
 #include "jsonReaderElement.h"
 
-#include "gmlc/utilities/stringConversion.h"
 #include "jsonElement.h"
+#include "utilities/NumericParser.hpp"
 #include <cassert>
 #include <cstdio>
 #include <fstream>
@@ -17,8 +17,6 @@
 #include <string>
 // default initialized empty string
 static constexpr char nullStr[] = "";
-
-using gmlc::utilities::numeric_conversionComplete;
 
 namespace {
 using JsonValue = JsonElement::JsonValue;
@@ -39,16 +37,27 @@ std::string scalarToString(const JsonValue& value)
     if (value.is_boolean()) {
         return value.get<bool>() ? "true" : "false";
     }
-    if (value.is_number_integer()) {
-        return std::to_string(value.get<std::int64_t>());
-    }
     if (value.is_number_unsigned()) {
         return std::to_string(value.get<std::uint64_t>());
+    }
+    if (value.is_number_integer()) {
+        return std::to_string(value.get<std::int64_t>());
     }
     if (value.is_number_float()) {
         return value.dump();
     }
     return nullStr;
+}
+
+double scalarToNumber(const JsonValue& value)
+{
+    if (value.is_number()) {
+        return value.get<double>();
+    }
+    if (value.is_string()) {
+        return griddyn::parseRealToken(value.get_ref<const std::string&>()).valueOr(readerNullVal);
+    }
+    return readerNullVal;
 }
 
 bool parseJsonStream(std::istream& stream, JsonValue& output, std::string& errs)
@@ -170,13 +179,7 @@ double JsonReaderElement::getValue() const
         return readerNullVal;
     }
 
-    if (mCurrent->getElement().is_number()) {
-        return mCurrent->getElement().get<double>();
-    }
-    if (mCurrent->getElement().is_string()) {
-        return numeric_conversionComplete(mCurrent->getElement().get<std::string>(), readerNullVal);
-    }
-    return readerNullVal;
+    return scalarToNumber(mCurrent->getElement());
 }
 
 std::string JsonReaderElement::getText() const
@@ -312,12 +315,8 @@ std::string JsonReaderElement::getAttributeText(const std::string& attributeName
 
 double JsonReaderElement::getAttributeValue(const std::string& attributeName) const
 {
-    if (hasAttribute(attributeName)) {
-        if (mCurrent->getElement()[attributeName].is_number()) {
-            return mCurrent->getElement()[attributeName].get<double>();
-        }
-        return numeric_conversionComplete(scalarToString(mCurrent->getElement()[attributeName]),
-                                          readerNullVal);
+    if (const auto* member = getMember(attributeName)) {
+        return scalarToNumber(*member);
     }
     return readerNullVal;
 }

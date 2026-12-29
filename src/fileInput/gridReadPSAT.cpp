@@ -18,6 +18,7 @@
 #include "griddyn/primary/AcBus.h"
 #include "griddyn/relays/Pmu.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 
 #ifdef ENABLE_OPTIMIZATION_LIBRARY
 #    include "optimization/gridDynOpt.h"
@@ -36,6 +37,8 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -43,64 +46,115 @@ namespace griddyn {
 // using namespace units;
 
 namespace {
+    using PsatBusMap = std::unordered_map<index_t, GridBus*>;
+
+    GridBus* findPsatBus(const PsatBusMap& busesByNumber, double value)
+    {
+        const auto number = exactInteger<index_t>(value);
+        if (!number) {
+            return nullptr;
+        }
+        const auto bus = busesByNumber.find(number.value);
+        return bus == busesByNumber.end() ? nullptr : bus->second;
+    }
+
+    GridBus* psatTerminal(const PsatBusMap& busesByNumber,
+                          const std::vector<double>& row,
+                          std::size_t requiredColumns,
+                          std::string_view arrayName)
+    {
+        auto* bus = row.size() >= requiredColumns ? findPsatBus(busesByNumber, row[0]) : nullptr;
+        if (bus == nullptr) {
+            std::cerr << "Invalid terminal or incomplete PSAT " << arrayName << " record\n";
+        }
+        return bus;
+    }
+
+    template<class Branch>
+    Branch* addPsatBranch(CoreObject* parentObject,
+                          const PsatBusMap& busesByNumber,
+                          const std::vector<double>& row,
+                          std::size_t requiredColumns,
+                          std::string_view arrayName)
+    {
+        // Breaker.con refers to the branch's original user ID, including gaps from invalid rows.
+        auto branch = std::make_unique<Branch>();
+        auto* from = psatTerminal(busesByNumber, row, requiredColumns, arrayName);
+        if (from == nullptr) {
+            return nullptr;
+        }
+        auto* to = findPsatBus(busesByNumber, row[1]);
+        if (to == nullptr) {
+            std::cerr << "Invalid second terminal in PSAT " << arrayName << " record\n";
+            return nullptr;
+        }
+        branch->updateBus(from, 1);
+        branch->updateBus(to, 2);
+        parentObject->add(branch.get());
+        return branch.release();
+    }
+
     void loadPSATBusArray(CoreObject* parentObject,
-                          double basepower,
+                          const BasicReaderInfo& readerOptions,
                           const mArray& buses,
                           const mArray& swingBuses,
                           const mArray& pvBuses,
                           const mArray& pqBuses,
                           bool dynamicGenerators,
                           const stringVec& busnames,
-                          std::vector<GridBus*>& busList);
+                          PsatBusMap& busesByNumber);
     void loadPSATGenArray(CoreObject* parentObject,
                           const mArray& gens,
-                          const std::vector<GridBus*>& busList);
+                          const PsatBusMap& busesByNumber);
     void loadPSATLinkArray(CoreObject* parentObject,
                            const mArray& links,
-                           const std::vector<GridBus*>& busList);
+                           const PsatBusMap& busesByNumber);
     void loadPSATLinkArrayB(CoreObject* parentObject,
                             const mArray& links,
-                            const std::vector<GridBus*>& busList);
+                            const PsatBusMap& busesByNumber);
     void loadPSATShuntArray(CoreObject* parentObject,
                             const mArray& shunts,
-                            const std::vector<GridBus*>& busList);
+                            const PsatBusMap& busesByNumber);
     void loadPSATLTCArray(CoreObject* parentObject,
                           const mArray& ltcData,
-                          const std::vector<GridBus*>& busList);
+                          const PsatBusMap& busesByNumber);
     void loadPSATPHSArray(CoreObject* parentObject,
                           const mArray& phsData,
-                          const std::vector<GridBus*>& busList);
+                          const PsatBusMap& busesByNumber);
     void loadPSATSynArray(CoreObject* parentObject,
                           const mArray& synData,
-                          const std::vector<GridBus*>& busList);
+                          const PsatBusMap& busesByNumber);
     void loadPSATExcArray(CoreObject* parentObject,
                           const mArray& excData,
-                          const std::vector<GridBus*>& busList);
+                          const PsatBusMap& busesByNumber);
     void loadPsatFaultArray(CoreObject* parentObject,
                             const mArray& faultData,
-                            const std::vector<GridBus*>& busList);
+                            const PsatBusMap& busesByNumber);
     void loadPsatBreakerArray(CoreObject* parentObject,
                               const mArray& breakerData,
-                              const std::vector<GridBus*>& busList);
+                              const PsatBusMap& busesByNumber);
     void loadPsatMotorArray(CoreObject* parentObject,
                             const mArray& motorData,
-                            const std::vector<GridBus*>& busList);
+                            const PsatBusMap& busesByNumber);
     /** load a PSAT PMU data*/
     void loadPsatPmuArray(CoreObject* parentObject,
                           const mArray& pmuData,
-                          const std::vector<GridBus*>& busList);
+                          const PsatBusMap& busesByNumber);
     void loadOtherObjectData(CoreObject* parentObject,
                              const std::string& filetext,
-                             const std::vector<GridBus*>& busList);
-    const std::vector<
-        std::pair<std::string, void (*)(CoreObject*, const mArray&, const std::vector<GridBus*>&)>>
-        ARRAY_IDENTIFIERS{
+                             const PsatBusMap& busesByNumber);
+    struct PsatArrayReader {
+        std::string name;
+        void (*load)(CoreObject*, const mArray&, const PsatBusMap&);
+        std::size_t identifierColumns = 1;
+    };
+    const PsatArrayReader ARRAY_READERS[]{
             {"Shunt.con", loadPSATShuntArray},
-            {"Line.con", loadPSATLinkArray},
-            {"Lines.con", loadPSATLinkArrayB},
+            {"Line.con", loadPSATLinkArray, 2},
+            {"Lines.con", loadPSATLinkArrayB, 2},
             {"Gen.con", loadPSATGenArray},
-            {"Ltc.con", loadPSATLTCArray},
-            {"Phs.con", loadPSATPHSArray},
+            {"Ltc.con", loadPSATLTCArray, 2},
+            {"Phs.con", loadPSATPHSArray, 2},
             {"Syn.con", loadPSATSynArray},
             {"Exc.con", loadPSATExcArray},
             //{ "Tg.con",loadPSATTgArray },
@@ -108,151 +162,118 @@ namespace {
             {"Breaker.con", loadPsatBreakerArray},
             {"Not.con", loadPsatMotorArray},
             {"Pmu.con", loadPsatPmuArray},
-        };
+    };
 }  // namespace
 
 void loadPSAT(CoreObject* parentObject,
               const std::string& filetext,
               const BasicReaderInfo& readerOptions)
 {
-    const double basepower = readerOptions.base;
-    // std::string tstr;
     mArray busArrayData;
     mArray swingBusData;
     mArray pqBusData;
     mArray pvBusData;
-    std::vector<GridBus*> busList;
-    /*
-    A = filetext.find(basename + ".baseMVA") const;
-    if (A != std::string::npos)
-    {
-            B = filetext.find_first_of('=', A);
-            C = filetext.find_first_of(";\n", A);
-            tstr = filetext.substr(B + 1, C - B - 1);
-            paramRead(tstr, basepower);
-            parentObject->set("basepower", basepower);
-    }
-    */
-    // get the list of bus names
-    bool nmfnd = false;
+    PsatBusMap busesByNumber;
     GridSimulation::resetObjectCounters();  // reset all the object counters to 0 to make sure all
                                             // the numbers
     // match up
 
     stringVec busNames;
     auto busNameStart = filetext.find("Varname.bus");
+    if (busNameStart == std::string::npos) {
+        busNameStart = filetext.find("Bus.names");
+    }
     if (busNameStart != std::string::npos) {
         const size_t busNameEquals = filetext.find_first_of('=', busNameStart);
         busNames = readMatlabCellArray(filetext, busNameEquals + 1);
-        nmfnd = true;
     }
-    if (!nmfnd) {
-        busNameStart = filetext.find("Bus.names");
-        if (busNameStart != std::string::npos) {
-            const size_t busNameEquals = filetext.find_first_of('=', busNameStart);
-            busNames = readMatlabCellArray(filetext, busNameEquals + 1);
-            nmfnd = true;
+    constexpr MatlabArrayOptions busColumn{.strictColumnCount = 1};
+    if (readMatlabArray("Bus.con", filetext, busArrayData, busColumn)) {
+        if (!busNames.empty() && busNames.size() != busArrayData.size()) {
+            std::cerr << "WARNING: number of bus names does not match the number of buses listed\n";
         }
-    }
-    if (nmfnd) {
-        if (!(readerOptions.prefix.empty())) {
-            for (auto& busName : busNames) {
-                busName.insert(0, 1, '_');
-                busName.insert(0, readerOptions.prefix);
-            }
-        }
-    }
-    // now find the bus structure
-    auto busArrayStart = filetext.find("Bus.con");
-    if (busArrayStart != std::string::npos) {
-        const size_t busArrayEquals = filetext.find_first_of('=', busArrayStart);
-        readMatlabArray(filetext, busArrayEquals + 1, busArrayData);
-        readMatlabArray("SW.con", filetext, swingBusData);
-
-        if (busNames.size() != busArrayData.size()) {
-            if (busNames.empty()) {
-                busNames.resize(busArrayData.size());
-                for (stringVec::size_type kk = 0; kk < busArrayData.size(); ++kk) {
-                    if (readerOptions.prefix.empty()) {
-                        busNames[kk] = "Bus-" + std::to_string(busArrayData[kk][0]);
-                    } else {
-                        busNames[kk] =
-                            readerOptions.prefix + "_Bus-" + std::to_string(busArrayData[kk][0]);
-                    }
-                }
-            } else {
-                std::cout
-                    << "WARNING: number of bus names does not match the number of buses listed\n";
-            }
-        }
-        readMatlabArray("PV.con", filetext, pvBusData);
-        readMatlabArray("PQ.con", filetext, pqBusData);
+        readMatlabArray("SW.con", filetext, swingBusData, busColumn);
+        readMatlabArray("PV.con", filetext, pvBusData, busColumn);
+        readMatlabArray("PQ.con", filetext, pqBusData, busColumn);
         loadPSATBusArray(parentObject,
-                         basepower,
+                         readerOptions,
                          busArrayData,
                          swingBusData,
                          pvBusData,
                          pqBusData,
                          filetext.contains("Syn.con"),
                          busNames,
-                         busList);
+                         busesByNumber);
     }
-    loadOtherObjectData(parentObject, filetext, busList);
+    loadOtherObjectData(parentObject, filetext, busesByNumber);
 }
 
 namespace {
 
     void loadOtherObjectData(CoreObject* parentObject,
                              const std::string& filetext,
-                             const std::vector<GridBus*>& busList)
+                             const PsatBusMap& busesByNumber)
     {
         mArray objectArrayData;
-        for (const auto& namepair : ARRAY_IDENTIFIERS) {
-            auto arrayStart = filetext.find(namepair.first);
-            if (arrayStart != std::string::npos) {
-                const size_t arrayEquals = filetext.find_first_of('=', arrayStart);
-                readMatlabArray(filetext, arrayEquals + 1, objectArrayData);
-                namepair.second(parentObject, objectArrayData, busList);
+        for (const auto& reader : ARRAY_READERS) {
+            if (readMatlabArray(reader.name,
+                                filetext,
+                                objectArrayData,
+                                {.strictColumnCount = reader.identifierColumns})) {
+                reader.load(parentObject, objectArrayData, busesByNumber);
             }
         }
     }
 
     void loadPSATBusArray(CoreObject* parentObject,
-                          double basepower,
+                          const BasicReaderInfo& readerOptions,
                           const mArray& buses,
                           const mArray& swingBuses,
                           const mArray& pvBuses,
                           const mArray& pqBuses,
                           bool dynamicGenerators,
                           const stringVec& busnames,
-                          std::vector<GridBus*>& busList)
+                          PsatBusMap& busesByNumber)
     {
+        busesByNumber.reserve(buses.size());
         for (size_t busIndex = 0; busIndex < buses.size(); ++busIndex) {
-            auto ind1 = static_cast<index_t>(buses[busIndex][0]);
-            if (std::cmp_greater_equal(ind1, busList.size())) {
-                busList.resize((ind1 * 2) + 1);
+            const auto& row = buses[busIndex];
+            if (row.size() < 2) {
+                std::cerr << "Incomplete PSAT Bus.con record\n";
+                continue;
             }
-            auto* bus = busList[ind1];
+            const auto busNumber = exactInteger<index_t>(row[0]);
+            if (!busNumber || busNumber.value < 0) {
+                std::cerr << "Invalid PSAT bus number in Bus.con row " << busIndex + 1 << '\n';
+                continue;
+            }
+            auto& bus = busesByNumber[busNumber.value];
             if (bus == nullptr) {
-                busList[ind1] = new AcBus(busnames[busIndex]);
-                bus = busList[ind1];
-                bus->set("basepower", basepower);
-                bus->setUserID(static_cast<int>(ind1));
+                auto name = busIndex < busnames.size() ? busnames[busIndex] :
+                                                        "Bus-" + std::to_string(row[0]);
+                if (!readerOptions.prefix.empty()) {
+                    name = readerOptions.prefix + '_' + name;
+                }
+                bus = new AcBus(name);
+                bus->set("basepower", readerOptions.base);
+                bus->setUserID(busNumber.value);
                 parentObject->add(bus);
             }
 
-            bus->set("basevoltage", buses[busIndex][1]);
-            if (buses[busIndex].size() > 2) {
-                bus->set("voltage", buses[busIndex][2]);
+            bus->set("basevoltage", row[1]);
+            if (row.size() > 2) {
+                bus->set("voltage", row[2]);
             }
-            if (buses[busIndex].size() > 3) {
-                bus->set("angle", buses[busIndex][3]);
+            if (row.size() > 3) {
+                bus->set("angle", row[3]);
             }
         }
 
         for (const auto& swInfo : swingBuses) {
-            auto ind1 = static_cast<size_t>(swInfo[0]);
-            auto* bus = busList[ind1];
+            auto* bus = psatTerminal(busesByNumber, swInfo, 5, "SW.con");
+            if (bus == nullptr) {
+                continue;
+            }
             bus->set("type", "swing");
             bus->set("vtarget", swInfo[3]);
             bus->set("atarget", swInfo[4]);
@@ -273,8 +294,10 @@ namespace {
             }
         }
         for (const auto& pvInfo : pvBuses) {
-            auto ind1 = static_cast<size_t>(pvInfo[0]);
-            auto* bus = busList[ind1];
+            auto* bus = psatTerminal(busesByNumber, pvInfo, 5, "PV.con");
+            if (bus == nullptr) {
+                continue;
+            }
             bus->set("type", "PV");
             bus->set("vtarget", pvInfo[4]);
             Generator* gen = dynamicGenerators ? static_cast<Generator*>(new DynamicGenerator()) :
@@ -290,13 +313,13 @@ namespace {
                 bus->set("vmax", pvInfo[7]);
                 bus->set("vmin", pvInfo[8]);
             }
-            if (pvInfo.size() >= 10) {
-            }
         }
 
         for (const auto& pqInfo : pqBuses) {
-            auto ind1 = static_cast<size_t>(pqInfo[0]);
-            auto* bus = busList[ind1];
+            auto* bus = psatTerminal(busesByNumber, pqInfo, 5, "PQ.con");
+            if (bus == nullptr) {
+                continue;
+            }
             const auto activePower = pqInfo[3];
             const auto reactivePower = pqInfo[4];
             if ((activePower != 0.0) || (reactivePower != 0.0)) {
@@ -313,14 +336,16 @@ namespace {
 
     void loadPSATGenArray(CoreObject* /*parentObject*/,
                           const mArray& gens,
-                          const std::vector<GridBus*>& busList)
+                          const PsatBusMap& busesByNumber)
     {
         using units::MVAR;
         using units::MW;
 
         for (const auto& genInfo : gens) {
-            auto ind1 = static_cast<size_t>(genInfo[0]);
-            GridBus* bus = busList[ind1];
+            auto* bus = psatTerminal(busesByNumber, genInfo, 10, "Gen.con");
+            if (bus == nullptr) {
+                continue;
+            }
             auto* gen = new Generator();
             bus->add(gen);
             if (genInfo[1] != 0) {
@@ -386,20 +411,15 @@ namespace {
 
     void loadPSATLinkArray(CoreObject* parentObject,
                            const mArray& links,
-                           const std::vector<GridBus*>& busList)
+                           const PsatBusMap& busesByNumber)
     {
         for (const auto& lnkInfo : links) {
-            auto ind1 = static_cast<index_t>(lnkInfo[0]);
-            auto* bus1 = busList[ind1];
-
-            auto ind2 = static_cast<index_t>(lnkInfo[1]);
-            auto* bus2 = busList[ind2];
-            auto* lnk = new AcLine();
-
-            lnk->updateBus(bus1, 1);
-            lnk->updateBus(bus2, 2);
-            parentObject->add(lnk);
-            const bool isTransformer = (lnkInfo[6] != 0.0);
+            const bool isTransformer = lnkInfo.size() > 6 && lnkInfo[6] != 0.0;
+            auto* lnk = addPsatBranch<AcLine>(
+                parentObject, busesByNumber, lnkInfo, isTransformer ? 9 : 10, "Line.con");
+            if (lnk == nullptr) {
+                continue;
+            }
 
             if (isTransformer) {
                 lnk->set("r", lnkInfo[7]);
@@ -437,18 +457,15 @@ namespace {
 
     void loadPSATLinkArrayB(CoreObject* parentObject,
                             const mArray& links,
-                            const std::vector<GridBus*>& busList)
+                            const PsatBusMap& busesByNumber)
     {
         for (const auto& lnkInfo : links) {
-            auto ind1 = static_cast<index_t>(lnkInfo[0]);
-            auto* bus1 = busList[ind1];
-            auto ind2 = static_cast<index_t>(lnkInfo[1]);
-            auto* bus2 = busList[ind2];
-            auto* lnk = new AcLine();
-            lnk->updateBus(bus1, 1);
-            lnk->updateBus(bus2, 2);
-            parentObject->add(lnk);
-            const bool isTransformer = (lnkInfo[6] != 0.0);
+            const bool isTransformer = lnkInfo.size() > 6 && lnkInfo[6] != 0.0;
+            auto* lnk = addPsatBranch<AcLine>(
+                parentObject, busesByNumber, lnkInfo, isTransformer ? 9 : 10, "Lines.con");
+            if (lnk == nullptr) {
+                continue;
+            }
 
             if (isTransformer) {
                 lnk->set("r", lnkInfo[7]);
@@ -480,16 +497,17 @@ namespace {
 
     void loadPSATShuntArray(CoreObject* /*parentObject*/,
                             const mArray& shunts,
-                            const std::vector<GridBus*>& busList)
+                            const PsatBusMap& busesByNumber)
     {
         for (const auto& shuntInfo : shunts) {
-            auto ind1 = static_cast<size_t>(shuntInfo[0]);
-            auto* bus1 = busList[ind1];
-
-            auto* load = bus1->getLoad();
+            auto* bus = psatTerminal(busesByNumber, shuntInfo, 6, "Shunt.con");
+            if (bus == nullptr) {
+                continue;
+            }
+            auto* load = bus->getLoad();
             if (load == nullptr) {
                 load = new ZipLoad();
-                bus1->add(load);
+                bus->add(load);
             }
 
             const double conductance = shuntInfo[4];
@@ -533,25 +551,21 @@ namespace {
     */
     void loadPSATLTCArray(CoreObject* parentObject,
                           const mArray& ltcData,
-                          const std::vector<GridBus*>& busList)
+                          const PsatBusMap& busesByNumber)
     {
         for (const auto& ltcInfo : ltcData) {
-            auto ind1 = static_cast<index_t>(ltcInfo[0]);
-            GridBus* bus1 = busList[ind1];
-            auto ind2 = static_cast<index_t>(ltcInfo[1]);
-            GridBus* bus2 = busList[ind2];
-            auto* lnk = new links::AdjustableTransformer();
-
-            lnk->updateBus(bus1, 1);
-            lnk->updateBus(bus2, 2);
-            parentObject->add(lnk);
+            auto* lnk = addPsatBranch<links::AdjustableTransformer>(
+                parentObject, busesByNumber, ltcInfo, 17, "Ltc.con");
+            if (lnk == nullptr) {
+                continue;
+            }
             lnk->set("r", ltcInfo[13]);
             lnk->set("x", ltcInfo[12]);
             lnk->set("mintap", ltcInfo[9]);
             lnk->set("maxtap", ltcInfo[8]);
             //    lnk->set("tap", ltcInfo[10]);
             lnk->set("stepsize", ltcInfo[11]);
-            switch (static_cast<int>(ltcInfo[15])) {
+            switch (truncateToInteger<int>(ltcInfo[15]).valueOr(0)) {
                 case 1:  // secondary voltage
                     lnk->set("mode", "v");
                     lnk->set("vtarget", ltcInfo[11]);
@@ -563,7 +577,7 @@ namespace {
                 case 3:  // remote control voltage bus
                     lnk->set("mode", "v");
                     lnk->set("vtarget", ltcInfo[11]);
-                    lnk->setControlBus(busList[static_cast<index_t>(ltcInfo[14])]);
+                    lnk->setControlBus(findPsatBus(busesByNumber, ltcInfo[14]));
                     break;
                 default:
                     break;
@@ -602,18 +616,14 @@ namespace {
     */
     void loadPSATPHSArray(CoreObject* parentObject,
                           const mArray& phs,
-                          const std::vector<GridBus*>& busList)
+                          const PsatBusMap& busesByNumber)
     {
         for (const auto& phsInfo : phs) {
-            auto ind1 = static_cast<index_t>(phsInfo[0]);
-            auto* bus1 = busList[ind1];
-            auto ind2 = static_cast<index_t>(phsInfo[1]);
-            auto* bus2 = busList[ind2];
-            auto* lnk = new links::AdjustableTransformer();
-
-            lnk->updateBus(bus1, 1);
-            lnk->updateBus(bus2, 2);
-            parentObject->add(lnk);
+            auto* lnk = addPsatBranch<links::AdjustableTransformer>(
+                parentObject, busesByNumber, phsInfo, 16, "Phs.con");
+            if (lnk == nullptr) {
+                continue;
+            }
             lnk->set("r", phsInfo[10]);
             lnk->set("x", phsInfo[11]);
             lnk->set("mintapangle", phsInfo[13]);
@@ -670,7 +680,7 @@ namespace {
 
     void loadPSATSynArray(CoreObject* /*parentObject*/,
                           const mArray& syn,
-                          const std::vector<GridBus*>& busList)
+                          const PsatBusMap& busesByNumber)
     {
         using genmodels::GenModel3;
         using genmodels::GenModel4;
@@ -681,16 +691,15 @@ namespace {
         using genmodels::GenModel8;
         using genmodels::GenModelClassical;
 
-        int index = 1;
+        index_t index = 0;
         for (const auto& genData : syn) {
-            auto ind1 = static_cast<size_t>(genData[0]);
-            auto* bus1 = busList[ind1];
-            auto* gen = bus1->getGen(0);
+            ++index;
+            auto* bus = psatTerminal(busesByNumber, genData, 19, "Syn.con");
+            auto* gen = bus != nullptr ? bus->getGen(0) : nullptr;
             if (gen == nullptr) {
                 continue;
             }
             gen->setUserID(index);
-            ++index;
             auto mode = genData[4];
 
             GenModel* generatorModel = nullptr;
@@ -782,20 +791,23 @@ namespace {
 
     void loadPSATExcArray(CoreObject* parentObject,
                           const mArray& excData,
-                          const std::vector<GridBus*>& /*busList*/)
+                          const PsatBusMap& /*busesByNumber*/)
     {
-        Generator* gen;
-        index_t ind1;
         for (const auto& eData : excData) {
-            ind1 = static_cast<index_t>(eData[0]);
-
-            gen = static_cast<Generator*>(parentObject->findByUserID("gen", ind1));
-            if (gen == nullptr) {
+            if (eData.size() < 2) {
                 continue;
             }
-
-            if ((eData[1] != 2.0) || (eData.size() < 13)) {
+            if (eData[1] != 2.0 || eData.size() < 13) {
                 std::cout << "exciter " << eData[1] << " not implemented yet\n";
+                continue;
+            }
+            const auto generatorNumber = exactInteger<index_t>(eData[0]);
+            if (!generatorNumber || generatorNumber.value <= 0) {
+                continue;
+            }
+            auto* gen = dynamic_cast<Generator*>(
+                parentObject->findByUserID("gen", generatorNumber.value));
+            if (gen == nullptr) {
                 continue;
             }
 
@@ -816,7 +828,7 @@ namespace {
 
     void loadPsatFaultArray(CoreObject* parentObject,
                             const mArray& fault,
-                            const std::vector<GridBus*>& busList)
+                            const PsatBusMap& busesByNumber)
     {
         auto* gds = dynamic_cast<GridSimulation*>(parentObject->getRoot());
         if (gds == nullptr) {  // can't make faults if we don't have access to the simulation
@@ -824,8 +836,10 @@ namespace {
         }
 
         for (const auto& flt : fault) {
-            auto ind = static_cast<index_t>(flt[0]);
-            auto* bus = busList[ind];
+            auto* bus = psatTerminal(busesByNumber, flt, 8, "Fault.con");
+            if (bus == nullptr) {
+                continue;
+            }
 
             auto* load = new ZipLoad("faultLoad");
             bus->add(load);
@@ -856,7 +870,7 @@ namespace {
 
     void loadPsatPmuArray(CoreObject* parentObject,
                           const mArray& pmuData,
-                          const std::vector<GridBus*>& busList)
+                          const PsatBusMap& busesByNumber)
     {
         auto* gds = dynamic_cast<GridSimulation*>(parentObject->getRoot());
         if (gds == nullptr) {  // can't add the sensors if there is no simulation
@@ -864,8 +878,10 @@ namespace {
         }
         for (index_t pmuIndex = 0; std::cmp_less(pmuIndex, pmuData.size()); ++pmuIndex) {
             const auto& pmuLine = pmuData[pmuIndex];
-            auto ind = static_cast<index_t>(pmuLine[0]);
-            auto* bus = busList[ind];
+            auto* bus = psatTerminal(busesByNumber, pmuLine, 5, "Pmu.con");
+            if (bus == nullptr) {
+                continue;
+            }
 
             auto* pmu = new relays::Pmu();
             pmu->setUserID(pmuIndex + 1);
@@ -882,15 +898,24 @@ namespace {
 
     void loadPsatBreakerArray(CoreObject* parentObject,
                               const mArray& breakerData,
-                              const std::vector<GridBus*>& /*busList*/)
+                              const PsatBusMap& /*busesByNumber*/)
     {
         auto* gds = dynamic_cast<GridSimulation*>(parentObject->getRoot());
         if (gds == nullptr) {  // can't make faults if we don't have access to the simulation
             return;
         }
         for (const auto& brk : breakerData) {
-            auto ind = static_cast<index_t>(brk[0]);
-            auto* lnk = static_cast<Link*>(parentObject->findByUserID("link", ind));
+            if (brk.size() < 8) {
+                continue;
+            }
+            const auto linkNumber = exactInteger<index_t>(brk[0]);
+            auto* lnk = linkNumber && linkNumber.value > 0 ?
+                dynamic_cast<Link*>(parentObject->findByUserID("link", linkNumber.value)) :
+                nullptr;
+            if (lnk == nullptr) {
+                std::cerr << "Invalid link reference in PSAT Breaker.con record\n";
+                continue;
+            }
             double status = 1.0;
             if (brk[5] < 0.1) {
                 lnk->disable();
@@ -909,14 +934,15 @@ namespace {
 
     void loadPsatMotorArray(CoreObject* /*parentObject*/,
                             const mArray& motorData,
-                            const std::vector<GridBus*>& busList)
+                            const PsatBusMap& busesByNumber)
     {
         for (const auto& mtrline : motorData) {
-            auto ind1 = static_cast<index_t>(mtrline[0]);
-            GridBus* bus1 = busList[ind1];
-
+            auto* bus = psatTerminal(busesByNumber, mtrline, 1, "Not.con");
+            if (bus == nullptr) {
+                continue;
+            }
             auto* motor = new loads::MotorLoad();
-            bus1->add(motor);
+            bus->add(motor);
             // TODO(phlpt): Add parameters.
         }
     }

@@ -61,6 +61,7 @@ CoreObject* GovernorIeeeSimple::clone(CoreObject* obj) const
     gov->T3 = T3;
     gov->Pup = Pup;
     gov->Pdown = Pdown;
+    gov->rampLimitsEnabled = rampLimitsEnabled;
     return gov;
 }
 
@@ -131,7 +132,12 @@ void GovernorIeeeSimple::derivative(const IOdata& inputs,
 
     const double* state = locations.diffStateLoc;
     const double omega = inputs[govOmegaInLocation];
-    locations.destDiffLoc[0] = opFlags[POWER_LIMITED] ? 0.0 : valveDemandRate(inputs, state);
+    if (opFlags[POWER_LIMITED]) {
+        locations.destDiffLoc[0] = 0.0;
+    } else {
+        const double demand = valveDemandRate(inputs, state);
+        locations.destDiffLoc[0] = rampLimitsEnabled ? std::clamp(demand, Pdown, Pup) : demand;
+    }
     locations.destDiffLoc[1] = (-state[1] + ((1 - (T2 / T1)) * (omega - 1.0))) / T1;
 }
 
@@ -143,18 +149,25 @@ double GovernorIeeeSimple::valveDemandRate(const IOdata& inputs, const double di
         T3;
 }
 
+double GovernorIeeeSimple::powerLimitReleaseRate(const IOdata& inputs, const double diffState[]) const
+{
+    const bool atUpperLimit = opFlags[POWER_LIMIT_HIGH];
+    if (rampLimitsEnabled && (atUpperLimit ? Pdown == 0.0 : Pup == 0.0)) {
+        return 0.0;
+    }
+    const double demand = valveDemandRate(inputs, diffState);
+    return atUpperLimit ? -demand : demand;
+}
+
 void GovernorIeeeSimple::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*sMode*/)
 {
     const auto diffOffset = offsets.getDiffOffset(cLocalSolverMode);
     double* diffState = m_state.data() + diffOffset;
     // Release an active position limit once the demanded rate points back inside the range;
     // this mirrors the root-driven release used by the DAE path.
-    if (opFlags[POWER_LIMITED]) {
-        const double demand = valveDemandRate(inputs, diffState);
-        if (opFlags[POWER_LIMIT_HIGH] ? (demand < 0.0) : (demand > 0.0)) {
-            opFlags.reset(POWER_LIMITED);
-            opFlags.reset(POWER_LIMIT_HIGH);
-        }
+    if (opFlags[POWER_LIMITED] && powerLimitReleaseRate(inputs, diffState) > 0.0) {
+        opFlags.reset(POWER_LIMITED);
+        opFlags.reset(POWER_LIMIT_HIGH);
     }
     derivative(inputs, emptyStateData, m_dstate_dt.data(), cLocalSolverMode);
     const double elapsed = time - prevTime;
@@ -177,7 +190,7 @@ void GovernorIeeeSimple::timestep(CoreTime time, const IOdata& inputs, const Sol
     prevTime = time;
 }
 
-void GovernorIeeeSimple::jacobianElements(const IOdata& /*inputs*/,
+void GovernorIeeeSimple::jacobianElements(const IOdata& inputs,
                                           const StateData& stateData,
                                           MatrixData<double>& matrixData,
                                           const IOlocs& inputLocs,
@@ -189,14 +202,19 @@ void GovernorIeeeSimple::jacobianElements(const IOdata& /*inputs*/,
     const auto locations = offsets.getLocations(stateData, nullptr, sMode, this);
 
     const auto stateIndex = locations.diffOffset;
+    bool limited = opFlags[POWER_LIMITED];
+    if (rampLimitsEnabled && !limited) {
+        const double demand = valveDemandRate(inputs, locations.diffStateLoc);
+        limited = demand <= Pdown || demand >= Pup;
+    }
     if (inputLocs[govOmegaInLocation] != kNullLocation) {
-        if (!opFlags[POWER_LIMITED]) {
+        if (!limited) {
             matrixData.assign(stateIndex, inputLocs[govOmegaInLocation], -K * T2 / (T1 * T3));
         }
         matrixData.assign(stateIndex + 1, inputLocs[govOmegaInLocation], (T1 - T2) / (T1 * T1));
     }
-    if (opFlags[POWER_LIMITED]) {
-        // The active limiter residual is -dPm/dt, so its DAE diagonal is -cj.
+    if (limited) {
+        // A constant limited rate leaves only the DAE derivative term.
         matrixData.assign(stateIndex, stateIndex, -stateData.cj);
     } else {
         matrixData.assign(stateIndex, stateIndex, (-1 / T3) - stateData.cj);
@@ -227,9 +245,8 @@ void GovernorIeeeSimple::rootTest(const IOdata& inputs,
                 opFlags.reset(POWER_LIMIT_HIGH);
             }
         } else {
-            const double releaseRate = valveDemandRate(inputs, locations.diffStateLoc);
-            roots[rootOffset] =
-                (opFlags[POWER_LIMIT_HIGH] ? releaseRate : -releaseRate) + powerLimitRootTolerance;
+            roots[rootOffset] = powerLimitRootTolerance -
+                powerLimitReleaseRate(inputs, locations.diffStateLoc);
         }
     }
 }
@@ -251,6 +268,11 @@ void GovernorIeeeSimple::rootTrigger(CoreTime /*time*/,
       */
     if (opFlags.test(USES_POWER_LIMITS)) {
         if (rootMask[rootOffset] != 0) {
+            if (rampLimitsEnabled) {
+                // The position root permits a small overshoot. Restart at the actual bound.
+                const auto offset = offsets.getDiffOffset(cLocalSolverMode);
+                m_state[offset] = opFlags[POWER_LIMIT_HIGH] ? Pmax : Pmin;
+            }
             if (opFlags.test(POWER_LIMITED)) {
                 opFlags.reset(POWER_LIMITED);
                 opFlags.reset(POWER_LIMIT_HIGH);
@@ -266,7 +288,16 @@ void GovernorIeeeSimple::rootTrigger(CoreTime /*time*/,
     }
 }
 
-// set parameters
+void GovernorIeeeSimple::setRampLimits(double lowerRate, double upperRate)
+{
+    if (!(lowerRate <= 0.0 && upperRate >= 0.0)) {
+        throw InvalidParameterValue("IEEE simple servo ramp limits");
+    }
+    Pdown = lowerRate;
+    Pup = upperRate;
+    rampLimitsEnabled = true;
+}
+
 void GovernorIeeeSimple::set(std::string_view param, double val, unit unitType)
 {
     if (param == "t3") {
@@ -280,6 +311,15 @@ void GovernorIeeeSimple::set(std::string_view param, double val, unit unitType)
     if (!std::isfinite(val)) {
         throw InvalidParameterValue(param);
     }
+    if (rampLimitsEnabled) {
+        const double rate = convert(val, unitType, puMW / units::s, systemBasePower);
+        if (param == "ramplimit") {
+            setRampLimits(-rate, rate);
+        } else {
+            setRampLimits(param == "pdown" ? rate : Pdown, param == "pup" ? rate : Pup);
+        }
+        return;
+    }
     const auto limit = convert(val, unitType, puMW, systemBasePower);
     if (param != "pdown") {
         (void)GovernorIeeeSimple::getModelDescription().trySetLocal(*this, "pup", limit);
@@ -291,11 +331,12 @@ void GovernorIeeeSimple::set(std::string_view param, double val, unit unitType)
 
 double GovernorIeeeSimple::get(std::string_view param, unit unitType) const
 {
+    const auto rampUnit = rampLimitsEnabled ? puMW / units::s : puMW;
     if (param == "pup") {
-        return convert(Pup, puMW, unitType, systemBasePower);
+        return convert(Pup, rampUnit, unitType, systemBasePower);
     }
     if (param == "pdown") {
-        return convert(Pdown, puMW, unitType, systemBasePower);
+        return convert(Pdown, rampUnit, unitType, systemBasePower);
     }
     return Governor::get(param, unitType);
 }

@@ -6,14 +6,15 @@
 
 #include "core/ObjectInterpreter.h"
 #include "fileInput.h"
-#include "gmlc/utilities/stringConversion.h"
 #include "gmlc/utilities/string_viewConversion.h"
+#include "utilities/NumericParser.hpp"
 #include "utilities/functionInterpreter.h"
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <print>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -23,6 +24,7 @@ using gmlc::utilities::string_viewOps::trim;
 using std::string_view;
 
 namespace {
+    constexpr double nanVal = std::numeric_limits<double>::quiet_NaN();
 
     double interpretStringBlock(string_view command, ReaderInfo& readerInfo);
 
@@ -122,19 +124,17 @@ namespace {
 
     double interpretStringBlock(string_view command, ReaderInfo& readerInfo)
     {
-        auto val = gmlc::utilities::numeric_conversionComplete<double>(command, std::nan("0"));
-        if (std::isnan(val)) {
-            const std::string ncommand = readerInfo.checkDefines(std::string{command});
-            // iterate the process until the variable is no longer modified and still fails
-            // conversion to numerical
-            if (command != ncommand) {
-                val = gmlc::utilities::numeric_conversionComplete<double>(ncommand, std::nan("0"));
-                if (std::isnan(val)) {
-                    val = interpretStringSv(ncommand, readerInfo);
-                }
-            }
+        if (const auto number = parseRealToken(command)) {
+            return number.value;
         }
-        return val;
+        const std::string expanded = readerInfo.checkDefines(std::string{command});
+        if (command != expanded) {
+            if (const auto number = parseRealToken(expanded)) {
+                return number.value;
+            }
+            return interpretStringSv(expanded, readerInfo);
+        }
+        return nanVal;
     }
 
     double addSubStringBlocks(string_view command, ReaderInfo& readerInfo, size_t rlc)
@@ -150,8 +150,6 @@ namespace {
 
         return (operation == '+') ? valA + valB : valA - valB;
     }
-
-    constexpr double nanVal = std::numeric_limits<double>::quiet_NaN();
 
     double multDivStringBlocks(string_view command, ReaderInfo& readerInfo, size_t rlc)
     {
@@ -271,6 +269,9 @@ namespace {
         }
         catch (std::invalid_argument&) {
             return interpretStringSv(block, readerInfo);
+        }
+        catch (const std::out_of_range&) {
+            return nanVal;
         }
     }
     // NOLINTEND(misc-no-recursion)

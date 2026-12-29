@@ -10,14 +10,14 @@
 #include "ModelDescription.h"
 #include "gmlc/utilities/stringOps.h"
 #include "gmlc/utilities/string_viewOps.h"
-#include "utilities/dataDictionary.h"
+#include "utilities/dataDictionary.hpp"
 #include <cmath>
 #include <string>
 #include <string_view>
 #include <utility>
 namespace griddyn {
 namespace {
-    dataDictionary<std::uint64_t, std::string> gDescriptionDictionary;
+    utilities::dataDictionary<std::uint64_t, std::string> gDescriptionDictionary;
 }
 
 // start at 100 since there are some objects that use low numbers as a check for interface number

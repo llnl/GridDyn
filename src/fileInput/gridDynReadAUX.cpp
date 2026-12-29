@@ -19,6 +19,7 @@
 #include "griddyn/primary/AcBus.h"
 #include "lccDcReader.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #ifdef GRIDDYN_ENABLE_OPTIMIZATION_LIBRARY
 #    include "optimization/gridDynOpt.h"
 #endif
@@ -27,7 +28,6 @@
 #include <cctype>
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <initializer_list>
@@ -131,22 +131,14 @@ namespace {
         [[nodiscard]] double number(std::initializer_list<std::string_view> names,
                                     double defaultValue = 0.0) const
         {
-            const auto text = value(names);
-            if (text.empty() || lowerAux(text) == "same") {
-                return defaultValue;
-            }
-            const auto converted = trimAux(text);
-            char* end = nullptr;
-            const double result = std::strtod(converted.c_str(), &end);
-            return (end != converted.c_str() && *end == '\0' && std::isfinite(result)) ?
-                result :
-                defaultValue;
+            // Blank fields and the PowerWorld SAME marker keep the caller's default.
+            return parseRealToken(value(names)).valueOr(defaultValue);
         }
 
         [[nodiscard]] int integer(std::initializer_list<std::string_view> names,
                                   int defaultValue = 0) const
         {
-            return static_cast<int>(number(names, static_cast<double>(defaultValue)));
+            return truncateToInteger<int>(number(names, defaultValue)).valueOr(defaultValue);
         }
     };
 
@@ -1456,17 +1448,15 @@ namespace {
                     throw std::runtime_error(
                         "AUX generator BidCurve requires MW and marginal price");
                 }
-                std::size_t used = 0;
-                const double breakpointMw = std::stod(values[0], &used);
-                if (used != values[0].size() || !std::isfinite(breakpointMw) ||
-                    breakpointMw < 0.0) {
+                const auto breakpointMw = parseRealToken(values[0]);
+                if (!breakpointMw || breakpointMw.value < 0.0) {
                     throw std::runtime_error("invalid AUX generator BidCurve MW break");
                 }
-                const double price = std::stod(values[1], &used);
-                if (used != values[1].size() || !std::isfinite(price)) {
+                const auto price = parseRealToken(values[1]);
+                if (!price) {
                     throw std::runtime_error("invalid AUX generator BidCurve marginal price");
                 }
-                pending->mBids.emplace_back(breakpointMw, price);
+                pending->mBids.emplace_back(breakpointMw.value, price.value);
             });
         finish();
         if (unsupportedCubic + unsupportedExtras + missingBids + unmatchedGenerators +

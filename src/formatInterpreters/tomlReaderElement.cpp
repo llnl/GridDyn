@@ -6,8 +6,8 @@
 
 #include "tomlReaderElement.h"
 
-#include "gmlc/utilities/stringConversion.h"
 #include "tomlElement.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -19,7 +19,6 @@
 #include <vector>
 
 static constexpr char nullStr[] = "";
-using gmlc::utilities::numeric_conversionComplete;
 
 namespace {
 using TomlValue = toml::node;
@@ -54,6 +53,20 @@ std::string scalarToString(const TomlValue& value)
         return std::to_string(value.as_floating_point()->get());
     }
     return nullStr;
+}
+
+double scalarToNumber(const TomlValue& value)
+{
+    if (const auto* number = value.as_floating_point()) {
+        return number->get();
+    }
+    if (const auto* integer = value.as_integer()) {
+        return static_cast<double>(integer->get());
+    }
+    if (const auto* text = value.as_string()) {
+        return griddyn::parseRealToken(text->get()).valueOr(readerNullVal);
+    }
+    return readerNullVal;
 }
 
 std::string formatError(const toml::parse_error& error)
@@ -181,16 +194,7 @@ double TomlReaderElement::getValue() const
         return readerNullVal;
     }
 
-    if (mCurrent->getElement().is_floating_point()) {
-        return mCurrent->getElement().as_floating_point()->get();
-    }
-    if (mCurrent->getElement().is_integer()) {
-        return static_cast<double>(mCurrent->getElement().as_integer()->get());
-    }
-    if (mCurrent->getElement().is_string()) {
-        return numeric_conversionComplete(mCurrent->getElement().as_string()->get(), readerNullVal);
-    }
-    return readerNullVal;
+    return scalarToNumber(mCurrent->getElement());
 }
 
 std::string TomlReaderElement::getText() const
@@ -315,17 +319,13 @@ std::string TomlReaderElement::getAttributeText(const std::string& attributeName
 
 double TomlReaderElement::getAttributeValue(const std::string& attributeName) const
 {
-    if (!hasAttribute(attributeName)) {
+    if (!isValid()) {
         return readerNullVal;
     }
-    const auto& value = *findEntry(mCurrent->getElement(), attributeName);
-    if (value.is_floating_point()) {
-        return value.as_floating_point()->get();
+    if (const auto* value = findEntry(mCurrent->getElement(), attributeName)) {
+        return scalarToNumber(*value);
     }
-    if (value.is_integer()) {
-        return static_cast<double>(value.as_integer()->get());
-    }
-    return numeric_conversionComplete(scalarToString(value), readerNullVal);
+    return readerNullVal;
 }
 
 std::shared_ptr<ReaderElement> TomlReaderElement::firstChild() const

@@ -6,14 +6,11 @@
 
 #include "XmlReaderElement.h"
 
-#include "gmlc/utilities/stringConversion.h"
 #include "gmlc/utilities/stringOps.h"
-#include "gmlc/utilities/string_viewConversion.h"
+#include "utilities/NumericParser.hpp"
 #include <iostream>
 #include <memory>
 #include <string>
-
-using gmlc::utilities::numeric_conversionComplete;
 
 XmlReaderElement::XmlReaderElement() = default;
 XmlReaderElement::XmlReaderElement(const std::string& fileName)
@@ -94,10 +91,7 @@ std::string XmlReaderElement::getName() const
 double XmlReaderElement::getValue() const
 {
     if (!mElement.empty()) {
-        const auto* cText = mElement.child_value();
-        if (cText[0] != '\0') {
-            return numeric_conversionComplete(std::string_view{cText}, readerNullVal);
-        }
+        return griddyn::parseRealToken(mElement.child_value()).valueOr(readerNullVal);
     }
     return readerNullVal;
 }
@@ -196,7 +190,7 @@ double XmlReaderElement::getAttributeValue(const std::string& attributeName) con
     if (!mElement.empty()) {
         auto attribute = mElement.attribute(attributeName.c_str());
         if (!attribute.empty()) {
-            return numeric_conversionComplete(std::string_view{attribute.value()}, readerNullVal);
+            return griddyn::parseRealToken(attribute.value()).valueOr(readerNullVal);
         }
     }
     return readerNullVal;

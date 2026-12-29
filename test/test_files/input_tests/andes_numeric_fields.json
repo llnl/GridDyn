@@ -1,0 +1,20 @@
+{
+  "Bus": [
+    {"idx": 1, "name": "source", "Vn": "110", "v0": " 1.02 ", "a0": NaN},
+    {"idx": "001", "name": "named_bus", "Vn": 110},
+    {"idx": 18446744073709551615, "name": "wide_index_bus", "Vn": 110}
+  ],
+  "Line": [
+    {"idx": "named_feeder", "bus1": 1, "bus2": "001", "r": "0.015", "x": 0.1},
+    {"idx": "wide_feeder", "bus1": 1, "bus2": 18446744073709551615, "r": 0.01, "x": 0.1}
+  ],
+  "PQ": [
+    {"idx": "load", "name": "load", "bus": "001", "p0": "0.25", "q0": null, "u": null}
+  ],
+  "ShuntSw": [
+    {
+      "idx": "bank", "name": "bank", "bus": "001", "b": "0.15",
+      "gs": "[0.0, \"0.02\"]", "bs": ["0.05", 0.1], "ns": [1.0, "2"], "dt": null
+    }
+  ]
+}

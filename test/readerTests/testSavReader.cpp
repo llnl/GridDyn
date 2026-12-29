@@ -31,7 +31,7 @@ void executeSql(sqlite3* database, const char* sql)
     ASSERT_EQ(result, SQLITE_OK) << message;
 }
 
-std::filesystem::path makeSavFixture()
+std::filesystem::path makeSavFixture(const char* update = nullptr)
 {
     auto filePath = std::filesystem::temp_directory_path() / "griddyn_pslf_sqlite_reader.sav";
     std::error_code removeError;
@@ -45,6 +45,7 @@ std::filesystem::path makeSavFixture()
         }
         return {};
     }
+    // REAL affinity for extnum exercises the exact integer conversion of typed SQLite reals.
     executeSql(
         database,
         "CREATE TABLE pslf_database_metadata (schema_version integer, last_save_client string);"
@@ -53,7 +54,7 @@ std::filesystem::path makeSavFixture()
         "INSERT INTO casepar VALUES (0, 100.0, 2, 1, 1, 1, 1, 1, 0, 0);"
         "CREATE TABLE area (_idx integer, arnum integer, arname text);"
         "CREATE TABLE zone (_idx integer, zonum integer, zonam text);"
-        "CREATE TABLE busd (_idx integer, extnum integer, busnam text, basekv real, type integer, area integer, zone integer, vsched real, vmax real, vmin real);"
+        "CREATE TABLE busd (_idx integer, extnum real, busnam text, basekv real, type integer, area integer, zone integer, vsched real, vmax real, vmin real);"
         "INSERT INTO busd VALUES (0, 101, 'BUS_A', 230.0, 0, 0, 0, 1.02, 1.1, 0.9);"
         "INSERT INTO busd VALUES (1, 102, 'BUS_B', 230.0, 1, 0, 0, 1.0, 1.1, 0.9);"
         "CREATE TABLE volt (_idx integer, vr real, vi real, vm real, va real);"
@@ -69,6 +70,9 @@ std::filesystem::path makeSavFixture()
         "INSERT INTO tran VALUES (0, 0, 1, '1', 1, 2, 1, 50.0, 0.02, 0.08, 0.0, 0.0, 0.0, 0.0, 100.0, 1.1, 0.9, 1.03, 0.99, 0.01, 1.0, NULL);"
         "CREATE TABLE shunt (_idx integer, ifrom integer, id text, st integer, g real, b real);"
         "INSERT INTO shunt VALUES (0, 1, '1', 1, 0.001, 0.002);");
+    if (update != nullptr) {
+        executeSql(database, update);
+    }
     EXPECT_EQ(sqlite3_close(database), SQLITE_OK);
     return filePath;
 }
@@ -127,6 +131,29 @@ TEST(SavReaderTests, LoadsValidatedPslfSqlitePowerFlowCase)
 
     std::error_code removeError;
     std::filesystem::remove(filePath, removeError);
+}
+
+TEST(SavReaderTests, RejectsInvalidIntegerColumnsBeforeObjectCreation)
+{
+    constexpr const char* updates[] = {
+        "UPDATE busd SET extnum = 101.5 WHERE _idx = 0",
+        "UPDATE busd SET extnum = 2147483648.0 WHERE _idx = 0",
+        "UPDATE busd SET extnum = 1e999 WHERE _idx = 0",
+        "UPDATE busd SET extnum = '101suffix' WHERE _idx = 0",
+        "UPDATE busd SET type = 2147483648 WHERE _idx = 0",
+    };
+    for (const auto* update : updates) {
+        SCOPED_TRACE(update);
+        const auto filePath = makeSavFixture(update);
+        ASSERT_FALSE(filePath.empty());
+        auto simulation = std::make_unique<griddyn::GridDynSimulation>();
+        EXPECT_THROW(griddyn::loadFile(simulation, filePath.string()),
+                     griddyn::InvalidParameterValue);
+        EXPECT_EQ(simulation->getInt("totalbuscount"), 0);
+        EXPECT_EQ(simulation->getInt("totallinkcount"), 0);
+        std::error_code removeError;
+        std::filesystem::remove(filePath, removeError);
+    }
 }
 
 TEST(SavReaderTests, MatchesSavGeneratorMachineIdentifierWhenLoadingDyd)

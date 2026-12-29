@@ -707,6 +707,8 @@ TEST(ExampleReaderTests, RejectsMalformedCompRecords)
                            CompRecord{.bus = 1, .machine = "1", .payload = "nan"},
                            CompRecord{.bus = 1, .machine = "1", .payload = "inf"},
                            CompRecord{.bus = 1, .machine = "1", .payload = "1e400"},
+                           CompRecord{.bus = 1, .machine = "1", .payload = "1e-999"},
+                           CompRecord{.bus = 1, .machine = "1", .payload = "1e"},
                            CompRecord{.bus = 1, .machine = "1", .payload = "Xe=0.1"},
                            CompRecord{.bus = 1, .machine = "1", .payload = "0.1 mva=200"},
                            CompRecord{.bus = 999999, .machine = "1", .payload = "0.1"},
@@ -2078,10 +2080,36 @@ TEST(ExampleReaderTests, LoadPyPowerCase)
     ASSERT_TRUE(std::filesystem::exists(filePath));
     griddyn::loadFile(gds, filePath.string());
 
+    EXPECT_DOUBLE_EQ(gds->get("basepower", units::MW), 100.0);
     EXPECT_EQ(gds->getInt("totalbuscount"), 2);
     EXPECT_EQ(gds->getInt("totallinkcount"), 1);
     EXPECT_EQ(gds->getInt("gencount"), 1);
     EXPECT_EQ(gds->getInt("loadcount"), 1);
+}
+
+TEST(ExampleReaderTests, PyPowerParsesCompleteIdentifiersAndPreservesPermissiveFields)
+{
+    auto simulation = std::make_unique<griddyn::GridDynSimulation>();
+    const auto filePath =
+        std::filesystem::path{GRIDDYN_TEST_DIRECTORY} / "pypower_tests" / "numeric_fields.py";
+    ASSERT_NO_THROW(griddyn::loadFile(simulation, filePath.string()));
+
+    EXPECT_DOUBLE_EQ(simulation->get("basepower", units::MW), 125.0);
+    EXPECT_EQ(simulation->getInt("totalbuscount"), 2);
+    EXPECT_EQ(simulation->getInt("totallinkcount"), 1);
+    const auto* source = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 1));
+    const auto* demand = dynamic_cast<griddyn::GridBus*>(simulation->findByUserID("bus", 2));
+    ASSERT_NE(source, nullptr);
+    ASSERT_NE(demand, nullptr);
+    const auto* link = dynamic_cast<griddyn::AcLine*>(simulation->findByUserID("link", 1));
+    ASSERT_NE(link, nullptr);
+    EXPECT_EQ(link->getBus(1), source);
+    EXPECT_EQ(link->getBus(2), demand);
+    EXPECT_DOUBLE_EQ(link->get("r"), 0.012);
+    const auto* load = demand->getLoad(0);
+    ASSERT_NE(load, nullptr);
+    EXPECT_DOUBLE_EQ(load->get("p", units::MW), 12.5);
+    EXPECT_DOUBLE_EQ(load->get("q", units::MVAR), 0.0);
 }
 
 TEST(ExampleReaderTests, LoadAndSolvePsatDynamicModel)

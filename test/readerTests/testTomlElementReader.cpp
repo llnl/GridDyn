@@ -6,6 +6,7 @@
 
 #include "formatInterpreters/tomlReaderElement.h"
 #include <gtest/gtest.h>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -98,6 +99,34 @@ TEST(TomlElementReaderTests, TraversesArraysAndTablesInSourceOrder)
     EXPECT_EQ(numbers->getName(), "achild");
     numbers->moveToNextSibling();
     EXPECT_FALSE(numbers->isValid());
+}
+
+TEST(TomlElementReaderTests, ParsesCompleteNumericTextAndPreservesTypedNumbers)
+{
+    TomlReaderElement reader;
+    ASSERT_TRUE(reader.parse(R"(
+        number = ' +2.5e-1 '
+        quantity = '13.8kV'
+        overflow = '9e999'
+        limit = -inf
+        flag = true
+        values = [' +2.5e-1 ', '9e999', 1_000.125]
+    )"));
+
+    EXPECT_DOUBLE_EQ(reader.getAttributeValue("number"), 0.25);
+    EXPECT_EQ(reader.getAttributeValue("quantity"), readerNullVal);
+    EXPECT_DOUBLE_EQ(reader.getAttribute("quantity").getValue(), 13.8);
+    EXPECT_EQ(reader.getAttributeValue("overflow"), readerNullVal);
+    EXPECT_EQ(reader.getAttributeValue("flag"), readerNullVal);
+    EXPECT_EQ(reader.getAttributeValue("limit"), -std::numeric_limits<double>::infinity());
+
+    auto values = reader.firstChild("values");
+    ASSERT_TRUE(values->isValid());
+    EXPECT_DOUBLE_EQ(values->getValue(), 0.25);
+    values->moveToNextSibling();
+    EXPECT_EQ(values->getValue(), readerNullVal);
+    values->moveToNextSibling();
+    EXPECT_DOUBLE_EQ(values->getValue(), 1000.125);
 }
 
 TEST(TomlElementReaderTests, PreservesImplicitAndExplicitTableOrder)

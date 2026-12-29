@@ -7,6 +7,7 @@
 #include "../gtestHelper.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectList.h"
+#include "core/CoreProperties.hpp"
 #include "core/ModelDescription.h"
 #include "core/ObjectFactory.hpp"
 #include "core/PropertyBuffer.h"
@@ -22,8 +23,10 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <future>
 #include <gtest/gtest.h>
 #include <iostream>
+#include <latch>
 #include <memory>
 #include <set>
 #include <string>
@@ -233,6 +236,37 @@ TEST(CoreTests, CoreObject)
     delete obj1;
     delete obj2;
     delete obj3;
+}
+
+TEST(CoreTests, ClonesDescriptionWhileOtherObjectsSetDescriptions)
+{
+    CoreObject source("description source");
+    source.setDescription("original description");
+    auto writesStarted = std::latch{2};
+    auto writer = std::async(std::launch::async, [&writesStarted] {
+        writesStarted.arrive_and_wait();
+        for (int iteration = 0; iteration < 256; ++iteration) {
+            CoreObject other("description writer");
+            other.setDescription("another description");
+        }
+    });
+
+    writesStarted.arrive_and_wait();
+    for (int iteration = 0; iteration < 256; ++iteration) {
+        const std::unique_ptr<CoreObject> clone(source.clone());
+        EXPECT_EQ(clone->getDescription(), "original description");
+    }
+    writer.get();
+}
+
+TEST(CoreTests, CoreObjectPropertyStoresAndClearsValues)
+{
+    CoreObject object("property owner");
+    CoreObjectProperty<std::string> properties("custom property");
+    properties.set(&object, "custom value");
+    EXPECT_EQ(properties.query(&object), "custom value");
+    properties.clearProperty(&object);
+    EXPECT_TRUE(properties.query(&object).empty());
 }
 
 TEST(CoreTests, BaseCoreObjectHandlesUnsupportedChildOperations)

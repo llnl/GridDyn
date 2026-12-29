@@ -14,10 +14,12 @@
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/primary/AcBus.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace griddyn {
@@ -32,10 +34,24 @@ static void cdfReadBusLine(GridBus* bus,
                            double base,
                            const BasicReaderInfo& readerOptions);
 static void cdfReadBranch(CoreObject* parentObject,
-                          std::string line,
+                          const std::string& line,
                           double base,
-                          std::vector<GridBus*> busList,
+                          const std::vector<GridBus*>& busList,
                           const BasicReaderInfo& readerOptions);
+
+static NumericParseResult<unsigned int> cdfBusNumber(std::string_view field)
+{
+    field = gmlc::utilities::string_viewOps::trim(field);
+    if (field.starts_with('+')) {
+        field.remove_prefix(1);
+    }
+    return parseIntegerToken<unsigned int>(field);
+}
+
+static GridBus* findCdfBus(const std::vector<GridBus*>& busList, unsigned int number)
+{
+    return number < busList.size() ? busList[number] : nullptr;
+}
 
 void loadCdf(CoreObject* parentObject,
              const std::string& fileName,
@@ -46,7 +62,6 @@ void loadCdf(CoreObject* parentObject,
     std::string temp1;  // temporary storage for substrings
 
     std::vector<GridBus*> busList;
-    index_t index;
     double base = 100;
 
     /* Process the first line
@@ -89,17 +104,17 @@ void loadCdf(CoreObject* parentObject,
                         morebus = false;
                         continue;
                     }
-                    if (temp1.length() < 4) {
+                    if (line.size() <= 114) {
                         continue;
                     }
-                    index = gmlc::utilities::numConv<index_t>(
-                        gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(0, 4)));
-                    if (static_cast<size_t>(index) >= busList.size()) {
-                        if (index < 100000000) {
-                            busList.resize((2 * static_cast<size_t>(index)) + 1, nullptr);
-                        } else {
-                            std::cerr << "Bus index overload " << index << '\n';
-                        }
+                    const auto number = cdfBusNumber(temp1);
+                    if (!number) {
+                        std::cerr << "Invalid CDF bus number '" << temp1 << "'\n";
+                        continue;
+                    }
+                    const auto index = number.value;
+                    if (index >= busList.size()) {
+                        busList.resize((2 * index) + 1, nullptr);
                     }
                     if (busList[index] == nullptr) {
                         busList[index] = new AcBus();
@@ -399,57 +414,66 @@ Columns 120-126 Maximum voltage, MVAR or MW limit (F)
 */
 
 static void cdfReadBranch(CoreObject* parentObject,
-                          std::string line,
+                          const std::string& line,
                           double base,
-                          std::vector<GridBus*> busList,
+                          const std::vector<GridBus*>& busList,
                           const BasicReaderInfo& readerOptions)
 {
+    if (line.size() <= 105) {
+        std::cerr << "Incomplete CDF branch record\n";
+        return;
+    }
+    const std::string_view card{line};
+    const auto fromField = card.substr(0, 4);
+    const auto toField = card.substr(5, 4);
+    const auto fromNumber = cdfBusNumber(fromField);
+    const auto toNumber = cdfBusNumber(toField);
+    auto* bus1 = fromNumber ? findCdfBus(busList, fromNumber.value) : nullptr;
+    auto* bus2 = toNumber ? findCdfBus(busList, toNumber.value) : nullptr;
+    if (bus1 == nullptr || bus2 == nullptr) {
+        std::cerr << "Invalid buses for CDF branch '" << fromField << "' to '" << toField << "'\n";
+        return;
+    }
+
     const auto& bri = readerOptions;
     Link* lnk = nullptr;
-    // int cntrl = 0;
-    int cbus = 0;
-    int ind1;
-    int ind2;
     double resistance;
     double reactance;
     double val;
-    std::string temp = trim(line.substr(0, 4));
-    ind1 = gmlc::utilities::numConv<int>(
-        gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(0, 4)));
-    std::string temp2 = temp + "_to_";
+    std::string name = trim(line.substr(0, 4)) + "_to_" + trim(line.substr(5, 4));
     if (!bri.prefix.empty()) {
-        temp2 = bri.prefix + '_' + temp2;
+        name = bri.prefix + '_' + name;
     }
-
-    temp = line.substr(5, 4);
-    ind2 = numeric_conversion<int>(temp, 0);
-
-    temp2 = temp2 + trim(temp);
-    auto* bus1 = busList[ind1];
-    auto* bus2 = busList[ind2];
 
     if (line[16] != '1')  // check if there is a circuit indicator
     {
-        temp2.push_back('_');
-        temp2.push_back(line[16]);
+        name.push_back('_');
+        name.push_back(line[16]);
     }
     // get the branch type
     const int code = numeric_conversion<int>(line.substr(18, 1), 0);
+    if (code >= 2 && code <= 4 && line.size() < 119) {
+        std::cerr << "Incomplete CDF transformer record\n";
+        return;
+    }
     switch (code) {
         case 0:  // ac line
         case 1:  // transformer
             lnk = new AcLine();
             lnk->set("basepower", base);
             break;
-        case 2:
-            lnk = new links::AdjustableTransformer();
+        case 2: {
+            auto* transformer = new links::AdjustableTransformer();
+            lnk = transformer;
             lnk->set("mode", "voltage");
             lnk->set("basepower", base);
-            cbus = numeric_conversion<int>(line.substr(68, 4), 0);
+            const auto cbus = numeric_conversion<int>(line.substr(68, 4), 0);
             if (cbus > 0) {
-                dynamic_cast<links::AdjustableTransformer*>(lnk)->setControlBus(busList[cbus]);
+                if (auto* controlBus = findCdfBus(busList, static_cast<unsigned int>(cbus))) {
+                    transformer->setControlBus(controlBus);
+                }
             }
-            temp = line.substr(73, 1);
+            const auto temp = line.substr(73, 1);
             if (temp[0] != ' ') {
                 auto cntrl = numeric_conversion<int>(temp, 0);
                 if (cntrl != 0) {
@@ -473,6 +497,7 @@ static void cdfReadBranch(CoreObject* parentObject,
             lnk->set("mintap", resistance);
             lnk->set("maxtap", reactance);
             break;
+        }
         case 3:
             lnk = new links::AdjustableTransformer();
             lnk->set("basepower", base);
@@ -508,7 +533,7 @@ static void cdfReadBranch(CoreObject* parentObject,
 
     lnk->updateBus(bus1, 1);
     lnk->updateBus(bus2, 2);
-    lnk->setName(temp2);
+    lnk->setName(name);
     addToParentWithRename(lnk, parentObject);
 
     // skip the load flow area and loss zone and circuit for now TODO:: PT Fix this when area
@@ -521,23 +546,17 @@ static void cdfReadBranch(CoreObject* parentObject,
     lnk->set("r", resistance);
     lnk->set("x", reactance);
     // get line capacitance
-    temp = line.substr(40, 11);
-    gmlc::utilities::stringOps::trimString(temp);
     val = gmlc::utilities::numConv<double>(
         gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(40, 11)));
     lnk->set("b", val);
 
     // turns ratio
-    temp = line.substr(76, 6);
-    gmlc::utilities::stringOps::trimString(temp);
     val = gmlc::utilities::numConv<double>(
         gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(76, 6)));
     if (val > 0) {
         lnk->set("tap", val);
     }
     // tapStepSize
-    temp = line.substr(105, 6);
-    gmlc::utilities::stringOps::trimString(temp);
     val = gmlc::utilities::numConv<double>(
         gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(105, 6)));
     if (val != 0) {
@@ -549,8 +568,6 @@ static void cdfReadBranch(CoreObject* parentObject,
     }
 
     // tapAngle
-    temp = line.substr(83, 7);
-    gmlc::utilities::stringOps::trimString(temp);
     val = gmlc::utilities::numConv<double>(
         gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(83, 7)));
     if (val != 0) {

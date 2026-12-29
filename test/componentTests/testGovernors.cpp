@@ -517,6 +517,93 @@ TEST(GovernorModelTests, IeeeSimpleAutoAdjustedLimitIsTheRuntimeBoundary)
     EXPECT_THROW(strictGovernor.dynInitializeB(inputs, {1.0}, fieldSet), InvalidParameterValue);
 }
 
+TEST(GovernorModelTests, IeeeSimpleLimitsAsymmetricServoRates)
+{
+    governors::GovernorIeeeSimple governor;
+    governor.set("t3", 0.5);
+    governor.setRampLimits(-0.07, 0.20);
+    governor.dynInitializeA(0.0, 0);
+    IOdata fieldSet(2, 0.0);
+    governor.dynInitializeB({1.0, 0.5}, {0.5}, fieldSet);
+
+    for (const auto& [command, expected] :
+         std::array{std::pair{1.0, 0.20}, std::pair{0.0, -0.07}, std::pair{0.53, 0.06}}) {
+        SCOPED_TRACE(command);
+        const IOdata inputs{1.0, command};
+        std::array<double, 2> derivative{};
+        governor.derivative(inputs, emptyStateData, derivative.data(), cLocalSolverMode);
+        EXPECT_NEAR(derivative[0], expected, 1e-12);
+        expectGovernorEquationConsistency(governor, inputs, governor.getStates());
+    }
+}
+
+TEST(GovernorModelTests, IeeeSimpleServoReleasesBothPowerLimitsDuringExplicitSteps)
+{
+    governors::GovernorIeeeSimple governor;
+    governor.set("pmin", 0.25);
+    governor.set("pmax", 0.75);
+    governor.setRampLimits(-0.1, 0.2);
+    governor.dynInitializeA(0.0, 0);
+    IOdata fieldSet(2, 0.0);
+    governor.dynInitializeB({1.0, 0.5}, {0.5}, fieldSet);
+
+    governor.timestep(2.0, {1.0, 2.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[0], 0.75);
+    governor.timestep(3.0, {1.0, 2.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[0], 0.75);
+    governor.timestep(4.0, {1.0, 0.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[0], 0.65);
+    EXPECT_FALSE(governor.checkFlag(Governor::POWER_LIMITED));
+
+    governor.timestep(10.0, {1.0, 0.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[0], 0.25);
+    governor.timestep(11.0, {1.0, 0.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[0], 0.25);
+    governor.timestep(12.0, {1.0, 2.0}, cLocalSolverMode);
+    EXPECT_DOUBLE_EQ(governor.getStates()[0], 0.45);
+    EXPECT_FALSE(governor.checkFlag(Governor::POWER_LIMITED));
+}
+
+TEST(GovernorModelTests, IeeeSimpleServoRootsHoldAndReleaseBothPowerLimits)
+{
+    for (const bool upperLimit : {false, true}) {
+        SCOPED_TRACE(upperLimit);
+        governors::GovernorIeeeSimple governor;
+        governor.set("pmin", 0.25);
+        governor.set("pmax", 0.75);
+        governor.setRampLimits(-0.1, 0.2);
+        governor.dynInitializeA(0.0, 0);
+        governor.setRootOffset(0, cLocalSolverMode);
+        IOdata fieldSet(2, 0.0);
+        governor.dynInitializeB({1.0, 0.5}, {0.5}, fieldSet);
+
+        const double bound = upperLimit ? 0.75 : 0.25;
+        const IOdata outward{1.0, upperLimit ? 2.0 : 0.0};
+        const IOdata inward{1.0, upperLimit ? 0.0 : 2.0};
+        const std::array state{bound + (upperLimit ? 2e-5 : -2e-5), 0.0};
+        std::array<double, 2> derivative{};
+        governor.setState(0.0, state.data(), derivative.data(), cLocalSolverMode);
+        double root = 0.0;
+        governor.rootTest(outward, emptyStateData, &root, cLocalSolverMode);
+        EXPECT_LT(root, 0.0);
+        governor.rootTrigger(0.0, outward, {1}, cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(governor.getStates()[0], bound);
+        governor.derivative(outward, emptyStateData, derivative.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(derivative[0], 0.0);
+        governor.rootTest(outward, emptyStateData, &root, cLocalSolverMode);
+        EXPECT_GT(root, 0.0);
+
+        governor.rootTest(inward, emptyStateData, &root, cLocalSolverMode);
+        EXPECT_LT(root, 0.0);
+        governor.rootTrigger(0.0, inward, {1}, cLocalSolverMode);
+        EXPECT_FALSE(governor.checkFlag(Governor::POWER_LIMITED));
+        governor.derivative(inward, emptyStateData, derivative.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(derivative[0], upperLimit ? -0.1 : 0.2);
+        governor.rootTest(inward, emptyStateData, &root, cLocalSolverMode);
+        EXPECT_GT(root, 0.0);
+    }
+}
+
 TEST(GovernorModelTests, SteamNrInitializesAndImplementsSteamChestDynamics)
 {
     governors::GovernorSteamNR governor;

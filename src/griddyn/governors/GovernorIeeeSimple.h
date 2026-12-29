@@ -27,6 +27,8 @@ class GovernorIeeeSimple: public Governor {
     virtual ~GovernorIeeeSimple();
     const ModelDescription& getModelDescription() const override;
     double get(std::string_view param, units::unit unitType = units::defunit) const override;
+    /// Enable signed servo rate limits in machine per unit per second.
+    void setRampLimits(double lowerRate, double upperRate);
     virtual void dynObjectInitializeA(CoreTime time0, std::uint32_t flags) override;
     virtual void dynObjectInitializeB(const IOdata& inputs,
                                       const IOdata& desiredOutput,
@@ -67,6 +69,11 @@ class GovernorIeeeSimple: public Governor {
     virtual double valveDemandRate(const IOdata& inputs, const double diffState[]) const;
     /** Recompute any algebraic outputs from the local states after an explicit step. */
     virtual void updateExplicitOutputs() {}
+
+  private:
+    bool rampLimitsEnabled = false;
+
+    double powerLimitReleaseRate(const IOdata& inputs, const double diffState[]) const;
 };
 
 }  // namespace griddyn::governors

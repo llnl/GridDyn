@@ -8,6 +8,7 @@
 #include "gmlc/utilities/stringOps.h"
 #include "gmlc/utilities/string_viewConversion.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -97,13 +98,13 @@ void removeMatlabComments(std::string& text)
 bool readMatlabArray(const std::string& name,
                      const std::string& text,
                      mArray& matlabArray,
-                     double invalidValue)
+                     MatlabArrayOptions options)
 {
     for (auto position = text.find(name); position != std::string::npos;
          position = text.find(name, position + name.size())) {
         const auto equalsPos = text.find_first_not_of(" \t\r\n", position + name.size());
         if (equalsPos != std::string::npos && text[equalsPos] == '=') {
-            readMatlabArray(text, equalsPos + 1, matlabArray, invalidValue);
+            readMatlabArray(text, equalsPos + 1, matlabArray, options);
             return true;
         }
     }
@@ -113,7 +114,7 @@ bool readMatlabArray(const std::string& name,
 void readMatlabArray(const std::string& text,
                      size_t start,
                      mArray& matlabArray,
-                     double invalidValue)
+                     MatlabArrayOptions options)
 {
     using std::string_view;
 
@@ -157,13 +158,17 @@ void readMatlabArray(const std::string& text,
                 continue;
             }
             const auto& token = tokens[tokenIndex];
-            auto& value = rowValues[tokenIndex - offset];
-            if (token == "Inf" || token == "inf" || token == "+Inf" || token == "+inf") {
+            const auto column = tokenIndex - offset;
+            auto& value = rowValues[column];
+            if (column >= options.firstStrictColumn &&
+                column - options.firstStrictColumn < options.strictColumnCount) {
+                value = parseRealToken(token).valueOr(std::numeric_limits<double>::quiet_NaN());
+            } else if (token == "Inf" || token == "inf" || token == "+Inf" || token == "+inf") {
                 value = std::numeric_limits<double>::infinity();
             } else if (token == "-Inf" || token == "-inf") {
                 value = -std::numeric_limits<double>::infinity();
             } else {
-                value = numeric_conversion(token, invalidValue);
+                value = numeric_conversion(token, options.invalidValue);
             }
         }
         rowValues.resize(tokens.size() - offset);

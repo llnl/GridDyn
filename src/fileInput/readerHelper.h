@@ -65,9 +65,9 @@ double interpretString(const std::string& command, ReaderInfo& ReaderInformation
 
 /// Numeric field rules for a MATLAB array.
 struct MatlabArrayOptions {
-    double invalidValue = 0.0;
-    // Require complete finite tokens in this range and use NaN for invalid fields.
-    size_t firstStrictColumn = 0;
+    double invalidValue = 0.0;  //!< Fallback when permissive numeric parsing fails.
+    size_t firstStrictColumn = 0;  //!< Zero-based index of the first strictly parsed column.
+    /// Number of columns that require complete finite tokens and use NaN for invalid fields.
     size_t strictColumnCount = 0;
 };
 

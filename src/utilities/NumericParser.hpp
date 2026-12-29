@@ -18,15 +18,23 @@ namespace griddyn {
 /// The result of converting a complete numeric field, before format-specific validation.
 enum class NumericParseError { NONE, EMPTY, INVALID, OUT_OF_RANGE, NONFINITE };
 
+/** Value and status returned by a numeric parse or conversion.
+ * @tparam Value Type of the converted value.
+ */
 template<class Value>
 struct NumericParseResult {
-    Value value{};
-    NumericParseError error = NumericParseError::NONE;
+    Value value{};  //!< Converted value when the conversion succeeds.
+    NumericParseError error = NumericParseError::NONE;  //!< Status of the conversion.
 
+    /// Return whether the conversion succeeded.
     [[nodiscard]] explicit operator bool() const noexcept
     {
         return error == NumericParseError::NONE;
     }
+    /** Get the converted value with a caller-provided fallback.
+     * @param[in] fallback Value to use if the conversion failed.
+     * @return The converted value on success, or fallback on failure.
+     */
     [[nodiscard]] Value valueOr(Value fallback) const noexcept { return *this ? value : fallback; }
 };
 

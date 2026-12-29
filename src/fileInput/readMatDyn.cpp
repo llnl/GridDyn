@@ -37,6 +37,7 @@ using units::deg;
 using units::MVAR;
 using units::MW;
 
+/// Owned temporary generator records in MatDyn source row order.
 using MatDynGenerators = std::vector<std::unique_ptr<DynamicGenerator>>;
 
 static void loadGenDynArray(const mArray& genData, MatDynGenerators& genList);

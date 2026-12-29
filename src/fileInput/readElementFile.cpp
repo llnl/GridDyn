@@ -12,11 +12,13 @@
 #include "griddyn/GridDynSimulation.h"
 #include "readerHelper.h"
 #include "utilities/GridRandom.h"
+#include "utilities/NumericParser.hpp"
 #include <filesystem>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace griddyn {
@@ -445,6 +447,13 @@ void paramLoopElement(CoreObject* obj,
 /// Read configuration fields from the simulation element.
 void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*ReaderInfoRef*/)
 {
+    const auto setSeed = [](std::string_view text) {
+        if (const auto seed = parseIntegerField<unsigned int>(text)) {
+            utilities::GridRandom::setSeed(seed.value);
+        } else {
+            WARNPRINT(READER_WARN_IMPORTANT, "invalid seed value, must be an unsigned integer");
+        }
+    };
     if (sim->hasElement("configuration")) {
         sim->bookmark();
         sim->moveToFirstChild("configuration");
@@ -457,13 +466,7 @@ void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*
             } else if (cfgname == "printlevel") {
                 readerConfig::setPrintMode(cfgAtt.getText());
             } else if ((cfgname == "seed")) {
-                try {
-                    auto seed = std::stoul(cfgAtt.getText());
-                    utilities::GridRandom::setSeed(seed);
-                }
-                catch (const std::invalid_argument&) {
-                    WARNPRINT(READER_WARN_IMPORTANT, "invalid seed value, must be an integer");
-                }
+                setSeed(cfgAtt.getText());
             }
             cfgAtt = sim->getNextAttribute();
         }
@@ -476,13 +479,7 @@ void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*
             } else if (fieldName == "printlevel") {
                 readerConfig::setPrintMode(sim->getText());
             } else if ((fieldName == "seed")) {
-                try {
-                    auto seed = std::stoul(cfgAtt.getText());
-                    utilities::GridRandom::setSeed(seed);
-                }
-                catch (const std::invalid_argument&) {
-                    WARNPRINT(READER_WARN_IMPORTANT, "invalid seed value, must be an integer");
-                }
+                setSeed(sim->getText());
             }
             sim->moveToNextSibling();
         }

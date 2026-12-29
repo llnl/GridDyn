@@ -17,4 +17,9 @@ load data [5]
 2147483648 "Integer overflow" 230 "1" "Invalid load" : 1 99 5 0 0 0 0
 100000001 "Out of range" 230 "1" "Invalid load" : 1 99 5 0 0 0 0
 003 "Terminal" 230 "1" "Valid load" : 1 12.5MW DEFAULT 0 0 0 0
+branch data [4]
+1 "Source" 230 2 "Missing bus" 230 "1" 1 "Invalid branch" : 1 0.02 0.1 0 0 0 0 0 0 1
+1 "Source" 230 3suffix "Terminal" 230 "2" 1 "Invalid branch" : 1 0.02 0.1 0 0 0 0 0 0 1
+1 "Source" 230 2147483648 "Overflow" 230 "3" 1 "Invalid branch" : 1 0.02 0.1 0 0 0 0 0 0 1
++1 "Source" 230 003 "Terminal" 230 "4" 1 "Valid branch" : 1 0.02pu 0.1 0 0 0 0 0 0 1
 end

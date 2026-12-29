@@ -33,6 +33,12 @@ namespace {
     using PtiBusMap = std::unordered_map<index_t, GridBus*>;
     constexpr index_t busNumberLimit = 100000000;
 
+    int readPtiInteger(const std::string& field)
+    {
+        const auto integer = parseIntegerField<int>(field);
+        return integer ? integer.value : std::stoi(field);
+    }
+
     bool nextPtiRecord(std::ifstream& file, std::string& line)
     {
         while (std::getline(file, line)) {
@@ -192,7 +198,7 @@ void loadPti(CoreObject* parentObject,
         int tertiaryBus;
         try {
             // The legacy third-winding field determines the number of cards to consume.
-            tertiaryBus = std::stoi(fields[2]);
+            tertiaryBus = readPtiInteger(fields[2]);
         }
         catch (const std::logic_error&) {
             std::cerr << "Invalid third bus number in PTI transformer header: " << line << '\n';
@@ -246,7 +252,8 @@ namespace {
         bus->setName(temp2);
 
         // get the localBaseVoltage
-        baseVoltage = std::stod(strvec[2]);
+        const auto parsedBaseVoltage = parseRealToken(strvec[2]);
+        baseVoltage = parsedBaseVoltage ? parsedBaseVoltage.value : std::stod(strvec[2]);
         if (baseVoltage > 0.0) {
             bus->set("basevoltage", baseVoltage);
         }
@@ -255,7 +262,7 @@ namespace {
         if (strvec[3].empty()) {
             type = 1;
         } else {
-            type = std::stoi(strvec[3]);
+            type = readPtiInteger(strvec[3]);
         }
 
         switch (type) {
@@ -305,7 +312,7 @@ namespace {
         load->setName(prefix);
 
         // get the status
-        status = std::stoi(strvec[2]);
+        status = readPtiInteger(strvec[2]);
         if (status == 0) {
             load->disable();
         }
@@ -357,7 +364,7 @@ namespace {
         load->setName(prefix);
 
         // get the status
-        status = std::stoi(strvec[2]);
+        status = readPtiInteger(strvec[2]);
         if (status == 0) {
             load->disable();
         }
@@ -381,7 +388,7 @@ namespace {
         const std::string prefix = gen->getParent()->getName() + "_Gen_" + temp;
         gen->setName(prefix);
         // get the status
-        auto status = std::stoi(strvec[14]);
+        auto status = readPtiInteger(strvec[14]);
         if (status == 0) {
             gen->disable();
         }
@@ -439,7 +446,7 @@ namespace {
 
         parentObject->add(lnk);
 
-        const auto status = std::stoi(strvec[13]);
+        const auto status = readPtiInteger(strvec[13]);
         if (status == 0) {
             lnk->disable();
         }
@@ -486,7 +493,7 @@ namespace {
             name = opt.prefix + '_' + name;
         }
         Link* lnk;
-        const int code = std::stoi(strvec3[6]);
+        const int code = readPtiInteger(strvec3[6]);
         switch (code) {
             case 0:
                 lnk = gLinkfactory->makeTypeObject();
@@ -531,7 +538,7 @@ namespace {
         auto val = numeric_conversion<double>(strvec[5], 0.0);
         lnk->set("b", val);
 
-        const int status = std::stoi(strvec[11]);
+        const int status = readPtiInteger(strvec[11]);
         if (status == 0) {
             lnk->disable();
         } else if (status > 1) {

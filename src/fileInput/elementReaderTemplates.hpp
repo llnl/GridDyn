@@ -14,6 +14,7 @@
 #include "gmlc/utilities/stringOps.h"
 #include "readElement.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <string>
 
 namespace griddyn {
@@ -90,9 +91,8 @@ COMPONENT* locateObjectFromElement(std::shared_ptr<ReaderElement>& element,
     ename = getElementFieldOptions(element, NumandIndexNames, readerConfig::defMatchType);
     if (!ename.empty()) {
         // check if the object can be found in the current search object
-        double val = interpretString(ename, ri);
-        auto index = static_cast<index_t>(val);
-        if ((obj = searchObject->getSubObject(component, index)) != nullptr) {
+        if (const auto index = truncateToInteger<index_t>(interpretString(ename, ri));
+            index && (obj = searchObject->getSubObject(component, index.value)) != nullptr) {
             return dynamic_cast<COMPONENT*>(obj);
         }
     }
@@ -100,9 +100,8 @@ COMPONENT* locateObjectFromElement(std::shared_ptr<ReaderElement>& element,
     ename = getElementField(element, "id", readerConfig::defMatchType);
     if (!ename.empty()) {
         // check if the object can be found in the current search object
-        double val = interpretString(ename, ri);
-        auto index = static_cast<index_t>(val);
-        if ((obj = searchObject->findByUserID(component, index)) != nullptr) {
+        if (const auto index = truncateToInteger<index_t>(interpretString(ename, ri));
+            index && (obj = searchObject->findByUserID(component, index.value)) != nullptr) {
             return dynamic_cast<COMPONENT*>(obj);
         }
     }

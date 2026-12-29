@@ -55,7 +55,7 @@ class dataDictionary {
     @param[in] origKey the key containing the source value
     @param[in] newKey the key to copy the value to
     */
-    void copy(keyType origKey, keyType newKey)
+    void copy(keyType origKey, keyType newKey)  // NOLINT(build/include_what_you_use)
     {
         std::lock_guard<std::mutex> updateLock(mDataLock);
         auto found = mValues.find(origKey);

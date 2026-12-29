@@ -18,10 +18,10 @@
 #include "units/units.hpp"
 #include "utilities/Hdf5DataFile.h"
 #include "utilities/MatrixDataSparse.hpp"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -819,13 +819,11 @@ namespace {
     template<class Integer>
     Integer readExactInteger(const LocalStateJson& value)
     {
-        const auto& text = value.get_ref<const std::string&>();
-        Integer result{};
-        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), result);
-        if (error != std::errc{} || end != text.data() + text.size()) {
+        const auto result = parseIntegerToken<Integer>(value.get_ref<const std::string&>());
+        if (!result) {
             throw FileOperationError("invalid checkpoint integer");
         }
-        return result;
+        return result.value;
     }
 
     LocalStateJson writeReal(double value)

@@ -9,6 +9,7 @@
 #include "formatInterpreters/readerElement.h"
 #include "readElement.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <array>
 #include <cassert>
 #include <string>
@@ -250,8 +251,9 @@ void loadDefines(std::shared_ptr<ReaderElement>& element, ReaderInfo& readerInf)
         if (element->hasAttribute("eval")) {
             const double val = interpretString(rep, readerInf);
             if (std::isnormal(val)) {
-                if (std::abs(trunc(val) - val) < 1e-9) {
-                    rep = std::to_string(static_cast<int>(val));
+                if (const auto integer = truncateToInteger<int>(val);
+                    integer && std::abs(integer.value - val) < 1e-9) {
+                    rep = std::to_string(integer.value);
                 } else {
                     rep = std::to_string(val);
                 }
@@ -304,8 +306,7 @@ void loadCustomSections(std::shared_ptr<ReaderElement>& element, ReaderInfo& rea
             element->moveToNextSibling(customString);
             continue;
         }
-        auto args = element->getAttributeValue("args");
-        const int nargs = (args != kNullVal) ? static_cast<int>(args) : 0;
+        const int nargs = truncateToInteger<int>(element->getAttributeValue("args")).valueOr(0);
         readerInf.addCustomElement(name, element, nargs);
         element->moveToNextSibling(customString);
     }

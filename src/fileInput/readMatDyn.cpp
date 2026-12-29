@@ -88,7 +88,9 @@ void loadMatDyn(CoreObject* parentObject,
                 const BasicReaderInfo& /*bri*/)
 {
     const string_view fileView = fileText;
-    const auto [tokens, dataIndex] = matDynHeader(fileView);
+    const auto header = matDynHeader(fileView);
+    const auto& tokens = header.first;
+    const auto dataIndex = header.second;
     if (tokens.size() < 6) {
         std::cerr << "Incomplete MatDyn model header\n";
         return;
@@ -96,7 +98,8 @@ void loadMatDyn(CoreObject* parentObject,
     mArray matrixData;
 
     MatDynGenerators genList;
-    const auto setScalar = [&](string_view variable, string_view parameter) {
+    const auto setScalar = [fileView, dataIndex, parentObject](string_view variable,
+                                                               string_view parameter) {
         const auto equals = findMatlabAssignment(fileView, variable, dataIndex);
         if (equals != string_view::npos) {
             const auto end = fileView.find_first_of(";\n", equals);

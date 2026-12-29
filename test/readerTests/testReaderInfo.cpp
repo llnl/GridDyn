@@ -22,6 +22,7 @@
 #include "griddyn/events/Event.h"
 #include "griddyn/gridDynDefinitions.hpp"
 #include "griddyn/loads/ZipLoad.h"
+#include "utilities/GridRandom.h"
 #include "utilities/zipUtilities.h"
 #include <array>
 #include <chrono>
@@ -40,6 +41,28 @@ static std::string makeXmlTestPath(std::string_view fileName)
     return std::string{xmlTestDirectory} + std::string{fileName};
 }
 using namespace griddyn;
+
+TEST(ReaderInfoTests, ConfigurationSeedUsesUnsignedAttributesAndChildValues)
+{
+    struct RestoreSeed {
+        unsigned int seed = utilities::GridRandom::getSeed();
+        ~RestoreSeed() { utilities::GridRandom::setSeed(seed); }
+    } restore;
+    auto xml = std::make_shared<XmlReaderElement>();
+    std::shared_ptr<ReaderElement> root = xml;
+    ReaderInfo info;
+    ASSERT_TRUE(xml->parse(R"(<simulation><configuration seed=" +123 "/></simulation>)"));
+    readConfigurationFields(root, info);
+    EXPECT_EQ(utilities::GridRandom::getSeed(), 123U);
+    ASSERT_TRUE(
+        xml->parse(R"(<simulation><configuration><seed>456</seed></configuration></simulation>)"));
+    readConfigurationFields(root, info);
+    EXPECT_EQ(utilities::GridRandom::getSeed(), 456U);
+    ASSERT_TRUE(
+        xml->parse(R"(<simulation><configuration seed="999999999999999999999"/></simulation>)"));
+    EXPECT_NO_THROW(readConfigurationFields(root, info));
+    EXPECT_EQ(utilities::GridRandom::getSeed(), 456U);
+}
 
 TEST(ReaderInfoTests, IniNumericAttributesPreserveDefaultsAndUnits)
 {

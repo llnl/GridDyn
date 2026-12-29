@@ -296,6 +296,11 @@ namespace {
         ASSERT_NE(load, nullptr);
         EXPECT_NEAR(load->get("p", units::MW), 12.5, 1.0e-12);
         EXPECT_DOUBLE_EQ(load->get("q", units::MVAR), 0.0);
+        ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+        const auto* branch = gds->getLink(0);
+        ASSERT_NE(branch, nullptr);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("r"), 0.02);
     }
 
     TEST_F(SolverReaderTests, MatPowerChecksBusIdentifiersAndPreservesNumericDefaults)
@@ -505,10 +510,13 @@ namespace {
         auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 3));
         ASSERT_NE(source, nullptr);
         ASSERT_NE(terminal, nullptr);
+        EXPECT_DOUBLE_EQ(source->get("basevoltage", units::kV), 230.0);
+        EXPECT_EQ(source->getType(), GridBus::BusType::SLK);
         EXPECT_EQ(terminal->getType(), GridBus::BusType::PQ);
         ASSERT_EQ(terminal->getInt("loadcount"), 2);
         ASSERT_NE(terminal->getLoad(0), nullptr);
         ASSERT_NE(terminal->getLoad(1), nullptr);
+        EXPECT_TRUE(terminal->getLoad(0)->isEnabled());
         EXPECT_DOUBLE_EQ(terminal->getLoad(0)->get("p", units::MW), 12.5);
         EXPECT_DOUBLE_EQ(terminal->getLoad(0)->get("q", units::MVAR), 0.0);
         EXPECT_DOUBLE_EQ(terminal->getLoad(1)->get("yp", units::MW), 1.25);

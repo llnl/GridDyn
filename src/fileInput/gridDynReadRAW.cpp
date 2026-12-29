@@ -357,9 +357,9 @@ static void rawReadThreeWindingTransformer(CoreObject* parentObject,
                                            BasicReaderInfo& opt,
                                            const ImpedanceCorrectionTables& correctionTables)
 {
-    const auto busNumber1 = numeric_conversion<int>(header[0], 0);
-    const auto busNumber2 = numeric_conversion<int>(header[1], 0);
-    const auto busNumber3 = numeric_conversion<int>(header[2], 0);
+    const auto busNumber1 = parseIntegerField<int>(header[0]).valueOr(0);
+    const auto busNumber2 = parseIntegerField<int>(header[1]).valueOr(0);
+    const auto busNumber3 = parseIntegerField<int>(header[2]).valueOr(0);
     if ((busNumber1 <= 0) || (busNumber2 <= 0) || (busNumber3 <= 0) ||
         (std::cmp_greater_equal(static_cast<size_t>(busNumber1), busList.size())) ||
         (std::cmp_greater_equal(static_cast<size_t>(busNumber2), busList.size())) ||
@@ -1334,8 +1334,8 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
     const auto setvl = numeric_conversion<double>(header[3], 0.0);
     const auto vschd = numeric_conversion<double>(header[4], 0.0);
 
-    const auto fromBusNumber = numeric_conversion<int>(rectifier[0], 0);
-    const auto toBusNumber = numeric_conversion<int>(inverter[0], 0);
+    const auto fromBusNumber = parseRawBusNumber<int>(rectifier[0]).valueOr(0);
+    const auto toBusNumber = parseRawBusNumber<int>(inverter[0]).valueOr(0);
     auto* fromBus = rawDcLookupBus(busList, fromBusNumber);
     auto* toBus = rawDcLookupBus(busList, toBusNumber);
     if ((fromBus == nullptr) || (toBus == nullptr)) {
@@ -1441,8 +1441,8 @@ static void rawReadVscDc(CoreObject* parentObject,
         return;
     }
 
-    const auto fromBusNumber = numeric_conversion<int>(fromConverter[0], 0);
-    const auto toBusNumber = numeric_conversion<int>(toConverter[0], 0);
+    const auto fromBusNumber = parseRawBusNumber<int>(fromConverter[0]).valueOr(0);
+    const auto toBusNumber = parseRawBusNumber<int>(toConverter[0]).valueOr(0);
     auto* fromBus = rawDcLookupBus(busList, fromBusNumber);
     auto* toBus = rawDcLookupBus(busList, toBusNumber);
     if ((fromBus == nullptr) || (toBus == nullptr)) {

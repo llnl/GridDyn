@@ -57,8 +57,8 @@ static auto matDynHeader(string_view fileView)
 {
     const auto open = fileView.find('[');
     const auto close = fileView.find(']', open);
-    const auto fields = close == string_view::npos ? string_view{} :
-                                                        fileView.substr(open + 1, close - open - 1);
+    const auto fields =
+        close == string_view::npos ? string_view{} : fileView.substr(open + 1, close - open - 1);
     return std::pair{split(fields, "\t ,", delimiter_compression::on), close};
 }
 
@@ -302,8 +302,8 @@ static void loadGenGovArray(const mArray& govData, const std::vector<Generator*>
         }
         auto* gov = static_cast<governors::GovernorIeeeSimple*>(gen->find("governor"));
 
-        if (!std::isfinite(govLine[2]) || govLine[2] <= 0.0 ||
-            !std::isfinite(govLine[4]) || govLine[4] <= 0.0) {
+        if (!std::isfinite(govLine[2]) || govLine[2] <= 0.0 || !std::isfinite(govLine[4]) ||
+            govLine[4] <= 0.0) {
             throw InvalidParameterValue("MatDyn governor T1 and T3 must be positive and finite");
         }
         const double pMax = govLine[7];
@@ -313,8 +313,8 @@ static void loadGenGovArray(const mArray& govData, const std::vector<Generator*>
         }
         const double caseBase = gen->basePower();
         const double machineBase = gen->get("mbase", MVAR);
-        if (!(std::isfinite(caseBase) && caseBase > 0.0 &&
-              std::isfinite(machineBase) && machineBase > 0.0)) {
+        if (!(std::isfinite(caseBase) && caseBase > 0.0 && std::isfinite(machineBase) &&
+              machineBase > 0.0)) {
             throw InvalidParameterValue("MatDyn governor power base");
         }
         // MatDyn initializes mechanical power on MATPOWER's case base. GridDyn's

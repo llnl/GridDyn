@@ -23,7 +23,10 @@ struct NumericParseResult {
     Value value{};
     NumericParseError error = NumericParseError::NONE;
 
-    [[nodiscard]] explicit operator bool() const noexcept { return error == NumericParseError::NONE; }
+    [[nodiscard]] explicit operator bool() const noexcept
+    {
+        return error == NumericParseError::NONE;
+    }
     [[nodiscard]] Value valueOr(Value fallback) const noexcept { return *this ? value : fallback; }
 };
 

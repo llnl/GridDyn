@@ -155,25 +155,23 @@ void loadPti(CoreObject* parentObject,
         busesByNumber.emplace(index, bus);
     }
 
-    const auto readBusDevices = [&](auto* factory,
-                                    auto readDevice,
-                                    std::size_t requiredFields,
-                                    const char* deviceType) {
-        while (nextPtiRecord(file, line)) {
-            const auto fields = gmlc::utilities::stringOps::splitline(line);
-            auto* bus = fields.size() >= requiredFields ?
-                findPtiBus(busesByNumber, fields.front()) :
-                nullptr;
-            if (bus == nullptr) {
-                std::cerr << "Invalid bus or incomplete PTI " << deviceType << " record: " << line
-                          << '\n';
-                continue;
+    const auto readBusDevices =
+        [&](auto* factory, auto readDevice, std::size_t requiredFields, const char* deviceType) {
+            while (nextPtiRecord(file, line)) {
+                const auto fields = gmlc::utilities::stringOps::splitline(line);
+                auto* bus = fields.size() >= requiredFields ?
+                    findPtiBus(busesByNumber, fields.front()) :
+                    nullptr;
+                if (bus == nullptr) {
+                    std::cerr << "Invalid bus or incomplete PTI " << deviceType
+                              << " record: " << line << '\n';
+                    continue;
+                }
+                auto* device = factory->makeTypeObject();
+                bus->add(device);
+                readDevice(device, fields);
             }
-            auto* device = factory->makeTypeObject();
-            bus->add(device);
-            readDevice(device, fields);
-        }
-    };
+        };
     readBusDevices(gLdfactory, ptiReadLoad, 11, "load");
     readBusDevices(gLdfactory, ptiReadFixedShunt, 5, "fixed shunt");
     readBusDevices(gGenfactory, ptiReadGen, 15, "generator");
@@ -300,7 +298,6 @@ namespace {
         double qValue;
         int status;
 
-
         // get the load index and name
         temp = strvec[1];
         gmlc::utilities::stringOps::trimString(temp);
@@ -352,7 +349,6 @@ namespace {
         double pValue;
         double qValue;
         int status;
-
 
         // get the load index and name
         temp = strvec[1];

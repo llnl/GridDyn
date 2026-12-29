@@ -88,7 +88,8 @@ namespace {
                 return value.get<Number>();
             }
             if (value.is_string()) {
-                if (const auto parsed = parseRealToken(value.get_ref<const std::string&>()); parsed) {
+                if (const auto parsed = parseRealToken(value.get_ref<const std::string&>());
+                    parsed) {
                     return parsed.value;
                 }
             }

@@ -265,7 +265,8 @@ namespace {
     {
         gds = std::make_unique<GridDynSimulation>();
         ASSERT_NO_THROW(
-            loadFile(gds.get(), std::string{inputTestDirectory} + "raw_bus_identifier_parsing.raw"));
+            loadFile(gds.get(),
+                     std::string{inputTestDirectory} + "raw_bus_identifier_parsing.raw"));
 
         EXPECT_EQ(gds->getInt("totalbuscount"), 2);
         auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
@@ -284,7 +285,8 @@ namespace {
     {
         gds = std::make_unique<GridDynSimulation>();
         ASSERT_NO_THROW(
-            loadFile(gds.get(), std::string{inputTestDirectory} + "epc_bus_identifier_parsing.epc"));
+            loadFile(gds.get(),
+                     std::string{inputTestDirectory} + "epc_bus_identifier_parsing.epc"));
 
         EXPECT_EQ(gds->getInt("totalbuscount"), 2);
         auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 3));
@@ -333,7 +335,8 @@ namespace {
     {
         gds = std::make_unique<GridDynSimulation>();
         ASSERT_NO_THROW(
-            loadFile(gds.get(), std::string{inputTestDirectory} + "cdf_bus_identifier_parsing.cdf"));
+            loadFile(gds.get(),
+                     std::string{inputTestDirectory} + "cdf_bus_identifier_parsing.cdf"));
 
         EXPECT_EQ(gds->getInt("totalbuscount"), 2);
         auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 3));
@@ -428,7 +431,8 @@ namespace {
     TEST_F(SolverReaderTests, MatDynConvertsGovernorRampLimitsFromCaseToMachineBase)
     {
         gds = std::make_unique<GridDynSimulation>();
-        ASSERT_NO_THROW(loadFile(gds.get(), std::string{inputTestDirectory} + "matdyn_ramp_network.m"));
+        ASSERT_NO_THROW(
+            loadFile(gds.get(), std::string{inputTestDirectory} + "matdyn_ramp_network.m"));
         ASSERT_NO_THROW(
             loadFile(gds.get(), std::string{inputTestDirectory} + "matdyn_ramp_governor.m"));
 
@@ -688,8 +692,7 @@ DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineR, LineX])
 
     TEST_F(SolverReaderTests, AuxNumericFieldsKeepDefaultsAndIntegerCompatibility)
     {
-        const auto path =
-            std::filesystem::temp_directory_path() / "griddyn_aux_numeric_fields.aux";
+        const auto path = std::filesystem::temp_directory_path() / "griddyn_aux_numeric_fields.aux";
         struct Cleanup {
             std::filesystem::path path;
             ~Cleanup()

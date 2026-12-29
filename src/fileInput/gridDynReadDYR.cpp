@@ -196,7 +196,8 @@ namespace {
         const auto parsed = parseRealToken(token);
         if (!parsed) {
             throw InvalidParameterValue(std::string{modelName} + " parameter " +
-                                        std::to_string(parameterNumber) + " must be a finite number");
+                                        std::to_string(parameterNumber) +
+                                        " must be a finite number");
         }
         return parsed.value;
     }

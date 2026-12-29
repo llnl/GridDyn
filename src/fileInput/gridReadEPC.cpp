@@ -452,8 +452,8 @@ namespace {
             const int index = getLineIndex(line);
             if (index <= 0 || std::cmp_greater(index, busList.size()) ||
                 busList[index - 1] == nullptr) {
-                std::cerr << "Invalid EPC bus number for " << oname << ": "
-                          << line.substr(0, 30) << '\n';
+                std::cerr << "Invalid EPC bus number for " << oname << ": " << line.substr(0, 30)
+                          << '\n';
                 continue;
             }
             auto* obj = new X();

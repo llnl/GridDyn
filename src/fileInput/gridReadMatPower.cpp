@@ -531,7 +531,8 @@ namespace {
             // Consume each prepared slot so unused branch names cannot carry over to the next case.
             const CoreOwningPtr<Link> lnk(linkFactory->makeTypeObject());
             if (linkData.size() < 11) {
-                std::cerr << "MATPOWER branch row " << linkIndex << " requires at least 11 columns\n";
+                std::cerr << "MATPOWER branch row " << linkIndex
+                          << " requires at least 11 columns\n";
                 continue;
             }
             auto* bus1 = findMatPowerBus(busesByNumber, linkData[0]);

@@ -149,7 +149,8 @@ double GovernorIeeeSimple::valveDemandRate(const IOdata& inputs, const double di
         T3;
 }
 
-double GovernorIeeeSimple::powerLimitReleaseRate(const IOdata& inputs, const double diffState[]) const
+double GovernorIeeeSimple::powerLimitReleaseRate(const IOdata& inputs,
+                                                 const double diffState[]) const
 {
     const bool atUpperLimit = opFlags[POWER_LIMIT_HIGH];
     if (rampLimitsEnabled && (atUpperLimit ? Pdown == 0.0 : Pup == 0.0)) {
@@ -245,8 +246,8 @@ void GovernorIeeeSimple::rootTest(const IOdata& inputs,
                 opFlags.reset(POWER_LIMIT_HIGH);
             }
         } else {
-            roots[rootOffset] = powerLimitRootTolerance -
-                powerLimitReleaseRate(inputs, locations.diffStateLoc);
+            roots[rootOffset] =
+                powerLimitRootTolerance - powerLimitReleaseRate(inputs, locations.diffStateLoc);
         }
     }
 }

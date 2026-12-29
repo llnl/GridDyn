@@ -372,8 +372,7 @@ TEST(AndesShuntModelReaderTests, RejectsInvalidSwitchedShuntStepCounts)
         SCOPED_TRACE(counts);
         std::ofstream output(file.path);
         ASSERT_TRUE(output.is_open());
-        output << R"({"Bus":[{"idx":1}],"ShuntSw":[{"idx":"bank","bus":1,"ns":)"
-               << counts << "}]}";
+        output << R"({"Bus":[{"idx":1}],"ShuntSw":[{"idx":"bank","bus":1,"ns":)" << counts << "}]}";
         output.close();
         griddyn::GridDynSimulation simulation;
         try {

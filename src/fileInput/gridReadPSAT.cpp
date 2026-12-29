@@ -149,19 +149,19 @@ namespace {
         std::size_t identifierColumns = 1;
     };
     const PsatArrayReader ARRAY_READERS[]{
-            {"Shunt.con", loadPSATShuntArray},
-            {"Line.con", loadPSATLinkArray, 2},
-            {"Lines.con", loadPSATLinkArrayB, 2},
-            {"Gen.con", loadPSATGenArray},
-            {"Ltc.con", loadPSATLTCArray, 2},
-            {"Phs.con", loadPSATPHSArray, 2},
-            {"Syn.con", loadPSATSynArray},
-            {"Exc.con", loadPSATExcArray},
-            //{ "Tg.con",loadPSATTgArray },
-            {"Fault.con", loadPsatFaultArray},
-            {"Breaker.con", loadPsatBreakerArray},
-            {"Not.con", loadPsatMotorArray},
-            {"Pmu.con", loadPsatPmuArray},
+        {"Shunt.con", loadPSATShuntArray},
+        {"Line.con", loadPSATLinkArray, 2},
+        {"Lines.con", loadPSATLinkArrayB, 2},
+        {"Gen.con", loadPSATGenArray},
+        {"Ltc.con", loadPSATLTCArray, 2},
+        {"Phs.con", loadPSATPHSArray, 2},
+        {"Syn.con", loadPSATSynArray},
+        {"Exc.con", loadPSATExcArray},
+        //{ "Tg.con",loadPSATTgArray },
+        {"Fault.con", loadPsatFaultArray},
+        {"Breaker.con", loadPsatBreakerArray},
+        {"Not.con", loadPsatMotorArray},
+        {"Pmu.con", loadPsatPmuArray},
     };
 }  // namespace
 
@@ -250,7 +250,7 @@ namespace {
             auto& bus = busesByNumber[busNumber.value];
             if (bus == nullptr) {
                 auto name = busIndex < busnames.size() ? busnames[busIndex] :
-                                                        "Bus-" + std::to_string(row[0]);
+                                                         "Bus-" + std::to_string(row[0]);
                 if (!readerOptions.prefix.empty()) {
                     name = readerOptions.prefix + '_' + name;
                 }
@@ -805,8 +805,8 @@ namespace {
             if (!generatorNumber || generatorNumber.value <= 0) {
                 continue;
             }
-            auto* gen = dynamic_cast<Generator*>(
-                parentObject->findByUserID("gen", generatorNumber.value));
+            auto* gen =
+                dynamic_cast<Generator*>(parentObject->findByUserID("gen", generatorNumber.value));
             if (gen == nullptr) {
                 continue;
             }

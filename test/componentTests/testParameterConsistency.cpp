@@ -50,6 +50,12 @@ std::unique_ptr<CoreObject> createModel(const std::string& component, const std:
         CoreObjectFactory::instance()->createObject(component, type));
 }
 
+/** Dynamic type of a model; taking a reference keeps smart pointers out of typeid. */
+std::string modelTypeName(const CoreObject& model)
+{
+    return typeid(model).name();
+}
+
 /** Call the visitor once for every distinct model class known to the object factory. */
 void forEachModel(const std::function<void(const std::string&, const std::string&)>& visitor)
 {
@@ -66,7 +72,7 @@ void forEachModel(const std::function<void(const std::string&, const std::string
                 continue;
             }
             const auto model = createModel(component, type);
-            if (model && visited.insert(typeid(*model).name()).second) {
+            if (model && visited.insert(modelTypeName(*model)).second) {
                 visitor(component, type);
             }
         }
@@ -165,7 +171,7 @@ TEST(ParameterConsistencyTests, ClonesKeepDeclaredParameters)
         std::unique_ptr<CoreObject> copy;
         ASSERT_NO_THROW(copy.reset(original->clone()));
         ASSERT_NE(copy, nullptr);
-        ASSERT_TRUE(typeid(*copy) == typeid(*original));
+        ASSERT_EQ(modelTypeName(*copy), modelTypeName(*original));
         for (const auto* field : parameters) {
             const auto expected = numericValue(*field, *original);
             if (expected) {

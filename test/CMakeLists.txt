@@ -36,6 +36,7 @@ set(library_gtest_sources
 
 set(file_reader_gtest_sources
     gtestHelperFunctions.cpp
+    readerTests/testNumericParser.cpp
     readerTests/testReaderInfo.cpp
     readerTests/testExampleReaders.cpp
     readerTests/testLoadModelReaders.cpp

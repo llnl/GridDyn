@@ -11,6 +11,7 @@
 #include "readElement.h"
 #include "readerHelper.h"
 #include "units/units.hpp"
+#include "utilities/NumericParser.hpp"
 #include <iostream>
 #include <memory>
 #include <string>
@@ -121,7 +122,9 @@ static void readEventElement(std::shared_ptr<ReaderElement>& element,
 
     field = getElementField(element, "column", readerConfig::defMatchType);
     if (!field.empty()) {
-        eventInfo.columns.push_back(static_cast<int>(interpretString(field, readerInformation)));
+        if (const auto column = truncateToInteger<int>(interpretString(field, readerInformation))) {
+            eventInfo.columns.push_back(column.value);
+        }
     }
 }
 

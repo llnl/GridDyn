@@ -25,19 +25,78 @@
 #include "griddyn/relays/DGProtectionRelay.h"
 #include "griddyn/renewables/DistributedConverter.h"
 #include "nlohmann/json.hpp"
+#include "utilities/NumericParser.hpp"
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <concepts>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace griddyn {
 namespace {
     using Json = nlohmann::json;
+
+    template<std::integral Integer>
+    NumericParseResult<Integer> andesInteger(const Json& value)
+    {
+        const auto checked = [](auto number) -> NumericParseResult<Integer> {
+            if (std::in_range<Integer>(number)) {
+                return {.value = static_cast<Integer>(number)};
+            }
+            return {.error = NumericParseError::OUT_OF_RANGE};
+        };
+        if (value.is_number_unsigned()) {
+            return checked(value.get<Json::number_unsigned_t>());
+        }
+        if (value.is_number_integer()) {
+            return checked(value.get<Json::number_integer_t>());
+        }
+        if (value.is_number_float()) {
+            return exactInteger<Integer>(value.get<double>());
+        }
+        if (value.is_string()) {
+            const auto& text = value.get_ref<const std::string&>();
+            const auto integer = parseIntegerField<Integer>(text);
+            if (integer.error != NumericParseError::INVALID) {
+                return integer;
+            }
+            const auto real = parseRealToken(text);
+            if (real) {
+                return exactInteger<Integer>(real.value);
+            }
+            return {.error = real.error};
+        }
+        return {.error = NumericParseError::INVALID};
+    }
+
+    template<class Number>
+    Number readAndesNumber(const Json& value, std::string_view field)
+    {
+        if constexpr (std::integral<Number>) {
+            if (const auto parsed = andesInteger<Number>(value); parsed) {
+                return parsed.value;
+            }
+        } else {
+            if (value.is_number()) {
+                return value.get<Number>();
+            }
+            if (value.is_string()) {
+                if (const auto parsed = parseRealToken(value.get_ref<const std::string&>());
+                    parsed) {
+                    return parsed.value;
+                }
+            }
+        }
+        throw InvalidParameterValue("Invalid numeric value for ANDES field '" + std::string{field} +
+                                    "'");
+    }
 
     std::string indexKey(const Json& record, std::string_view field = "idx")
     {
@@ -60,10 +119,11 @@ namespace {
 
     double number(const Json& record, std::string_view field, double defaultValue = 0.0)
     {
-        if (!record.contains(field) || record[field].is_null()) {
+        const auto value = record.find(field);
+        if (value == record.end() || value->is_null()) {
             return defaultValue;
         }
-        return record[field].get<double>();
+        return readAndesNumber<double>(*value, field);
     }
 
     template<class Object>
@@ -81,32 +141,25 @@ namespace {
     std::vector<Number> numberList(const Json& record, std::string_view field)
     {
         std::vector<Number> values;
-        if (!record.contains(field) || record[field].is_null()) {
+        const auto value = record.find(field);
+        if (value == record.end()) {
             return values;
         }
 
-        const auto& value = record[field];
-        if (value.is_array()) {
-            values.reserve(value.size());
-            for (const auto& item : value) {
-                values.push_back(item.get<Number>());
-            }
-            return values;
-        }
-        if (value.is_number()) {
-            values.push_back(value.get<Number>());
-            return values;
-        }
-        if (value.is_string()) {
-            const auto parsed = Json::parse(value.get<std::string>(), nullptr, false);
-            if (parsed.is_array()) {
-                values.reserve(parsed.size());
-                for (const auto& item : parsed) {
-                    values.push_back(item.get<Number>());
+        const auto append = [&](const Json& list) {
+            if (list.is_array()) {
+                values.reserve(list.size());
+                for (const auto& item : list) {
+                    values.push_back(readAndesNumber<Number>(item, field));
                 }
-            } else if (parsed.is_number()) {
-                values.push_back(parsed.get<Number>());
+            } else if (list.is_number()) {
+                values.push_back(readAndesNumber<Number>(list, field));
             }
+        };
+        if (value->is_string()) {
+            append(Json::parse(value->get_ref<const std::string&>(), nullptr, false));
+        } else {
+            append(*value);
         }
         return values;
     }
@@ -333,6 +386,18 @@ namespace {
                         "ANDES ShuntSw bank arrays must have matching gs, bs, and ns lengths for " +
                         objectName(record, "ShuntSw"));
                 }
+                int totalSteps = 0;
+                for (const auto count : stepCounts) {
+                    if (count <= 0) {
+                        continue;
+                    }
+                    // The model iterates through the final step and then increments the index.
+                    if (count >= std::numeric_limits<int>::max() - totalSteps) {
+                        throw InvalidParameterValue("Too many steps in ANDES ShuntSw '" +
+                                                    objectName(record, "ShuntSw") + "'");
+                    }
+                    totalSteps += count;
+                }
                 for (auto& value : conductanceSteps) {
                     value *= scale;
                 }
@@ -548,10 +613,13 @@ bool loadAndesJson(CoreObject* parentObject, const std::string& fileName)
     if (document.contains("Bus") && document["Bus"].is_array()) {
         for (const auto& record : document["Bus"]) {
             auto* bus = new AcBus(objectName(record, "Bus"));
-            if (record.contains("idx") && record["idx"].is_number_integer()) {
+            const auto idx = record.find("idx");
+            if (idx != record.end() && idx->is_number_integer()) {
                 // Preserve the ANDES bus index used by PSS/E DYR records.
-                // Dynamic-model readers resolve their target buses by user ID.
-                bus->setUserID(record["idx"].get<index_t>());
+                // Indices outside GridDyn's range are still usable as ANDES lookup keys.
+                if (const auto userID = andesInteger<index_t>(*idx); userID) {
+                    bus->setUserID(userID.value);
+                }
             }
             setIfPresent(bus, record, "Vn", "basevoltage");
             setIfPresent(bus, record, "v0", "voltage");

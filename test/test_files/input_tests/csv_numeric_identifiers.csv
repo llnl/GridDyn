@@ -1,0 +1,12 @@
+bus,name,type,basevoltage(kv),voltage(PU)
+1,supply,slk,115kV,1.02
+1yard,,pq,115,0.98pu
++0003,demand,pq,115,
+3.0,demand,pq,115,
+## branch
+branch,name,type,from,to,r(PU),x(PU)
+1,feeder,line,1.0,1yard,0.012pu,0.1
+2,decimal,line,1e0,003.0,,0.2
+3,fraction,line,1,1.5,0,0.1
+4,overflow,line,1,18446744073709551616,0,0.1
+5,wrong_type,line,1,feeder,0,0.1

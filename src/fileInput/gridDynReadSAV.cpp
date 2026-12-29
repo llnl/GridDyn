@@ -17,6 +17,7 @@
 #include "griddyn/simulation/GridSimulation.h"
 #include "readerHelper.h"
 #include "sqlite3.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -139,8 +140,7 @@ namespace {
         const auto type = sqlite3_column_type(statement, column);
         if (type == SQLITE_INTEGER) {
             const auto value = sqlite3_column_int64(statement, column);
-            if ((value < std::numeric_limits<int>::min()) ||
-                (value > std::numeric_limits<int>::max())) {
+            if (!std::in_range<int>(value)) {
                 savError(fileName,
                          "column '" + std::string(field) +
                              "' is outside the supported integer range");
@@ -148,13 +148,10 @@ namespace {
             return static_cast<int>(value);
         }
         if (type == SQLITE_FLOAT) {
-            const auto value = sqlite3_column_double(statement, column);
-            if (!std::isfinite(value) || (std::trunc(value) != value) ||
-                (value < static_cast<double>(std::numeric_limits<int>::min())) ||
-                (value > static_cast<double>(std::numeric_limits<int>::max()))) {
-                savError(fileName, "column '" + std::string(field) + "' is not an integer");
+            const auto value = exactInteger<int>(sqlite3_column_double(statement, column));
+            if (value) {
+                return value.value;
             }
-            return static_cast<int>(value);
         }
         savError(fileName, "column '" + std::string(field) + "' is not an integer");
     }

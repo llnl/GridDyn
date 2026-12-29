@@ -14,9 +14,8 @@
 #include "griddyn/loads/ImportedInductionMotor.h"
 #include "griddyn/loads/LoadTemplateAdapters.h"
 #include "griddyn/voltagecompensators/VoltageCompensatorIeeeVC.h"
+#include "utilities/NumericParser.hpp"
 #include <array>
-#include <cmath>
-#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
@@ -33,13 +32,12 @@ namespace {
         }
         std::vector<double> values;
         for (std::size_t index = 3; index < tokens.size(); ++index) {
-            char* end = nullptr;
-            const double value = std::strtod(tokens[index].c_str(), &end);
-            if (end == tokens[index].c_str() || *end != '\0' || !std::isfinite(value)) {
+            const auto value = parseRealToken(tokens[index]);
+            if (!value) {
                 throw InvalidParameterValue(name + " invalid parameter " +
                                             std::to_string(index - 2));
             }
-            values.push_back(value);
+            values.push_back(value.value);
         }
         return values;
     }
@@ -199,8 +197,11 @@ void loadAdditionalDynamicModel(CoreObject* network, stringVec& tokens)
     }
     if (name == "CIM5BL") {
         const auto values = parameters(tokens, 20, name);
-        const int busId = std::stoi(tokens[0]);
-        auto* bus = dynamic_cast<GridBus*>(network->getRoot()->findByUserID("bus", busId));
+        const auto busId = parseIntegerField<int>(tokens[0]);
+        if (!busId || busId.value <= 0) {
+            throw InvalidParameterValue("CIM5BL invalid bus number " + tokens[0]);
+        }
+        auto* bus = dynamic_cast<GridBus*>(network->getRoot()->findByUserID("bus", busId.value));
         if (bus == nullptr) {
             throw InvalidParameterValue("CIM5BL bus was not found");
         }

@@ -9,10 +9,10 @@
 #include "units/unit_definitions.hpp"
 #include "units/units.hpp"
 #include "units/units_decl.hpp"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -41,13 +41,11 @@ void FmiUnit::buildBaseUnit()
                 break;
             }
         }
-        if (base == nullptr || !std::isfinite(entry.factor) ||
-            std::trunc(entry.factor) != entry.factor ||
-            entry.factor < std::numeric_limits<int>::min() ||
-            entry.factor > std::numeric_limits<int>::max()) {
+        const auto exponent = griddyn::exactInteger<int>(entry.factor);
+        if (base == nullptr || !exponent) {
             throw std::invalid_argument("Invalid base unit exponent in FMI unit " + name);
         }
-        unitValue = unitValue * base->second.pow(static_cast<int>(entry.factor));
+        unitValue = unitValue * base->second.pow(exponent.value);
     }
     if (!std::isfinite(factor) || factor == 0.0 || !std::isfinite(offset)) {
         throw std::invalid_argument("Invalid scale or offset in FMI unit " + name);

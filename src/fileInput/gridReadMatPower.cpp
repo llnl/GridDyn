@@ -5,6 +5,7 @@
  */
 
 #include "core/CoreExceptions.h"
+#include "core/CoreOwningPtr.hpp"
 #include "core/ObjectFactoryTemplates.hpp"
 #include "fileInput.h"
 #include "griddyn/Generator.h"
@@ -16,6 +17,7 @@
 #include "griddyn/loads/ZipLoad.h"
 #include "griddyn/simulation/GridSimulation.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 
 #ifdef GRIDDYN_ENABLE_OPTIMIZATION_LIBRARY
 #    include "optimization/gridDynOpt.h"
@@ -24,10 +26,10 @@
 #include "gmlc/utilities/stringConversion.h"
 #include <algorithm>
 #include <cmath>
-#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <iostream>
 #include <limits>
 #include <memory>
 #include <string>
@@ -49,6 +51,25 @@ using units::rad;
 namespace {
 
     using AreaMap = std::unordered_map<int, GridArea*>;
+    using BusMap = std::unordered_map<index_t, GridBus*>;
+
+    NumericParseResult<index_t> matPowerBusNumber(double value)
+    {
+        if (value < 0.0) {
+            return {.error = NumericParseError::INVALID};
+        }
+        return exactInteger<index_t>(value);
+    }
+
+    GridBus* findMatPowerBus(const BusMap& busesByNumber, double value)
+    {
+        const auto number = matPowerBusNumber(value);
+        if (!number) {
+            return nullptr;
+        }
+        const auto bus = busesByNumber.find(number.value);
+        return bus == busesByNumber.end() ? nullptr : bus->second;
+    }
 
     AreaMap createMatPowerAreas(CoreObject* parentObject,
                                 const mArray& areaData,
@@ -58,21 +79,21 @@ namespace {
     void loadBusArray(CoreObject* parentObject,
                       double basepower,
                       mArray& buses,
-                      std::vector<GridBus*>& busList,
+                      BusMap& busesByNumber,
                       const BasicReaderInfo& readerOptions,
                       const AreaMap& areas);
-    int loadGenArray(CoreObject* parentObject,
-                     mArray& gens,
-                     std::vector<GridBus*>& busList,
-                     const BasicReaderInfo& readerOptions);
-    void loadGenCostArray(CoreObject* parentObject, mArray& genCost, int gencount);
+    void loadGenArray(CoreObject* parentObject,
+                      const mArray& gens,
+                      const BusMap& busesByNumber,
+                      const BasicReaderInfo& readerOptions);
+    void loadGenCostArray(CoreObject* parentObject, const mArray& genCost, std::size_t genRows);
     void loadLinkArray(CoreObject* parentObject,
                        mArray& lnks,
-                       std::vector<GridBus*>& busList,
+                       const BusMap& busesByNumber,
                        const BasicReaderInfo& readerOptions);
     void loadDcLineArray(CoreObject* parentObject,
                          const mArray& lines,
-                         const std::vector<GridBus*>& busList,
+                         const BusMap& busesByNumber,
                          double basePower);
 
 }  // namespace
@@ -87,14 +108,17 @@ void loadMatPower(CoreObject* parentObject,
     double basepower = readerOptions.base;
     GridSimulation::resetObjectCounters();  // reset all the object counters to 0
     mArray matlabArrayData;
-    int gencount = 0;
-    std::vector<GridBus*> busList;
+    std::size_t genRows = 0;
+    BusMap busesByNumber;
+    constexpr MatlabArrayOptions oneBusColumn{.strictColumnCount = 1};
+    constexpr MatlabArrayOptions twoBusColumns{.strictColumnCount = 2};
     const size_t baseMVALoc = filetext.find(basename + ".baseMVA");
     if (baseMVALoc != std::string::npos) {
         const size_t equalsLocation = filetext.find_first_of('=', baseMVALoc);
         const size_t endLocation = filetext.find_first_of(";\n", baseMVALoc);
-        auto tstr = filetext.substr(equalsLocation + 1, endLocation - equalsLocation - 1);
-        basepower = numeric_conversion(tstr, 0.0);
+        const auto baseText = filetext.substr(equalsLocation + 1, endLocation - equalsLocation - 1);
+        const auto parsedBase = parseRealToken(baseText);
+        basepower = parsedBase ? parsedBase.value : numeric_conversion(baseText, 0.0);
         parentObject->set("basepower", basepower);
     }
     mArray busData;
@@ -102,26 +126,28 @@ void loadMatPower(CoreObject* parentObject,
     readMatlabArray(basename + ".areas", filetext, areaData);
     // Read the area definitions before creating buses so each bus can be placed
     // directly into its owning GridArea.
-    if (readMatlabArray(basename + ".bus", filetext, busData)) {
+    if (readMatlabArray(basename + ".bus", filetext, busData, oneBusColumn)) {
         const auto areas = createMatPowerAreas(parentObject, areaData, busData, readerOptions);
-        loadBusArray(parentObject, basepower, busData, busList, readerOptions, areas);
+        loadBusArray(parentObject, basepower, busData, busesByNumber, readerOptions, areas);
     }
     // now find the remaining structures
     matlabArrayData.clear();
-    if (readMatlabArray(basename + ".gen", filetext, matlabArrayData)) {
-        gencount = loadGenArray(parentObject, matlabArrayData, busList, readerOptions);
+    if (readMatlabArray(basename + ".gen", filetext, matlabArrayData, oneBusColumn)) {
+        genRows = matlabArrayData.size();
+        loadGenArray(parentObject, matlabArrayData, busesByNumber, readerOptions);
     }
-    if (readMatlabArray(basename + ".branch", filetext, matlabArrayData)) {
-        loadLinkArray(parentObject, matlabArrayData, busList, readerOptions);
+    if (readMatlabArray(basename + ".branch", filetext, matlabArrayData, twoBusColumns)) {
+        loadLinkArray(parentObject, matlabArrayData, busesByNumber, readerOptions);
     }
     if (readMatlabArray(basename + ".dcline",
                         filetext,
                         matlabArrayData,
-                        std::numeric_limits<double>::quiet_NaN())) {
-        loadDcLineArray(parentObject, matlabArrayData, busList, basepower);
+                        {.invalidValue = std::numeric_limits<double>::quiet_NaN(),
+                         .strictColumnCount = 2})) {
+        loadDcLineArray(parentObject, matlabArrayData, busesByNumber, basepower);
     }
     if (readMatlabArray(basename + ".gencost", filetext, matlabArrayData)) {
-        loadGenCostArray(parentObject, matlabArrayData, gencount);
+        loadGenCostArray(parentObject, matlabArrayData, genRows);
     }
 }
 
@@ -134,7 +160,7 @@ namespace {
     {
         AreaMap areas;
         auto addArea = [&](double value) {
-            const auto areaId = static_cast<int>(value);
+            const auto areaId = truncateToInteger<int>(value).valueOr(0);
             if ((areaId <= 0) || areas.contains(areaId)) {
                 return;
             }
@@ -161,7 +187,7 @@ namespace {
         // MATPOWER stores the bus area in column 7.  Some cases omit mpc.areas,
         // so retain those area IDs as usable placeholders as well.
         for (const auto& busData : buses) {
-            if (busData.size() > 6) {
+            if (busData.size() >= 13 && matPowerBusNumber(busData[0])) {
                 addArea(busData[6]);
             }
         }
@@ -171,7 +197,7 @@ namespace {
     void loadBusArray(CoreObject* parentObject,
                       double basepower,
                       mArray& buses,
-                      std::vector<GridBus*>& busList,
+                      BusMap& busesByNumber,
                       const BasicReaderInfo& /*readerOptions*/,
                       const AreaMap& areas)
     {
@@ -183,35 +209,37 @@ namespace {
         auto* loadFactory = dynamic_cast<TypeFactory<GridLoad>*>(
             CoreObjectFactory::instance()->getFactory("load")->getFactory(""));
         loadFactory->prepObjects(static_cast<count_t>(buses.size()), parentObject);
+        busesByNumber.reserve(buses.size());
         for (const auto& busData : buses) {
-            auto ind1 = static_cast<index_t>(busData[0]);
-            if (std::cmp_greater_equal(ind1, busList.size())) {
-                busList.resize((ind1 * 2) + 1);
+            if (busData.size() < 13) {
+                std::cerr << "MATPOWER bus row requires at least 13 columns\n";
+                continue;
             }
-            if (busList[ind1] == nullptr) {
-                busList[ind1] = busFactory->makeTypeObject();
-                busList[ind1]->set("basepower", basepower);
-                busList[ind1]->setName("Bus_" + std::to_string(ind1));
-                busList[ind1]->setUserID(ind1);
+            const auto busNumber = matPowerBusNumber(busData[0]);
+            if (!busNumber) {
+                std::cerr << "Invalid MATPOWER bus number\n";
+                continue;
+            }
+            auto& bus = busesByNumber[busNumber.value];
+            if (bus == nullptr) {
+                bus = busFactory->makeTypeObject();
+                bus->set("basepower", basepower);
+                bus->setName("Bus_" + std::to_string(busNumber.value));
+                bus->setUserID(busNumber.value);
                 auto* busParent = parentObject;
-                if (busData.size() > 6) {
-                    if (const auto area = areas.find(static_cast<int>(busData[6]));
-                        area != areas.end()) {
-                        busParent = area->second;
-                    }
+                if (const auto area = areas.find(truncateToInteger<int>(busData[6]).valueOr(0));
+                    area != areas.end()) {
+                    busParent = area->second;
                 }
-                busParent->add(busList[ind1]);
+                busParent->add(bus);
             }
-            GridBus* bus = busList[ind1];
-            if (busData.size() > 10) {
-                bus->set("zone", busData[10]);
-            }
-            ind1 = static_cast<int>(busData[1]);
-            if (ind1 == 2) {
+            bus->set("zone", busData[10]);
+            const auto busType = truncateToInteger<int>(busData[1]).valueOr(0);
+            if (busType == 2) {
                 bus->set("type", "PV");
-            } else if (ind1 == 3) {
+            } else if (busType == 3) {
                 bus->set("type", "SLK");
-            } else if (ind1 == 4) {
+            } else if (busType == 4) {
                 bus->disable();
             }
             bus->set("basevoltage", busData[9]);
@@ -282,25 +310,34 @@ namespace {
     MU QMINÃ¢â‚¬Â  25 Kuhn-Tucker multiplier on lower Qg limit (u/MVAr)
     */
 
-    int loadGenArray(CoreObject* parentObject,
-                     mArray& gens,
-                     std::vector<GridBus*>& busList,
-                     const BasicReaderInfo& readerOptions)
+    void loadGenArray(CoreObject* parentObject,
+                      const mArray& gens,
+                      const BusMap& busesByNumber,
+                      const BasicReaderInfo& readerOptions)
     {
         const auto& bri = readerOptions;
         const double basepower = parentObject->get("basepower", MW);
-        index_t genIndex = 1;
+        index_t genIndex = 0;
         const std::string generatorType = (bri.checkFlag(ASSUME_POWERFLOW_ONLY)) ? "simple" : "";
         auto* genFactory = dynamic_cast<TypeFactory<Generator>*>(
             CoreObjectFactory::instance()->getFactory("generator")->getFactory(generatorType));
         genFactory->prepObjects(static_cast<count_t>(gens.size()), parentObject);
 
-        for (auto& genLine : gens) {
-            auto ind1 = static_cast<index_t>(genLine[0]);
-            auto* bus = busList[ind1];
+        for (const auto& genLine : gens) {
+            // Generator cost rows refer to the original generator row number.
+            ++genIndex;
+            if (genLine.size() < 10) {
+                std::cerr << "MATPOWER generator row " << genIndex
+                          << " requires at least 10 columns\n";
+                continue;
+            }
+            auto* bus = findMatPowerBus(busesByNumber, genLine[0]);
+            if (bus == nullptr) {
+                std::cerr << "Invalid bus for MATPOWER generator row " << genIndex << '\n';
+                continue;
+            }
             Generator* gen = genFactory->makeTypeObject("gen" + std::to_string(genIndex));
             gen->setUserID(genIndex);
-            ++genIndex;
             bus->add(gen);
             if (genLine[1] != 0) {
                 gen->set("p", genLine[1], MW);
@@ -367,7 +404,6 @@ namespace {
                 gen->set("participation", genLine[20]);
             }
         }
-        return (genIndex - 1);
     }
     /*
     see: http://www.pserc.cornell.edu/matpower/docs/ref/matpower5.0/idx_cost.html
@@ -386,12 +422,12 @@ namespace {
                                 n + 1 coefficients of n-th order polynomial cost, starting with
                                 highest order, where cost is f(p) = cn*p^n + ... + c1*p + c0
     */
-    void loadGenCostArray(CoreObject* parentObject, mArray& genCost, int gencount)
+    void loadGenCostArray(CoreObject* parentObject, const mArray& genCost, std::size_t genRows)
     {
         // MATPOWER stores active-power cost curves first, followed optionally
         // by one reactive-power curve per generator.  Cost data belongs to
         // the optimization model, so only optimization simulations retain it.
-        if (gencount <= 0) {
+        if (genRows == 0) {
             return;
         }
 #ifdef GRIDDYN_ENABLE_OPTIMIZATION_LIBRARY
@@ -399,10 +435,9 @@ namespace {
 #endif
         for (std::size_t rowIndex = 0; rowIndex < genCost.size(); ++rowIndex) {
             const auto& row = genCost[rowIndex];
-            const bool reactive = std::cmp_greater_equal(rowIndex, gencount);
-            const auto generatorIndex =
-                reactive ? rowIndex - static_cast<std::size_t>(gencount) : rowIndex;
-            if (std::cmp_greater_equal(generatorIndex, gencount) || row.size() < 4) {
+            const bool reactive = rowIndex >= genRows;
+            const auto generatorIndex = reactive ? rowIndex - genRows : rowIndex;
+            if (generatorIndex >= genRows || row.size() < 4) {
                 continue;
             }
             if (!std::isfinite(row[0]) || !std::isfinite(row[1]) || !std::isfinite(row[2]) ||
@@ -484,7 +519,7 @@ namespace {
 
     void loadLinkArray(CoreObject* parentObject,
                        mArray& lnks,
-                       std::vector<GridBus*>& busList,
+                       const BusMap& busesByNumber,
                        const BasicReaderInfo& /*readerOptions*/)
     {
         auto* linkFactory = dynamic_cast<TypeFactory<Link>*>(
@@ -492,17 +527,24 @@ namespace {
         linkFactory->prepObjects(static_cast<count_t>(lnks.size()), parentObject);
         index_t linkIndex = 0;
         for (const auto& linkData : lnks) {
-            auto ind1 = static_cast<index_t>(linkData[0]);
-            GridBus* bus1 = busList[ind1];
-
-            auto ind2 = static_cast<index_t>(linkData[1]);
-            GridBus* bus2 = busList[ind2];
-            Link* lnk = linkFactory->makeTypeObject();
             ++linkIndex;
+            // Consume each prepared slot so unused branch names cannot carry over to the next case.
+            const CoreOwningPtr<Link> lnk(linkFactory->makeTypeObject());
+            if (linkData.size() < 11) {
+                std::cerr << "MATPOWER branch row " << linkIndex
+                          << " requires at least 11 columns\n";
+                continue;
+            }
+            auto* bus1 = findMatPowerBus(busesByNumber, linkData[0]);
+            auto* bus2 = findMatPowerBus(busesByNumber, linkData[1]);
+            if (bus1 == nullptr || bus2 == nullptr) {
+                std::cerr << "Invalid bus for MATPOWER branch row " << linkIndex << '\n';
+                continue;
+            }
             lnk->setUserID(linkIndex);
             lnk->updateBus(bus1, 1);
             lnk->updateBus(bus2, 2);
-            getReaderLinkParent(parentObject, lnk)->add(lnk);
+            getReaderLinkParent(parentObject, lnk.get())->add(lnk.get());
             lnk->set("r", linkData[2]);
             lnk->set("x", linkData[3]);
             lnk->set("b", linkData[4]);
@@ -550,7 +592,7 @@ namespace {
 
     void loadDcLineArray(CoreObject* parentObject,
                          const mArray& lines,
-                         const std::vector<GridBus*>& busList,
+                         const BusMap& busesByNumber,
                          double basePower)
     {
         // In MATPOWER power flow, PT is calculated from PF and the two loss coefficients.
@@ -574,14 +616,6 @@ namespace {
             LOSS1,
             COLUMN_COUNT
         };
-        const auto findBus = [&](double busNumber) -> GridBus* {
-            if (!std::isfinite(busNumber) || busNumber < 0.0 ||
-                busNumber >= static_cast<double>(busList.size()) ||
-                std::trunc(busNumber) != busNumber) {
-                return nullptr;
-            }
-            return busList[static_cast<std::size_t>(busNumber)];
-        };
         std::unordered_set<GridBus*> controlledBuses;
         std::size_t row = 0;
         for (const auto& data : lines) {
@@ -590,8 +624,8 @@ namespace {
             if (data.size() < COLUMN_COUNT) {
                 throw InvalidParameterValue(name + " requires at least 17 columns");
             }
-            auto* fromBus = findBus(data[F_BUS]);
-            auto* toBus = findBus(data[T_BUS]);
+            auto* fromBus = findMatPowerBus(busesByNumber, data[F_BUS]);
+            auto* toBus = findMatPowerBus(busesByNumber, data[T_BUS]);
             if (fromBus == nullptr || toBus == nullptr || fromBus == toBus) {
                 throw InvalidParameterValue(name + " has invalid terminal buses");
             }

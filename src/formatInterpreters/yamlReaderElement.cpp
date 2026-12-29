@@ -6,7 +6,7 @@
 
 #include "yamlReaderElement.h"
 
-#include "gmlc/utilities/stringConversion.h"
+#include "utilities/NumericParser.hpp"
 #include "yamlElement.h"
 #include <cassert>
 #include <cstdio>
@@ -16,7 +16,6 @@
 #include <string>
 
 static constexpr char nullStr[] = "";
-using gmlc::utilities::numeric_conversionComplete;
 
 namespace {
 bool isAttribute(const YAML::Node& testValue)
@@ -131,8 +130,7 @@ double YamlReaderElement::getValue() const
     if ((!isValid()) || (!mCurrent->getElement().IsScalar())) {
         return readerNullVal;
     }
-    return numeric_conversionComplete<double>(mCurrent->getElement().as<std::string>(),
-                                              readerNullVal);
+    return griddyn::parseRealToken(mCurrent->getElement().Scalar()).valueOr(readerNullVal);
 }
 
 std::string YamlReaderElement::getText() const
@@ -267,8 +265,8 @@ std::string YamlReaderElement::getAttributeText(const std::string& attributeName
 double YamlReaderElement::getAttributeValue(const std::string& attributeName) const
 {
     if (hasAttribute(attributeName)) {
-        return numeric_conversionComplete(mCurrent->getElement()[attributeName].as<std::string>(),
-                                          readerNullVal);
+        return griddyn::parseRealToken(mCurrent->getElement()[attributeName].Scalar())
+            .valueOr(readerNullVal);
     }
     return readerNullVal;
 }

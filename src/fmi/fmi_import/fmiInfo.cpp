@@ -7,19 +7,32 @@
 #include "fmiInfo.h"
 
 #include "formatInterpreters/XmlReaderElement.h"
-#include "gmlc/utilities/stringConversion.h"
+#include "gmlc/utilities/stringOps.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <bitset>
 #include <map>
 #include <memory>
 #include <ranges>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 using gmlc::utilities::convertToLowerCase;
-using gmlc::utilities::str2vector;
-using gmlc::utilities::stringVector;
+
+namespace {
+template<class Integer>
+Integer readFmiInteger(std::string_view text, std::string_view field, Integer minimum = 0)
+{
+    const auto number = griddyn::parseIntegerField<Integer>(text);
+    if (!number || number.value < minimum) {
+        throw std::invalid_argument("Invalid FMI 2 integer in " + std::string(field));
+    }
+    return number.value;
+}
+}  // namespace
 
 FmiInfo::FmiInfo() = default;
 
@@ -60,15 +73,22 @@ int FmiInfo::loadFile(const std::string& xmlFile)
     if (version != "2.0") {
         return unsupportedVersion;
     }
+    fmiVersion = 2.0;
     headerInfo["xmlfile"] = xmlFile;
     headerInfo["xmlfilename"] = xmlFile;
 
-    loadFmiHeader(readerElementPtr);
-    loadUnitInformation(readerElementPtr);
-    loadTypeInformation(readerElementPtr);
-    loadVariables(readerElementPtr);
-    loadStructure(readerElementPtr);
-    return 0;
+    try {
+        loadFmiHeader(readerElementPtr);
+        loadUnitInformation(readerElementPtr);
+        loadTypeInformation(readerElementPtr);
+        loadVariables(readerElementPtr);
+        loadStructure(readerElementPtr);
+        return 0;
+    }
+    catch (const std::invalid_argument&) {
+        *this = FmiInfo{};
+        return invalidDescription;
+    }
 }
 
 static const std::map<std::string, int>& flagMap()
@@ -334,14 +354,10 @@ void FmiInfo::loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr)
         }
         att = readerElementPtr->getNextAttribute();
     }
-    // get the fmi version information
-    auto versionFind = headerInfo.find("fmiversion");
-    if (versionFind != headerInfo.end()) {
-        fmiVersion = std::stod(versionFind->second);
-    }
     if (readerElementPtr->hasAttribute("numberOfEventIndicators")) {
         eventIndicators =
-            static_cast<int>(readerElementPtr->getAttribute("numberOfEventIndicators").getInt());
+            readFmiInteger<int>(readerElementPtr->getAttributeText("numberOfEventIndicators"),
+                                "numberOfEventIndicators");
     }
     if (readerElementPtr->hasElement("ModelExchange")) {
         meCapabilities.set(MODEL_EXCHANGE_CAPABLE, true);
@@ -368,7 +384,7 @@ void FmiInfo::loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr)
                 headerInfo["CoSimIdentifier"] = att.getText();
                 headerInfo["cosimidentifier"] = att.getText();
             } else if (att.getName() == "maxOutputDerivativeOrder") {
-                maxOrder = std::stoi(att.getText());
+                maxOrder = readFmiInteger<int>(att.getText(), att.getName());
             } else {
                 loadFmuFlag(csCapabilities, att);
             }
@@ -618,12 +634,13 @@ void FmiInfo::loadVariables(std::shared_ptr<ReaderElement>& readerElementPtr)
 static void loadVariableInfo(std::shared_ptr<ReaderElement>& readerElementPtr,
                              VariableInformation& vInfo)
 {
+    vInfo.valueRef =
+        readFmiInteger<fmi2ValueReference>(readerElementPtr->getAttributeText("valueReference"),
+                                           "valueReference");
     auto att = readerElementPtr->getFirstAttribute();
     while (att.isValid()) {
         if (att.getName() == "name") {
             vInfo.name = att.getText();
-        } else if (att.getName() == "valueReference") {
-            vInfo.valueRef = static_cast<fmi2ValueReference>(att.getInt());
         } else if (att.getName() == "description") {
             vInfo.description = att.getText();
         } else if (att.getName() == "variability") {
@@ -652,7 +669,7 @@ static void loadVariableInfo(std::shared_ptr<ReaderElement>& readerElementPtr,
                 vInfo.start = att.getValue();
             } else if (att.getName() == "derivative") {
                 vInfo.derivative = true;
-                vInfo.derivativeIndex = static_cast<int>(att.getInt());
+                vInfo.derivativeIndex = readFmiInteger<int>(att.getText(), att.getName(), 1);
             } else if (att.getName() == "min") {
                 vInfo.min = att.getValue();
             } else if (att.getName() == "max") {
@@ -734,21 +751,31 @@ static void loadDependencies(std::shared_ptr<ReaderElement>& readerElementPtr,
 
     readerElementPtr->moveToFirstChild(unknownString);
     while (readerElementPtr->isValid()) {
-        auto att = readerElementPtr->getAttribute("index");
-        auto attDep = readerElementPtr->getAttribute(depString);
-        auto attDepKind = readerElementPtr->getAttribute(depKindString);
-        auto row = static_cast<index_t>(att.getValue());
-        auto dep = str2vector<int>(attDep.getText(), 0, " ");
-        auto depknd = (attDepKind.isValid()) ?
-            splitline(attDepKind.getText(), " ", delimiter_compression::on) :
-            stringVector();
+        const auto row =
+            readFmiInteger<int>(readerElementPtr->getAttributeText("index"), "index", 1);
+        if (std::cmp_greater(row, depData.rowLimit())) {
+            throw std::invalid_argument("FMI 2 model structure index is outside ModelVariables");
+        }
+        constexpr char whitespace[] = " \t\r\n";
+        const auto dependencies = splitline(readerElementPtr->getAttributeText(depString),
+                                            whitespace,
+                                            delimiter_compression::on);
+        const auto kinds = splitline(readerElementPtr->getAttributeText(depKindString),
+                                     whitespace,
+                                     delimiter_compression::on);
+        if (!kinds.empty() && kinds.size() != dependencies.size()) {
+            throw std::invalid_argument("FMI 2 dependencies and dependenciesKind counts differ");
+        }
         store.push_back(row - 1);
-        const auto validdepkind = !depknd.empty();
-        for (size_t dependencyIndex = 0; dependencyIndex < dep.size(); ++dependencyIndex) {
-            if (dep[dependencyIndex] > 0) {
+        for (size_t dependencyIndex = 0; dependencyIndex < dependencies.size(); ++dependencyIndex) {
+            const auto dependency = readFmiInteger<int>(dependencies[dependencyIndex], depString);
+            if (std::cmp_greater(dependency, depData.rowLimit())) {
+                throw std::invalid_argument("FMI 2 dependency index is outside ModelVariables");
+            }
+            if (dependency > 0) {
                 depData.assign(row - 1,
-                               dep[dependencyIndex] - 1,
-                               validdepkind ? depkindNum(depknd[dependencyIndex]) : 1);
+                               dependency - 1,
+                               kinds.empty() ? 1 : depkindNum(kinds[dependencyIndex]));
             }
         }
         readerElementPtr->moveToNextSibling(unknownString);
@@ -775,7 +802,11 @@ void FmiInfo::loadStructure(std::shared_ptr<ReaderElement>& readerElementPtr)
         loadDependencies(readerElementPtr, deriv, derivDep);
         for (const auto& der : deriv) {
             // FMI 2 XML indices are one-based, while our variable indices are zero-based.
-            states.push_back(variables[der].derivativeIndex - 1);
+            const auto state = variables[der].derivativeIndex;
+            if (state < 1 || std::cmp_greater(state, variables.size())) {
+                throw std::invalid_argument("FMI 2 derivative has an invalid state index");
+            }
+            states.push_back(state - 1);
         }
     }
 

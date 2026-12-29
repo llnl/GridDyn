@@ -63,18 +63,26 @@ using mArray = std::vector<std::vector<double>>;
 /// Evaluate a numeric expression using the supplied reader context.
 double interpretString(const std::string& command, ReaderInfo& ReaderInformation);
 
+/// Numeric field rules for a MATLAB array.
+struct MatlabArrayOptions {
+    double invalidValue = 0.0;  //!< Fallback when permissive numeric parsing fails.
+    size_t firstStrictColumn = 0;  //!< Zero-based index of the first strictly parsed column.
+    /// Number of columns that require complete finite tokens and use NaN for invalid fields.
+    size_t strictColumnCount = 0;
+};
+
 // NOTE:PT I am leaving these as size_t since they are part of file reading and text location types
 // and spread across multiple files
 /// Parse a MATLAB numeric array beginning at the supplied text position.
 void readMatlabArray(const std::string& text,
                      size_t start,
                      mArray& matlabArray,
-                     double invalidValue = 0.0);
+                     MatlabArrayOptions options = {});
 /// Locate and parse a named MATLAB numeric array. Return whether it was found.
 bool readMatlabArray(const std::string& name,
                      const std::string& text,
                      mArray& matlabArray,
-                     double invalidValue = 0.0);
+                     MatlabArrayOptions options = {});
 /// Read strings from a MATLAB cell array beginning at the supplied position.
 stringVec readMatlabCellArray(const std::string& text, size_t start);
 /// Remove MATLAB comment text before interpreting case data.

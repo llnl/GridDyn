@@ -6,8 +6,9 @@
 #include "GridParameter.h"
 
 #include "core/CoreExceptions.h"
-#include "gmlc/utilities/string_viewConversion.h"
+#include "gmlc/utilities/string_viewOps.h"
 #include "griddyn/gridDynDefinitions.hpp"
+#include "utilities/NumericParser.hpp"
 #include <string>
 #include <string_view>
 #include <utility>
@@ -48,7 +49,7 @@ void GridParameter::fromString(const std::string& str)
 
     // now read the value
     strVal = std::string{strv.substr(equalPos + 1)};
-    value = gmlc::utilities::numeric_conversionComplete(strVal, kNullVal);
+    value = parseRealToken(strVal).valueOr(kNullVal);
     stringType = (value == kNullVal);
 
     equalPos = fieldString.find_first_of('(');

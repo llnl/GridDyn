@@ -23,14 +23,12 @@
 #include "griddyn/renewables/REPCB.h"
 #include "loadModelReaderHelper.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
-#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <limits>
@@ -61,12 +59,8 @@ namespace {
 
     bool isDydParameterValue(std::string_view value, double expected)
     {
-        const std::string valueString{value};
-        char* parseEnd = nullptr;
-        const double parsedValue = std::strtod(valueString.c_str(), &parseEnd);
-        return (parseEnd != valueString.c_str()) &&
-            (parseEnd == valueString.c_str() + valueString.size()) && std::isfinite(parsedValue) &&
-            (parsedValue == expected);
+        const auto parsed = parseRealToken(value);
+        return parsed && parsed.value == expected;
     }
 
     bool isZeroDydParameter(std::string_view value)
@@ -156,14 +150,12 @@ namespace {
         }
         std::array<double, 11> values{};
         for (std::size_t index = 0; index < payload.size(); ++index) {
-            char* parseEnd = nullptr;
-            values[index] = std::strtod(payload[index].c_str(), &parseEnd);
-            if ((parseEnd == payload[index].c_str()) ||
-                (parseEnd != payload[index].c_str() + payload[index].size()) ||
-                !std::isfinite(values[index])) {
+            const auto parsed = parseRealToken(payload[index]);
+            if (!parsed) {
                 throw InvalidParameterValue(std::string{modelName} + " parameter " +
                                             std::to_string(index + 1U) + " is not a finite number");
             }
+            values[index] = parsed.value;
         }
         return WSCCParameters{.p1 = values[0],
                               .q1 = values[1],
@@ -180,18 +172,12 @@ namespace {
 
     index_t parseDydSelector(std::string_view value, std::string_view modelName)
     {
-        if (value.empty() || value.starts_with('-')) {
+        const auto parsed = parseIntegerToken<index_t>(value);
+        if (!parsed || value.starts_with('-')) {
             throw InvalidParameterValue(std::string{modelName} +
                                         " selector must be a nonnegative integer");
         }
-        std::uint64_t parsedValue = 0;
-        const auto result = std::from_chars(value.data(), value.data() + value.size(), parsedValue);
-        if ((result.ec != std::errc{}) || (result.ptr != value.data() + value.size()) ||
-            (parsedValue > std::numeric_limits<index_t>::max())) {
-            throw InvalidParameterValue(std::string{modelName} +
-                                        " selector must be a nonnegative integer");
-        }
-        return static_cast<index_t>(parsedValue);
+        return parsed.value;
     }
 
     bool isDydSectionHeader(std::string_view line)
@@ -545,12 +531,11 @@ namespace {
                 (sourcePayload.size() == 32U && !isDydParameterValue(sourcePayload[31U], 1.0))) {
                 return false;
             }
-            const auto& deadbandField = sourcePayload[14U];
-            char* end = nullptr;
-            const double deadband = std::abs(std::strtod(deadbandField.c_str(), &end));
-            if (end == deadbandField.c_str() || *end != '\0' || !std::isfinite(deadband)) {
+            const auto parsedDeadband = parseRealToken(sourcePayload[14U]);
+            if (!parsedDeadband) {
                 return false;
             }
+            const double deadband = std::abs(parsedDeadband.value);
             payload.reserve(34U);
             // REPCA1 has four leading fields for remote-bus/measurement
             // options.  The local PSLF form uses zero for all four.
@@ -1496,20 +1481,28 @@ namespace {
         };
         const auto number = [&field](const std::string& token) {
             const auto value = field(token);
-            char* end = nullptr;
-            const double parsed = std::strtod(value.c_str(), &end);
-            if (end == value.c_str() || end != value.c_str() + value.size() ||
-                !std::isfinite(parsed)) {
+            const auto parsed = parseRealToken(value);
+            if (!parsed) {
                 throw InvalidParameterValue("invalid numeric field '" + value + "'");
             }
-            return parsed;
+            return parsed.value;
         };
-        const auto integer = [&number](const std::string& token) {
-            const auto value = number(token);
-            if (value < 0 || value >= kNullLocation || std::floor(value) != value) {
-                throw InvalidParameterValue("invalid integer field '" + token + "'");
+        const auto integer = [&field, &number](const std::string& token) {
+            const auto parsed = parseIntegerToken<index_t>(field(token));
+            if (parsed) {
+                if (!std::cmp_less(parsed.value, 0) && parsed.value != kNullLocation) {
+                    return parsed.value;
+                }
+            } else {
+                // PSLF also writes integral values using decimal or exponent notation.
+                const auto value = number(token);
+                const auto converted = truncateToInteger<index_t>(value);
+                if (converted && value >= 0 && std::trunc(value) == value &&
+                    converted.value != kNullLocation) {
+                    return converted.value;
+                }
             }
-            return static_cast<index_t>(value);
+            throw InvalidParameterValue("invalid integer field '" + token + "'");
         };
         try {
             const auto& header = record.mHeader;
@@ -1649,11 +1642,8 @@ namespace {
         const auto displayModelName = gmlc::utilities::convertToUpperCase(sourceModelName);
         const bool directModel = isDydDirectModel(canonicalModelName);
         auto busToken = gmlc::utilities::stringOps::removeQuotes(record.mHeader[1]);
-        int busNumber = 0;
-        const auto busNumberResult =
-            std::from_chars(busToken.data(), busToken.data() + busToken.size(), busNumber);
-        const bool hasNumericBus = (busNumberResult.ec == std::errc{}) &&
-            (busNumberResult.ptr == busToken.data() + busToken.size());
+        const auto busNumberResult = parseIntegerToken<int>(busToken);
+        const int busNumber = busNumberResult.value;
         const auto* simulation = dynamic_cast<const GridDynSimulation*>(context.mParentObject);
         if (simulation == nullptr) {
             simulation = dynamic_cast<const GridDynSimulation*>(context.mParentObject->getRoot());
@@ -1661,7 +1651,7 @@ namespace {
         const auto* const network = (simulation != nullptr) ?
             static_cast<const GridArea*>(simulation) :
             dynamic_cast<const GridArea*>(context.mParentObject->getRoot());
-        bool busResolved = hasNumericBus && (network != nullptr) &&
+        bool busResolved = busNumberResult && (network != nullptr) &&
             (network->findByUserID("bus", busNumber) != nullptr);
         if (!busResolved && network != nullptr) {
             // PSLF DYD records retain the bus name as well as the model-file
@@ -1765,7 +1755,7 @@ namespace {
         if (sourceModelName == "repc_a" && payload.mIsSupported &&
             payload.mPositional.size() > 30U &&
             isDydParameterValue(payload.mPositional[30U], 1.0) &&
-            std::strtod(payload.mPositional[16U].c_str(), nullptr) > 0.0) {
+            parseRealToken(payload.mPositional[16U]).valueOr(0.0) > 0.0) {
             context.mPlantVoltageOutputs.emplace_back(record.mLineNumber, lineTokens);
         }
     }

@@ -12,10 +12,13 @@
 #include "griddyn/GridDynSimulation.h"
 #include "readerHelper.h"
 #include "utilities/GridRandom.h"
+#include "utilities/NumericParser.hpp"
 #include <filesystem>
 #include <memory>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace griddyn {
@@ -216,19 +219,24 @@ void getElementParam(const std::shared_ptr<ReaderElement>& element, GridParamete
 
 void checkForEndUnits(GridParameter& param, const std::string& parameterString)
 {
-    const double numericValue = numeric_conversion(parameterString, readerNullVal);
-    if (numericValue != readerNullVal) {
-        const auto lastNumericPos = parameterString.find_last_of("012345689. )]");
-        if (lastNumericPos < parameterString.size() - 1) {
-            auto unitValue =
-                units::unit_cast_from_string(parameterString.substr(lastNumericPos + 1));
-            if (units::is_valid(unitValue)) {
-                param.value = numericValue;
-                param.paramUnits = unitValue;
-                param.stringType = false;
-                return;
+    try {
+        const double numericValue = numeric_conversion(parameterString, readerNullVal);
+        if (numericValue != readerNullVal) {
+            const auto lastNumericPos = parameterString.find_last_of("012345689. )]");
+            if (lastNumericPos < parameterString.size() - 1) {
+                auto unitValue =
+                    units::unit_cast_from_string(parameterString.substr(lastNumericPos + 1));
+                if (units::is_valid(unitValue)) {
+                    param.value = numericValue;
+                    param.paramUnits = unitValue;
+                    param.stringType = false;
+                    return;
+                }
             }
         }
+    }
+    catch (const std::out_of_range&) {
+        // Keep the text for the usual string parameter handling.
     }
     param.strVal = parameterString;
     param.stringType = true;
@@ -439,6 +447,13 @@ void paramLoopElement(CoreObject* obj,
 /// Read configuration fields from the simulation element.
 void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*ReaderInfoRef*/)
 {
+    const auto setSeed = [](std::string_view text) {
+        if (const auto seed = parseIntegerField<unsigned int>(text)) {
+            utilities::GridRandom::setSeed(seed.value);
+        } else {
+            WARNPRINT(READER_WARN_IMPORTANT, "invalid seed value, must be an unsigned integer");
+        }
+    };
     if (sim->hasElement("configuration")) {
         sim->bookmark();
         sim->moveToFirstChild("configuration");
@@ -451,13 +466,7 @@ void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*
             } else if (cfgname == "printlevel") {
                 readerConfig::setPrintMode(cfgAtt.getText());
             } else if ((cfgname == "seed")) {
-                try {
-                    auto seed = std::stoul(cfgAtt.getText());
-                    utilities::GridRandom::setSeed(seed);
-                }
-                catch (const std::invalid_argument&) {
-                    WARNPRINT(READER_WARN_IMPORTANT, "invalid seed value, must be an integer");
-                }
+                setSeed(cfgAtt.getText());
             }
             cfgAtt = sim->getNextAttribute();
         }
@@ -470,13 +479,7 @@ void readConfigurationFields(std::shared_ptr<ReaderElement>& sim, ReaderInfo& /*
             } else if (fieldName == "printlevel") {
                 readerConfig::setPrintMode(sim->getText());
             } else if ((fieldName == "seed")) {
-                try {
-                    auto seed = std::stoul(cfgAtt.getText());
-                    utilities::GridRandom::setSeed(seed);
-                }
-                catch (const std::invalid_argument&) {
-                    WARNPRINT(READER_WARN_IMPORTANT, "invalid seed value, must be an integer");
-                }
+                setSeed(sim->getText());
             }
             sim->moveToNextSibling();
         }

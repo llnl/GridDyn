@@ -12,6 +12,7 @@
 #include "griddyn/gridDynDefinitions.hpp"
 #include "readElement.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <string>
 
 namespace griddyn {
@@ -47,8 +48,9 @@ void setIndex(std::shared_ptr<ReaderElement>& element,
         getElementFieldOptions(element, indexAndNumber(), readerConfig::defMatchType);
     if (!indexValue.empty()) {
         indexValue = ReaderInformation.checkDefines(indexValue);
-        const double interpretedIndex = interpretString(indexValue, ReaderInformation);
-        mainObject->locIndex = static_cast<int>(interpretedIndex);
+        const auto index =
+            truncateToInteger<index_t>(interpretString(indexValue, ReaderInformation));
+        mainObject->locIndex = index.valueOr(mainObject->locIndex);
     }
     // check if there is a purpose string which is used in some models
     std::string purpose = getElementField(element, "purpose", readerConfig::defMatchType);

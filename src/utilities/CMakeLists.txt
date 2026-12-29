@@ -10,6 +10,7 @@
 set(utilities_sources
     Hdf5DataFile.cpp
     GridRandom.cpp
+    NumericParser.cpp
     Saturation.cpp
     ThreePhaseFunctions.cpp
     matrixOps.cpp
@@ -27,6 +28,7 @@ set(utilities_headers
     dataDictionary.hpp
     ThreePhaseFunctions.h
     GridRandom.h
+    NumericParser.hpp
     Saturation.h
     vectData.hpp
     MatrixData.hpp

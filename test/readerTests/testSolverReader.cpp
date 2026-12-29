@@ -10,6 +10,7 @@
 #include "griddyn/Generator.h"
 #include "griddyn/GridArea.h"
 #include "griddyn/GridBus.h"
+#include "griddyn/governors/GovernorIeeeSimple.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/AdjustableTransformer.h"
 #include "griddyn/loads/Svd.h"
@@ -27,6 +28,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace griddyn {
 namespace {
@@ -259,6 +261,284 @@ namespace {
         EXPECT_NE(dynamic_cast<const loads::Svd*>(starBus->getLoad()), nullptr);
     }
 
+    TEST_F(SolverReaderTests, RawChecksBusIdentifiersAndPreservesLoadDefaults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(
+            loadFile(gds.get(),
+                     std::string{inputTestDirectory} + "raw_bus_identifier_parsing.raw"));
+
+        EXPECT_EQ(gds->getInt("totalbuscount"), 2);
+        auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_EQ(terminal->getInt("loadcount"), 1);
+        auto* load = terminal->getLoad();
+        ASSERT_NE(load, nullptr);
+        EXPECT_NEAR(load->get("p", units::MW), 12.5, 1.0e-12);
+        EXPECT_DOUBLE_EQ(load->get("q", units::MVAR), 0.0);
+        ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+        ASSERT_NE(gds->getLink(0), nullptr);
+        EXPECT_EQ(gds->getLink(0)->getBus(2), terminal);
+    }
+
+    TEST_F(SolverReaderTests, EpcChecksBusIdentifiersAndPreservesLoadDefaults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(
+            loadFile(gds.get(),
+                     std::string{inputTestDirectory} + "epc_bus_identifier_parsing.epc"));
+
+        EXPECT_EQ(gds->getInt("totalbuscount"), 2);
+        auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 3));
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_EQ(terminal->getInt("loadcount"), 1);
+        auto* load = terminal->getLoad();
+        ASSERT_NE(load, nullptr);
+        EXPECT_NEAR(load->get("p", units::MW), 12.5, 1.0e-12);
+        EXPECT_DOUBLE_EQ(load->get("q", units::MVAR), 0.0);
+        ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+        const auto* branch = gds->getLink(0);
+        ASSERT_NE(branch, nullptr);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("r"), 0.02);
+    }
+
+    TEST_F(SolverReaderTests, MatPowerChecksBusIdentifiersAndPreservesNumericDefaults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        const auto path = std::string{inputTestDirectory} + "matpower_bus_identifier_parsing.m";
+        ASSERT_NO_THROW(loadFile(gds.get(), path));
+
+        EXPECT_EQ(gds->getInt("totalbuscount"), 2);
+        EXPECT_DOUBLE_EQ(gds->get("basepower", units::MW), 100.0);
+        auto* source = dynamic_cast<GridBus*>(gds->find("Bus_0"));
+        auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1000000000));
+        ASSERT_NE(source, nullptr);
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_EQ(source->getInt("gencount"), 1);
+        ASSERT_NE(source->getGen(), nullptr);
+        EXPECT_EQ(source->getGen()->getUserID(), 4);
+        ASSERT_EQ(terminal->getInt("loadcount"), 1);
+        ASSERT_NE(terminal->getLoad(), nullptr);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("p", units::MW), 12.5);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("q", units::MVAR), 0.0);
+        ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+        auto* branch = dynamic_cast<AcLine*>(gds->findByUserID("link", 3));
+        ASSERT_NE(branch, nullptr);
+        EXPECT_EQ(branch->getBus(1), source);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("r"), 0.0);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.1);
+
+        // A case with rejected rows must leave the factory ready for the next import.
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(loadFile(gds.get(), GRIDDYN_TEST_DIRECTORY "/matlab_test_files/case9.m"));
+        EXPECT_EQ(gds->getInt("totallinkcount"), 9);
+    }
+
+    TEST_F(SolverReaderTests, CdfChecksBusIdentifiersAndPreservesNumericDefaults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(
+            loadFile(gds.get(),
+                     std::string{inputTestDirectory} + "cdf_bus_identifier_parsing.cdf"));
+
+        EXPECT_EQ(gds->getInt("totalbuscount"), 2);
+        auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 3));
+        ASSERT_NE(terminal, nullptr);
+        EXPECT_DOUBLE_EQ(terminal->get("basevoltage"), 345.0);
+        ASSERT_EQ(terminal->getInt("loadcount"), 1);
+        ASSERT_NE(terminal->getLoad(), nullptr);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("p", units::MW), 12.5);
+        ASSERT_EQ(gds->getInt("totallinkcount"), 2);
+        auto* branch = gds->getLink(0);
+        ASSERT_NE(branch, nullptr);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("r"), 0.0);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.1);
+        EXPECT_DOUBLE_EQ(branch->get("tap"), 1.0);
+        EXPECT_NE(dynamic_cast<links::AdjustableTransformer*>(gds->getLink(1)), nullptr);
+    }
+
+    TEST_F(SolverReaderTests, PsatChecksIdentifiersAndPreservesBranchReferences)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(
+            loadFile(gds.get(), std::string{inputTestDirectory} + "psat_identifier_parsing.m"));
+
+        EXPECT_EQ(gds->getInt("totalbuscount"), 2);
+        auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1000000000));
+        ASSERT_NE(terminal, nullptr);
+        ASSERT_EQ(terminal->getInt("loadcount"), 1);
+        ASSERT_NE(terminal->getLoad(), nullptr);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("p", units::MW), 25.0);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("q", units::MVAR), 0.0);
+
+        ASSERT_EQ(gds->getInt("totallinkcount"), 1);
+        auto* branch = gds->getLink(0);
+        ASSERT_NE(branch, nullptr);
+        EXPECT_EQ(branch->getUserID(), 3);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("r"), 0.0);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.1);
+        EXPECT_EQ(gds->getInt("eventcount"), 2);
+        std::vector<CoreObject*> targets;
+        gds->getEventObjects(targets);
+        EXPECT_EQ(targets, std::vector<CoreObject*>{branch});
+    }
+
+    TEST_F(SolverReaderTests, MatDynChecksControllerReferencesAndRetainsLegacyValues)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(loadFile(gds.get(), GRIDDYN_TEST_DIRECTORY "/matlab_test_files/case9.m"));
+        ASSERT_NO_THROW(
+            loadFile(gds.get(), std::string{inputTestDirectory} + "matdyn_identifier_parsing.m"));
+
+        EXPECT_DOUBLE_EQ(gds->get("basefrequency", units::Hz), 50.0);
+        EXPECT_DOUBLE_EQ(gds->get("timestep"), 0.01);
+        auto* generator = gds->findByUserID("gen", 1);
+        ASSERT_NE(generator, nullptr);
+        auto* exciter = generator->find("exciter");
+        auto* governor = generator->find("governor");
+        ASSERT_NE(exciter, nullptr);
+        ASSERT_NE(governor, nullptr);
+        EXPECT_DOUBLE_EQ(exciter->get("ka"), 50.0);
+        EXPECT_DOUBLE_EQ(exciter->get("kf"), 0.0);
+        EXPECT_DOUBLE_EQ(governor->get("k"), 16.667);
+    }
+
+    TEST_F(SolverReaderTests, MatDynChecksEventReferencesAndRetainsLegacyValues)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(loadFile(gds.get(), GRIDDYN_TEST_DIRECTORY "/matlab_test_files/case9.m"));
+        const auto path = std::string{inputTestDirectory} + "matdyn_event_identifier_parsing.m";
+        ASSERT_NO_THROW(loadFile(gds.get(), path));
+
+        EXPECT_EQ(gds->getInt("eventcount"), 3);
+        auto* bus = dynamic_cast<GridBus*>(gds->findByUserID("bus", 2));
+        auto* branch = dynamic_cast<AcLine*>(gds->findByUserID("link", 1));
+        ASSERT_NE(bus, nullptr);
+        ASSERT_NE(branch, nullptr);
+        auto* load = bus->getLoad();
+        ASSERT_NE(load, nullptr);
+        ASSERT_EQ(gds->pFlowInitialize(), 0);
+        ASSERT_EQ(gds->powerflow(), 0);
+        gds->timestep(0.1, {}, cPflowSolverMode);
+        EXPECT_DOUBLE_EQ(load->get("p", units::MW), 0.0);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.0576);
+        gds->timestep(0.2, {}, cPflowSolverMode);
+        EXPECT_DOUBLE_EQ(load->get("p", units::MW), 12.5);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.2);
+        gds->timestep(0.3, {}, cPflowSolverMode);
+        EXPECT_DOUBLE_EQ(load->get("p", units::MW), 0.0);
+    }
+
+    TEST_F(SolverReaderTests, MatDynConvertsGovernorRampLimitsFromCaseToMachineBase)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        ASSERT_NO_THROW(
+            loadFile(gds.get(), std::string{inputTestDirectory} + "matdyn_ramp_network.m"));
+        ASSERT_NO_THROW(
+            loadFile(gds.get(), std::string{inputTestDirectory} + "matdyn_ramp_governor.m"));
+
+        auto* gen = dynamic_cast<Generator*>(gds->findByUserID("gen", 1));
+        ASSERT_NE(gen, nullptr);
+        EXPECT_DOUBLE_EQ(gen->get("basepower", units::MW), 120.0);
+        EXPECT_DOUBLE_EQ(gen->get("mbase", units::MVAR), 60.0);
+        auto* gov = dynamic_cast<governors::GovernorIeeeSimple*>(gen->find("governor"));
+        ASSERT_NE(gov, nullptr);
+        EXPECT_DOUBLE_EQ(gov->get("pup", units::puMW / units::s), 0.20);
+        EXPECT_DOUBLE_EQ(gov->get("pdown", units::puMW / units::s), -0.08);
+        EXPECT_DOUBLE_EQ(gov->get("pmax"), 1.50);
+        EXPECT_DOUBLE_EQ(gov->get("pmin"), 0.20);
+        EXPECT_DOUBLE_EQ(gen->get("pmax", units::MW), 90.0);
+        EXPECT_DOUBLE_EQ(gen->get("pmin", units::MW), 12.0);
+
+        ASSERT_EQ(gds->pFlowInitialize(), 0);
+        ASSERT_EQ(gds->powerflow(), 0);
+        ASSERT_EQ(gds->dynInitialize(), 0);
+        ASSERT_EQ(gov->getStates().size(), 2U);
+        EXPECT_NEAR(gov->getStates()[0], 0.50, 1e-8);
+        std::array<double, 2> derivative{};
+        gov->derivative({1.0, 2.0}, emptyStateData, derivative.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(derivative[0] * 60.0, 12.0);
+        gov->derivative({1.0, 0.0}, emptyStateData, derivative.data(), cLocalSolverMode);
+        EXPECT_DOUBLE_EQ(derivative[0] * 60.0, -4.8);
+    }
+
+    TEST_F(SolverReaderTests, PspChecksIdentifiersAndPreservesNumericDefaults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        const auto path = std::string{inputTestDirectory} + "psp_identifier_parsing.psp";
+        ASSERT_NO_THROW(loadFile(gds.get(), path));
+
+        ASSERT_EQ(gds->getInt("totalbuscount"), 2);
+        auto* terminal = gds->getBus(1);
+        ASSERT_NE(terminal, nullptr);
+        EXPECT_EQ(terminal->getType(), GridBus::BusType::PQ);
+        ASSERT_EQ(terminal->getInt("loadcount"), 1);
+        ASSERT_NE(terminal->getLoad(), nullptr);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("p", units::MW), 12.0);
+        EXPECT_DOUBLE_EQ(terminal->getLoad()->get("q", units::MVAR), 0.0);
+
+        ASSERT_EQ(gds->getInt("totallinkcount"), 3);
+        auto* branch = gds->getLink(0);
+        ASSERT_NE(branch, nullptr);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("r"), 0.0025);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.05);
+        EXPECT_DOUBLE_EQ(branch->get("b"), 0.0);
+        auto* adjustable = dynamic_cast<links::AdjustableTransformer*>(gds->getLink(1));
+        ASSERT_NE(adjustable, nullptr);
+        EXPECT_DOUBLE_EQ(adjustable->get("nsteps"), 5.0);
+        EXPECT_DOUBLE_EQ(adjustable->get("tap"), 1.02);
+        auto* fixed = gds->getLink(2);
+        ASSERT_NE(fixed, nullptr);
+        EXPECT_EQ(fixed->getBus(2), terminal);
+        EXPECT_EQ(dynamic_cast<links::AdjustableTransformer*>(fixed), nullptr);
+    }
+
+    TEST_F(SolverReaderTests, LegacyPtiChecksIdentifiersAndPreservesNumericDefaults)
+    {
+        gds = std::make_unique<GridDynSimulation>();
+        const auto path = std::string{inputTestDirectory} + "pti_identifier_parsing.pti";
+        ASSERT_NO_THROW(loadPti(gds.get(), path));
+
+        EXPECT_DOUBLE_EQ(gds->get("basepower", units::MW), 125.0);
+        ASSERT_EQ(gds->getInt("totalbuscount"), 2);
+        auto* source = dynamic_cast<GridBus*>(gds->findByUserID("bus", 1));
+        auto* terminal = dynamic_cast<GridBus*>(gds->findByUserID("bus", 3));
+        ASSERT_NE(source, nullptr);
+        ASSERT_NE(terminal, nullptr);
+        EXPECT_DOUBLE_EQ(source->get("basevoltage", units::kV), 230.0);
+        EXPECT_EQ(source->getType(), GridBus::BusType::SLK);
+        EXPECT_EQ(terminal->getType(), GridBus::BusType::PQ);
+        ASSERT_EQ(terminal->getInt("loadcount"), 2);
+        ASSERT_NE(terminal->getLoad(0), nullptr);
+        ASSERT_NE(terminal->getLoad(1), nullptr);
+        EXPECT_TRUE(terminal->getLoad(0)->isEnabled());
+        EXPECT_DOUBLE_EQ(terminal->getLoad(0)->get("p", units::MW), 12.5);
+        EXPECT_DOUBLE_EQ(terminal->getLoad(0)->get("q", units::MVAR), 0.0);
+        EXPECT_DOUBLE_EQ(terminal->getLoad(1)->get("yp", units::MW), 1.25);
+        ASSERT_EQ(source->getInt("gencount"), 1);
+        ASSERT_NE(source->getGen(), nullptr);
+        EXPECT_DOUBLE_EQ(source->getGen()->get("vtarget"), 1.02);
+
+        ASSERT_EQ(gds->getInt("totallinkcount"), 2);
+        auto* branch = gds->getLink(0);
+        auto* transformer = gds->getLink(1);
+        ASSERT_NE(branch, nullptr);
+        ASSERT_NE(transformer, nullptr);
+        EXPECT_EQ(branch->getBus(1), source);
+        EXPECT_EQ(branch->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(branch->get("x"), 0.15);
+        EXPECT_DOUBLE_EQ(branch->get("b"), 0.0);
+        EXPECT_EQ(transformer->getBus(1), source);
+        EXPECT_EQ(transformer->getBus(2), terminal);
+        EXPECT_DOUBLE_EQ(transformer->get("tap"), 1.04);
+        EXPECT_DOUBLE_EQ(transformer->get("x"), 0.12);
+    }
+
     TEST_F(SolverReaderTests, AuxCoreNetworkImportsAndSolves)
     {
         gds = std::make_unique<GridDynSimulation>();
@@ -416,6 +696,49 @@ DATA (Branch, [BusName_NomVolt, BusName_NomVolt:1, LineCircuit, LineR, LineX])
         EXPECT_EQ(firstBus.mLatitude, std::optional<double>{35.2});
         EXPECT_EQ(firstBus.mLongitude, std::optional<double>{-118.2});
         EXPECT_FALSE(metadata.mBuses.at(102).mLatitude.has_value());
+    }
+
+    TEST_F(SolverReaderTests, AuxNumericFieldsKeepDefaultsAndIntegerCompatibility)
+    {
+        const auto path = std::filesystem::temp_directory_path() / "griddyn_aux_numeric_fields.aux";
+        struct Cleanup {
+            std::filesystem::path path;
+            ~Cleanup()
+            {
+                std::error_code error;
+                std::filesystem::remove(path, error);
+            }
+        } cleanup{path};
+        {
+            std::ofstream output(path);
+            ASSERT_TRUE(output.is_open());
+            output << R"(DATA (Bus, [BusNum, AreaNum, ZoneNum, OwnerNum, Latitude, Longitude])
+{
+  +101.0 12.75 2147483648 SAME " +25. " -1.25E+2
+  102 12junk -2147483649 1e999 SAME 12junk
+  103 1 2 3 inf 1e-999
+  2147483648 1 2 3 25. 25.
+}
+)";
+        }
+        const auto metadata = readAuxCaseMetadata(path.string());
+        ASSERT_EQ(metadata.mBuses.size(), 3U);
+        const auto& first = metadata.mBuses.at(101);
+        EXPECT_EQ(first.mAreaNumber, 12);
+        EXPECT_EQ(first.mZoneNumber, 0);
+        EXPECT_EQ(first.mOwnerNumber, 0);
+        EXPECT_EQ(first.mLatitude, std::optional<double>{25.0});
+        EXPECT_EQ(first.mLongitude, std::optional<double>{-125.0});
+
+        const auto& second = metadata.mBuses.at(102);
+        EXPECT_EQ(second.mAreaNumber, 0);
+        EXPECT_EQ(second.mZoneNumber, 0);
+        EXPECT_EQ(second.mOwnerNumber, 0);
+        EXPECT_FALSE(second.mLatitude);
+        EXPECT_FALSE(second.mLongitude);
+        const auto& third = metadata.mBuses.at(103);
+        EXPECT_FALSE(third.mLatitude);
+        EXPECT_FALSE(third.mLongitude);
     }
 
     TEST_F(SolverReaderTests, AuxRemoteGeneratorRegulation)

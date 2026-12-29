@@ -14,12 +14,14 @@
 #include "griddyn/links/AdjustableTransformer.h"
 #include "griddyn/loads/ZipLoad.h"
 #include "readerHelper.h"
-#include <compare>
+#include "utilities/NumericParser.hpp"
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <string>
-#include <vector>
+#include <string_view>
+#include <unordered_map>
 
 namespace griddyn {
 using gmlc::utilities::numeric_conversion;
@@ -28,18 +30,54 @@ using gmlc::utilities::stringOps::trim;
 using units::MVAR;
 using units::MW;
 namespace {
-    void ptiReadBus(GridBus* bus, const std::string& line, BasicReaderInfo& opt);
-    void ptiReadLoad(GridLoad* load, const std::string& line, BasicReaderInfo& opt);
-    void ptiReadFixedShunt(GridLoad* load, const std::string& line, BasicReaderInfo& opt);
-    void ptiReadGen(Generator* gen, const std::string& line, BasicReaderInfo& opt);
+    using PtiBusMap = std::unordered_map<index_t, GridBus*>;
+    constexpr index_t busNumberLimit = 100000000;
+
+    int readPtiInteger(const std::string& field)
+    {
+        const auto integer = parseIntegerField<int>(field);
+        return integer ? integer.value : std::stoi(field);
+    }
+
+    bool nextPtiRecord(std::ifstream& file, std::string& line)
+    {
+        while (std::getline(file, line)) {
+            const std::string_view card{line};
+            if (card.find_first_not_of(" \t\r\n") == std::string_view::npos) {
+                continue;
+            }
+            const auto field = card.substr(0, card.find_first_of(",;/"));
+            const auto number = parseIntegerField<index_t>(field);
+            // The zero card ends the section. Leading zeros on a bus number are padding.
+            return !number || number.value != 0;
+        }
+        return false;
+    }
+
+    GridBus* findPtiBus(const PtiBusMap& busesByNumber, std::string_view field)
+    {
+        const auto number = parseIntegerField<index_t>(field);
+        if (!number) {
+            return nullptr;
+        }
+        const auto bus = busesByNumber.find(number.value);
+        return bus == busesByNumber.end() ? nullptr : bus->second;
+    }
+
+    void ptiReadBus(GridBus* bus, const stringVec& strvec, const BasicReaderInfo& opt);
+    void ptiReadLoad(GridLoad* load, const stringVec& strvec);
+    void ptiReadFixedShunt(GridLoad* load, const stringVec& strvec);
+    void ptiReadGen(Generator* gen, const stringVec& strvec);
     void ptiReadBranch(CoreObject* parentObject,
                        const std::string& line,
-                       std::vector<GridBus*>& busList,
-                       BasicReaderInfo& opt);
-    int ptiReadTX(CoreObject* parentObject,
-                  stringVec& txlines,
-                  std::vector<GridBus*>& busList,
-                  BasicReaderInfo& opt);
+                       const PtiBusMap& busesByNumber,
+                       const BasicReaderInfo& opt);
+    void ptiReadTX(CoreObject* parentObject,
+                   const stringVec& fields,
+                   const std::string& impedance,
+                   const std::string& winding,
+                   const PtiBusMap& busesByNumber,
+                   const BasicReaderInfo& opt);
 }  // namespace
 
 // static variables with the factories
@@ -59,14 +97,8 @@ void loadPti(CoreObject* parentObject,
 {
     auto file = openInputFile(fileName);
     std::string line;  // line storage
-    std::string temp1;  // temporary storage for substrings
-    std::vector<GridBus*> busList;
-    GridLoad* load;
-    Generator* gen;
-    index_t index;
-    size_t pos;
-    BasicReaderInfo readerOptionsCopy(readerOptions);
-    auto& opt = readerOptionsCopy;
+    PtiBusMap busesByNumber;
+    BasicReaderInfo opt(readerOptions);
 
     /*load up the factories*/
     if (gBusfactory == nullptr) {
@@ -85,209 +117,111 @@ void loadPti(CoreObject* parentObject,
         gLinkfactory = static_cast<decltype(gLinkfactory)>(
             CoreObjectFactory::instance()->getFactory("link")->getFactory(""));
     }
-    /* Process the first line
-    First card in file.
-
-    Columns  2- 9   Date, in format DD/MM/state with leading zeros. If no date
-    provided, use 0b/0b/0b where b is blank.
-    Columns 11-30   Originator's name (A)
-    Columns 32-37   MVA Base (F*)
-    Columns 39-42   Year (I)
-    Column  44      Season (S - Summer, W - Winter)
-    Column  46-73   Case identification (A) */
-
+    // The case header precedes two title cards and the bus data.
     if (std::getline(file, line)) {
         const auto headerFields = gmlc::utilities::stringOps::splitline(line);
         if (headerFields.size() > 1) {
-            readerOptionsCopy.base =
-                numeric_conversion<double>(headerFields[1], readerOptionsCopy.base);
-            parentObject->set("systemBasePower", readerOptionsCopy.base);
+            opt.base = numeric_conversion<double>(headerFields[1], opt.base);
+            parentObject->set("basepower", opt.base);
         }
         if (headerFields.size() > 5) {
-            readerOptionsCopy.basefreq =
-                numeric_conversion<double>(headerFields[5], readerOptionsCopy.basefreq);
+            opt.basefreq = numeric_conversion<double>(headerFields[5], opt.basefreq);
         }
-        // temp1=line.substr(45,27);
-        // parentObject->setName(temp1);
     }
     if (std::getline(file, line)) {
-        pos = line.find_first_of(',');
-        temp1 = trim(line.substr(0, pos));
-        parentObject->setName(temp1);
+        parentObject->setName(trim(line.substr(0, line.find(','))));
     }
     // get the second comment line and ignore it
     std::getline(file, line);
-    // get the bus data section
-
-    bool moreData = true;
-    while (moreData) {
-        if (std::getline(file, line)) {
-            if (line[0] == '0') {
-                moreData = false;
-                continue;
-            }
-            // get the index
-            pos = line.find_first_of(',');
-            temp1 = trim(line.substr(0, pos));
-            index = gmlc::utilities::numeric_conversion<index_t>(temp1, 0);
-
-            if (std::cmp_greater_equal(index, busList.size())) {
-                if (index < 100000000) {
-                    busList.resize((2 * index) + 1, nullptr);
-                } else {
-                    std::cerr << "Bus index overload " << index << '\n';
-                }
-            }
-            if (busList[index] == nullptr) {
-                busList[index] = gBusfactory->makeTypeObject();
-                busList[index]->setUserID(index);
-                ptiReadBus(busList[index], line, readerOptionsCopy);
-                try {
-                    parentObject->add(busList[index]);
-                }
-                catch (const ObjectAddFailure&) {
-                    addToParentWithRename(busList[index], parentObject);
-                }
-            } else {
-                std::cerr << "Invalid bus code " << index << '\n';
-            }
-        } else {
-            moreData = false;
+    while (nextPtiRecord(file, line)) {
+        const auto fields = gmlc::utilities::stringOps::splitline(line);
+        if (fields.size() < 9) {
+            std::cerr << "Incomplete PTI bus record: " << line << '\n';
+            continue;
         }
+        const auto number = parseIntegerField<index_t>(fields.front());
+        if (!number || number.value <= 0 || number.value >= busNumberLimit) {
+            std::cerr << "Invalid PTI bus number '" << fields.front() << "'\n";
+            continue;
+        }
+        const auto index = number.value;
+        if (busesByNumber.contains(index)) {
+            std::cerr << "Invalid bus code " << index << '\n';
+            continue;
+        }
+        auto* bus = gBusfactory->makeTypeObject();
+        bus->setUserID(index);
+        ptiReadBus(bus, fields, opt);
+        try {
+            parentObject->add(bus);
+        }
+        catch (const ObjectAddFailure&) {
+            addToParentWithRename(bus, parentObject);
+        }
+        busesByNumber.emplace(index, bus);
     }
-    moreData = true;
-    // get the load data section data
-    while (moreData) {
-        if (std::getline(file, line)) {
-            if (line[0] == '0') {
-                moreData = false;
-                continue;
-            }
-            // get the bus index
-            pos = line.find_first_of(',');
-            temp1 = trim(line.substr(0, pos));
-            index = gmlc::utilities::numeric_conversion<index_t>(temp1, 0);
 
-            if (std::cmp_greater_equal(index, busList.size())) {
-                std::cerr << "Invalid bus number for load " << index << '\n';
-            }
-            if (busList[index] == nullptr) {
-                std::cerr << "Invalid bus number for load " << index << '\n';
-            } else {
-                load = gLdfactory->makeTypeObject();
-                busList[index]->add(load);
-                ptiReadLoad(load, line, readerOptionsCopy);
-            }
-        } else {
-            moreData = false;
-        }
-    }
-    // get the Fixed Shunt data
-    moreData = true;
-    while (moreData) {
-        if (std::getline(file, line)) {
-            if (line[0] == '0') {
-                moreData = false;
-                continue;
-            }
-            // get the bus index
-            pos = line.find_first_of(',');
-            temp1 = trim(line.substr(0, pos));
-            index = gmlc::utilities::numeric_conversion<index_t>(temp1, 0);
-
-            if (std::cmp_greater_equal(index, busList.size())) {
-                std::cerr << "Invalid bus number for load " << index << '\n';
-            }
-            if (busList[index] == nullptr) {
-                std::cerr << "Invalid bus number for load " << index << '\n';
-            } else {
-                load = gLdfactory->makeTypeObject();
-                busList[index]->add(load);
-                ptiReadFixedShunt(load, line, readerOptionsCopy);
-            }
-        } else {
-            moreData = false;
-        }
-    }
-    // get the generator Data
-    moreData = true;
-    while (moreData) {
-        if (std::getline(file, line)) {
-            if (line[0] == '0') {
-                moreData = false;
-                continue;
-            }
-            // get the bus index
-            pos = line.find_first_of(',');
-            temp1 = trim(line.substr(0, pos));
-            index = gmlc::utilities::numeric_conversion<index_t>(temp1, 0);
-
-            if (std::cmp_greater_equal(index, busList.size())) {
-                std::cerr << "Invalid bus number for generator " << index << '\n';
-            }
-            if (busList[index] == nullptr) {
-                std::cerr << "Invalid bus number for generator " << index << '\n';
-            } else {
-                gen = gGenfactory->makeTypeObject();
-                busList[index]->add(gen);
-                ptiReadGen(gen, line, opt);
-            }
-        } else {
-            moreData = false;
-        }
-    }
-    // get the transmission line data
-    moreData = true;
-    while (moreData) {
-        if (std::getline(file, line)) {
-            if (line[0] == '0') {
-                moreData = false;
-                continue;
-            }
-            ptiReadBranch(parentObject, line, busList, opt);
-        } else {
-            moreData = false;
-        }
-    }
-    // read the transformer data
-    moreData = true;
-    stringVec txlines;
-    txlines.resize(5);
-    int tline = 5;
-    while (moreData) {
-        if (std::getline(file, line)) {
-            if (line[0] == '0') {
-                moreData = false;
-                continue;
-            }
-            if (tline == 5) {
-                txlines[0] = line;
-                std::getline(file, txlines[1]);
-                std::getline(file, txlines[2]);
-                std::getline(file, txlines[3]);
-                std::getline(file, txlines[4]);
-            } else {
-                if (txlines[4][0] == '0') {
-                    moreData = false;
+    const auto readBusDevices =
+        [&](auto* factory, auto readDevice, std::size_t requiredFields, const char* deviceType) {
+            while (nextPtiRecord(file, line)) {
+                const auto fields = gmlc::utilities::stringOps::splitline(line);
+                auto* bus = fields.size() >= requiredFields ?
+                    findPtiBus(busesByNumber, fields.front()) :
+                    nullptr;
+                if (bus == nullptr) {
+                    std::cerr << "Invalid bus or incomplete PTI " << deviceType
+                              << " record: " << line << '\n';
                     continue;
                 }
-                txlines[0] = txlines[4];
-                txlines[1] = line;
-                std::getline(file, txlines[2]);
-                std::getline(file, txlines[3]);
-                std::getline(file, txlines[4]);
+                auto* device = factory->makeTypeObject();
+                bus->add(device);
+                readDevice(device, fields);
             }
-            tline = ptiReadTX(parentObject, txlines, busList, opt);
-        } else {
-            moreData = false;
+        };
+    readBusDevices(gLdfactory, ptiReadLoad, 11, "load");
+    readBusDevices(gLdfactory, ptiReadFixedShunt, 5, "fixed shunt");
+    readBusDevices(gGenfactory, ptiReadGen, 15, "generator");
+
+    while (nextPtiRecord(file, line)) {
+        ptiReadBranch(parentObject, line, busesByNumber, opt);
+    }
+
+    std::string impedance;
+    std::string winding;
+    std::string remainingWinding;
+    while (nextPtiRecord(file, line)) {
+        const auto fields = gmlc::utilities::stringOps::splitline(line);
+        if (fields.size() < 3) {
+            std::cerr << "Incomplete PTI transformer header: " << line << '\n';
+            break;
         }
+        int tertiaryBus;
+        try {
+            // The legacy third-winding field determines the number of cards to consume.
+            tertiaryBus = readPtiInteger(fields[2]);
+        }
+        catch (const std::logic_error&) {
+            std::cerr << "Invalid third bus number in PTI transformer header: " << line << '\n';
+            break;
+        }
+        if (!std::getline(file, impedance) || !std::getline(file, winding) ||
+            !std::getline(file, remainingWinding) ||
+            (tertiaryBus != 0 && !std::getline(file, remainingWinding))) {
+            std::cerr << "Incomplete PTI transformer record: " << line << '\n';
+            break;
+        }
+        if (tertiaryBus != 0) {
+            std::cout << "3 winding transformers not supported at this time\n";
+            continue;
+        }
+        ptiReadTX(parentObject, fields, impedance, winding, busesByNumber, opt);
     }
     file.close();
 }
 
 namespace {
 
-    void ptiReadBus(GridBus* bus, const std::string& line, BasicReaderInfo& opt)
+    void ptiReadBus(GridBus* bus, const stringVec& strvec, const BasicReaderInfo& opt)
     {
         std::string temp;
         std::string temp2;
@@ -296,7 +230,6 @@ namespace {
         double voltageAngle;
         int type;
 
-        auto strvec = gmlc::utilities::stringOps::splitline(line);
         // get the bus name
         temp = strvec[0];
         gmlc::utilities::stringOps::trimString(temp);
@@ -319,7 +252,8 @@ namespace {
         bus->setName(temp2);
 
         // get the localBaseVoltage
-        baseVoltage = std::stod(strvec[2]);
+        const auto parsedBaseVoltage = parseRealToken(strvec[2]);
+        baseVoltage = parsedBaseVoltage ? parsedBaseVoltage.value : std::stod(strvec[2]);
         if (baseVoltage > 0.0) {
             bus->set("basevoltage", baseVoltage);
         }
@@ -328,7 +262,7 @@ namespace {
         if (strvec[3].empty()) {
             type = 1;
         } else {
-            type = std::stoi(strvec[3]);
+            type = readPtiInteger(strvec[3]);
         }
 
         switch (type) {
@@ -363,15 +297,13 @@ namespace {
         }
     }
 
-    void ptiReadLoad(GridLoad* load, const std::string& line, BasicReaderInfo& /*opt*/)
+    void ptiReadLoad(GridLoad* load, const stringVec& strvec)
     {
         std::string temp;
         std::string prefix;
         double pValue;
         double qValue;
         int status;
-
-        auto strvec = gmlc::utilities::stringOps::splitline(line);
 
         // get the load index and name
         temp = strvec[1];
@@ -380,7 +312,7 @@ namespace {
         load->setName(prefix);
 
         // get the status
-        status = std::stoi(strvec[2]);
+        status = readPtiInteger(strvec[2]);
         if (status == 0) {
             load->disable();
         }
@@ -417,15 +349,13 @@ namespace {
         // ignore the owner field
     }
 
-    void ptiReadFixedShunt(GridLoad* load, const std::string& line, BasicReaderInfo& /*opt*/)
+    void ptiReadFixedShunt(GridLoad* load, const stringVec& strvec)
     {
         std::string temp;
         std::string prefix;
         double pValue;
         double qValue;
         int status;
-
-        auto strvec = gmlc::utilities::stringOps::splitline(line);
 
         // get the load index and name
         temp = strvec[1];
@@ -434,7 +364,7 @@ namespace {
         load->setName(prefix);
 
         // get the status
-        status = std::stoi(strvec[2]);
+        status = readPtiInteger(strvec[2]);
         if (status == 0) {
             load->disable();
         }
@@ -451,18 +381,14 @@ namespace {
         }
     }
 
-    void ptiReadGen(Generator* gen, const std::string& line, BasicReaderInfo& /*opt*/)
+    void ptiReadGen(Generator* gen, const stringVec& strvec)
     {
-        int rbus;
-
-        auto strvec = gmlc::utilities::stringOps::splitline(line);
-
         // get the load index and name
         const std::string temp = trim(strvec[1]);
         const std::string prefix = gen->getParent()->getName() + "_Gen_" + temp;
         gen->setName(prefix);
         // get the status
-        auto status = std::stoi(strvec[14]);
+        auto status = readPtiInteger(strvec[14]);
         if (status == 0) {
             gen->disable();
         }
@@ -487,58 +413,40 @@ namespace {
         }
         auto voltage = numeric_conversion<double>(strvec[6], 0.0);
         if (voltage > 0) {
-            gen->set("vset", voltage);
+            gen->set("vtarget", voltage);
         }
-        rbus = numeric_conversion<int>(strvec[7], 0);
-
-        if (rbus != 0) {
-            // TODO(phlpt): Handle the remote-controlled bus case.
-        }
+        // TODO(phlpt): Handle the remote-controlled bus case.
         // TODO(phlpt): Get the impedance fields and other data.
     }
 
     void ptiReadBranch(CoreObject* parentObject,
                        const std::string& line,
-                       std::vector<GridBus*>& busList,
-                       BasicReaderInfo& opt)
+                       const PtiBusMap& busesByNumber,
+                       const BasicReaderInfo& opt)
     {
-        std::string temp;
-        std::string temp2;
-        GridBus* bus1;
-        GridBus* bus2;
-        Link* lnk;
-        int ind1;
-        int ind2;
-        double resistance;
-        double reactance;
-        double val;
-        int status;
-
-        auto strvec = gmlc::utilities::stringOps::splitline(line);
-
-        temp = strvec[0];
-        ind1 = std::stoi(temp);
-        if (opt.prefix.empty()) {
-            temp2 = temp + "_to_";
-        } else {
-            temp2 = opt.prefix + '_' + temp + "_to_";
+        const auto strvec = gmlc::utilities::stringOps::splitline(line);
+        if (strvec.size() < 14) {
+            std::cerr << "Incomplete PTI branch record: " << line << '\n';
+            return;
         }
-
-        temp = strvec[1];
-        ind2 = std::stoi(temp);
-
-        temp2 = temp2 + temp;
-        bus1 = busList[ind1];
-        bus2 = busList[ind2];
-
-        lnk = gLinkfactory->makeTypeObject();
+        auto* bus1 = findPtiBus(busesByNumber, strvec[0]);
+        auto* bus2 = findPtiBus(busesByNumber, strvec[1]);
+        if (bus1 == nullptr || bus2 == nullptr) {
+            std::cerr << "Invalid buses for PTI branch: " << strvec[0] << ", " << strvec[1] << '\n';
+            return;
+        }
+        auto name = strvec[0] + "_to_" + strvec[1];
+        if (!opt.prefix.empty()) {
+            name = opt.prefix + '_' + name;
+        }
+        auto* lnk = gLinkfactory->makeTypeObject();
         lnk->updateBus(bus1, 1);
         lnk->updateBus(bus2, 2);
-        lnk->setName(temp2);
+        lnk->setName(name);
 
         parentObject->add(lnk);
 
-        status = std::stoi(strvec[13]);
+        const auto status = readPtiInteger(strvec[13]);
         if (status == 0) {
             lnk->disable();
         }
@@ -547,73 +455,48 @@ namespace {
 
         // get the branch impedance
 
-        resistance = numeric_conversion<double>(strvec[3], 0.0);
-        reactance = numeric_conversion<double>(strvec[4], 0.0);
+        const auto resistance = numeric_conversion<double>(strvec[3], 0.0);
+        const auto reactance = numeric_conversion<double>(strvec[4], 0.0);
 
         lnk->set("r", resistance);
         lnk->set("x", reactance);
         // get line capacitance
-        val = numeric_conversion<double>(strvec[5], 0.0);
+        const auto val = numeric_conversion<double>(strvec[5], 0.0);
         lnk->set("b", val);
 
         // TODO(phlpt): Get the other parameters; not critical for power flow.
     }
 
-    int ptiReadTX(CoreObject* parentObject,
-                  stringVec& txlines,
-                  std::vector<GridBus*>& busList,
-                  BasicReaderInfo& opt)
+    void ptiReadTX(CoreObject* parentObject,
+                   const stringVec& strvec,
+                   const std::string& impedance,
+                   const std::string& winding,
+                   const PtiBusMap& busesByNumber,
+                   const BasicReaderInfo& opt)
     {
-        int tline = 4;
-        std::string temp;
-        std::string temp2;
-        GridBus* bus1;
-        GridBus* bus2;
-        // GridBus *bus3;
+        const auto strvec2 = gmlc::utilities::stringOps::splitline(impedance);
+        const auto strvec3 = gmlc::utilities::stringOps::splitline(winding);
+        if (strvec.size() < 12 || strvec2.size() < 2 || strvec3.size() < 7) {
+            std::cerr << "Incomplete PTI two-winding transformer record\n";
+            return;
+        }
+        auto* bus1 = findPtiBus(busesByNumber, strvec[0]);
+        auto* bus2 = findPtiBus(busesByNumber, strvec[1]);
+        if (bus1 == nullptr || bus2 == nullptr) {
+            std::cerr << "Invalid buses for PTI transformer: " << strvec[0] << ", " << strvec[1]
+                      << '\n';
+            return;
+        }
+
+        auto name = "tx_" + strvec[2] + "_to_" + strvec[1];
+        if (!opt.prefix.empty()) {
+            name = opt.prefix + '_' + name;
+        }
         Link* lnk;
-        int code;
-        int ind1;
-        int ind2;
-        int ind3;
-        double resistance;
-        double reactance;
-        double val;
-        int status;
-
-        stringVec strvec = gmlc::utilities::stringOps::splitline(txlines[0]);
-        stringVec strvec2 = gmlc::utilities::stringOps::splitline(txlines[1]);
-        stringVec strvec3 = gmlc::utilities::stringOps::splitline(txlines[2]);
-        const stringVec strvec4 = gmlc::utilities::stringOps::splitline(txlines[3]);
-
-        temp = strvec[0];
-        ind1 = std::stoi(temp);
-
-        temp = strvec[2];
-        ind3 = std::stoi(temp);
-        if (ind3 != 0) {
-            tline = 5;
-            const stringVec strvec5 = gmlc::utilities::stringOps::splitline(txlines[4]);
-            // TODO(phlpt): Handle three-way transformers.
-            std::cout << "3 winding transformers not supported at this time\n";
-            return tline;
-        }
-
-        if (opt.prefix.empty()) {
-            temp2 = "tx_" + temp + "_to_";
-        } else {
-            temp2 = opt.prefix + "_tx_" + temp + "_to_";
-        }
-        temp = strvec[1];
-        ind2 = std::stoi(temp);
-
-        temp2 = temp2 + temp;
-        bus1 = busList[ind1];
-        bus2 = busList[ind2];
-        code = std::stoi(strvec3[6]);
+        const int code = readPtiInteger(strvec3[6]);
         switch (code) {
             case 0:
                 lnk = gLinkfactory->makeTypeObject();
-                lnk->set("type", "transformer");
                 break;
             case 1:
                 lnk = new links::AdjustableTransformer();
@@ -633,13 +516,12 @@ namespace {
                                   "Unrecognized link code assuming transformer" +
                                       std::to_string(code));
                 lnk = gLinkfactory->makeTypeObject();
-                lnk->set("type", "transformer");
                 break;
         }
 
         lnk->updateBus(bus1, 1);
         lnk->updateBus(bus2, 2);
-        lnk->setName(temp2);
+        lnk->setName(name);
 
         parentObject->add(lnk);
 
@@ -647,16 +529,16 @@ namespace {
 
         // get the branch impedance
 
-        resistance = numeric_conversion<double>(strvec2[0], 0.0);
-        reactance = numeric_conversion<double>(strvec2[1], 0.0);
+        const auto resistance = numeric_conversion<double>(strvec2[0], 0.0);
+        const auto reactance = numeric_conversion<double>(strvec2[1], 0.0);
 
         lnk->set("r", resistance);
         lnk->set("x", reactance);
         // get line capacitance
-        val = numeric_conversion<double>(strvec[5], 0.0);
+        auto val = numeric_conversion<double>(strvec[5], 0.0);
         lnk->set("b", val);
 
-        status = std::stoi(strvec[11]);
+        const int status = readPtiInteger(strvec[11]);
         if (status == 0) {
             lnk->disable();
         } else if (status > 1) {
@@ -673,10 +555,6 @@ namespace {
         if (val != 0) {
             lnk->set("tapangle", val);
         }
-        // now get the stuff for the adjustable transformers
-        if (code > 0) {
-        }
-        return tline;
     }
 
 }  // namespace

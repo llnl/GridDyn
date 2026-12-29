@@ -6,9 +6,9 @@
 
 #include "elementReaderTemplates.hpp"
 #include "fileInput.h"
-#include "gmlc/utilities/stringConversion.h"
 #include "readElement.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <numeric>
 #include <string>
 #include <vector>
@@ -71,7 +71,6 @@ void readArrayElement(std::shared_ptr<ReaderElement>& element,
             }
         } else {
             WARNPRINT(READER_WARN_IMPORTANT, "unable to create array");
-            return;
         }
     }
 
@@ -92,25 +91,23 @@ namespace {
                            ReaderInfo& ReaderInformation,
                            int defValue)
     {
-        int returnValue = defValue;
         auto strVal = getElementField(element, name, readerConfig::defMatchType);
         if (strVal.empty()) {
-            return returnValue;
+            return defValue;
         }
 
-        returnValue = gmlc::utilities::numeric_conversionComplete<int>(strVal, -kBigINT);
-        if (returnValue == -kBigINT)  // we have a more complicated string
-        {
-            const double val = interpretString(strVal, ReaderInformation);
-            if ((val > 0) && (static_cast<int>(val) < kBigINT)) {
-                returnValue = static_cast<int>(val);
-            } else {
-                returnValue = defValue;
-                WARNPRINT(READER_WARN_IMPORTANT, "Unable to interpret start variable");
-            }
+        if (const auto integer = parseIntegerField<int>(strVal);
+            integer && integer.value != -kBigINT) {
+            return integer.value;
         }
 
-        return returnValue;
+        const double value = interpretString(strVal, ReaderInformation);
+        if (const auto integer = truncateToInteger<int>(value);
+            value > 0 && integer && integer.value < kBigINT) {
+            return integer.value;
+        }
+        WARNPRINT(READER_WARN_IMPORTANT, "Unable to interpret " << name << " variable");
+        return defValue;
     }
 }  // namespace
 

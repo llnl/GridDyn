@@ -11,17 +11,28 @@
 #include "fileInput/fileInput.h"
 #include "fileInput/readElement.h"
 #include "fileInput/readElementFile.h"
+#include "fileInput/readerHelper.h"
 #include "formatInterpreters/XmlReaderElement.h"
+#include "formatInterpreters/iniReaderElement.h"
+#include "formatInterpreters/jsonReaderElement.h"
+#include "formatInterpreters/yamlReaderElement.h"
 #include "griddyn/GridBus.h"
 #include "griddyn/Link.h"
 #include "griddyn/Relay.h"
 #include "griddyn/events/Event.h"
 #include "griddyn/gridDynDefinitions.hpp"
 #include "griddyn/loads/ZipLoad.h"
+#include "utilities/GridRandom.h"
+#include "utilities/zipUtilities.h"
+#include <array>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 static constexpr std::string_view xmlTestDirectory{GRIDDYN_TEST_DIRECTORY "/xml_tests/"};
 
@@ -30,6 +41,177 @@ static std::string makeXmlTestPath(std::string_view fileName)
     return std::string{xmlTestDirectory} + std::string{fileName};
 }
 using namespace griddyn;
+
+TEST(ReaderInfoTests, ConfigurationSeedUsesUnsignedAttributesAndChildValues)
+{
+    struct RestoreSeed {
+        unsigned int seed = utilities::GridRandom::getSeed();
+        ~RestoreSeed() { utilities::GridRandom::setSeed(seed); }
+    } restore;
+    auto xml = std::make_shared<XmlReaderElement>();
+    std::shared_ptr<ReaderElement> root = xml;
+    ReaderInfo info;
+    ASSERT_TRUE(xml->parse(R"(<simulation><configuration seed=" +123 "/></simulation>)"));
+    readConfigurationFields(root, info);
+    EXPECT_EQ(utilities::GridRandom::getSeed(), 123U);
+    ASSERT_TRUE(
+        xml->parse(R"(<simulation><configuration><seed>456</seed></configuration></simulation>)"));
+    readConfigurationFields(root, info);
+    EXPECT_EQ(utilities::GridRandom::getSeed(), 456U);
+    ASSERT_TRUE(
+        xml->parse(R"(<simulation><configuration seed="999999999999999999999"/></simulation>)"));
+    EXPECT_NO_THROW(readConfigurationFields(root, info));
+    EXPECT_EQ(utilities::GridRandom::getSeed(), 456U);
+}
+
+TEST(ReaderInfoTests, IniNumericAttributesPreserveDefaultsAndUnits)
+{
+    IniReaderElement reader;
+    EXPECT_EQ(reader.getAttributeValue("number"), readerNullVal);
+    EXPECT_FALSE(reader.hasElement("param"));
+    ASSERT_TRUE(
+        reader.loadFile(GRIDDYN_TEST_DIRECTORY "/element_reader_tests/ini_numeric_fields.ini"));
+    EXPECT_DOUBLE_EQ(reader.getAttributeValue("NUMBER"), 0.25);
+    EXPECT_DOUBLE_EQ(reader.getAttributeValue("hex"), 6.0);
+    EXPECT_EQ(reader.getAttributeValue("overflow"), readerNullVal);
+    EXPECT_EQ(reader.getAttributeValue("empty"), readerNullVal);
+    EXPECT_EQ(reader.getAttributeValue("missing"), readerNullVal);
+
+    auto section = reader.firstChild("param");
+    ASSERT_TRUE(section->isValid());
+    EXPECT_EQ(section->getValue(), readerNullVal);
+    EXPECT_EQ(section->getAttributeValue("value"), readerNullVal);
+    EXPECT_DOUBLE_EQ(section->getAttribute("value").getValue(), 13.8);
+    const auto voltage = getElementParam(section);
+    ASSERT_TRUE(voltage.valid);
+    EXPECT_FALSE(voltage.stringType);
+    EXPECT_DOUBLE_EQ(voltage.value, 13.8);
+    EXPECT_EQ(voltage.paramUnits, units::kV);
+}
+
+TEST(ReaderInfoTests, NativeNumericGettersPreserveUnitsAndStringFallbacks)
+{
+    struct Case {
+        const char* format;
+        std::shared_ptr<ReaderElement> reader;
+        const char* document;
+    };
+    const std::array cases{
+        Case{"XML", std::make_shared<XmlReaderElement>(), R"(
+            <model number=" +1.25 " suffix="13.8kV" tooLarge="9e999">
+                <text> +2.5e-1 </text>
+                <overflow>9e999</overflow>
+                <param name="basevoltage" value="13.8kV"/>
+            </model>)"},
+        Case{"YAML", std::make_shared<YamlReaderElement>(), R"(
+            number: ' +1.25 '
+            suffix: 13.8kV
+            tooLarge: '9e999'
+            text: [' +2.5e-1 ']
+            overflow: ['9e999']
+            param: {name: basevoltage, value: 13.8kV})"},
+        Case{"JSON", std::make_shared<JsonReaderElement>(), R"({
+            "number": " +1.25 ", "suffix": "13.8kV", "tooLarge": "9e999",
+            "text": [" +2.5e-1 "], "overflow": ["9e999"],
+            "param": {"name": "basevoltage", "value": "13.8kV"}
+        })"},
+    };
+    for (const auto& [format, reader, document] : cases) {
+        SCOPED_TRACE(format);
+        ASSERT_TRUE(reader->parse(document));
+        EXPECT_DOUBLE_EQ(reader->getAttributeValue("number"), 1.25);
+        EXPECT_EQ(reader->getAttributeValue("suffix"), readerNullVal);
+        EXPECT_EQ(reader->getAttributeValue("tooLarge"), readerNullVal);
+        EXPECT_EQ(reader->getAttributeValue("missing"), readerNullVal);
+        EXPECT_DOUBLE_EQ(reader->getAttribute("suffix").getValue(), 13.8);
+        EXPECT_DOUBLE_EQ(reader->firstChild("text")->getValue(), 0.25);
+
+        const auto voltage = getElementParam(reader->firstChild("param"));
+        ASSERT_TRUE(voltage.valid);
+        EXPECT_FALSE(voltage.stringType);
+        EXPECT_DOUBLE_EQ(voltage.value, 13.8);
+        EXPECT_EQ(voltage.paramUnits, units::kV);
+
+        const auto overflow = reader->firstChild("overflow");
+        EXPECT_EQ(overflow->getValue(), readerNullVal);
+        auto parameter = getElementParam(overflow);
+        ReaderInfo info;
+        processParamString(parameter, info);
+        EXPECT_TRUE(parameter.stringType);
+        EXPECT_EQ(parameter.strVal, "9e999");
+    }
+}
+
+TEST(ReaderInfoTests, GdzUsesNumericParsingFromPackagedReaders)
+{
+    const auto identifier = std::chrono::steady_clock::now().time_since_epoch().count();
+    const auto archiveName = "gdz_numeric_" + std::to_string(identifier);
+    const auto extraction = std::filesystem::temp_directory_path() / archiveName;
+    ASSERT_TRUE(std::filesystem::create_directory(extraction));
+    struct Cleanup {
+        const std::filesystem::path& directory;
+        ~Cleanup()
+        {
+            std::error_code error;
+            std::filesystem::remove_all(directory, error);
+        }
+    } cleanup{extraction};
+
+    // The GDZ loader extracts to the temp directory using the archive stem.
+    const auto archive = extraction / (archiveName + ".gdz");
+    const auto contents = extraction / "contents";
+    const auto resources = contents / "resources";
+    ASSERT_TRUE(std::filesystem::create_directories(resources));
+    std::ofstream(contents / "simulation.xml") << R"(<simulation>
+        <basepower> +1.25e2 </basepower>
+        <import file="gdz_numeric_buses.csv"/>
+        <bus name="archive_source" type="slk">
+            <basevoltage>13.8kV</basevoltage>
+            <voltage> +1.03 </voltage>
+        </bus>
+    </simulation>)";
+    std::ofstream(resources / "gdz_numeric_buses.csv")
+        << "bus,name,type,basevoltage(kv),voltage(PU)\n"
+           "+003,archive_demand,pq,115kV,\n";
+    ASSERT_EQ(utilities::zipFolder(archive.string(), contents.string()), 0);
+
+    auto simulation = std::make_unique<GridDynSimulation>();
+    ASSERT_NO_THROW(loadFile(simulation, archive.string()));
+    EXPECT_DOUBLE_EQ(simulation->get("basepower", units::MW), 125.0);
+    ASSERT_EQ(simulation->getInt("totalbuscount"), 2);
+    const auto* source = dynamic_cast<GridBus*>(simulation->find("archive_source"));
+    const auto* demand = dynamic_cast<GridBus*>(simulation->findByUserID("bus", 3));
+    ASSERT_NE(source, nullptr);
+    ASSERT_NE(demand, nullptr);
+    EXPECT_DOUBLE_EQ(source->get("basevoltage", units::kV), 13.8);
+    EXPECT_DOUBLE_EQ(source->getVoltage(), 1.03);
+    EXPECT_EQ(demand->getName(), "archive_demand");
+    EXPECT_DOUBLE_EQ(demand->get("basevoltage", units::kV), 115.0);
+    EXPECT_DOUBLE_EQ(demand->getVoltage(), 1.0);
+}
+
+TEST(ReaderInfoTests, ArrayUsesRangeWhenCountIsOutsideIntegerBounds)
+{
+    auto xml = std::make_shared<XmlReaderElement>();
+    ASSERT_TRUE(xml->parse(R"(<simulation>
+        <define name="lastBus" value="3"/>
+        <array count="1e20">
+            <define name="lastBus" value="10"/>
+            <bus name="unused"/>
+        </array>
+        <array count="1e20" start="+2" stop="lastBus+1" interval="1.9">
+            <bus name="bus_$#index$"/>
+        </array>
+    </simulation>)"));
+    std::shared_ptr<ReaderElement> root = xml;
+    GridDynSimulation simulation;
+    ReaderInfo info;
+    readSimulationElement(root, info, nullptr, &simulation);
+    EXPECT_EQ(simulation.getInt("totalbuscount"), 3);
+    EXPECT_EQ(simulation.find("unused"), nullptr);
+    EXPECT_NE(simulation.find("bus_2"), nullptr);
+    EXPECT_NE(simulation.find("bus_4"), nullptr);
+}
 
 TEST(ReaderInfoTests, ConfigurationAttributesAndChildElementsSelectReaderOptions)
 {
@@ -83,6 +265,43 @@ TEST(ReaderInfoTests, CsvSectionsResolveNamedAndNumberedTerminalsAndRelayEndpoin
     ASSERT_NE(monitor, nullptr);
     EXPECT_EQ(monitor->find("source"), supply);
     EXPECT_EQ(monitor->find("sink"), demand);
+}
+
+TEST(ReaderInfoTests, CsvDistinguishesCompleteIdentifiersFromNamesAndLegacyValues)
+{
+    GridDynSimulation simulation;
+    ReaderInfo info;
+    const std::string file = GRIDDYN_TEST_DIRECTORY "/input_tests/csv_numeric_identifiers.csv";
+    ASSERT_NO_THROW(loadCsv(&simulation, file, info));
+    ASSERT_EQ(simulation.getInt("totalbuscount"), 3);
+    auto* source = dynamic_cast<GridBus*>(simulation.findByUserID("bus", 1));
+    auto* yard = dynamic_cast<GridBus*>(simulation.find("1yard"));
+    auto* demand = dynamic_cast<GridBus*>(simulation.findByUserID("bus", 3));
+    ASSERT_NE(source, nullptr);
+    ASSERT_NE(yard, nullptr);
+    ASSERT_NE(demand, nullptr);
+    EXPECT_EQ(source->getName(), "supply");
+    EXPECT_EQ(demand->getName(), "demand");
+    EXPECT_DOUBLE_EQ(source->get("basevoltage", units::kV), 115.0);
+    EXPECT_DOUBLE_EQ(yard->getVoltage(), 0.98);
+    EXPECT_DOUBLE_EQ(demand->getVoltage(), 1.0);
+
+    const auto* feeder = dynamic_cast<Link*>(simulation.find("feeder"));
+    ASSERT_NE(feeder, nullptr);
+    EXPECT_EQ(feeder->getBus(1), source);
+    EXPECT_EQ(feeder->getBus(2), yard);
+    EXPECT_DOUBLE_EQ(feeder->get("r"), 0.012);
+    const auto* decimal = dynamic_cast<Link*>(simulation.find("decimal"));
+    ASSERT_NE(decimal, nullptr);
+    EXPECT_EQ(decimal->getBus(1), source);
+    EXPECT_EQ(decimal->getBus(2), demand);
+    EXPECT_DOUBLE_EQ(decimal->get("r"), 0.0);
+    for (const auto* name : {"fraction", "overflow", "wrong_type"}) {
+        SCOPED_TRACE(name);
+        const auto* link = dynamic_cast<Link*>(simulation.find(name));
+        ASSERT_NE(link, nullptr);
+        EXPECT_EQ(link->getBus(2), nullptr);
+    }
 }
 
 TEST(ReaderInfoTests, ElementDefinitionsDirectoriesAndTranslations)

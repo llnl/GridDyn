@@ -15,12 +15,14 @@
 #include "griddyn/Link.h"
 #include "griddyn/Relay.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace griddyn {
@@ -130,13 +132,24 @@ namespace {
         return true;
     }
 
-    GridBus* findBusFromToken(CoreObject* parentObject, const std::string& busToken)
+    NumericParseResult<index_t> csvObjectNumber(std::string_view token)
     {
-        const auto val = numeric_conversion<double>(busToken, kBigNum);
-        if (val < kHalfBigNum) {
-            return static_cast<GridBus*>(parentObject->findByUserID("bus", static_cast<int>(val)));
+        const auto integer = parseIntegerField<index_t>(token);
+        if (integer.error != NumericParseError::INVALID) {
+            return integer;
         }
-        return static_cast<GridBus*>(locateObject(busToken, parentObject));
+        // Spreadsheet exports can express an integer ID as a decimal or scientific number.
+        const auto real = parseRealToken(token);
+        return real ? exactInteger<index_t>(real.value) :
+                      NumericParseResult<index_t>{.error = real.error};
+    }
+
+    GridBus* findBusFromToken(CoreObject* parentObject, std::string_view token)
+    {
+        const auto number = csvObjectNumber(token);
+        auto* bus = number ? parentObject->findByUserID("bus", number.value) :
+                             locateObject(trim(token), parentObject);
+        return dynamic_cast<GridBus*>(bus);
     }
 
     CoreObject* findOrCreateObject(CoreObject* parentObject,
@@ -145,12 +158,13 @@ namespace {
                                    ReaderInfo& readerInformation,
                                    const std::vector<std::string_view>& lineTokens)
     {
-        const auto index = numeric_conversion<int>(lineTokens[0], -2);
+        const auto index = csvObjectNumber(lineTokens[0]);
+        const bool useName = !index || std::cmp_equal(index.value, -2);
         CoreObject* obj = nullptr;
-        if (index >= 0) {
-            obj = parentObject->findByUserID(sectionState.mObjectMode, index);
-        } else if (index == -2) {
-            obj = locateObject(std::string{trim(lineTokens[0])}, parentObject);
+        if (useName) {
+            obj = locateObject(trim(lineTokens[0]), parentObject);
+        } else if (std::cmp_greater_equal(index.value, 0)) {
+            obj = parentObject->findByUserID(sectionState.mObjectMode, index.value);
         }
 
         if (sectionState.mRefKey >= 0) {
@@ -170,10 +184,10 @@ namespace {
             return nullptr;
         }
 
-        if (index > 0) {
-            obj->setUserID(index);
-        } else if (index == -2) {
+        if (useName) {
             obj->setName(std::string{lineTokens[0]});
+        } else if (index.value > 0) {
+            obj->setUserID(index.value);
         }
         return obj;
     }

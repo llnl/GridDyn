@@ -10,6 +10,7 @@
 #include "griddyn/measurement/Collector.h"
 #include "readElement.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <string>
 
 namespace griddyn {
@@ -104,11 +105,14 @@ int loadCollectorElement(std::shared_ptr<ReaderElement>& element,
     }
     elementText = getElementField(element, "column", readerConfig::defMatchType);
     if (!elementText.empty()) {
-        grabberInfo.column = static_cast<int>(interpretString(elementText, readerInformation));
+        const auto column = truncateToInteger<int>(interpretString(elementText, readerInformation));
+        grabberInfo.column = column.valueOr(grabberInfo.column);
     }
     elementText = getElementField(element, "offset", readerConfig::defMatchType);
     if (!elementText.empty()) {
-        grabberInfo.offset = static_cast<int>(interpretString(elementText, readerInformation));
+        const auto offset =
+            truncateToInteger<index_t>(interpretString(elementText, readerInformation));
+        grabberInfo.offset = offset.valueOr(grabberInfo.offset);
         if (!grabberInfo.field.empty()) {
             WARNPRINT(READER_WARN_ALL, "specifying a field in Collector overrides the offset");
         }

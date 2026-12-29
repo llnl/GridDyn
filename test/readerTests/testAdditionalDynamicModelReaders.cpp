@@ -193,6 +193,8 @@ TEST(AdditionalDynamicReaderTests, InvalidHeadersLayoutsAndParametersLeaveEquipm
     for (
         const std::string contents :
         {"1 'URST5T' '1' 0 1 1 1 1 1 10 -10 .1 /\n",
+         "1 'URST5T' '1' 0 1 1 1 1 1 10 -10 .1 1suffix /\n",
+         "1junk 'CIM5BL' 'M1' 2 .019 .0744 4.96 .041 .0702 .011 .0403 1 .06 1.2 .6 4.85 1.2 .48 0 0 0 1 0 /\n",
          "1 'EXDC1' '1' 0 40 .1 0 0 10 -10 1 .5 .05 1 -1 2.2 .1 3.5 .4 /\n",
          "1 'MOTOR1' '1' 2.5 .2 .005 .65 1.5 2 .05 .3 .7 10 0 999 /\n",
          "1 'CIM5BL' 'missing' 2 .019 .0744 4.96 .041 .0702 .011 .0403 1 .06 1.2 .6 4.85 1.2 .48 0 0 0 1 0 /\n"}) {

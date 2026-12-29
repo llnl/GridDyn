@@ -22,6 +22,7 @@
 #include "griddyn/simulation/GridSimulation.h"
 #include "lccDcReader.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -63,6 +64,16 @@ using units::puMW;
 namespace {
     using ImpedanceCorrectionTable = std::vector<std::pair<double, double>>;
     using ImpedanceCorrectionTables = std::unordered_map<int, ImpedanceCorrectionTable>;
+
+    template<class Bus>
+    Bus* findEpcBus(const std::vector<Bus*>& buses, std::string_view field)
+    {
+        const auto number = parseIntegerField<int>(field);
+        if (!number || number.value <= 0 || std::cmp_greater(number.value, buses.size())) {
+            return nullptr;
+        }
+        return buses[number.value - 1];
+    }
 
     struct EpcContinuousShuntBank {
         loads::Svd* mShunt;
@@ -133,13 +144,12 @@ namespace {
         // intermediate (star) bus.  Retain that bus rather than adding a
         // second artificial star point, and convert its three pairwise
         // leakage impedances into the three star legs.
-        const std::array<int, 4> busNumbers{numeric_conversion<int>(fields[0], 0),
-                                            numeric_conversion<int>(fields[3], 0),
-                                            numeric_conversion<int>(fields[14], 0),
-                                            numeric_conversion<int>(fields[17], 0)};
+        const std::array<int, 4> busNumbers{parseIntegerField<int>(fields[0]).valueOr(0),
+                                            parseIntegerField<int>(fields[3]).valueOr(0),
+                                            parseIntegerField<int>(fields[14]).valueOr(0),
+                                            parseIntegerField<int>(fields[17]).valueOr(0)};
         for (const auto busNumber : busNumbers) {
-            if ((busNumber <= 0) ||
-                std::cmp_greater_equal(static_cast<size_t>(busNumber), busList.size()) ||
+            if ((busNumber <= 0) || std::cmp_greater(busNumber, busList.size()) ||
                 (busList[busNumber - 1] == nullptr)) {
                 std::cerr << "invalid EPC three-winding transformer bus\n";
                 return;
@@ -393,8 +403,9 @@ namespace {
     int getLineIndex(string_view line)
     {
         gmlc::utilities::string_viewOps::trimString(line);
-        auto pos = line.find_first_not_of("0123456789");
-        return numeric_conversion<int>(line.substr(0, pos), -1);
+        // Retain the EPC leading digit field. The rest of the line is separate card data.
+        const auto end = line.find_first_not_of("0123456789");
+        return parseIntegerToken<int>(line.substr(0, end)).valueOr(-1);
     }
 
     void ignoreSection(std::string line, std::ifstream& file)
@@ -405,11 +416,7 @@ namespace {
         if (cnt < 0) {
             cnt = kBigINT;
         }
-        while (bcount < cnt) {
-            nextLine(file, line);
-            const int index = getLineIndex(line);
-            if (index < 0) {
-            }
+        while (bcount < cnt && nextLine(file, line)) {
             ++bcount;
         }
     }
@@ -427,9 +434,6 @@ namespace {
         while (bcount < cnt) {
             if (!nextLine(file, line)) {
                 break;
-            }
-            const int index = getLineIndex(line);
-            if (index < 0) {
             }
             ++bcount;
             func(line);
@@ -453,21 +457,17 @@ namespace {
             if (!nextLine(file, line)) {
                 break;
             }
-            const int index = getLineIndex(line);
-            if (index < 0) {
-            }
             ++bcount;
-
-            if (std::cmp_greater(index, busList.size())) {
-                std::cerr << "Invalid bus number for " << oname << " " << index << '\n';
+            const int index = getLineIndex(line);
+            if (index <= 0 || std::cmp_greater(index, busList.size()) ||
+                busList[index - 1] == nullptr) {
+                std::cerr << "Invalid EPC bus number for " << oname << ": " << line.substr(0, 30)
+                          << '\n';
+                continue;
             }
-            if (busList[index - 1] == nullptr) {
-                std::cerr << "Invalid bus number for " << oname << " " << index << '\n';
-            } else {
-                auto* obj = new X();
-                busList[index - 1]->add(obj);
-                func(obj, line);
-            }
+            auto* obj = new X();
+            busList[index - 1]->add(obj);
+            func(obj, line);
         }
     }
 
@@ -490,10 +490,7 @@ void loadEpc(CoreObject* parentObject,
     std::vector<std::string> dcBuses;
     std::vector<std::string> dcLines;
     std::vector<std::string> dcConverters;
-    int index;
     double base = 100;
-    int cnt;
-    int bcount;
 
     /* Process the first line
     First card in file.
@@ -539,28 +536,22 @@ void loadEpc(CoreObject* parentObject,
                 parentObject->set("description", parentObject->getDescription() + comments);
             }
         } else if (tokens[0] == "bus") {
-            cnt = getSectionCount(line);
+            constexpr int busIndexLimit = 100000000;
+            int cnt = getSectionCount(line);
 
-            bcount = 0;
             if (cnt < 0) {
                 cnt = kBigINT;
-            } else if (std::cmp_greater(cnt, busList.size())) {
+            } else if (cnt < busIndexLimit && std::cmp_greater(cnt, busList.size())) {
                 busList.resize(cnt + 2);
             }
-            while (bcount < cnt) {
-                nextLine(file, line);
-                index = getLineIndex(line);
-                if (index < 0) {
+            for (int bcount = 0; bcount < cnt && nextLine(file, line); ++bcount) {
+                const int index = getLineIndex(line);
+                if (index <= 0 || index >= busIndexLimit) {
+                    std::cerr << "Invalid EPC bus number: " << line.substr(0, 30) << '\n';
+                    continue;
                 }
-                ++bcount;
                 if (std::cmp_greater(index, busList.size())) {
-                    if (index < 100000000) {
-                        busList.resize(static_cast<std::vector<GridBus*>::size_type>(
-                                           static_cast<std::int64_t>(2) * index),
-                                       nullptr);
-                    } else {
-                        std::cerr << "Bus index overload " << index << '\n';
-                    }
+                    busList.resize(static_cast<std::size_t>(2) * index, nullptr);
                 }
                 if (busList[index - 1] == nullptr) {
                     busList[index - 1] = new AcBus();
@@ -1019,11 +1010,9 @@ namespace {
             std::cerr << "invalid epc svd record\n";
             return;
         }
-        const auto index = numeric_conversion<int>(strvec[0], 0);
-        auto* terminal =
-            index > 0 && std::cmp_less_equal(index, busList.size()) ? busList[index - 1] : nullptr;
+        auto* terminal = findEpcBus(busList, strvec[0]);
         if (terminal == nullptr) {
-            std::cerr << "Invalid bus number for EPC SVD " << index << '\n';
+            std::cerr << "Invalid bus number for EPC SVD " << strvec[0] << '\n';
             return;
         }
 
@@ -1315,14 +1304,12 @@ namespace {
             return;
         }
 
-        // get the name of the from bus
-
-        auto ind1 = numeric_conversion<int>(strvec[0], 0);
-
-        auto ind2 = numeric_conversion<int>(strvec[3], 0);
-
-        GridBus* bus1 = busList[ind1 - 1];
-        GridBus* bus2 = busList[ind2 - 1];
+        auto* bus1 = findEpcBus(busList, strvec[0]);
+        auto* bus2 = findEpcBus(busList, strvec[3]);
+        if (bus1 == nullptr || bus2 == nullptr) {
+            std::cerr << "Invalid bus in EPC branch\n";
+            return;
+        }
 
         // check the circuit identifier
         auto name = generateLineName(strvec, bri.prefix);
@@ -1422,7 +1409,10 @@ namespace {
             const auto val = [&](size_t index) {
                 return numeric_conversion<double>(card[index], 0.0);
             };
-            const auto dcNumber = numeric_conversion<int>(card[3], 0);
+            const auto dcNumber = parseIntegerField<int>(card[3]).valueOr(0);
+            if (dcNumber <= 0) {
+                continue;
+            }
             const auto role = numeric_conversion<int>(card[9], 0);
             const Station station{.mAcBus = acBuses[acNumber - 1],
                                   .mRole = role,
@@ -1450,8 +1440,12 @@ namespace {
         for (const auto& record : dcLines) {
             const auto card = fields(record);
             if (card.size() >= 19) {
-                ++degree[numeric_conversion<int>(card[0], 0)];
-                ++degree[numeric_conversion<int>(card[3], 0)];
+                const auto from = parseIntegerField<int>(card[0]).valueOr(0);
+                const auto to = parseIntegerField<int>(card[3]).valueOr(0);
+                if (from > 0 && to > 0) {
+                    ++degree[from];
+                    ++degree[to];
+                }
             }
         }
 
@@ -1467,8 +1461,8 @@ namespace {
                 std::cerr << "Invalid EPC DC line record\n";
                 continue;
             }
-            const auto fromNumber = numeric_conversion<int>(card[0], 0);
-            const auto toNumber = numeric_conversion<int>(card[3], 0);
+            const auto fromNumber = parseIntegerField<int>(card[0]).valueOr(0);
+            const auto toNumber = parseIntegerField<int>(card[3]).valueOr(0);
             const auto first = stations.find(fromNumber);
             const auto second = stations.find(toNumber);
             if (!busNumbers.contains(fromNumber) || !busNumbers.contains(toNumber) ||
@@ -1558,21 +1552,12 @@ namespace {
             return;
         }
 
-        // get the name of the from bus
-
-        auto ind1 = numeric_conversion<int>(strvec[0], 0);
-
-        auto ind2 = numeric_conversion<int>(strvec[3], 0);
-
-        if (ind1 < 1 || ind2 < 1 || std::cmp_greater(ind1, dcbusList.size()) ||
-            std::cmp_greater(ind2, dcbusList.size()) || dcbusList[ind1 - 1] == nullptr ||
-            dcbusList[ind2 - 1] == nullptr) {
+        auto* bus1 = findEpcBus(dcbusList, strvec[0]);
+        auto* bus2 = findEpcBus(dcbusList, strvec[3]);
+        if (bus1 == nullptr || bus2 == nullptr) {
             std::cerr << "Invalid DC bus in EPC DC line\n";
             return;
         }
-        DcBus* bus1 = dcbusList[ind1 - 1];
-        DcBus* bus2 = dcbusList[ind2 - 1];
-
         // check the circuit identifier
         auto name = generateLineName(strvec, bri.prefix);
         auto* lnk = new links::DcLink(name);
@@ -1651,14 +1636,12 @@ namespace {
             epcReadThreeWindingTX(parentObject, strvec, base, busList, bri, correctionTables);
             return;
         }
-        // get the name of the from bus
-
-        auto ind1 = numeric_conversion<int>(strvec[0], 0);
-
-        auto ind2 = numeric_conversion<int>(strvec[3], 0);
-
-        GridBus* bus1 = busList[ind1 - 1];
-        GridBus* bus2 = busList[ind2 - 1];
+        auto* bus1 = findEpcBus(busList, strvec[0]);
+        auto* bus2 = findEpcBus(busList, strvec[3]);
+        if (bus1 == nullptr || bus2 == nullptr) {
+            std::cerr << "Invalid bus in EPC transformer\n";
+            return;
+        }
 
         // check the circuit identifier
 

@@ -13,7 +13,9 @@
 #include "temporaryFmuDirectory.h"
 #include <filesystem>
 #include <gtest/gtest.h>
+#include <limits>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -101,6 +103,72 @@ TEST(FmiInfoLoading, CountsEventIndicatorsAndStates)
     EXPECT_EQ(info.getCounts("events"), 3);
     // The description has one derivative, so exactly one continuous state.
     EXPECT_EQ(info.getCounts("states"), 1);
+}
+
+TEST(FmiInfoLoading, PreservesExactReferencesAndExperimentDefaults)
+{
+    fmi_test::TemporaryDirectory dir;
+    dir.writeText("modelDescription.xml", R"(
+        <fmiModelDescription fmiVersion="2.0" numberOfEventIndicators=" +3 ">
+          <ModelExchange modelIdentifier="TestModel"/>
+          <DefaultExperiment stopTime="12.5seconds"/>
+          <ModelVariables>
+            <ScalarVariable name="x" valueReference="0"><Real/></ScalarVariable>
+            <ScalarVariable name="y" valueReference="4294967295" causality="output"><Real/></ScalarVariable>
+          </ModelVariables>
+          <ModelStructure><Outputs><Unknown index="+2" dependencies="1"/></Outputs></ModelStructure>
+        </fmiModelDescription>)");
+    FmiInfo info;
+    ASSERT_EQ(info.loadFile((dir.path() / "modelDescription.xml").string()), 0);
+    EXPECT_EQ(info.getCounts("events"), 3);
+    EXPECT_EQ(info.getVariableInformation("x").valueRef, 0U);
+    EXPECT_EQ(info.getVariableInformation("y").valueRef,
+              std::numeric_limits<fmi2ValueReference>::max());
+    EXPECT_DOUBLE_EQ(info.getReal("stopTime"), 12.5);
+    EXPECT_DOUBLE_EQ(info.getReal("tolerance"), 1e-8);
+    const auto& dependencies = info.getOutputDependencies(1);
+    ASSERT_EQ(dependencies.size(), 1U);
+    EXPECT_EQ(dependencies.front().first, 0);
+    EXPECT_EQ(dependencies.front().second, 1);
+}
+
+TEST(FmiInfoLoading, RejectsInvalidCountsReferencesAndStructureIndices)
+{
+    fmi_test::TemporaryDirectory dir;
+    fmi_test::ModelDescriptionOptions options;
+    options.numberOfEventIndicators = 3;
+    const auto baseline = fmi_test::modelDescriptionXml(options);
+    struct Case {
+        std::string_view original;
+        std::string_view replacement;
+    };
+    constexpr Case cases[] = {
+        {"numberOfEventIndicators=\"3\"", "numberOfEventIndicators=\"2147483648\""},
+        {"CoSimulation modelIdentifier=\"TestModel\"",
+         "CoSimulation modelIdentifier=\"TestModel\" maxOutputDerivativeOrder=\"3.5\""},
+        {"valueReference=\"0\"", "valueReference=\"4294967296\""},
+        {"valueReference=\"0\"", "valueReference=\"-1\""},
+        {"valueReference=\"0\"", "valueReference=\"0suffix\""},
+        {"derivative=\"1\"", "derivative=\"7\""},
+        {"index=\"2\"", "index=\"9\""},
+        {"index=\"4\"", "index=\"4.5\""},
+        {"index=\"4\"", "index=\"4\" dependencies=\"1 2\" dependenciesKind=\"fixed\""},
+        {"index=\"4\"", "index=\"4\" dependencies=\"7\""},
+    };
+    const auto path = (dir.path() / "modelDescription.xml").string();
+    FmiInfo info;
+    for (const auto& [original, replacement] : cases) {
+        SCOPED_TRACE(replacement);
+        dir.writeText("modelDescription.xml", baseline);
+        ASSERT_EQ(info.loadFile(path), 0);
+        auto invalid = baseline;
+        const auto position = invalid.find(original);
+        ASSERT_NE(position, std::string::npos);
+        invalid.replace(position, original.size(), replacement);
+        dir.writeText("modelDescription.xml", invalid);
+        EXPECT_EQ(info.loadFile(path), FmiInfo::invalidDescription);
+        EXPECT_EQ(info.getCounts("variables"), 0);
+    }
 }
 
 TEST(FmiInfoLoading, RejectsUnsupportedAndMalformedDescriptions)

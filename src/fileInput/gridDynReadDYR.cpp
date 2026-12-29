@@ -82,13 +82,12 @@
 #include "griddyn/voltagecompensators/VoltageCompensatorIeeeVC.h"
 #include "loadModelReaderHelper.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <complex>
 #include <cstddef>
-#include <cstdlib>
 #include <format>
 #include <fstream>
 #include <limits>
@@ -190,6 +189,19 @@ namespace {
                        bool alignInitialPset = false);
     void loadMeasurement(CoreObject* parentObject, stringVec& tokens, std::string_view modelName);
     void loadTIOCR1(CoreObject* parentObject, stringVec& tokens);
+    double requireDyrReal(std::string_view token,
+                          std::string_view modelName,
+                          std::size_t parameterNumber)
+    {
+        const auto parsed = parseRealToken(token);
+        if (!parsed) {
+            throw InvalidParameterValue(std::string{modelName} + " parameter " +
+                                        std::to_string(parameterNumber) +
+                                        " must be a finite number");
+        }
+        return parsed.value;
+    }
+
     void loadIEELRecord(CoreObject* parentObject,
                         const stringVec& tokens,
                         bool busScoped,
@@ -820,13 +832,11 @@ namespace {
                                 std::string_view busToken,
                                 std::string_view generatorToken)
     {
-        int busId = 0;
-        const auto busResult =
-            std::from_chars(busToken.data(), busToken.data() + busToken.size(), busId);
-        if ((busResult.ec != std::errc{}) || (busResult.ptr != busToken.data() + busToken.size())) {
+        const auto busId = parseIntegerToken<int>(busToken);
+        if (!busId) {
             return nullptr;
         }
-        auto* bus = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId));
+        auto* bus = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId.value));
         if (bus == nullptr) {
             return nullptr;
         }
@@ -868,15 +878,11 @@ namespace {
         // Older GridDyn DYR inputs treated a numeric machine ID as a one-based
         // generator position. Preserve that behavior only as a fallback when
         // no generator with the actual PSS/E machine ID exists.
-        int generatorNumber = 0;
-        const auto idResult = std::from_chars(generatorId.data(),
-                                              generatorId.data() + generatorId.size(),
-                                              generatorNumber);
-        if ((idResult.ec != std::errc{}) ||
-            (idResult.ptr != generatorId.data() + generatorId.size()) || (generatorNumber <= 0)) {
+        const auto generatorNumber = parseIntegerToken<int>(generatorId);
+        if (!generatorNumber || generatorNumber.value <= 0) {
             return nullptr;
         }
-        return bus->getGen(static_cast<index_t>(generatorNumber - 1));
+        return bus->getGen(static_cast<index_t>(generatorNumber.value - 1));
     }
 
     Generator* requireDyrGenerator(CoreObject* parentObject,
@@ -885,12 +891,8 @@ namespace {
     {
         auto* generator = findDyrGenerator(parentObject, tokens[0], tokens[2]);
         if (generator == nullptr) {
-            int busId = 0;
-            const auto busResult =
-                std::from_chars(tokens[0].data(), tokens[0].data() + tokens[0].size(), busId);
-            if ((busResult.ec == std::errc{}) &&
-                (busResult.ptr == tokens[0].data() + tokens[0].size())) {
-                auto* bus = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId));
+            if (const auto busId = parseIntegerToken<int>(tokens[0]); busId) {
+                auto* bus = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId.value));
                 if (bus == nullptr) {
                     throw InvalidParameterValue(std::string{modelName} + " requires existing bus " +
                                                 tokens[0] + " for machine " + tokens[2]);
@@ -924,12 +926,11 @@ namespace {
         const auto loadId = gmlc::utilities::stringOps::removeQuotes(tokens[2]);
         if (busScoped) {
             const auto& busToken = tokens[0];
-            const auto parsed =
-                std::from_chars(busToken.data(), busToken.data() + busToken.size(), selector);
-            if (parsed.ec != std::errc{} || parsed.ptr != busToken.data() + busToken.size() ||
-                selector == 0 || loadId != "BL") {
+            const auto parsed = parseIntegerToken<index_t>(busToken);
+            if (!parsed || parsed.value <= 0 || loadId != "BL") {
                 throw InvalidParameterValue("IEELBL requires a positive bus number and load ID BL");
             }
+            selector = parsed.value;
             if (simulation->findByUserID("bus", selector) == nullptr) {
                 throw InvalidParameterValue("IEELBL bus " + busToken + " was not found");
             }
@@ -939,20 +940,7 @@ namespace {
 
         IEELParameters parameters;
         for (std::size_t index = 0; index < 14U; ++index) {
-            const auto& token = tokens[index + 3U];
-            const std::string errorMessage =
-                modelName + " parameter " + std::to_string(index + 1U) + " must be a finite number";
-            double value = std::numeric_limits<double>::quiet_NaN();
-            try {
-                value = gmlc::utilities::numeric_conversionComplete<double>(std::string_view{token},
-                                                                            value);
-            }
-            catch (const std::out_of_range&) {
-                throw InvalidParameterValue(errorMessage);
-            }
-            if (!std::isfinite(value)) {
-                throw InvalidParameterValue(errorMessage);
-            }
+            const auto value = requireDyrReal(tokens[index + 3U], modelName, index + 1U);
             if (index < parameters.coefficients.size()) {
                 parameters.coefficients[index] = value;
             } else {
@@ -979,19 +967,7 @@ namespace {
 
         std::array<double, cmpldwConCount> con{};
         for (std::size_t index = 0; index < con.size(); ++index) {
-            const auto& token = tokens[index + 3U];
-            const std::string errorMessage =
-                "CMLDBLU1 parameter " + std::to_string(index + 1U) + " must be a finite number";
-            try {
-                con[index] = gmlc::utilities::numeric_conversionComplete<double>(
-                    std::string_view{token}, std::numeric_limits<double>::quiet_NaN());
-            }
-            catch (const std::out_of_range&) {
-                throw InvalidParameterValue(errorMessage);
-            }
-            if (!std::isfinite(con[index])) {
-                throw InvalidParameterValue(errorMessage);
-            }
+            con[index] = requireDyrReal(tokens[index + 3U], "CMLDBLU1", index + 1U);
         }
 
         const auto near = [](double first, double second) {
@@ -1104,13 +1080,11 @@ namespace {
             }
         }
 
-        int busId = 0;
-        const auto busResult =
-            std::from_chars(tokens[0].data(), tokens[0].data() + tokens[0].size(), busId);
-        if ((busResult.ec != std::errc{}) ||
-            (busResult.ptr != tokens[0].data() + tokens[0].size())) {
+        const auto parsedBusId = parseIntegerToken<int>(tokens[0]);
+        if (!parsedBusId) {
             throw InvalidParameterValue("CMLDBLU1 requires a numeric bus number");
         }
+        const auto busId = parsedBusId.value;
         auto* bus = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId));
         if (bus == nullptr) {
             throw InvalidParameterValue("CMLDBLU1 requires existing bus " + tokens[0]);
@@ -1481,19 +1455,16 @@ namespace {
                           std::string_view modelName,
                           std::string_view fieldName)
     {
-        int value = 0;
         if (index >= tokens.size()) {
             throw InvalidParameterValue(std::string{modelName} + " is missing " +
                                         std::string{fieldName});
         }
-        const auto parsed = std::from_chars(tokens[index].data(),
-                                            tokens[index].data() + tokens[index].size(),
-                                            value);
-        if (parsed.ec != std::errc{} || parsed.ptr != tokens[index].data() + tokens[index].size()) {
+        const auto parsed = parseIntegerToken<int>(tokens[index]);
+        if (!parsed) {
             throw InvalidParameterValue(std::string{modelName} + " requires an integer " +
                                         std::string{fieldName});
         }
-        return value;
+        return parsed.value;
     }
 
     Link* findDyrTransformer(CoreObject* parentObject, int bus1Id, int bus2Id, int circuit)
@@ -1633,13 +1604,11 @@ namespace {
         if (modelName == "BUSROCOF") {
             requireDyrGenerator(parentObject, tokens, modelName);
         }
-        int busId = 0;
-        const auto parsed =
-            std::from_chars(tokens[0].data(), tokens[0].data() + tokens[0].size(), busId);
-        if (parsed.ec != std::errc{} || parsed.ptr != tokens[0].data() + tokens[0].size()) {
+        const auto busId = parseIntegerToken<int>(tokens[0]);
+        if (!busId) {
             throw InvalidParameterValue(std::string{modelName} + " requires a numeric bus ID");
         }
-        auto* source = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId));
+        auto* source = dynamic_cast<GridBus*>(parentObject->findByUserID("bus", busId.value));
         auto* owner = source == nullptr ? nullptr : dynamic_cast<GridArea*>(source->getParent());
         if (owner == nullptr) {
             throw InvalidParameterValue(std::string{modelName} + " requires a bus in an area");
@@ -2422,15 +2391,7 @@ namespace {
 
     double controllerDyrParameter(const stringVec& tokens, std::size_t index, std::string_view name)
     {
-        // PSS/E records can use a trailing decimal point, for example "25.".
-        const auto& token = tokens[index];
-        char* end = nullptr;
-        const double value = std::strtod(token.c_str(), &end);
-        if (end == token.c_str() || end != token.c_str() + token.size() || !std::isfinite(value)) {
-            throw InvalidParameterValue(std::string{name} + " nonfinite or nonnumeric parameter " +
-                                        std::to_string(index - 2));
-        }
-        return value;
+        return requireDyrReal(tokens[index], name, index - 2U);
     }
 
     template<std::size_t N, std::size_t Extra>
@@ -2816,15 +2777,7 @@ namespace {
                                 std::string_view modelName)
     {
         for (std::size_t index = 0; index < N; ++index) {
-            const auto& token = tokens[first + index];
-            char* end = nullptr;
-            const double value = std::strtod(token.c_str(), &end);
-            if (end == token.c_str() || end != token.c_str() + token.size() ||
-                !std::isfinite(value)) {
-                throw InvalidParameterValue(std::string{modelName} + " parameter " +
-                                            std::to_string(index + 1) + " must be finite");
-            }
-            model.set(names[index], value);
+            model.set(names[index], requireDyrReal(tokens[first + index], modelName, index + 1U));
         }
     }
 
@@ -2885,14 +2838,11 @@ namespace {
         model->validateParameters();
         DynamicGenerator* secondary = nullptr;
         if (crossHeader) {
-            int secondBus = 0;
-            const auto result =
-                std::from_chars(tokens[3].data(), tokens[3].data() + tokens[3].size(), secondBus);
-            if (result.ec != std::errc{} || result.ptr != tokens[3].data() + tokens[3].size() ||
-                secondBus < 0) {
+            const auto secondBus = parseIntegerToken<int>(tokens[3]);
+            if (!secondBus || secondBus.value < 0) {
                 throw InvalidParameterValue("WSIEG1 BUS2 must be a nonnegative integer");
             }
-            if (secondBus != 0) {
+            if (secondBus.value != 0) {
                 secondary = dynamic_cast<DynamicGenerator*>(
                     findDyrGenerator(parentObject, tokens[3], tokens[4]));
                 if (secondary == nullptr || secondary == primary) {
@@ -2936,13 +2886,11 @@ namespace {
             double last = 0.0;
             for (std::size_t index = 0; index < capacity; ++index) {
                 if (index < count) {
-                    const auto& token = tokens[field++];
-                    char* end = nullptr;
-                    last = std::strtod(token.c_str(), &end);
-                    if (end == token.c_str() || end != token.c_str() + token.size() ||
-                        !std::isfinite(last)) {
+                    const auto parsed = parseRealToken(tokens[field++]);
+                    if (!parsed) {
                         throw InvalidParameterValue("WEHGOV curve values must be finite");
                     }
+                    last = parsed.value;
                 }
                 model->set(std::string{prefix} + std::to_string(index + 1), last);
             }
@@ -3625,9 +3573,13 @@ namespace {
         }
 
         const auto params = gmlc::utilities::str2vector(tokens, kNullVal);
-        const int secondBusId = std::stoi(tokens[3]);
+        const auto secondBusId = parseIntegerToken<int>(tokens[3]);
+        // Some exporters spell the single-generator bus sentinel as a real zero.
+        if (!secondBusId && parseRealToken(tokens[3]).valueOr(1.0) != 0.0) {
+            throw InvalidParameterValue("IEEEG1 requires an integer secondary bus ID");
+        }
         DynamicGenerator* secondary = nullptr;
-        if (secondBusId != 0) {
+        if (secondBusId.valueOr(0) != 0) {
             secondary = dynamic_cast<DynamicGenerator*>(
                 findDyrGenerator(parentObject, tokens[3], tokens[4]));
             if ((secondary == nullptr) || (secondary == primary)) {
@@ -3929,10 +3881,8 @@ namespace {
         if (tokens.size() != 4U) {
             throw InvalidParameterValue("COMP requires exactly one Xe parameter");
         }
-        char* conversionEnd = nullptr;
-        const auto reactance = std::strtod(tokens[3].c_str(), &conversionEnd);
-        if (conversionEnd == tokens[3].c_str() ||
-            conversionEnd != tokens[3].c_str() + tokens[3].size() || !std::isfinite(reactance)) {
+        const auto reactance = parseRealToken(tokens[3]);
+        if (!reactance) {
             throw InvalidParameterValue("COMP Xe must be a finite number");
         }
         auto* generator =
@@ -3942,7 +3892,7 @@ namespace {
         }
         auto compensator = std::make_unique<voltagecompensators::VoltageCompensatorIeeeVC>();
         compensator->set("rc", 0.0);
-        compensator->set("xc", -reactance);
+        compensator->set("xc", -reactance.value);
         generator->add(compensator.release());
     }
 

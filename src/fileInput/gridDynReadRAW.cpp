@@ -25,9 +25,9 @@
 #include "griddyn/primary/AcBus.h"
 #include "lccDcReader.h"
 #include "readerHelper.h"
+#include "utilities/NumericParser.hpp"
 #include <algorithm>
 #include <array>
-#include <cassert>
 #include <cmath>
 #include <compare>
 #include <cstdint>
@@ -35,6 +35,8 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -355,9 +357,9 @@ static void rawReadThreeWindingTransformer(CoreObject* parentObject,
                                            BasicReaderInfo& opt,
                                            const ImpedanceCorrectionTables& correctionTables)
 {
-    const auto busNumber1 = numeric_conversion<int>(header[0], 0);
-    const auto busNumber2 = numeric_conversion<int>(header[1], 0);
-    const auto busNumber3 = numeric_conversion<int>(header[2], 0);
+    const auto busNumber1 = parseIntegerField<int>(header[0]).valueOr(0);
+    const auto busNumber2 = parseIntegerField<int>(header[1]).valueOr(0);
+    const auto busNumber3 = parseIntegerField<int>(header[2]).valueOr(0);
     if ((busNumber1 <= 0) || (busNumber2 <= 0) || (busNumber3 <= 0) ||
         (std::cmp_greater_equal(static_cast<size_t>(busNumber1), busList.size())) ||
         (std::cmp_greater_equal(static_cast<size_t>(busNumber2), busList.size())) ||
@@ -610,18 +612,23 @@ static bool checkNextLine(std::ifstream& file, std::string& nextLine)
     return false;
 }
 
-static GridBus* findBus(std::vector<GridBus*>& busList, const std::string& line)
+template<class Integer>
+static NumericParseResult<Integer> parseRawBusNumber(std::string_view field)
 {
-    auto pos = line.find_first_of(',');
-    const auto temp1 = gmlc::utilities::string_viewOps::trim(std::string_view{line}.substr(0, pos));
+    field = gmlc::utilities::string_viewOps::trim(field);
+    if (field.starts_with('+') && !field.substr(1).starts_with('-')) {
+        field.remove_prefix(1);
+    }
+    return parseIntegerToken<Integer>(field);
+}
 
-    auto index = gmlc::utilities::numConv<std::size_t>(temp1);
-
-    if (index >= busList.size()) {
-        std::cerr << "Invalid bus number" << index << '\n';
+static GridBus* findBus(const std::vector<GridBus*>& busList, std::string_view line)
+{
+    const auto index = parseRawBusNumber<std::size_t>(line.substr(0, line.find(',')));
+    if (!index || index.value == 0 || index.value >= busList.size()) {
         return nullptr;
     }
-    return busList[index];
+    return busList[index.value];
 }
 
 static void readRawBusSection(CoreObject* parentObject,
@@ -633,15 +640,16 @@ static void readRawBusSection(CoreObject* parentObject,
                               std::size_t& busCount)
 {
     while (checkNextLine(file, line)) {
-        const auto pos = line.find_first_of(',');
-        const auto index = numeric_conversion<index_t>(line.substr(0, pos), 0);
+        const auto busField = std::string_view{line}.substr(0, line.find(','));
+        const auto parsed = parseRawBusNumber<index_t>(busField);
+        if (!parsed || parsed.value <= 0 || parsed.value >= 100000000) {
+            std::cerr << "Invalid RAW bus number '" << busField << "'\n";
+            continue;
+        }
 
+        const auto index = parsed.value;
         if (std::cmp_greater_equal(index, busList.size())) {
-            if (index < 100000000) {
-                busList.resize((2 * index) + 1, nullptr);
-            } else {
-                std::cerr << "Bus index overload " << index << '\n';
-            }
+            busList.resize((2 * index) + 1, nullptr);
         }
         if (busList[index] == nullptr) {
             busList[index] = gBusfactory->makeTypeObject();
@@ -873,7 +881,7 @@ void loadRaw(CoreObject* parentObject,
                                        remoteControllerGroups,
                                        localVoltageTargets);
                         } else {
-                            std::cerr << "Invalid bus number for fixed shunt " << line.substr(0, 30)
+                            std::cerr << "Invalid bus number for generator " << line.substr(0, 30)
                                       << '\n';
                         }
                     } else {
@@ -1326,8 +1334,8 @@ static void rawReadTwoTerminalDc(CoreObject* parentObject,
     const auto setvl = numeric_conversion<double>(header[3], 0.0);
     const auto vschd = numeric_conversion<double>(header[4], 0.0);
 
-    const auto fromBusNumber = numeric_conversion<int>(rectifier[0], 0);
-    const auto toBusNumber = numeric_conversion<int>(inverter[0], 0);
+    const auto fromBusNumber = parseRawBusNumber<int>(rectifier[0]).valueOr(0);
+    const auto toBusNumber = parseRawBusNumber<int>(inverter[0]).valueOr(0);
     auto* fromBus = rawDcLookupBus(busList, fromBusNumber);
     auto* toBus = rawDcLookupBus(busList, toBusNumber);
     if ((fromBus == nullptr) || (toBus == nullptr)) {
@@ -1433,8 +1441,8 @@ static void rawReadVscDc(CoreObject* parentObject,
         return;
     }
 
-    const auto fromBusNumber = numeric_conversion<int>(fromConverter[0], 0);
-    const auto toBusNumber = numeric_conversion<int>(toConverter[0], 0);
+    const auto fromBusNumber = parseRawBusNumber<int>(fromConverter[0]).valueOr(0);
+    const auto toBusNumber = parseRawBusNumber<int>(toConverter[0]).valueOr(0);
     auto* fromBus = rawDcLookupBus(busList, fromBusNumber);
     auto* toBus = rawDcLookupBus(busList, toBusNumber);
     if ((fromBus == nullptr) || (toBus == nullptr)) {
@@ -2031,22 +2039,23 @@ static auto generateBranchName(const stringVector& strvec,
                                const std::string& prefix,
                                int cctIndex = -1)
 {
-    const int ind1 = gmlc::utilities::numConv<int>(strvec[0]);
-
-    int ind2 = gmlc::utilities::numConv<int>(strvec[1]);
-
-    // negative bus number indicates direction of measurement in PSS/E this is irrelevant in GridDyn
-    // since it can do both directions
-    if (ind2 < 0) {
-        // int tmp=ind1;
-        ind2 = abs(ind2);
-        // ind2 = tmp;
+    if (strvec.size() < 2 || (cctIndex >= 0 && std::cmp_greater_equal(cctIndex, strvec.size()))) {
+        throw InvalidParameterValue("RAW link record is missing a bus number or circuit ID");
+    }
+    const auto from = parseRawBusNumber<int>(strvec[0]);
+    const auto to = parseRawBusNumber<int>(strvec[1]);
+    if (!from || !to || to.value == std::numeric_limits<int>::min()) {
+        throw InvalidParameterValue("invalid bus numbers in RAW link: " + strvec[0] + ", " +
+                                    strvec[1]);
     }
 
-    if ((ind1 < 0) || (ind2 < 0) || std::cmp_greater_equal(ind1, busList.size()) ||
-        std::cmp_greater_equal(ind2, busList.size())) {
-        std::cerr << "invalid link buses\n";
-        assert(false);
+    const int ind1 = from.value;
+    // A negative second bus number encodes the PSS/E metering direction.
+    const int ind2 = std::abs(to.value);
+    if (ind1 <= 0 || ind2 == 0 || std::cmp_greater_equal(ind1, busList.size()) ||
+        std::cmp_greater_equal(ind2, busList.size()) || busList[ind1] == nullptr ||
+        busList[ind2] == nullptr) {
+        throw InvalidParameterValue("missing bus for RAW link: " + strvec[0] + ", " + strvec[1]);
     }
     // create the bus name
     std::string name;
@@ -2975,16 +2984,15 @@ static bool rawReadSwitchedShunt(CoreObject* parentObject,
 {
     auto strvec = splitline(line);
 
-    auto index = gmlc::utilities::numConv<std::size_t>(strvec[0]);
+    const auto parsed = parseRawBusNumber<int>(strvec[0]);
+    const auto index = parsed.value;
+    if (!parsed || index <= 0 || std::cmp_greater_equal(index, busList.size()) ||
+        busList[index] == nullptr) {
+        throw std::runtime_error("Invalid bus number for switched shunt " + strvec[0]);
+    }
     GridBus* rbus = nullptr;
     loads::Svd* loadObject = nullptr;
     double temp;
-    if (std::cmp_greater_equal(index, busList.size())) {
-        throw std::runtime_error("Invalid bus number for load " + std::to_string(index));
-    }
-    if (busList[index] == nullptr) {
-        throw std::runtime_error("Invalid bus number for load " + std::to_string(index));
-    }
 
     loadObject = new loads::Svd();
     busList[index]->add(loadObject);

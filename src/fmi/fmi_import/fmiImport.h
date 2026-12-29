@@ -12,6 +12,8 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <utility>
 
 class ReaderElement;
 
@@ -20,6 +22,38 @@ namespace dll {
     class shared_library;
 }
 }  // namespace boost
+
+/** class instantiating a logger object that can be transferred easily and updated
+ */
+class FmiLogger: public std::enable_shared_from_this<FmiLogger> {
+  public:
+    /// Create a logger that forwards to the default output until a callback is set.
+    FmiLogger(): checkCode(validationCode) {}
+    /** destructor
+    @details this class is used by a shared C library as a pointer and memory reference
+    there are cases where despite best intentions it might get used after being deleted
+    in which case to prevent the actual callback from being executed a memory sentinel is used
+    */
+    ~FmiLogger() { checkCode = 0; }
+    /// Set the function that receives log messages in place of the default output.
+    void setLoggerCallback(std::function<void(std::string_view, std::string_view)> logCallback)
+    {
+        loggerCallback = std::move(logCallback);
+    }
+    /// Forward a message to the logger callback, or to the default output if none is set.
+    void logMessage(std::string_view logCategory, std::string_view message) const;
+    /// Return true while the logger is valid and may be used by a callback.
+    bool check() const { return checkCode == validationCode; }
+
+  private:
+    std::function<void(std::string_view logCategory, std::string_view)> loggerCallback;
+
+  public:
+    /// Value a valid logger holds in checkCode; the destructor resets checkCode to zero.
+    static constexpr int validationCode{0x2566'1FA2};
+    /// Set to validationCode on construction and cleared on destruction.
+    int checkCode{0};
+};
 
 /**container class that do not require an fmi2Component*/
 class FmiBaseFunctions {
@@ -81,6 +115,18 @@ class FmiCommonFunctions {
     /* Getting partial derivatives */
     /// Evaluate sensitivities of unknown variables along a supplied input direction.
     std::function<fmi2GetDirectionalDerivativeTYPE> fmi2GetDirectionalDerivative;
+    /// Whether the binary declares support for getting and setting its internal state.
+    bool canGetAndSetState{false};
+    /// Whether the binary declares support for serializing its internal state.
+    bool canSerializeState{false};
+    /// Whether the binary declares support for directional derivatives.
+    bool providesDirectionalDerivative{false};
+    /// Keep the callback table alive for every instance that uses it.
+    std::shared_ptr<fmi2CallbackFunctions> callbacks;
+    /// Keep the logger shared with the instances alive while they use it.
+    std::shared_ptr<FmiLogger> logger;
+    /// Keep the extraction directory alive while instances use files from it.
+    std::shared_ptr<const std::filesystem::path> extraction;
     /// Keep the shared library loaded while the table is in use.
     std::shared_ptr<boost::dll::shared_library> lib;
 };
@@ -149,7 +195,7 @@ class Fmi2ModelExchangeObject;
 class Fmi2CoSimObject;
 
 /** @brief class for loading an fmu file information
- *@details class extracts and FMU if needed then searches for the xml file and loads the information
+ *@details class extracts an FMU if needed then searches for the xml file and loads the information
  */
 class FmiLibrary {
   public:
@@ -161,7 +207,7 @@ class FmiLibrary {
     explicit FmiLibrary(const std::string& fmupath);
     /** construct an fmilibrary object from the fmu path
     @param[in] fmupath the path to the fmu
-    @param[in] extractPath the extraction path for the fmu
+    @param[in] extractPath the parent folder in which a unique extraction directory is created
     */
     FmiLibrary(const std::string& fmupath, const std::string& extractPath);
     /** check if the xml file for the fmu has been loaded
@@ -171,13 +217,16 @@ class FmiLibrary {
     @return true if loaded false if not*/
     bool isSoLoaded(FmuType type = FmuType::UNKNOWN) const;
     /** load the FMU from the fmu path
-    @param[in] fmupath the fmu*/
-    void loadFmu(const std::string& fmupath);
+    @param[in] fmupath the fmu
+    @return true if the FMU description was loaded
+    */
+    bool loadFmu(const std::string& fmupath);
     /** load the FMU from the fmu path
     @param[in] fmupath the fmu
-    @param[in] extractPath the path to extract the fmu to
+    @param[in] extractPath the parent folder in which a unique extraction directory is created
+    @return true if the FMU description was loaded
     */
-    void loadFmu(const std::string& fmupath, const std::string& extractPath);
+    bool loadFmu(const std::string& fmupath, const std::string& extractPath);
     /// Return the shared metadata parsed from the model description.
     std::shared_ptr<FmiInfo> getInfo() const { return information; }
     /// Clear the loaded-interface flags and release this loader's direct library handle.
@@ -196,6 +245,8 @@ class FmiLibrary {
 
     /// Check whether the model description advertises the requested capability.
     bool checkFlag(FmuCapabilityFlags flag) const;
+    /// Check whether the model description advertises the requested capability for an interface.
+    bool checkFlag(FmuCapabilityFlags flag, FmuType interfaceType) const;
 
     /// Create a named Model Exchange instance, loading the binary if needed.
     /// @param name Instance name passed to the FMU.
@@ -209,24 +260,41 @@ class FmiLibrary {
     std::string getTypes() const;
     /// Return the FMI version reported by the binary, or an empty string before loading.
     std::string getVersion() const;
+    /// Remove owned extraction files after the loader and the last instance release them.
+    void deleteFMUdirectory(bool deleteDir = true);
+    /// Return whether the extraction directory is removed when it is released.
+    bool getDeleteFMUDirectory() const { return deleteDirectory; }
+    /// Return the code describing the most recent loading error, or zero.
+    int getErrorCode() const { return errorCode; }
+    /// Return the directory that contains the extracted FMU or the directory given to the loader.
+    const std::filesystem::path& getExtractionDirectory() const { return extractDirectory; }
+    /// Return a shared handle to the extraction directory that keeps its owner alive.
+    std::shared_ptr<const std::filesystem::path> shareExtractionDirectory() const;
+
+    /// Sentinel value for an unknown count.
+    static constexpr int invalidCount{-1};
+    /// Forward a message to the loader's logger.
+    void logMessage(std::string_view message) const;
+    /// Return the logger shared with the instances created by this loader.
+    std::shared_ptr<FmiLogger> getLogger() const { return logger; }
 
   private:  // private functions
-    void loadInformation();
-    int extract();
+    bool loadInformation();
 
     std::filesystem::path findSoPath(FmuType type = FmuType::UNKNOWN);
     void loadBaseFunctions();
-    void loadCommonFunctions();
+    void loadCommonFunctions(FmuType type);
     void loadModelExchangeFunctions();
-    void loadCoSimFunctions();
+    void loadCoSimFunctions(FmuType type);
 
     void makeCallbackFunctions();
 
   private:  // private Variables
+    struct Extraction;
     std::filesystem::path extractDirectory;  //!< the path to the extracted directory
-    std::filesystem::path fmuName;  //!< the path to the FMU file itself
+    std::shared_ptr<Extraction> extraction;  //!< the owner of an archive extraction, if any
     std::filesystem::path resourceDir;  //!< the path to the resource Directory
-    bool error = false;  //!< flag indicating that the FmiLibrary has an error
+
     bool xmlLoaded = false;  //!< flag indicating that the FMU information has been loaded
     bool soMeLoaded =
         false;  //!< flag indicating that the Shared Library has been loaded for modelExchange
@@ -237,6 +305,9 @@ class FmiLibrary {
     int cosimcount = 0;  //!< counter for the number of created co-simulation objects
     std::shared_ptr<FmiInfo>
         information;  //!< an object containing information derived from the FMU XML file
+    int errorCode{0};  //!< code indicating error source
+    bool deleteDirectory{
+        false};  //!< indicator that on close the extraction directory should be deleted
 
     std::shared_ptr<boost::dll::shared_library> lib;
     std::shared_ptr<fmi2CallbackFunctions> callbacks;
@@ -244,15 +315,20 @@ class FmiLibrary {
     std::shared_ptr<FmiCommonFunctions> commonFunctions;
     std::shared_ptr<FmiModelExchangeFunctions> ModelExchangeFunctions;
     std::shared_ptr<FmiCoSimFunctions> CoSimFunctions;
+    std::shared_ptr<FmiLogger> logger;
 };
 
 /** logging function to capture log messages
 @details converts to a string then calls a component specific logging function
-@param[in] message the log message text
+@param[in] compEnv the environment of the logger
+@param[in] instanceName the name of the object
+@param[in] status the status of the message
+@param[in] category the category of the message
+@param[in] message the string to add to the log
 */
-void loggerFunc(fmi2ComponentEnvironment /* compEnv */,
-                fmi2String /* instanceName */,
-                fmi2Status /* status */,
-                fmi2String /* category */,
+void loggerFunc(fmi2ComponentEnvironment compEnv,
+                fmi2String instanceName,
+                fmi2Status status,
+                fmi2String category,
                 fmi2String message,
-                ...);
+                ...) noexcept;

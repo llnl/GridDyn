@@ -12,6 +12,7 @@
 
 #include "../FMI2/fmi2TypesPlatform.h"
 #include "fmiEnumDefinitions.h"
+#include "fmiUnits.h"
 #include "utilities/MatrixDataOrdered.hpp"
 
 #ifdef __GNUC__
@@ -26,6 +27,7 @@
 #include <bitset>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +53,9 @@ class VariableInformation {
     std::string description;  //!< Optional human-readable description from the model description.
     std::string declType;  //!< Name of the declared type, if one is specified.
     std::string unit;  //!< Unit attached to the variable's value.
+    std::string displayUnit;  //!< Unit suggested for displaying the variable's value.
+    /// Whether the variable is a difference between quantities. Unset uses the declared type.
+    std::optional<bool> relativeQuantity;
     std::string initial;  //!< Initial value category or type-specific start value.
     bool multiSet = false;  //!< Whether the input allows multiple sets at the same time instant.
     bool reinit = false;  //!< Whether the state can be reinitialized at an event.
@@ -66,24 +71,6 @@ class VariableInformation {
     double max = 1e48;  //!< Upper bound from the variable declaration.
 };
 
-/// Named component of an FMI unit definition with its conversion coefficients.
-typedef struct {
-    std::string name;  //!< Name recorded for the unit component.
-    double factor;  //!< Multiplicative coefficient for the conversion.
-    double offset;  //!< Additive coefficient for the conversion.
-} UnitDef;
-
-/** data class for storing fmi unit information*/
-class FmiUnit {
-  public:
-    std::string name;  //!< Unit name referenced by variables and declared types.
-    double factor = 1.0;  //!< Scale factor from the base unit definition.
-    double offset = 0.0;  //!< Offset from the base unit definition.
-    std::vector<UnitDef> baseUnits;  //!< Storage for the components of the base unit definition.
-
-    std::vector<UnitDef> displayUnits;  //!< Display unit definitions associated with this unit.
-};
-
 /**data class matching the definition of an FMI type*/
 class FmiTypeDefinition {
   public:
@@ -96,9 +83,9 @@ class FmiTypeDefinition {
     /// Whether values of this type represent differences between quantities.
     bool relativeQuantity = false;
     bool unbounded = false;  //!< Whether the type can take unbounded values.
-    double min;  //!< Lower bound declared for the type.
-    double max;  //!< Upper bound declared for the type.
-    double nominal;  //!< Nominal value used to scale values of the type.
+    double min{-1e48};  //!< Lower bound declared for the type.
+    double max{1e48};  //!< Upper bound declared for the type.
+    double nominal{1.0};  //!< Nominal value used to scale values of the type.
 };
 
 /** class for storing references to fmi variables*/
@@ -152,9 +139,14 @@ class FmiInfo {
     std::map<std::string, std::string> headerInfo;  //!< the header information contained in strings
     double fmiVersion = 0.0;  //!< the fmi version used
     int maxOrder = 0;  //!< the maximum derivative order for CoSimulation FMU's
-    std::bitset<32> capabilities;  //!< bitset containing the capabilities of the FMU
+    std::bitset<32> capabilities;  //!< union of the interface capabilities
+    std::bitset<32> meCapabilities;  //!< capabilities declared for the Model Exchange interface
+    std::bitset<32> csCapabilities;  //!< capabilities declared for the Co-Simulation interface
+    int eventIndicators{
+        0};  //!< number of event indicators reported by the Model Exchange interface
     std::vector<VariableInformation> variables;  //!< information all the defined variables
     std::vector<FmiUnit> units;  //!< all the units defined in the FMU
+    std::vector<FmiTypeDefinition> types;  //!< the types defined by the FMU
     FmuDefaultExperiment
         defaultExperiment;  //!< the information about the specified default experiment
 
@@ -179,11 +171,23 @@ class FmiInfo {
     /// Construct metadata by reading the given FMI model description XML file.
     explicit FmiInfo(const std::string& xmlFile);
     /// Read the model header, units, variables, and dependency structure from an XML file.
+    /// On an unsupported version the header values are retained for diagnostics, but the
+    /// structure is not loaded.
     /// @param xmlFile Path to the model description.
-    /// @return 0 on success or -1 if the XML reader cannot open the file.
+    /// @return 0 on success, or one of invalidDescription, invalidVersion, or unsupportedVersion.
     int loadFile(const std::string& xmlFile);
-    /** check if a given flag is set*/
+    /// Return code when the file cannot be read or is not an fmiModelDescription.
+    static constexpr int invalidDescription{-1};
+    /// Return code when the fmiVersion attribute is missing.
+    static constexpr int invalidVersion{-2};
+    /// Return code when the fmiVersion is not supported by this loader (only FMI 2.0 is).
+    static constexpr int unsupportedVersion{-3};
+    /** check if a given flag is set in either interface*/
     bool checkFlag(FmuCapabilityFlags flag) const;
+    /** check if a given flag is set for the selected interface*/
+    bool checkFlag(FmuCapabilityFlags flag, FmuType interfaceType) const;
+    /// Return the maximum output derivative order declared by the Co-Simulation interface.
+    int getMaxOutputDerivativeOrder() const { return maxOrder; }
     /** get the counts for various items in a fmu
     @param[in] countType the type of counts to get
     @return the count*/
@@ -197,6 +201,9 @@ class FmiInfo {
     /// Look up variable metadata by zero-based index. An invalid index returns an entry with index
     /// -1.
     const VariableInformation& getVariableInformation(unsigned int index) const;
+    /// Return the unit mapping for a real variable, resolving the declared type's unit if the
+    /// variable has none. Non-real variables map to an empty unit.
+    [[nodiscard]] FmiUnitMapping unitMapping(const VariableInformation& variable) const;
     /** get a set of variables for the specified parameters*/
     FmiVariableSet getReferenceSet(const std::vector<std::string>& variableList) const;
     /** get a variable set with a single member*/
@@ -228,6 +235,7 @@ class FmiInfo {
     void loadFmiHeader(std::shared_ptr<ReaderElement>& readerElementPtr);
     void loadVariables(std::shared_ptr<ReaderElement>& readerElementPtr);
     void loadUnitInformation(std::shared_ptr<ReaderElement>& readerElementPtr);
+    void loadTypeInformation(std::shared_ptr<ReaderElement>& readerElementPtr);
     void loadStructure(std::shared_ptr<ReaderElement>& readerElementPtr);
 };
 

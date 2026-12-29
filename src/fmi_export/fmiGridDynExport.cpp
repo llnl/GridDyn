@@ -31,21 +31,21 @@ using griddyn::id_type_t;
 using griddyn::fmi::FmiRunner;
 
 using runner_t = FmiRunner*;
-static std::mutex fmiLock;  //!< lock for allowing multi-threaded access
+static std::mutex gFmiLock;  //!< lock for allowing multi-threaded access
 
 static std::vector<std::unique_ptr<FmiRunner>>
-    fmiRunnerInstances;  // vector of FMI runner instances
+    gFmiRunnerInstances;  // vector of FMI runner instances
 
 using CompId = std::pair<unsigned int, id_type_t>;
 
 static runner_t getFmiRunner(fmi2Component comp)
 {
     auto* componentId = static_cast<CompId*>(comp);
-    const std::scoped_lock lock(fmiLock);
-    if (componentId->first >= fmiRunnerInstances.size()) {
+    const std::scoped_lock lock(gFmiLock);
+    if (componentId->first >= gFmiRunnerInstances.size()) {
         return nullptr;
     }
-    auto& runner = fmiRunnerInstances[componentId->first];
+    auto& runner = gFmiRunnerInstances[componentId->first];
     if ((!runner) || (runner->getId() != componentId->second)) {
         return nullptr;
     }
@@ -98,7 +98,17 @@ fmi2Component fmi2Instantiate(fmi2String instanceName,
 {
     if ((fmuType == fmi2Type::fmi2CoSimulation) || (fmuType == fmi2Type::fmi2ModelExchange)) {
         auto locString = std::string(fmuResourceLocation);
-        if (locString.starts_with("file:/")) {
+        if (locString.starts_with("file://")) {
+            // Keep the leading slash of the absolute path: file:///abs/path, or file:///C:/path
+            // on Windows. Also accept the file:////abs/path form older GridDyn builds produced.
+            locString.erase(0, 7);
+            if (locString.starts_with("//")) {
+                locString.erase(0, 1);
+            }
+            if (locString.size() >= 3 && locString[0] == '/' && locString[2] == ':') {
+                locString.erase(0, 1);
+            }
+        } else if (locString.starts_with("file:/")) {
             if (locString[6] == '/') {
                 if (locString[7] == '/') {
                     locString.erase(0, 8);
@@ -117,7 +127,7 @@ fmi2Component fmi2Instantiate(fmi2String instanceName,
             auto* componentId = new CompId;
             componentId->second = fmiM->getId();
             fmiM->fmiComp = static_cast<fmi2Component>(componentId);
-            const std::scoped_lock arrayLock(fmiLock);
+            const std::scoped_lock arrayLock(gFmiLock);
             if (loggingOn == fmi2False) {
                 std::bitset<7> logCat{0};
                 logCat[0] = true;
@@ -126,8 +136,8 @@ fmi2Component fmi2Instantiate(fmi2String instanceName,
                 logCat[3] = true;
                 fmiM->setLoggingCategories(logCat);
             }
-            fmiRunnerInstances.push_back(std::move(fmiM));
-            componentId->first = static_cast<unsigned int>(fmiRunnerInstances.size()) - 1;
+            gFmiRunnerInstances.push_back(std::move(fmiM));
+            componentId->first = static_cast<unsigned int>(gFmiRunnerInstances.size()) - 1;
 
             return static_cast<fmi2Component>(componentId);
         }
@@ -143,8 +153,8 @@ void fmi2FreeInstance(fmi2Component comp)
 {
     auto* componentId = static_cast<CompId*>(comp);
     if (getFmiRunner(comp) != nullptr) {
-        const std::scoped_lock lock(fmiLock);
-        fmiRunnerInstances[componentId->first] = nullptr;
+        const std::scoped_lock lock(gFmiLock);
+        gFmiRunnerInstances[componentId->first] = nullptr;
         delete componentId;
     }
 }
@@ -399,9 +409,9 @@ fmi2Status fmi2SetFMUstate(fmi2Component /*comp*/, fmi2FMUstate /*FMUstate*/)
 {
     return fmi2Discard;
 }
-fmi2Status fmi2FreeFMUstate(fmi2Component /*comp*/, fmi2FMUstate* FMUstate)
+fmi2Status fmi2FreeFMUstate(fmi2Component /*comp*/, fmi2FMUstate* fmuState)
 {
-    if (FMUstate == nullptr) {
+    if (fmuState == nullptr) {
         return fmi2OK;
     }
     return fmi2Discard;

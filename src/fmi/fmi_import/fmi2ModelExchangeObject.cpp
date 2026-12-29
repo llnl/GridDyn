@@ -5,9 +5,7 @@
  */
 
 #include "fmiObjects.h"
-#include <cstdio>
 #include <memory>
-#include <print>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,64 +20,71 @@ Fmi2ModelExchangeObject::Fmi2ModelExchangeObject(
 {
     numIndicators = info->getCounts("events");
     numStates = info->getCounts("states");
-    if (numStates == 0) {
-        hasTime = false;
-    }
 }
 
 void Fmi2ModelExchangeObject::setMode(FmuMode mode)
 {
-    std::println("setting mode {}", static_cast<int>(mode));
-    fmi2Status ret = fmi2Error;
-    switch (currentMode) {
-        case FmuMode::INSTANTIATED_MODE:
-        case FmuMode::INITIALIZATION_MODE:
-
-            if (mode == FmuMode::CONTINUOUS_TIME_MODE) {
-                std::println(" entering event mode");
-                Fmi2Object::setMode(FmuMode::EVENT_MODE);
-                std::println(" now in event event mode");
-                if (numStates > 0) {
-                    std::println("now entering continuous time mode");
-                    ret = ModelExchangeFunctions->fmi2EnterContinuousTimeMode(comp);
-                    std::println("entered continuous time mode return code {}",
-                                 static_cast<int>(ret));
-                } else {
-                    ret = fmi2OK;
-                }
-            } else {
-                Fmi2Object::setMode(mode);
-            }
-            break;
-        case FmuMode::CONTINUOUS_TIME_MODE:
-            if (mode == FmuMode::EVENT_MODE) {
-                ret = ModelExchangeFunctions->fmi2EnterEventMode(comp);
-            }
-            break;
-        case FmuMode::EVENT_MODE:
-            if (mode == FmuMode::EVENT_MODE) {
-                ret = ModelExchangeFunctions->fmi2EnterEventMode(comp);
-            } else if (mode == FmuMode::CONTINUOUS_TIME_MODE) {
-                if (numStates > 0) {
-                    std::println("now entering continuous time mode");
-                    ret = ModelExchangeFunctions->fmi2EnterContinuousTimeMode(comp);
-                    std::println("entered continuous time mode return code {}",
-                                 static_cast<int>(ret));
-                } else {
-                    ret = fmi2OK;
-                }
-            }
-            break;
-        default:
-            Fmi2Object::setMode(mode);
-            return;
+    if (mode == currentMode) {
+        return;
     }
-
-    if (ret == fmi2OK) {
-        currentMode = mode;
-    } else if (currentMode != mode) {
+    if (mode == FmuMode::CONTINUOUS_TIME_MODE) {
+        if (currentMode == FmuMode::INSTANTIATED_MODE ||
+            currentMode == FmuMode::INITIALIZATION_MODE) {
+            // Exiting initialization enters Event Mode for Model Exchange.
+            Fmi2Object::setMode(FmuMode::EVENT_MODE);
+        }
+        if (currentMode != FmuMode::EVENT_MODE) {
+            throw FmiErrorException();
+        }
+        const auto eventInfo = finishEventIteration();
+        if (eventInfo.terminateSimulation != 0) {
+            throw FmiErrorException();
+        }
+        return;
+    }
+    if (currentMode == FmuMode::CONTINUOUS_TIME_MODE && mode == FmuMode::EVENT_MODE) {
+        auto ret = ModelExchangeFunctions->fmi2EnterEventMode(comp);
         handleNonOKReturnValues(ret);
+        currentMode = mode;
+        return;
     }
+    Fmi2Object::setMode(mode);
+}
+
+fmi2EventInfo Fmi2ModelExchangeObject::finishEventIteration()
+{
+    if (currentMode != FmuMode::EVENT_MODE) {
+        throw FmiErrorException();
+    }
+    fmi2EventInfo result{};
+    // The FMU must reach a fixed point of its discrete equations before continuous time resumes.
+    for (int iteration = 0; iteration < 1000; ++iteration) {
+        fmi2EventInfo update{};
+        updateDiscreteStates(&update);
+        result.nominalsOfContinuousStatesChanged =
+            (result.nominalsOfContinuousStatesChanged != fmi2False ||
+             update.nominalsOfContinuousStatesChanged != fmi2False) ?
+            fmi2True :
+            fmi2False;
+        result.valuesOfContinuousStatesChanged =
+            (result.valuesOfContinuousStatesChanged != fmi2False ||
+             update.valuesOfContinuousStatesChanged != fmi2False) ?
+            fmi2True :
+            fmi2False;
+        result.newDiscreteStatesNeeded = update.newDiscreteStatesNeeded;
+        result.terminateSimulation = update.terminateSimulation;
+        result.nextEventTimeDefined = update.nextEventTimeDefined;
+        result.nextEventTime = update.nextEventTime;
+        if (result.terminateSimulation != 0) {
+            return result;
+        }
+        if (result.newDiscreteStatesNeeded == 0) {
+            handleNonOKReturnValues(ModelExchangeFunctions->fmi2EnterContinuousTimeMode(comp));
+            currentMode = FmuMode::CONTINUOUS_TIME_MODE;
+            return result;
+        }
+    }
+    throw FmiErrorException();
 }
 
 void Fmi2ModelExchangeObject::updateDiscreteStates(fmi2EventInfo* fmi2eventInfo)
@@ -103,11 +108,9 @@ void Fmi2ModelExchangeObject::completedIntegratorStep(fmi2Boolean noSetFMUStateP
 }
 void Fmi2ModelExchangeObject::setTime(fmi2Real time)
 {
-    if (hasTime) {
-        auto ret = ModelExchangeFunctions->fmi2SetTime(comp, time);
-        if (ret != fmi2Status::fmi2OK) {
-            handleNonOKReturnValues(ret);
-        }
+    auto ret = ModelExchangeFunctions->fmi2SetTime(comp, time);
+    if (ret != fmi2Status::fmi2OK) {
+        handleNonOKReturnValues(ret);
     }
 }
 void Fmi2ModelExchangeObject::setStates(const fmi2Real states[])

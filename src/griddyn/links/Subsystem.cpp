@@ -337,6 +337,10 @@ double Subsystem::get(std::string_view param, unit unitType) const
     if (const auto value = Subsystem::getModelDescription().tryGet(*this, param, unitType)) {
         return *value;
     }
+    // set() stores declared settings on this object, so do not report the subarea's copy.
+    if (GridPrimary::getModelDescription().find(param, ModelFieldKind::PARAMETER) != nullptr) {
+        return GridPrimary::get(param, unitType);
+    }
     double val = subarea.get(param, unitType);
     if (val == kNullVal) {
         val = GridPrimary::get(param, unitType);

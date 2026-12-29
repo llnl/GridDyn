@@ -8,6 +8,7 @@
 #include "ExciterEXDC4.h"
 #include "ExciterIEEET4.h"
 #include "ExciterIEEEX4.h"
+#include "ExciterSaturation.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include <algorithm>
@@ -44,7 +45,7 @@ const ModelDescription& ExciterRheostat::getModelDescription() const
          parameter({"kv"}, &ExciterRheostat::mKv, units::one, "Fast raise/lower contact threshold"),
          parameter({"te"}, &ExciterRheostat::mTe, units::second, "Field time constant"),
          parameter({"ke"},
-                   &ExciterRheostat::make,
+                   &ExciterRheostat::mKe,
                    units::one,
                    "Field resistance; zero selects initialization calculation"),
          parameter({"e1"}, &ExciterRheostat::mE1, units::one, "First saturation voltage"),
@@ -99,44 +100,32 @@ const ModelDescription& ExciterEXDC4::getModelDescription() const
     return description;
 }
 
-void ExciterRheostat::copyParametersTo(ExciterRheostat& target) const
-{
-    target.mKr = mKr;
-    target.mTr = mTr;
-    target.mTrh = mTrh;
-    target.mKv = mKv;
-    target.mTe = mTe;
-    target.make = make;
-    target.mE1 = mE1;
-    target.mSe1 = mSe1;
-    target.mE2 = mE2;
-    target.mSe2 = mSe2;
-    target.mSpeedMultiplier = mSpeedMultiplier;
-    target.mSaturation = mSaturation;
-}
 CoreObject* ExciterIEEET4::clone(CoreObject* object) const
 {
     auto* result = cloneBase<ExciterIEEET4, Exciter>(this, object);
-    if (result != nullptr) {
-        copyParametersTo(*result);
+    if (result == nullptr) {
+        return object;
     }
-    return result == nullptr ? object : result;
+    result->mSaturation = mSaturation;
+    return result;
 }
 CoreObject* ExciterIEEEX4::clone(CoreObject* object) const
 {
     auto* result = cloneBase<ExciterIEEEX4, Exciter>(this, object);
-    if (result != nullptr) {
-        copyParametersTo(*result);
+    if (result == nullptr) {
+        return object;
     }
-    return result == nullptr ? object : result;
+    result->mSaturation = mSaturation;
+    return result;
 }
 CoreObject* ExciterEXDC4::clone(CoreObject* object) const
 {
     auto* result = cloneBase<ExciterEXDC4, Exciter>(this, object);
-    if (result != nullptr) {
-        copyParametersTo(*result);
+    if (result == nullptr) {
+        return object;
     }
-    return result == nullptr ? object : result;
+    result->mSaturation = mSaturation;
+    return result;
 }
 void ExciterRheostat::set(std::string_view parameter, double value, units::unit unit)
 {
@@ -165,7 +154,7 @@ void ExciterRheostat::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
     mFastRegion = 0;
     mDeadbandRegion = 0;
     for (const double value :
-         {Vref, Vrmax, Vrmin, mKr, mTr, mTrh, mKv, mTe, make, mE1, mSe1, mE2, mSe2}) {
+         {Vref, Vrmax, Vrmin, mKr, mTr, mTrh, mKv, mTe, mKe, mE1, mSe1, mE2, mSe2}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("rheostat exciter nonfinite parameter");
         }
@@ -174,16 +163,11 @@ void ExciterRheostat::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         (Vrmax != 0.0 && Vrmin > Vrmax) || mSe1 < 0.0 || mSe2 < 0.0) {
         throw InvalidParameterValue("rheostat exciter time constants, limits, or saturation");
     }
-    mSaturation.setType(utilities::Saturation::SaturationType::NONE);
-    if (mSe2 > 0.0) {
-        if (mE1 < 0.0 || mE2 <= mE1 || mE2 * mSe2 <= mE1 * mSe1) {
-            throw InvalidParameterValue(
-                "rheostat exciter saturation points must define an increasing curve");
-        }
-        mSaturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-        mSaturation.setParam(mE1, mE1 * mSe1, mE2, mE2 * mSe2);
-    }
-    mEffectiveKe = make;
+    detail::configureSaturation(mSaturation,
+                                {mE1, mSe1, mE2, mSe2},
+                                {.mDisabled = detail::SaturationDisabled::SECOND_ZERO},
+                                "rheostat exciter");
+    mEffectiveKe = mKe;
     resetEffectiveLimits();
 }
 
@@ -195,7 +179,7 @@ void ExciterRheostat::resetEffectiveLimits()
         if (mE2 <= 0.0) {
             throw InvalidParameterValue("automatic rheostat ceiling requires positive E2");
         }
-        mEffectiveMaximum = mSaturation(mE2) + (std::max(0.0, make) * mE2);
+        mEffectiveMaximum = mSaturation(mE2) + (std::max(0.0, mKe) * mE2);
         mEffectiveMinimum = -mEffectiveMaximum;
     }
     if (!std::isfinite(mEffectiveMaximum) || mEffectiveMaximum <= mEffectiveMinimum) {
@@ -295,8 +279,8 @@ void ExciterRheostat::dynObjectInitializeB(const IOdata& inputs,
     }
     const double field = desiredOutput[0] / speed;
     resetEffectiveLimits();
-    mEffectiveKe = make;
-    if (make == 0.0) {
+    mEffectiveKe = mKe;
+    if (mKe == 0.0) {
         if (field <= 0.0) {
             throw InvalidParameterValue("automatic rheostat KE requires positive initial field");
         }

@@ -76,12 +76,6 @@ CoreObject* GovernorWsieg1::clone(CoreObject* object) const
 {
     auto* copy = cloneBase<GovernorWsieg1, Governor>(this, object);
     if (copy != nullptr) {
-        copy->opening = opening;
-        copy->closing = closing;
-        copy->db1 = db1;
-        copy->errorStep = errorStep;
-        copy->db2 = db2;
-        copy->blocking = blocking;
         copy->time = time;
         copy->fraction = fraction;
         copy->gate = gate;
@@ -99,9 +93,23 @@ CoreObject* GovernorWsieg1::clone(CoreObject* object) const
 }
 void GovernorWsieg1::set(std::string_view parameter, double value, units::unit unitType)
 {
+    if (parameter == "db1" || parameter == "err") {
+        value = units::convert(value, unitType, units::puHz, get("basefrequency", units::Hz));
+        unitType = units::defunit;
+    }
     if (!isSetHandled(getModelDescription().trySet(*this, parameter, value, unitType))) {
         Governor::set(parameter, value, unitType);
     }
+}
+double GovernorWsieg1::get(std::string_view parameter, units::unit unitType) const
+{
+    if (parameter == "db1" || parameter == "err") {
+        return units::convert((parameter == "db1") ? db1 : errorStep,
+                              units::puHz,
+                              unitType,
+                              Governor::get("basefrequency", units::Hz));
+    }
+    return Governor::get(parameter, unitType);
 }
 void GovernorWsieg1::validateParameters()
 {
@@ -231,13 +239,13 @@ GovernorWsieg1::Evaluation GovernorWsieg1::evaluateBlocks(const IOdata& inputs,
     auto speed = K * deviation;
     if (T1 > 0.0) {
         const auto lag = state<6>(states[0], 0);
-        result.mRate[0] = (1.0 / T1) * (deviation - lag);
+        result.mRates[0] = (1.0 / T1) * (deviation - lag);
         speed = K * (lag + (T2 / T1) * (deviation - lag));
     }
     const auto valve = state<6>(states[1], 1);
     const auto effectiveValve = backlash(clamp(valve, Pmin, Pmax));
     const auto reference = inputs[1] == kNullVal ? constant<6>(Pset) : input<6>(inputs, 1);
-    result.mRate[1] =
+    result.mRates[1] =
         clamp((1.0 / T3) * (speed + reference + constant<6>(referenceOffset) - effectiveValve),
               closing,
               opening);
@@ -248,7 +256,7 @@ GovernorWsieg1::Evaluation GovernorWsieg1::evaluateBlocks(const IOdata& inputs,
         if (time[stage] > 0.0) {
             const auto slot = static_cast<index_t>(2 + stage);
             const auto lag = state<6>(states[slot], slot);
-            result.mRate[slot] = (1.0 / time[stage]) * (stageInput - lag);
+            result.mRates[slot] = (1.0 / time[stage]) * (stageInput - lag);
             stageInput = lag;
         }
         result.mOutput[0] = result.mOutput[0] + fraction[2 * stage] * stageInput;
@@ -276,7 +284,7 @@ GovernorWsieg1::Signal GovernorWsieg1::backlash(const Signal& valve) const
 }
 double GovernorWsieg1::valveVelocity(const Evaluation& result, double valve) const
 {
-    const double rate = result.mRate[1].value;
+    const double rate = result.mRates[1].value;
     return (valve >= Pmax && rate > 0.0) || (valve <= Pmin && rate < 0.0) ? 0.0 : rate;
 }
 void GovernorWsieg1::rootTest(const IOdata& inputs,

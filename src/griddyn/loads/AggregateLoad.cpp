@@ -54,7 +54,6 @@ CoreObject* AggregateLoad::clone(CoreObject* obj) const
     if (nobj == nullptr) {
         return obj;
     }
-    nobj->consumeSimpleLoad = consumeSimpleLoad;
     nobj->fraction = fraction;
 
     for (auto& ld : subLoads) {

@@ -333,6 +333,11 @@ class ModelDescription {
     /** Read a local string field, returning no value for an unmatched name or type. */
     [[nodiscard]] std::optional<std::string> tryGetStringLocal(const CoreObject& object,
                                                                std::string_view name) const;
+    /** Copy this table's parameters and flags between two objects of the declaring class.
+     * Members are assigned directly, without setter validation or side effects. Inherited
+     * tables, commands and retained local state are not copied.
+     */
+    void copyParameters(const CoreObject& source, CoreObject& target) const;
     /** Test the object's dynamic type against the type registered for this table. */
     [[nodiscard]] bool describesExactType(const CoreObject& object) const
     {

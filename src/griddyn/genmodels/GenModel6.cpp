@@ -35,11 +35,7 @@ const ModelDescription& GenModel6::getModelDescription() const
 
 CoreObject* GenModel6::clone(CoreObject* obj) const
 {
-    auto* gd = cloneBase<GenModel6, GenModel5>(this, obj);
-    if (gd == nullptr) {
-        return obj;
-    }
-    return gd;
+    return cloneModel<GenModel6, GenModel5>(this, obj);
 }
 
 void GenModel6::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

@@ -5,6 +5,7 @@
  */
 #include "ExciterESAC2A.h"
 
+#include "ExciterSaturation.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -102,29 +103,7 @@ CoreObject* ExciterESAC2A::clone(CoreObject* obj) const
     if (copy == nullptr) {
         return obj;
     }
-    for (const auto* const parameterName : {"tr",
-                                            "tb",
-                                            "tc",
-                                            "te",
-                                            "vamax",
-                                            "vamin",
-                                            "kb",
-                                            "vfemax",
-                                            "kh",
-                                            "kf",
-                                            "tf",
-                                            "kc",
-                                            "kd",
-                                            "ke",
-                                            "e1",
-                                            "se1",
-                                            "e2",
-                                            "se2"}) {
-        copy->set(parameterName, get(parameterName));
-    }
     copy->saturation = saturation;
-    copy->underSelectorEnabled = underSelectorEnabled;
-    copy->overSelectorEnabled = overSelectorEnabled;
     return copy;
 }
 
@@ -165,15 +144,11 @@ void ExciterESAC2A::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags
     }
     // OpenIPSL SE is disabled when SE1 is zero. Enabled SE is B*(E-A)^2/E
     // above A; the stored curve here is E*SE(E).
-    if (Se1 == 0.0) {
-        saturation.setType(utilities::Saturation::SaturationType::NONE);
-    } else {
-        if (E1 <= 0.0 || E2 <= E1 || Se2 <= 0.0 || E1 * Se1 >= E2 * Se2) {
-            throw InvalidParameterValue("ESAC2A saturation points");
-        }
-        saturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-        saturation.setParam(E1, E1 * Se1, E2, E2 * Se2);
-    }
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mDisabled = detail::SaturationDisabled::FIRST_ZERO,
+                                 .mPositiveVoltages = true},
+                                "ESAC2A");
     offsets.local().local.algSize = 1;
     offsets.local().local.diffSize = layout().count;
     offsets.local().local.algRoots = 4;

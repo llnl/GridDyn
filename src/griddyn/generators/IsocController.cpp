@@ -39,13 +39,6 @@ CoreObject* IsocController::clone(CoreObject* obj) const
         return obj;
     }
 
-    nobj->db = db;
-    nobj->upStep = upStep;
-    nobj->downStep = downStep;
-    nobj->upPeriod = upPeriod;
-    nobj->downPeriod = downPeriod;
-    nobj->maxLevel = maxLevel;
-    nobj->minLevel = minLevel;
     nobj->integralTrigger = integralTrigger;
     return nobj;
 }

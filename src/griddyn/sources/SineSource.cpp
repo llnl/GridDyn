@@ -52,11 +52,8 @@ CoreObject* SineSource::clone(CoreObject* obj) const
     }
     nobj->Amp = Amp;
     nobj->frequency = frequency;
-    nobj->phase = phase;
     nobj->lastCycle = lastCycle;
     nobj->sinePeriod = sinePeriod;
-    nobj->dfdt = dfdt;
-    nobj->dAdt = dAdt;
     return nobj;
 }
 

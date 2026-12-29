@@ -96,19 +96,7 @@ const ModelDescription& StabilizerStab2a::getModelDescription() const
 
 CoreObject* StabilizerStab2a::clone(CoreObject* obj) const
 {
-    auto* copy = cloneBase<StabilizerStab2a, Stabilizer>(this, obj);
-    if (copy == nullptr) {
-        return obj;
-    }
-    copy->K2 = K2;
-    copy->T2 = T2;
-    copy->K3 = K3;
-    copy->T3 = T3;
-    copy->K4 = K4;
-    copy->K5 = K5;
-    copy->T5 = T5;
-    copy->Hlim = Hlim;
-    return copy;
+    return cloneModel<StabilizerStab2a, Stabilizer>(this, obj);
 }
 
 std::array<double, 6> StabilizerStab2a::timeConstants() const

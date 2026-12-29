@@ -53,12 +53,7 @@ const ModelDescription& GovernorTgov1::getModelDescription() const
 
 CoreObject* GovernorTgov1::clone(CoreObject* obj) const
 {
-    auto* gov = cloneBase<GovernorTgov1, GovernorIeeeSimple>(this, obj);
-    if (gov == nullptr) {
-        return obj;
-    }
-    gov->Dt = Dt;
-    return gov;
+    return cloneModel<GovernorTgov1, GovernorIeeeSimple>(this, obj);
 }
 
 // destructor

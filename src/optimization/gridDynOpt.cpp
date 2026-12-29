@@ -145,12 +145,7 @@ GridDynOptimization::~GridDynOptimization()
 
 CoreObject* GridDynOptimization::clone(CoreObject* obj) const
 {
-    auto* sim = cloneBase<GridDynOptimization, GridDynSimulation>(this, obj);
-    if (sim == nullptr) {
-        return obj;
-    }
-
-    return sim;
+    return cloneModel<GridDynOptimization, GridDynSimulation>(this, obj);
 }
 
 void GridDynOptimization::executeOpfAction(const GridDynAction& action)

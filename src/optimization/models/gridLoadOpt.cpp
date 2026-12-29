@@ -46,8 +46,7 @@ GridLoadOpt::GridLoadOpt(CoreObject* obj, const std::string& objName):
 
 CoreObject* GridLoadOpt::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<GridLoadOpt, GridOptObject>(this, obj);
-    return nobj != nullptr ? nobj : obj;
+    return cloneModel<GridLoadOpt, GridOptObject>(this, obj);
 }
 
 CoreObject* GridLoadOpt::sourceObject() const

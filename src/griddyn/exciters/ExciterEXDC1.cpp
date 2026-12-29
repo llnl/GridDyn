@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: BSD-3-Clause */
 #include "ExciterEXDC1.h"
 
+#include "ExciterSaturation.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include <algorithm>
@@ -25,7 +26,7 @@ const ModelDescription& ExciterEXDC1::getModelDescription() const
          parameter({"ta"}, &ExciterEXDC1::mTa, units::second, "Regulator lag"),
          parameter({"tb"}, &ExciterEXDC1::mTb, units::second, "Lead-lag denominator"),
          parameter({"tc"}, &ExciterEXDC1::mTc, units::second, "Lead-lag numerator"),
-         parameter({"ke"}, &ExciterEXDC1::make, units::one, "Exciter feedback slope"),
+         parameter({"ke"}, &ExciterEXDC1::mKe, units::one, "Exciter feedback slope"),
          parameter({"te"}, &ExciterEXDC1::mTe, units::second, "Field time constant"),
          parameter({"kf"}, &ExciterEXDC1::mKf, units::one, "Rate feedback gain"),
          parameter({"tf", "tf1"}, &ExciterEXDC1::mTf1, units::second, "First rate feedback lag"),
@@ -48,20 +49,6 @@ CoreObject* ExciterEXDC1::clone(CoreObject* object) const
     if (copied == nullptr) {
         return object;
     }
-    copied->mTr = mTr;
-    copied->mKa = mKa;
-    copied->mTa = mTa;
-    copied->mTb = mTb;
-    copied->mTc = mTc;
-    copied->make = make;
-    copied->mTe = mTe;
-    copied->mKf = mKf;
-    copied->mTf1 = mTf1;
-    copied->mTf2 = mTf2;
-    copied->mE1 = mE1;
-    copied->mSe1 = mSe1;
-    copied->mE2 = mE2;
-    copied->mSe2 = mSe2;
     copied->mEffectiveMaximum = mEffectiveMaximum;
     copied->mEffectiveMinimum = mEffectiveMinimum;
     copied->mSaturation = mSaturation;
@@ -76,22 +63,8 @@ void ExciterEXDC1::set(std::string_view parameterName, double value, units::unit
 void ExciterEXDC1::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
 {
     initializeBlockDynamics(time, flags);
-    for (const double value : {mTr,
-                               mKa,
-                               mTa,
-                               mTb,
-                               mTc,
-                               make,
-                               mTe,
-                               mKf,
-                               mTf1,
-                               mTf2,
-                               mE1,
-                               mSe1,
-                               mE2,
-                               mSe2,
-                               Vrmax,
-                               Vrmin}) {
+    for (const double value :
+         {mTr, mKa, mTa, mTb, mTc, mKe, mTe, mKf, mTf1, mTf2, mE1, mSe1, mE2, mSe2, Vrmax, Vrmin}) {
         if (!std::isfinite(value)) {
             throw InvalidParameterValue("EXDC1 nonfinite parameter");
         }
@@ -101,14 +74,10 @@ void ExciterEXDC1::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         Vrmax < Vrmin || mSe1 < 0.0 || mSe2 < 0.0) {
         throw InvalidParameterValue("EXDC1 invalid gain, time constant, saturation, or limits");
     }
-    mSaturation.setType(utilities::Saturation::SaturationType::NONE);
-    if (mSe1 != 0.0 || mSe2 != 0.0) {
-        if (mE1 <= 0.0 || mE2 <= mE1 || mE2 * mSe2 <= mE1 * mSe1) {
-            throw InvalidParameterValue("EXDC1 invalid saturation points");
-        }
-        mSaturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-        mSaturation.setParam(mE1, mE1 * mSe1, mE2, mE2 * mSe2);
-    }
+    detail::configureSaturation(mSaturation,
+                                {mE1, mSe1, mE2, mSe2},
+                                {.mPositiveVoltages = true},
+                                "EXDC1");
     mEffectiveMaximum = Vrmax;
     mEffectiveMinimum = Vrmin;
 }
@@ -126,7 +95,7 @@ ExciterEXDC1::Evaluation ExciterEXDC1::evaluateBlocks(const IOdata& inputs,
         detail::applyFunction(field, mSaturation(field.value), mSaturation.deriv(field.value));
     const auto fieldRate = detail::scaleSignal(
         detail::subtractSignals(regulator,
-                                detail::addSignals(detail::scaleSignal(field, make), saturation)),
+                                detail::addSignals(detail::scaleSignal(field, mKe), saturation)),
         1.0 / mTe);
     result.mRates[3] = fieldRate;
     auto feedback = detail::constantSignal<6>(0.0);
@@ -183,7 +152,7 @@ void ExciterEXDC1::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("EXDC1 invalid initial field or speed");
     }
     const double field = desired[0] / speed;
-    const double regulator = (make * field) + mSaturation(field);
+    const double regulator = (mKe * field) + mSaturation(field);
     if (!adjustInitialUpperLimit(regulator, mEffectiveMaximum, "EXDC1 initial regulator output")) {
         throw InvalidParameterValue("EXDC1 initial regulator output above limit");
     }

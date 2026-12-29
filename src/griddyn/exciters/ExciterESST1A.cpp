@@ -77,27 +77,7 @@ ExciterESST1A::ExciterESST1A(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterESST1A::clone(CoreObject* obj) const
 {
-    auto* result = cloneBase<ExciterESST1A, Exciter>(this, obj);
-    if (result == nullptr) {
-        return obj;
-    }
-    result->Tr = Tr;
-    result->Vimax = Vimax;
-    result->Vimin = Vimin;
-    result->Tb = Tb;
-    result->Tc = Tc;
-    result->Tb1 = Tb1;
-    result->Tc1 = Tc1;
-    result->Vamax = Vamax;
-    result->Vamin = Vamin;
-    result->Ilr = Ilr;
-    result->Klr = Klr;
-    result->Kc = Kc;
-    result->Kf = Kf;
-    result->Tf = Tf;
-    result->uelSelector = uelSelector;
-    result->vosSelector = vosSelector;
-    return result;
+    return cloneModel<ExciterESST1A, Exciter>(this, obj);
 }
 
 void ExciterESST1A::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)

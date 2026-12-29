@@ -36,7 +36,7 @@ class ExciterEXDC1 final: public detail::ExciterBlockDynamics<6> {
     double mTa = 0.1;
     double mTb = 0.0;
     double mTc = 0.0;
-    double make = 1.0;
+    double mKe = 1.0;
     double mTe = 0.5;
     double mKf = 0.05;
     double mTf1 = 1.0;

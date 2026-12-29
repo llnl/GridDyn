@@ -102,44 +102,11 @@ CoreObject* EPCGEN::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<EPCGEN, TerminalElectricalModel>(this, obj);
     if (out != nullptr) {
-        copyParametersTo(out);
+        out->initialVoltageReference = initialVoltageReference;
+        out->prevTime = prevTime;
+        out->tripped = tripped;
     }
     return out == nullptr ? obj : out;
-}
-
-void EPCGEN::copyParametersTo(EPCGEN* target) const
-{
-    target->rsrc = rsrc;
-    target->xsrc = xsrc;
-    target->tfrq = tfrq;
-    target->ofpdb = ofpdb;
-    target->ufpdb = ufpdb;
-    target->ofpdroop = ofpdroop;
-    target->ufpdroop = ufpdroop;
-    target->vbreak = vbreak;
-    target->imax = imax;
-    target->pmax = pmax;
-    target->pmin = pmin;
-    target->pref = pref;
-    target->kp = kp;
-    target->ki = ki;
-    target->kip = kip;
-    target->kiq = kiq;
-    target->rq = rq;
-    target->tq = tq;
-    target->tg = tg;
-    target->t1 = t1;
-    target->t2 = t2;
-    target->td = td;
-    target->ted = ted;
-    target->teq = teq;
-    target->qmax = qmax;
-    target->qmin = qmin;
-    target->voltageTripDelta = voltageTripDelta;
-    target->voltageTripTime = voltageTripTime;
-    target->initialVoltageReference = initialVoltageReference;
-    target->prevTime = prevTime;
-    target->tripped = tripped;
 }
 
 std::span<const RenewablePort> EPCGEN::inputPorts() const

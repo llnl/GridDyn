@@ -79,11 +79,6 @@ CoreObject* DeadbandBlock::clone(CoreObject* obj) const
     }
     nobj->mDeadbandHigh = mDeadbandHigh;
     nobj->mDeadbandLow = mDeadbandLow;
-    nobj->mDeadbandLevel = mDeadbandLevel;
-    nobj->mRampUpBand = mRampUpBand;
-    nobj->mRampDownBand = mRampDownBand;
-    nobj->mResetHigh = mResetHigh;
-    nobj->mResetLow = mResetLow;
     return nobj;
 }
 

@@ -68,23 +68,6 @@ CoreObject* ExciterST5B::clone(CoreObject* object) const
     if (result == nullptr) {
         return object;
     }
-    result->mTr = mTr;
-    result->mTc1 = mTc1;
-    result->mTb1 = mTb1;
-    result->mTc2 = mTc2;
-    result->mTb2 = mTb2;
-    result->mKr = mKr;
-    result->mT1 = mT1;
-    result->mKc = mKc;
-    result->mTuc1 = mTuc1;
-    result->mTub1 = mTub1;
-    result->mTuc2 = mTuc2;
-    result->mTub2 = mTub2;
-    result->mToc1 = mToc1;
-    result->mTob1 = mTob1;
-    result->mToc2 = mToc2;
-    result->mTob2 = mTob2;
-    result->mAbsoluteLimiterInputs = mAbsoluteLimiterInputs;
     result->mUrst5t = mUrst5t;
     return result;
 }

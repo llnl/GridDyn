@@ -38,15 +38,7 @@ const ModelDescription& GenModelInverter::getModelDescription() const
 
 CoreObject* GenModelInverter::clone(CoreObject* obj) const
 {
-    auto* genModelClone = cloneBase<GenModelInverter, GenModel>(this, obj);
-    if (genModelClone == nullptr) {
-        return obj;
-    }
-
-    genModelClone->minAngle = minAngle;
-    genModelClone->maxAngle = maxAngle;
-
-    return genModelClone;
+    return cloneModel<GenModelInverter, GenModel>(this, obj);
 }
 
 void GenModelInverter::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

@@ -22,6 +22,7 @@ class GovernorWsieg1 final: public detail::GovernorBlockDynamics<6, 2> {
     void set(std::string_view parameter,
              double value,
              units::unit unitType = units::defunit) override;
+    double get(std::string_view parameter, units::unit unitType = units::defunit) const override;
     /// Validate the WSIEG1 parameter configuration.
     void validateParameters();
     void dynObjectInitializeA(CoreTime time, std::uint32_t flags) override;

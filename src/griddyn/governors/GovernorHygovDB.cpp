@@ -43,12 +43,7 @@ const ModelDescription& GovernorHygovDB::getModelDescription() const
 
 CoreObject* GovernorHygovDB::clone(CoreObject* obj) const
 {
-    auto* result = cloneBase<GovernorHygovDB, GovernorHygov>(this, obj);
-    if (result != nullptr) {
-        result->dbL = dbL;
-        result->dbU = dbU;
-    }
-    return result;
+    return cloneModel<GovernorHygovDB, GovernorHygov>(this, obj);
 }
 
 void GovernorHygovDB::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

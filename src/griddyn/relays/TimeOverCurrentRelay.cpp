@@ -117,12 +117,7 @@ CoreObject* TimeOverCurrentRelay::clone(CoreObject* obj) const
     nobj->mCurve = mCurve;
     nobj->mPickup = mPickup;
     nobj->mInstantaneousPickup = mInstantaneousPickup;
-    nobj->mInstantaneousDelay = mInstantaneousDelay;
-    nobj->mDefiniteTime = mDefiniteTime;
-    nobj->mTimeDial = mTimeDial;
     nobj->mResetMargin = mResetMargin;
-    nobj->mTerminal = mTerminal;
-    nobj->mVoltageBase = mVoltageBase;
     nobj->mTimeCurrentCurve = mTimeCurrentCurve;
     nobj->mTripped = mTripped;
     nobj->mRetirementPending = mRetirementPending;

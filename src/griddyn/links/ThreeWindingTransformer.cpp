@@ -88,7 +88,7 @@ CoreObject* ThreeWindingTransformer::clone(CoreObject* obj) const
     if (line == nullptr) {
         return obj;
     }
-
+    line->fault = fault;
     return line;
 }
 // add components

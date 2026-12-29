@@ -53,8 +53,7 @@ GridRelayOpt::GridRelayOpt(CoreObject* obj, const std::string& objName):
 
 CoreObject* GridRelayOpt::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<GridRelayOpt, GridOptObject>(this, obj);
-    return nobj != nullptr ? nobj : obj;
+    return cloneModel<GridRelayOpt, GridOptObject>(this, obj);
 }
 
 CoreObject* GridRelayOpt::sourceObject() const

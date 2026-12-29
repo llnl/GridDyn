@@ -59,12 +59,7 @@ const ModelDescription& Stabilizer::getModelDescription() const
 
 CoreObject* Stabilizer::clone(CoreObject* obj) const
 {
-    auto* pss = cloneBase<Stabilizer, GridSubModel>(this, obj);
-    if (pss == nullptr) {
-        return obj;
-    }
-
-    return pss;
+    return cloneModel<Stabilizer, GridSubModel>(this, obj);
 }
 
 // destructor

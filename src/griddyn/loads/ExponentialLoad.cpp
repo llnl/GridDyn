@@ -43,14 +43,7 @@ const ModelDescription& ExponentialLoad::getModelDescription() const
 
 CoreObject* ExponentialLoad::clone(CoreObject* obj) const
 {
-    auto* clonedLoad = cloneBase<ExponentialLoad, GridLoad>(this, obj);
-    if (clonedLoad == nullptr) {
-        return obj;
-    }
-
-    clonedLoad->alphaP = alphaP;
-    clonedLoad->alphaQ = alphaQ;
-    return clonedLoad;
+    return cloneModel<ExponentialLoad, GridLoad>(this, obj);
 }
 
 // set properties

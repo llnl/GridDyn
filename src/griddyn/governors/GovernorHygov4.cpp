@@ -86,19 +86,6 @@ CoreObject* GovernorHygov4::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<GovernorHygov4, Governor>(this, obj);
     if (out != nullptr) {
-        out->Rperm = Rperm;
-        out->Rtemp = Rtemp;
-        out->UO = UO;
-        out->UC = UC;
-        out->Tp = Tp;
-        out->Tg = Tg;
-        out->Tr = Tr;
-        out->Tw = Tw;
-        out->At = At;
-        out->Dturb = Dturb;
-        out->Hdam = Hdam;
-        out->qNL = qNL;
-        out->paux = paux;
         out->referenceOffset = referenceOffset;
     }
     return out;
@@ -288,9 +275,21 @@ void GovernorHygov4::timestep(CoreTime time,
 }
 void GovernorHygov4::set(std::string_view param, double value, units::unit unitType)
 {
+    if (param == "paux") {
+        value = units::convert(value, unitType, units::puMW, systemBasePower);
+        unitType = units::defunit;
+    }
     if (isSetHandled(GovernorHygov4::getModelDescription().trySet(*this, param, value, unitType))) {
         return;
     }
     Governor::set(param, value, unitType);
+}
+
+double GovernorHygov4::get(std::string_view param, units::unit unitType) const
+{
+    if (param == "paux") {
+        return units::convert(paux, units::puMW, unitType, systemBasePower);
+    }
+    return Governor::get(param, unitType);
 }
 }  // namespace griddyn::governors

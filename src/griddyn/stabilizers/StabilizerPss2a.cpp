@@ -6,6 +6,7 @@
 
 #include "StabilizerPss2a.h"
 
+#include "StabilizerLimits.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -868,20 +869,7 @@ ChangeCode StabilizerPss2a::rootCheck(const IOdata& inputs,
 
 void StabilizerPss2a::set(std::string_view param, double val, units::unit unitType)
 {
-    if (param == "vstmax" || param == "vmax") {
-        const double proposed = units::convert(val, unitType, units::one);
-        if (!std::isfinite(proposed) || proposed < Vstmin) {
-            throw InvalidParameterValue(param);
-        }
-        Vstmax = proposed;
-        return;
-    }
-    if (param == "vstmin" || param == "vmin") {
-        const double proposed = units::convert(val, unitType, units::one);
-        if (!std::isfinite(proposed) || proposed > Vstmax) {
-            throw InvalidParameterValue(param);
-        }
-        Vstmin = proposed;
+    if (detail::setOutputLimit(param, val, unitType, "vstmin", Vstmin, "vstmax", Vstmax)) {
         return;
     }
     if (!isSetHandled(StabilizerPss2a::getModelDescription().trySet(*this, param, val, unitType))) {

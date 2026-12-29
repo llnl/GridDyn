@@ -60,7 +60,6 @@ CoreObject* GovernorHydro::clone(CoreObject* obj) const
     if (gov == nullptr) {
         return obj;
     }
-    gov->Tw = Tw;
     gov->governorLeadLag = governorLeadLag;
     gov->waterway = waterway;
     return gov;

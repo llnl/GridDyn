@@ -28,14 +28,7 @@ ExciterESAC1A::ExciterESAC1A(const std::string& objName): ExciterEXAC1(objName) 
 
 CoreObject* ExciterESAC1A::clone(CoreObject* obj) const
 {
-    auto* clone = cloneBase<ExciterESAC1A, ExciterEXAC1>(this, obj);
-    if (clone == nullptr) {
-        return obj;
-    }
-    ExciterEXAC1::clone(clone);
-    clone->Vamax = Vamax;
-    clone->Vamin = Vamin;
-    return clone;
+    return cloneModel<ExciterESAC1A, ExciterEXAC1>(this, obj);
 }
 
 void ExciterESAC1A::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

@@ -87,16 +87,7 @@ const ModelDescription& StabilizerStab3::getModelDescription() const
 
 CoreObject* StabilizerStab3::clone(CoreObject* obj) const
 {
-    auto* stabilizerClone = cloneBase<StabilizerStab3, Stabilizer>(this, obj);
-    if (stabilizerClone == nullptr) {
-        return obj;
-    }
-    stabilizerClone->Tt = Tt;
-    stabilizerClone->Tx1 = Tx1;
-    stabilizerClone->Tx2 = Tx2;
-    stabilizerClone->Kx = Kx;
-    stabilizerClone->Vlim = Vlim;
-    return stabilizerClone;
+    return cloneModel<StabilizerStab3, Stabilizer>(this, obj);
 }
 
 void StabilizerStab3::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

@@ -97,7 +97,6 @@ CoreObject* Sensor::clone(CoreObject* obj) const
         return obj;
     }
 
-    nobj->m_terminal = m_terminal;
     nobj->inputStrings = inputStrings;
     nobj->blockInputs = blockInputs;
     nobj->outputs = outputs;

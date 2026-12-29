@@ -64,16 +64,7 @@ ExciterSCRX::ExciterSCRX(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterSCRX::clone(CoreObject* obj) const
 {
-    auto* exciterClone = cloneBase<ExciterSCRX, Exciter>(this, obj);
-    if (exciterClone == nullptr) {
-        return obj;
-    }
-    exciterClone->TaOverTb = TaOverTb;
-    exciterClone->Tb = Tb;
-    exciterClone->Te = Te;
-    exciterClone->rCrFd = rCrFd;
-    exciterClone->solidFed = solidFed;
-    return exciterClone;
+    return cloneModel<ExciterSCRX, Exciter>(this, obj);
 }
 
 ExciterSCRX::StateLayout ExciterSCRX::stateLayout() const

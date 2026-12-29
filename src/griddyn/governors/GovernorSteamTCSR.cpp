@@ -77,16 +77,7 @@ const ModelDescription& GovernorSteamTCSR::getModelDescription() const
 
 CoreObject* GovernorSteamTCSR::clone(CoreObject* obj) const
 {
-    auto* gov = cloneBase<GovernorSteamTCSR, GovernorSteamNR>(this, obj);
-    if (gov == nullptr) {
-        return obj;
-    }
-    gov->Trh = Trh;
-    gov->Tco = Tco;
-    gov->Fch = Fch;
-    gov->Fip = Fip;
-    gov->Flp = Flp;
-    return gov;
+    return cloneModel<GovernorSteamTCSR, GovernorSteamNR>(this, obj);
 }
 
 GovernorSteamTCSR::~GovernorSteamTCSR() = default;

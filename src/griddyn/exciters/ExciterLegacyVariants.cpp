@@ -5,13 +5,13 @@
  */
 #include "ExciterLegacyVariants.h"
 
+#include "ExciterSaturation.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <string>
-#include <utility>
 
 namespace griddyn::exciters {
 namespace {
@@ -118,30 +118,6 @@ namespace {
         return scaleSignal(subtractSignals(source, stored), gain / time);
     }
 
-    void configureSaturation(utilities::Saturation& curve,
-                             double firstVoltage,
-                             double firstFactor,
-                             double secondVoltage,
-                             double secondFactor)
-    {
-        curve.setType(utilities::Saturation::SaturationType::NONE);
-        if (firstFactor == 0.0 && secondFactor == 0.0) {
-            return;
-        }
-        double firstPoint = firstVoltage * firstFactor;
-        double secondPoint = secondVoltage * secondFactor;
-        if (firstVoltage > secondVoltage) {
-            std::swap(firstVoltage, secondVoltage);
-            std::swap(firstPoint, secondPoint);
-        }
-        if (firstVoltage < 0.0 || secondVoltage <= firstVoltage || secondPoint <= firstPoint) {
-            throw InvalidParameterValue(
-                "exciter saturation points must define an increasing curve");
-        }
-        curve.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-        curve.setParam(firstVoltage, firstPoint, secondVoltage, secondPoint);
-    }
-
     double initialField(const IOdata& desired)
     {
         if (desired.empty() || !std::isfinite(desired[0]) || std::abs(desired[0]) > 1e20) {
@@ -238,7 +214,10 @@ void ExciterIEET1A::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         (params.Tf == 0.0 && params.Kf != 0.0)) {
         throw InvalidParameterValue("IEET1A gains, times, or limits");
     }
-    configureSaturation(saturation, params.E1, params.Se1, params.Efdmax, params.Se2);
+    detail::configureSaturation(saturation,
+                                {params.E1, params.Se1, params.Efdmax, params.Se2},
+                                {.mOrder = detail::SaturationOrder::SORTED},
+                                "IEET1A");
     if ((Vrmax == 0.0 && params.Efdmax <= 0.0) || (Vrmax != 0.0 && Vrmax < Vrmin)) {
         throw InvalidParameterValue("IEET1A regulator limits");
     }
@@ -439,7 +418,10 @@ void ExciterEXAC1A::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
         throw InvalidParameterValue("EXAC1A gains, times, or limits");
     }
     effectiveVrmax = Vrmax;
-    configureSaturation(saturation, params.E1, params.Se1, params.E2, params.Se2);
+    detail::configureSaturation(saturation,
+                                {params.E1, params.Se1, params.E2, params.Se2},
+                                {.mOrder = detail::SaturationOrder::SORTED},
+                                "EXAC1A");
 }
 
 ExciterEXAC1A::Signal ExciterEXAC1A::exciterFeedback(const Signal& field,

@@ -65,13 +65,7 @@ CoreObject* CIM5::clone(CoreObject* obj) const
 {
     auto* copied = cloneBase<CIM5, MotorLoad5>(this, obj);
     if (copied != nullptr) {
-        copied->torqueNominal = torqueNominal;
-        copied->torqueExponent = torqueExponent;
         copied->saturation = saturation;
-        copied->saturationE1 = saturationE1;
-        copied->saturationSE1 = saturationSE1;
-        copied->saturationE2 = saturationE2;
-        copied->saturationSE2 = saturationSE2;
     }
     return (copied == nullptr) ? obj : copied;
 }
@@ -133,17 +127,7 @@ CoreObject* CIM6::clone(CoreObject* obj) const
 {
     auto* copied = cloneBase<CIM6, MotorLoad5>(this, obj);
     if (copied != nullptr) {
-        copied->torqueNominal = torqueNominal;
-        copied->coefficientA = coefficientA;
-        copied->coefficientB = coefficientB;
-        copied->coefficientC = coefficientC;
-        copied->coefficientD = coefficientD;
-        copied->exponentE = exponentE;
         copied->saturation = saturation;
-        copied->saturationE1 = saturationE1;
-        copied->saturationSE1 = saturationSE1;
-        copied->saturationE2 = saturationE2;
-        copied->saturationSE2 = saturationSE2;
     }
     return (copied == nullptr) ? obj : copied;
 }

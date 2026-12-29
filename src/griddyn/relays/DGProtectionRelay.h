@@ -29,8 +29,8 @@ class DGProtectionRelay: public Relay {
     void updateA(CoreTime time) override;
 
   protected:
-    /// Copy the protection parameters to the target relay.
-    void copyParametersTo(DGProtectionRelay* out) const;
+    /// Copy the operating status and source settings that are not declared parameters.
+    void copyStatusTo(DGProtectionRelay* out) const;
     void actionTaken(index_t actionNum,
                      index_t conditionNum,
                      ChangeCode actionReturn,

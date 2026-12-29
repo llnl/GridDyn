@@ -74,8 +74,8 @@ class DistributedConverter: public TerminalElectricalModel {
                          CheckLevel level) override;
 
   protected:
-    /// Copy the configured converter parameters and reference sources to a clone.
-    void copyParametersTo(DistributedConverter* target) const;
+    /// Copy the operating status and source settings that are not declared parameters.
+    void copyStatusTo(DistributedConverter* target) const;
 
   private:
     Variant variant;

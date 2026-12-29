@@ -131,37 +131,13 @@ CoreObject* ImportedInductionMotor::clone(CoreObject* object) const
         return object;
     }
     MotorLoad3::clone(copied);
+    copyDeclaredParameters<ImportedInductionMotor, MotorLoad3>(*this, *copied);
     copied->mKind = mKind;
-    copied->mSynchronous = mSynchronous;
-    copied->mTransient = mTransient;
-    copied->mSubtransient = mSubtransient;
-    copied->mTransientTime = mTransientTime;
-    copied->mSubtransientTime = mSubtransientTime;
-    copied->mLeakage = mLeakage;
-    copied->mE1 = mE1;
-    copied->mSe1 = mSe1;
-    copied->mE2 = mE2;
-    copied->mSe2 = mSe2;
-    copied->mTorqueExponent = mTorqueExponent;
     copied->mTorque = mTorque;
-    copied->mStartingTorque = mStartingTorque;
-    copied->mVoltageLimit = mVoltageLimit;
-    copied->mVoltageDelay = mVoltageDelay;
-    copied->mFrequencyLimit = mFrequencyLimit;
-    copied->mFrequencyDelay = mFrequencyDelay;
-    copied->mPmult = mPmult;
-    copied->mVi = mVi;
-    copied->mTi = mTi;
-    copied->mTb = mTb;
-    copied->mR2 = mR2;
-    copied->mX2 = mX2;
-    copied->mMotorType = mMotorType;
-    copied->mTripped = mTripped;
     copied->mVoltagePickup = mVoltagePickup;
     copied->mFrequencyPickup = mFrequencyPickup;
     copied->mSaturation = mSaturation;
     copied->mVoltageCommitted = mVoltageCommitted;
-    copied->mStarting = mStarting;
     return copied;
 }
 void ImportedInductionMotor::set(std::string_view parameterName, double value, units::unit unit)

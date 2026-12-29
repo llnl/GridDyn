@@ -6,6 +6,7 @@
 
 #include "StabilizerIEEEST.h"
 
+#include "StabilizerLimits.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -136,25 +137,9 @@ CoreObject* StabilizerIEEEST::clone(CoreObject* obj) const
     if (stabilizerClone == nullptr) {
         return obj;
     }
-    stabilizerClone->mode = mode;
-    stabilizerClone->remoteBus = remoteBus;
-    stabilizerClone->A1 = A1;
     stabilizerClone->A2 = A2;
-    stabilizerClone->A3 = A3;
     stabilizerClone->A4 = A4;
-    stabilizerClone->A5 = A5;
     stabilizerClone->A6 = A6;
-    stabilizerClone->T1 = T1;
-    stabilizerClone->T2 = T2;
-    stabilizerClone->T3 = T3;
-    stabilizerClone->T4 = T4;
-    stabilizerClone->T5 = T5;
-    stabilizerClone->T6 = T6;
-    stabilizerClone->Ks = Ks;
-    stabilizerClone->Lsmax = Lsmax;
-    stabilizerClone->Lsmin = Lsmin;
-    stabilizerClone->Vcu = Vcu;
-    stabilizerClone->Vcl = Vcl;
     return stabilizerClone;
 }
 
@@ -584,44 +569,8 @@ ChangeCode StabilizerIEEEST::rootCheck(const IOdata& inputs,
 
 void StabilizerIEEEST::set(std::string_view param, double val, units::unit unitType)
 {
-    if (param == "lsmax" || param == "vmax") {
-        const double proposed = units::convert(val, unitType, units::one);
-        if (!std::isfinite(proposed) || proposed < Lsmin) {
-            throw InvalidParameterValue(param);
-        }
-        Lsmax = proposed;
-        return;
-    }
-    if (param == "lsmin" || param == "vmin") {
-        const double proposed = units::convert(val, unitType, units::one);
-        if (!std::isfinite(proposed) || proposed > Lsmax) {
-            throw InvalidParameterValue(param);
-        }
-        Lsmin = proposed;
-        return;
-    }
-    if (param == "vcu") {
-        const double proposed = units::convert(val, unitType, units::one);
-        if (!std::isfinite(proposed)) {
-            throw InvalidParameterValue(param);
-        }
-        const double mapped = proposed == 0.0 ? 999.0 : proposed;
-        if (mapped < Vcl) {
-            throw InvalidParameterValue(param);
-        }
-        Vcu = mapped;
-        return;
-    }
-    if (param == "vcl") {
-        const double proposed = units::convert(val, unitType, units::one);
-        if (!std::isfinite(proposed)) {
-            throw InvalidParameterValue(param);
-        }
-        const double mapped = proposed == 0.0 ? -999.0 : proposed;
-        if (mapped > Vcu) {
-            throw InvalidParameterValue(param);
-        }
-        Vcl = mapped;
+    if (detail::setOutputLimit(param, val, unitType, "lsmin", Lsmin, "lsmax", Lsmax) ||
+        detail::setVoltageCutoff(param, val, unitType, Vcl, Vcu)) {
         return;
     }
     if (!isSetHandled(

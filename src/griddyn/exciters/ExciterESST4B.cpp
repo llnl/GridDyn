@@ -62,7 +62,7 @@ const ModelDescription& ExciterESST4B::getModelDescription() const
          parameter({"kc"}, &ExciterESST4B::Kc, units::one, "Kc gain or coefficient"),
          parameter({"xl"}, &ExciterESST4B::Xl, units::one, "Xl model setting"),
          parameter(
-             {"thetap", "theta_p"}, &ExciterESST4B::ThetaP, units::rad, "ThetaP model setting"),
+             {"thetap", "theta_p"}, &ExciterESST4B::ThetaP, units::deg, "Potential-source phase"),
          state({"efd", "field"}, units::one, 0, "Field voltage"),
          state<ExciterESST4B>(
              {"vmeas"},
@@ -103,26 +103,7 @@ ExciterESST4B::ExciterESST4B(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterESST4B::clone(CoreObject* obj) const
 {
-    auto* result = cloneBase<ExciterESST4B, Exciter>(this, obj);
-    if (result == nullptr) {
-        return obj;
-    }
-    result->Tr = Tr;
-    result->Kpr = Kpr;
-    result->Kir = Kir;
-    result->Ta = Ta;
-    result->Kpm = Kpm;
-    result->Kim = Kim;
-    result->Vmmax = Vmmax;
-    result->Vmmin = Vmmin;
-    result->Kg = Kg;
-    result->Kp = Kp;
-    result->Ki = Ki;
-    result->Vbmax = Vbmax;
-    result->Kc = Kc;
-    result->Xl = Xl;
-    result->ThetaP = ThetaP;
-    return result;
+    return cloneModel<ExciterESST4B, Exciter>(this, obj);
 }
 
 void ExciterESST4B::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)

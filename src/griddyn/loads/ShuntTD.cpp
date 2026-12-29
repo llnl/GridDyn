@@ -31,7 +31,7 @@ ShuntTD::ShuntTD(double realPower, double reactivePower, const std::string& objN
 
 CoreObject* ShuntTD::clone(CoreObject* obj) const
 {
-    return cloneBase<ShuntTD, ZipLoad>(this, obj);
+    return cloneModel<ShuntTD, ZipLoad>(this, obj);
 }
 
 double ShuntTD::phaseVoltage(const IOdata& inputs,

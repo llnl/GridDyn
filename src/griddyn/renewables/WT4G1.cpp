@@ -83,15 +83,6 @@ CoreObject* WT4G1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WT4G1, TerminalElectricalModel>(this, obj);
     if (out != nullptr) {
-        out->TIqcmd = TIqcmd;
-        out->TIpCmd = TIpCmd;
-        out->Vlvpl1 = Vlvpl1;
-        out->Vlvpl2 = Vlvpl2;
-        out->Glvpl = Glvpl;
-        out->Vhvrcr = Vhvrcr;
-        out->Curhvrcr = Curhvrcr;
-        out->RIpLvpl = RIpLvpl;
-        out->TLvpl = TLvpl;
         out->heldIp = heldIp;
         out->heldIq = heldIq;
     }

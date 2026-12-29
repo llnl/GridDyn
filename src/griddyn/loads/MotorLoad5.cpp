@@ -61,9 +61,6 @@ CoreObject* MotorLoad5::clone(CoreObject* obj) const
 
     ld->T0pp = T0pp;
     ld->xpp = xpp;
-    ld->r2 = r2;
-    ld->x2 = x2;
-    ld->motorType = motorType;
     ld->useDirectMachineParameters = useDirectMachineParameters;
     ld->directX0 = directX0;
     ld->directXp = directXp;

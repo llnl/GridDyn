@@ -180,13 +180,11 @@ CoreObject* GridGenOpt::clone(CoreObject* obj) const
     if (nobj == nullptr) {
         return obj;
     }
-    nobj->m_heatRate = m_heatRate;
     nobj->Pcoeff = Pcoeff;
     nobj->Qcoeff = Qcoeff;
     nobj->activeCostCurve = activeCostCurve;
     nobj->reactiveCostCurve = reactiveCostCurve;
     nobj->m_penaltyCost = m_penaltyCost;
-    nobj->m_fuelCost = m_fuelCost;
     nobj->m_forecast = m_forecast;
 
     return nobj;

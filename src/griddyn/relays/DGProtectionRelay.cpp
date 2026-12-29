@@ -254,20 +254,12 @@ void DGProtectionRelay::conditionCleared(index_t /*conditionNum*/, CoreTime time
     }
 }
 
-void DGProtectionRelay::copyParametersTo(DGProtectionRelay* out) const
+void DGProtectionRelay::copyStatusTo(DGProtectionRelay* out) const
 {
     out->externalConfigured = externalConfigured;
     out->externalV = externalV;
     out->lock = lock;
-    out->frequencyEnabled = frequencyEnabled;
-    out->voltageEnabled = voltageEnabled;
-    out->fn = fn;
-    out->resetTime = resetTime;
     out->clearDeadline = clearDeadline;
-    out->frequency = frequency;
-    out->voltage = voltage;
-    out->frequencyTime = frequencyTime;
-    out->voltageTime = voltageTime;
 }
 
 const ModelDescription& DGPRCT1::getModelDescription() const
@@ -280,9 +272,9 @@ const ModelDescription& DGPRCT1::getModelDescription() const
 DGPRCT1::DGPRCT1(const std::string& objName): DGProtectionRelay(false, objName) {}
 CoreObject* DGPRCT1::clone(CoreObject* obj) const
 {
-    auto* out = cloneBase<DGPRCT1, DGProtectionRelay>(this, obj);
+    auto* out = cloneBase<DGPRCT1, Relay>(this, obj);
     if (out != nullptr) {
-        copyParametersTo(out);
+        copyStatusTo(out);
     }
     return out == nullptr ? obj : out;
 }
@@ -298,9 +290,9 @@ const ModelDescription& DGPRCTExt::getModelDescription() const
 DGPRCTExt::DGPRCTExt(const std::string& objName): DGProtectionRelay(true, objName) {}
 CoreObject* DGPRCTExt::clone(CoreObject* obj) const
 {
-    auto* out = cloneBase<DGPRCTExt, DGProtectionRelay>(this, obj);
+    auto* out = cloneBase<DGPRCTExt, Relay>(this, obj);
     if (out != nullptr) {
-        copyParametersTo(out);
+        copyStatusTo(out);
     }
     return out == nullptr ? obj : out;
 }

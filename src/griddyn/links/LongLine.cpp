@@ -45,7 +45,6 @@ CoreObject* LongLine::clone(CoreObject* obj) const
     if (line == nullptr) {
         return obj;
     }
-    line->segmentationLength = segmentationLength;
     if (opFlags[POWERFLOW_INITIALIZED]) {
         Subsystem::clone(line);
     }

@@ -48,7 +48,8 @@ class ExcitationLimiterOEL3C final: public detail::LimiterDynamics<2> {
                          CheckLevel level) override;
 
   private:
-    detail::Evaluation<2> evaluate(const IOdata& inputs, const double states[]) const override;
+    detail::Evaluation<2> solverEvaluation(const IOdata& inputs,
+                                           const double states[]) const override;
     double measurement(const IOdata& inputs) const;
     index_t measurementLocation() const;
 

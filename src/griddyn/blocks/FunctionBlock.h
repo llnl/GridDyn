@@ -41,6 +41,8 @@ class FunctionBlock: public GridBlock {
     model_parameter mGain = 1.0;  //!< extra gain factor
     model_parameter mArg2 = 0.0;  //!< second argument for 2 argument functions
   public:
+    /// The string constructor takes a function name, so object names are assigned separately.
+    static constexpr bool stringConstructorSetsName = false;
     /** @brief default constructor*/
     FunctionBlock();
     /** @brief alternate constructor

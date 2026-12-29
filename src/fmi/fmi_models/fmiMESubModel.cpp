@@ -36,11 +36,7 @@ FmiMESubModel::~FmiMESubModel() = default;
 
 CoreObject* FmiMESubModel::clone(CoreObject* obj) const
 {
-    auto* gco = cloneBase<FmiMESubModel, GridSubModel>(this, obj);
-    if (gco == nullptr) {
-        return obj;
-    }
-    return gco;
+    return cloneModel<FmiMESubModel, GridSubModel>(this, obj);
 }
 
 bool FmiMESubModel::isLoaded() const

@@ -60,18 +60,7 @@ const ModelDescription& StabilizerStab1::getModelDescription() const
 
 CoreObject* StabilizerStab1::clone(CoreObject* obj) const
 {
-    auto* copy = cloneBase<StabilizerStab1, Stabilizer>(this, obj);
-    if (copy == nullptr) {
-        return obj;
-    }
-    copy->kOverT = kOverT;
-    copy->T = T;
-    copy->ratio1 = ratio1;
-    copy->T3 = T3;
-    copy->ratio2 = ratio2;
-    copy->T4 = T4;
-    copy->Hlim = Hlim;
-    return copy;
+    return cloneModel<StabilizerStab1, Stabilizer>(this, obj);
 }
 
 void StabilizerStab1::set(std::string_view param, double value, units::unit unitType)

@@ -32,8 +32,6 @@ class ExciterCompound: public detail::ExciterBlockDynamics<5> {
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
     double inputStepLimit(const IOdata& inputs) const override;
-    /// Copy the compound excitation parameters to the target model.
-    void copyParametersTo(ExciterCompound& target) const;
 
     /// Rectifier regulation factor.
     double mKc = 0.0;
@@ -53,7 +51,7 @@ class ExciterCompound: public detail::ExciterBlockDynamics<5> {
     Coupling mCoupling;
     double mTr = 0.02;
     double mTe = 1.0;
-    double make = 1.0;
+    double mKe = 1.0;
     double mKf = 0.1;
     double mTf = 1.0;
     double mKp = 0.0;

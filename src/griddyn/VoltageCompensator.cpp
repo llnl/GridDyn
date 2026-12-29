@@ -29,8 +29,7 @@ VoltageCompensator::VoltageCompensator(const std::string& objName): GridSubModel
 
 CoreObject* VoltageCompensator::clone(CoreObject* obj) const
 {
-    auto* compensatorClone = cloneBase<VoltageCompensator, GridSubModel>(this, obj);
-    return (compensatorClone != nullptr) ? compensatorClone : obj;
+    return cloneModel<VoltageCompensator, GridSubModel>(this, obj);
 }
 
 const std::vector<stringVec>& VoltageCompensator::inputNames() const

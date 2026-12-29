@@ -141,7 +141,6 @@ class EPCGEN final: public TerminalElectricalModel {
     Evaluation evaluate(const IOdata& inputs, const double state[]) const;
     static double frequencyHz(const IOdata& inputs);
     double reactiveLimit(double voltage, double activePower) const;
-    void copyParametersTo(EPCGEN* target) const;
 };
 
 }  // namespace griddyn

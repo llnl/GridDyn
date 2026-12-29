@@ -70,13 +70,6 @@ CoreObject* ExciterEXAC2::clone(CoreObject* obj) const
     if (clone == nullptr) {
         return obj;
     }
-    ExciterEXAC1::clone(clone);
-    clone->Vamax = Vamax;
-    clone->Vamin = Vamin;
-    clone->Vlr = Vlr;
-    clone->Kl = Kl;
-    clone->Kh = Kh;
-    clone->Kb = Kb;
     clone->vlr0 = vlr0;
     return clone;
 }

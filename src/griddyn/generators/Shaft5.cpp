@@ -59,22 +59,6 @@ CoreObject* Shaft5::clone(CoreObject* obj) const
 {
     auto* copy = cloneBase<Shaft5, GridSubModel>(this, obj);
     if (copy != nullptr) {
-        copy->mHP = mHP;
-        copy->mIP = mIP;
-        copy->mLP = mLP;
-        copy->mEX = mEX;
-        copy->kHP = kHP;
-        copy->kIP = kIP;
-        copy->kLP = kLP;
-        copy->kEX = kEX;
-        copy->dHP = dHP;
-        copy->dIP = dIP;
-        copy->dLP = dLP;
-        copy->dEX = dEX;
-        copy->d12 = d12;
-        copy->d23 = d23;
-        copy->d34 = d34;
-        copy->d45 = d45;
         copy->m_output = m_output;
     }
     return copy;

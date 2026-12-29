@@ -117,34 +117,7 @@ CoreObject* WT4E1::clone(CoreObject* obj) const
     if (out == nullptr) {
         return obj;
     }
-    out->pfFast = pfFast;
-    out->windVar = windVar;
-    out->pqPriority = pqPriority;
-    out->psseMatch = psseMatch;
-    out->Tfv = Tfv;
-    out->Kpv = Kpv;
-    out->Kiv = Kiv;
-    out->Kpp = Kpp;
-    out->Kip = Kip;
-    out->Kf = Kf;
-    out->Tf = Tf;
-    out->Qmax = Qmax;
-    out->Qmin = Qmin;
-    out->Ipmax = Ipmax;
-    out->Trv = Trv;
-    out->dPmax = dPmax;
-    out->dPmin = dPmin;
-    out->Tpower = Tpower;
     out->Tiq = Tiq;
-    out->Kqi = Kqi;
-    out->Vmincl = Vmincl;
-    out->Vmaxcl = Vmaxcl;
-    out->Kvi = Kvi;
-    out->Tv = Tv;
-    out->Tp = Tp;
-    out->Imax = Imax;
-    out->Iphl = Iphl;
-    out->Iqhl = Iqhl;
     out->initialP = initialP;
     out->initialQ = initialQ;
     out->vref = vref;

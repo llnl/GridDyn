@@ -7,7 +7,6 @@
 #pragma once
 #include "../Governor.h"
 #include "../SignalMath.h"
-#include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -52,7 +51,7 @@ struct GovernorEvaluation {
     /// Governor output with sensitivities.
     GovernorSignal<N> mOutput;
     /// State rates with sensitivities.
-    std::array<GovernorSignal<N>, N> mRate{};
+    std::array<GovernorSignal<N>, N> mRates{};
 };
 
 /** RK4 with held inputs and substeps bounded by the fastest block time. */
@@ -65,57 +64,22 @@ void advance(double* states, index_t count, double elapsedTime, double maxStep, 
     for (std::size_t step = 0; step < steps; ++step) {
         const auto firstStage = evaluate(states);
         for (index_t index = 0; index < count; ++index) {
-            trial[index] = states[index] + timeStep * firstStage.mRate[index].value / 2.0;
+            trial[index] = states[index] + timeStep * firstStage.mRates[index].value / 2.0;
         }
         const auto secondStage = evaluate(trial.data());
         for (index_t index = 0; index < count; ++index) {
-            trial[index] = states[index] + timeStep * secondStage.mRate[index].value / 2.0;
+            trial[index] = states[index] + timeStep * secondStage.mRates[index].value / 2.0;
         }
         const auto thirdStage = evaluate(trial.data());
         for (index_t index = 0; index < count; ++index) {
-            trial[index] = states[index] + timeStep * thirdStage.mRate[index].value;
+            trial[index] = states[index] + timeStep * thirdStage.mRates[index].value;
         }
         const auto fourthStage = evaluate(trial.data());
         for (index_t index = 0; index < count; ++index) {
             states[index] += timeStep *
-                (firstStage.mRate[index].value + 2.0 * secondStage.mRate[index].value +
-                 2.0 * thirdStage.mRate[index].value + fourthStage.mRate[index].value) /
+                (firstStage.mRates[index].value + 2.0 * secondStage.mRates[index].value +
+                 2.0 * thirdStage.mRates[index].value + fourthStage.mRates[index].value) /
                 6.0;
-        }
-    }
-}
-template<std::size_t N, class Locations>
-void writeJacobian(const GovernorEvaluation<N>& evaluation,
-                   const Locations& locations,
-                   const StateData& stateData,
-                   MatrixData<double>& matrix,
-                   const IOlocs& inputLocs,
-                   const SolverMode& mode)
-{
-    const auto write = [&](index_t row, const GovernorSignal<N>& signal) {
-        if (!isAlgebraicOnly(mode)) {
-            for (index_t index = 0; index < locations.diffSize; ++index) {
-                if (signal.state[index] != 0.0) {
-                    matrix.assign(row, locations.diffOffset + index, signal.state[index]);
-                }
-            }
-        }
-        for (std::size_t index = 0; index < std::min(inputLocs.size(), signal.input.size());
-             ++index) {
-            if (signal.input[index] != 0.0) {
-                matrix.assignCheckCol(row, inputLocs[index], signal.input[index]);
-            }
-        }
-    };
-    if (hasAlgebraic(mode)) {
-        write(locations.algOffset, evaluation.mOutput);
-        matrix.assign(locations.algOffset, locations.algOffset, -1.0);
-    }
-    if (hasDifferential(mode)) {
-        for (index_t index = 0; index < locations.diffSize; ++index) {
-            const index_t row = locations.diffOffset + index;
-            write(row, evaluation.mRate[index]);
-            matrix.assign(row, row, -stateData.cj);
         }
     }
 }

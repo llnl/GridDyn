@@ -55,6 +55,7 @@ set(genmodel_sources
 set(generator_headers
     Generator.h
     ControlSignalRouting.h
+    BlockDynamics.h
     SignalMath.h
     ExcitationLimiter.h
     limiters/LimiterDynamics.h
@@ -165,6 +166,7 @@ set(exciter_headers
     Exciter.h
     Stabilizer.h
     stabilizers/StabilizerIEEEST.h
+    stabilizers/StabilizerLimits.h
     stabilizers/StabilizerIee2st.h
     stabilizers/StabilizerPss2a.h
     stabilizers/StabilizerPss2b.h
@@ -182,6 +184,7 @@ set(exciter_headers
     exciters/ExciterESST3A.h
     exciters/ExciterESST4B.h
     exciters/ExciterEXPIC1.h
+    exciters/ExciterSaturation.h
     exciters/ExciterSignalHelper.h
     exciters/StaticExciterRectifier.h
     exciters/ExciterEXAC1.h
@@ -264,6 +267,7 @@ set(exciter_sources
     exciters/ExciterIEEET5.cpp
     exciters/ExciterCompound.cpp
     exciters/ExciterSEXS.cpp
+    exciters/ExciterSaturation.cpp
     exciters/ExciterSCRX.cpp
     stabilizers/Stabilizer.cpp
     stabilizers/StabilizerIEEEST.cpp

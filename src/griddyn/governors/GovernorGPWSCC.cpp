@@ -152,34 +152,9 @@ CoreObject* GovernorGPWSCC::clone(CoreObject* obj) const
     if (out == nullptr) {
         return obj;
     }
-#define COPY(parameter) out->parameter = parameter
-    COPY(MWCap);
-    COPY(MVABase);
-    COPY(R);
-    COPY(Td);
-    COPY(Tf);
-    COPY(Tp);
-    COPY(Velopen);
-    COPY(Velclose);
-    COPY(Kp);
-    COPY(Kd);
-    COPY(Ki);
-    COPY(Kg);
-    COPY(Tturb);
-    COPY(Aturb);
-    COPY(Bturb);
-    COPY(Tt);
-    COPY(db1);
-    COPY(eps);
-    COPY(db2);
-    COPY(gateMaximum);
-    COPY(gateMinimum);
-    COPY(Paux);
-    COPY(curveGate);
-    COPY(curvePower);
-    COPY(initializedInputReference);
-#undef COPY
-    out->updateOutputLimits();
+    out->curveGate = curveGate;
+    out->curvePower = curvePower;
+    out->initializedInputReference = initializedInputReference;
     return out;
 }
 
@@ -612,6 +587,10 @@ void GovernorGPWSCC::timestep(CoreTime time, const IOdata& inputs, const SolverM
 
 void GovernorGPWSCC::set(std::string_view param, double val, units::unit unitType)
 {
+    if (param == "paux") {
+        val = units::convert(val, unitType, units::puMW, systemBasePower);
+        unitType = units::defunit;
+    }
     const auto result = GovernorGPWSCC::getModelDescription().trySet(*this, param, val, unitType);
     if (isSetHandled(result)) {
         if (result != SetResult::IGNORED) {
@@ -624,6 +603,9 @@ void GovernorGPWSCC::set(std::string_view param, double val, units::unit unitTyp
 
 double GovernorGPWSCC::get(std::string_view param, units::unit unitType) const
 {
+    if (param == "paux") {
+        return units::convert(Paux, units::puMW, unitType, systemBasePower);
+    }
     if (const auto result = GovernorGPWSCC::getModelDescription().tryGet(*this, param, unitType)) {
         return *result;
     }

@@ -9,6 +9,7 @@
 #include "../Generator.h"
 #include "../GridBus.h"
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "utilities/MatrixData.hpp"
 #include <algorithm>
@@ -60,20 +61,7 @@ ExciterDC1A::ExciterDC1A(const std::string& objName): ExciterIEEEtype1(objName)
 // cloning function
 CoreObject* ExciterDC1A::clone(CoreObject* obj) const
 {
-    ExciterDC1A* gdE;
-    if (obj == nullptr) {
-        gdE = new ExciterDC1A();
-    } else {
-        gdE = dynamic_cast<ExciterDC1A*>(obj);
-        if (gdE == nullptr) {
-            Exciter::clone(obj);
-            return obj;
-        }
-    }
-    ExciterIEEEtype1::clone(gdE);
-    gdE->Tc = Tc;
-    gdE->Tb = Tb;
-    return gdE;
+    return cloneModel<ExciterDC1A, ExciterIEEEtype1>(this, obj);
 }
 
 void ExciterDC1A::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)
@@ -90,6 +78,10 @@ void ExciterDC1A::dynObjectInitializeB(const IOdata& inputs,
                                        const IOdata& desiredOutput,
                                        IOdata& fieldSet)
 {
+    validateRegulatorParameters();
+    if (!std::isfinite(Tb) || (Tb <= 0.0) || !std::isfinite(Tc)) {
+        throw InvalidParameterValue("DC1A exciter Tb must be positive and Tc finite");
+    }
     const double terminalVoltage = inputs[VOLTAGE_IN_LOCATION];
     const double originalUpperLimit = Vrmax;
     Exciter::dynObjectInitializeB(inputs,

@@ -31,21 +31,8 @@ CoreObject* MotorLoadDQ::clone(CoreObject* obj) const
 {
     auto* copied = cloneBase<MotorLoadDQ, GridLoad>(this, obj);
     if (copied != nullptr) {
-        copied->mRs = mRs;
-        copied->mRr = mRr;
-        copied->mXls = mXls;
-        copied->mXlr = mXlr;
-        copied->mXm = mXm;
-        copied->mInertia = mInertia;
-        copied->mRating = mRating;
-        copied->mLoadFactor = mLoadFactor;
         copied->mScale = mScale;
-        copied->mTorqueConstant = mTorqueConstant;
-        copied->mTorqueLinear = mTorqueLinear;
-        copied->mTorqueQuadratic = mTorqueQuadratic;
-        copied->mDamping = mDamping;
         copied->mLoadTorque = mLoadTorque;
-        copied->mInitialSpeed = mInitialSpeed;
         copied->mTorqueSpecified = mTorqueSpecified;
         copied->mStarting = mStarting;
         copied->m_state = m_state;
@@ -173,6 +160,9 @@ void MotorLoadDQ::set(std::string_view param, double val, units::unit unitType)
 {
     if (param == "rs" || param == "rr" || param == "xls" || param == "xlr" || param == "xm" ||
         param == "h") {
+        if (param == "h") {
+            val = units::convert(val, unitType, units::second);
+        }
         if (!std::isfinite(val) || val <= 0.0) {
             throw InvalidParameterValue(std::string{"motor_dq "} + std::string{param} +
                                         " must be positive and finite");
@@ -257,7 +247,7 @@ double MotorLoadDQ::get(std::string_view param, units::unit unitType) const
         return mXm;
     }
     if (param == "h") {
-        return mInertia;
+        return units::convert(mInertia, units::second, unitType);
     }
     if (param == "rating") {
         return units::convert(mRating, units::MW, unitType, systemBasePower, localBaseVoltage);

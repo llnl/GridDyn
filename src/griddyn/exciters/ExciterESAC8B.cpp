@@ -52,17 +52,6 @@ CoreObject* ExciterESAC8B::clone(CoreObject* object) const
 {
     auto* copy = cloneBase<ExciterESAC8B, Exciter>(this, object);
     if (copy != nullptr) {
-        copy->Tr = Tr;
-        copy->Kp = Kp;
-        copy->Ki = Ki;
-        copy->Kd = Kd;
-        copy->Td = Td;
-        copy->Te = Te;
-        copy->Ke = Ke;
-        copy->E1 = E1;
-        copy->Se1 = Se1;
-        copy->E2 = E2;
-        copy->Se2 = Se2;
         copy->saturationA = saturationA;
         copy->saturationB = saturationB;
         copy->effectiveKe = effectiveKe;

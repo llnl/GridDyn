@@ -48,13 +48,7 @@ const ModelDescription& ExciterSEXS::getModelDescription() const
 
 CoreObject* ExciterSEXS::clone(CoreObject* obj) const
 {
-    auto* gdE = cloneBase<ExciterSEXS, Exciter>(this, obj);
-    if (gdE == nullptr) {
-        return obj;
-    }
-    gdE->Te = Te;
-    gdE->Tb = Tb;
-    return gdE;
+    return cloneModel<ExciterSEXS, Exciter>(this, obj);
 }
 
 void ExciterSEXS::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)

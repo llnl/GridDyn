@@ -17,6 +17,7 @@ class GovernorWehgov final: public detail::GovernorBlockDynamics<7> {
     void set(std::string_view parameter,
              double value,
              units::unit unitType = units::defunit) override;
+    double get(std::string_view parameter, units::unit unitType = units::defunit) const override;
     /// Validate the WEHGOV parameter configuration.
     void validateParameters();
     void dynObjectInitializeA(CoreTime time, std::uint32_t flags) override;

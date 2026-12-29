@@ -17,6 +17,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <functional>
 #include <iostream>
@@ -82,9 +83,6 @@ CoreObject* GridComponent::clone(CoreObject* obj) const
     nobj->m_inputSize = m_inputSize;
     nobj->m_outputSize = m_outputSize;
     nobj->opFlags = opFlags;
-    nobj->systemBaseFrequency = systemBaseFrequency;
-    nobj->systemBasePower = systemBasePower;
-    nobj->localBaseVoltage = localBaseVoltage;
     if (nobj->subObjectList.empty()) {
         for (const auto& subobj : subObjectList) {
             try {
@@ -818,7 +816,10 @@ double GridComponent::get(std::string_view param, units::unit unitType) const
         out = subObjectGet(param, unitType);
         if (out == kNullVal) {
             const auto& outNames = outputNames();
-            for (index_t ii = 0; ii < m_outputSize; ++ii) {
+            // A model may name fewer outputs than it produces.
+            const auto namedOutputs =
+                std::min(static_cast<std::size_t>(m_outputSize), outNames.size());
+            for (index_t ii = 0; std::cmp_less(ii, namedOutputs); ++ii) {
                 for (const auto& oname : outNames[ii]) {
                     if (oname == param) {
                         return units::convert(getOutput(ii),

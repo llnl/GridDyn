@@ -132,7 +132,6 @@ CoreObject* ZipLoad::clone(CoreObject* obj) const
     nobj->Pout = Pout;
     nobj->Vpqmax = Vpqmax;
     nobj->Vpqmin = Vpqmin;
-    nobj->localBaseVoltage = localBaseVoltage;
     nobj->trigVVlow = trigVVlow;
     nobj->trigVVhigh = trigVVhigh;
     return nobj;

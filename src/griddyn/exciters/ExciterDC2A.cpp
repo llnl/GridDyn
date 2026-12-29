@@ -58,11 +58,7 @@ ExciterDC2A::ExciterDC2A(const std::string& objName): ExciterDC1A(objName)
 // cloning function
 CoreObject* ExciterDC2A::clone(CoreObject* obj) const
 {
-    auto* gdE = cloneBase<ExciterDC2A, ExciterDC1A>(this, obj);
-    if (gdE == nullptr) {
-        return obj;
-    }
-    return gdE;
+    return cloneModel<ExciterDC2A, ExciterDC1A>(this, obj);
 }
 
 bool ExciterDC2A::adjustInitialRegulatorLimit(double initialValue, double terminalVoltage)

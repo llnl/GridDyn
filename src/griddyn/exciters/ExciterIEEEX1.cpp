@@ -47,11 +47,7 @@ ExciterIEEEX1::ExciterIEEEX1(const std::string& objName): ExciterDC2A(objName) {
 
 CoreObject* ExciterIEEEX1::clone(CoreObject* obj) const
 {
-    auto* cloneObject = cloneBase<ExciterIEEEX1, ExciterDC2A>(this, obj);
-    if (cloneObject == nullptr) {
-        return obj;
-    }
-    return cloneObject;
+    return cloneModel<ExciterIEEEX1, ExciterDC2A>(this, obj);
 }
 
 bool ExciterIEEEX1::hasLeadLag() const

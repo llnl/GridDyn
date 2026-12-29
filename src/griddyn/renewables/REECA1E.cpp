@@ -64,8 +64,6 @@ CoreObject* REECA1E::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<REECA1E, REECA1>(this, obj);
     if (out != nullptr) {
-        out->Kf = Kf;
-        out->Kdf = Kdf;
         out->measurementName = measurementName;
     }
     return out == nullptr ? obj : out;

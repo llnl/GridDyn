@@ -76,9 +76,6 @@ CoreObject* REPCB::clone(CoreObject* obj) const
         copy->initialMeasuredVoltage = initialMeasuredVoltage;
         copy->initialMeasuredPower = initialMeasuredPower;
         copy->initialFrequency = initialFrequency;
-        copy->voltageReferenceChange = voltageReferenceChange;
-        copy->reactiveReferenceChange = reactiveReferenceChange;
-        copy->activeReferenceChange = activeReferenceChange;
         copy->monitoredLink = nullptr;
     }
     return copy;

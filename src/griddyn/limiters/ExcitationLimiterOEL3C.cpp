@@ -69,18 +69,6 @@ CoreObject* ExcitationLimiterOEL3C::clone(CoreObject* obj) const
 {
     auto* result = cloneBase<ExcitationLimiterOEL3C, ExcitationLimiter>(this, obj);
     if (result != nullptr) {
-        result->itfpu = itfpu;
-        result->kscale = kscale;
-        result->tf = tf;
-        result->k1 = k1;
-        result->oelInput = oelInput;
-        result->koel = koel;
-        result->toel = toel;
-        result->kpoel = kpoel;
-        result->voelMax1 = voelMax1;
-        result->voelMin1 = voelMin1;
-        result->voelMax2 = voelMax2;
-        result->voelMin2 = voelMin2;
         result->prevTime = 0.0;
     }
     return (result != nullptr) ? result : obj;
@@ -138,8 +126,8 @@ double ExcitationLimiterOEL3C::measurement(const IOdata& inputs) const
     return inputs[index];
 }
 
-detail::Evaluation<2> ExcitationLimiterOEL3C::evaluate(const IOdata& inputs,
-                                                       const double states[]) const
+detail::Evaluation<2> ExcitationLimiterOEL3C::solverEvaluation(const IOdata& inputs,
+                                                               const double states[]) const
 {
     measurement(inputs);
     detail::Evaluation<2> result;
@@ -177,7 +165,7 @@ void ExcitationLimiterOEL3C::dynObjectInitializeB(const IOdata& inputs,
     m_state[1] = kscale * measurement(inputs);
     m_state[2] = std::pow(m_state[1], k1) <= std::pow(itfpu, k1) ? voelMax1 : 0.0;
     proportionalActive = m_state[2] < 0.0;
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
+    m_state[0] = solverEvaluation(inputs, m_state.data() + 1).mOutput.value;
     fieldSet = {m_state[0]};
 }
 
@@ -185,12 +173,12 @@ void ExcitationLimiterOEL3C::timestep(CoreTime time,
                                       const IOdata& inputs,
                                       const SolverMode& /*mode*/)
 {
-    const auto result = evaluate(inputs, m_state.data() + 1);
+    const auto result = solverEvaluation(inputs, m_state.data() + 1);
     const double step = time - prevTime;
     m_state[1] += step * result.mRates[0].value;
     m_state[2] = std::clamp(m_state[2] + (step * result.mRates[1].value), voelMin1, voelMax1);
     proportionalActive = m_state[2] < 0.0;
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
+    m_state[0] = solverEvaluation(inputs, m_state.data() + 1).mOutput.value;
     prevTime = time;
 }
 

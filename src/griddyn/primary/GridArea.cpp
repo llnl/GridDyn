@@ -253,9 +253,9 @@ CoreObject* GridArea::clone(CoreObject* obj) const
             auto* lnk = static_cast<Link*>(m_Links[kk]->clone());
             // now we need to make sure the links are mapped properly
             for (index_t tt = 0; tt < lnk->terminalCount(); ++tt) {
+                auto* sourceBus = m_Links[kk]->getBus(tt + 1);
                 auto* bus =
-                    static_cast<GridBus*>(findMatchingObject(m_Links[kk]->getBus(tt + 1), area));
-
+                    (sourceBus != nullptr) ? getMatchingBus(sourceBus, this, area) : nullptr;
                 if (bus != nullptr) {
                     lnk->updateBus(bus, tt + 1);
                 }
@@ -264,9 +264,12 @@ CoreObject* GridArea::clone(CoreObject* obj) const
         } else {
             m_Links[kk]->clone(area->m_Links[kk]);
             for (index_t tt = 0; tt < area->m_Links[kk]->terminalCount(); ++tt) {
+                auto* sourceBus = m_Links[kk]->getBus(tt + 1);
                 auto* bus =
-                    static_cast<GridBus*>(findMatchingObject(m_Links[kk]->getBus(tt + 1), area));
-                area->m_Links[kk]->updateBus(bus, tt + 1);
+                    (sourceBus != nullptr) ? getMatchingBus(sourceBus, this, area) : nullptr;
+                if (bus != nullptr && !isSameObject(bus, area->m_Links[kk]->getBus(tt + 1))) {
+                    area->m_Links[kk]->updateBus(bus, tt + 1);
+                }
             }
         }
     }

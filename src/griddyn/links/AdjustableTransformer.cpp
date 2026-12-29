@@ -145,9 +145,6 @@ CoreObject* AdjustableTransformer::clone(CoreObject* obj) const
     lnk->minTap = minTap;
     lnk->maxTap = maxTap;
 
-    lnk->Vmax = Vmax;
-    lnk->Vmin = Vmin;
-    lnk->Vtarget = Vtarget;
 
     lnk->Pmin = Pmin;
     lnk->Pmax = Pmax;
@@ -162,8 +159,6 @@ CoreObject* AdjustableTransformer::clone(CoreObject* obj) const
     lnk->holdPowerFlowTap = holdPowerFlowTap;
     lnk->controlBus = nullptr;
     lnk->controlNum = controlNum;
-    lnk->dTapdt = dTapdt;
-    lnk->dTapAdt = dTapAdt;
     return lnk;
 }
 

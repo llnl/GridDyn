@@ -1,6 +1,7 @@
 /* Copyright (c) 2014-2026, Lawrence Livermore National Security
  * SPDX-License-Identifier: BSD-3-Clause */
 #pragma once
+#include "../BlockDynamics.h"
 #include "GovernorSignalHelper.h"
 #include "core/CoreExceptions.h"
 #include <algorithm>
@@ -123,7 +124,7 @@ struct GovernorBlockEvaluation {
     /// Mechanical power outputs and sensitivities.
     std::array<GovernorSignal<N>, O> mOutput{};
     /// State derivatives and sensitivities.
-    std::array<GovernorSignal<N>, N> mRate{};
+    std::array<GovernorSignal<N>, N> mRates{};
     std::array<double, N> mLower{},  //!< Lower state bounds.
         mUpper{};  //!< Upper state bounds.
     GovernorBlockEvaluation()
@@ -132,129 +133,23 @@ struct GovernorBlockEvaluation {
         mUpper.fill(std::numeric_limits<double>::infinity());
     }
 };
-/** Common DAE, analytic Jacobian, limiter roots and RK4 for governor diagrams. */
+/// Solver equations and state limits shared with the other block-diagram models.
+template<index_t N, index_t O>
+using GovernorBlockEquations =
+    block_dynamics::LimitedBlockEquations<Governor, GovernorBlockEvaluation<N, O>, N, O, 3>;
+
+/** Limiter transitions and RK4 integration for governor block diagrams. */
 template<index_t N, index_t O = 1>
-class GovernorBlockDynamics: public Governor {
+class GovernorBlockDynamics: public GovernorBlockEquations<N, O> {
   public:
     /// Construct a governor model with the supplied object name.
-    explicit GovernorBlockDynamics(const std::string& name): Governor(name)
+    explicit GovernorBlockDynamics(const std::string& name): GovernorBlockEquations<N, O>(name)
     {
-        m_inputSize = 3;
-        m_outputSize = O;
-        opFlags.set(IGNORE_DEADBAND);
-        opFlags.set(IGNORE_FILTER);
-        opFlags.set(IGNORE_THROTTLE);
-        auto& local = offsets.local().local;
-        local.algSize = O;
-        local.diffSize = N;
-        local.algRoots = N;
-        local.jacSize = (N + O) * (N + O + 3);
-    }
-    void residual(const IOdata& inputs,
-                  const StateData& data,
-                  double out[],
-                  const SolverMode& mode) override
-    {
-        const auto loc = offsets.getLocations(data, out, mode, this);
-        const auto result = constrained(inputs, loc.diffStateLoc);
-        if (hasAlgebraic(mode)) {
-            for (index_t i = 0; i < O; ++i) {
-                loc.destLoc[i] = result.mOutput[i].value - loc.algStateLoc[i];
-            }
-        }
-        if (hasDifferential(mode)) {
-            for (index_t i = 0; i < N; ++i) {
-                loc.destDiffLoc[i] = result.mRate[i].value - loc.dstateLoc[i];
-            }
-        }
-    }
-    void derivative(const IOdata& inputs,
-                    const StateData& data,
-                    double out[],
-                    const SolverMode& mode) override
-    {
-        if (!hasDifferential(mode)) {
-            return;
-        }
-        const auto loc = offsets.getLocations(data, out, mode, this);
-        const auto result = constrained(inputs, loc.diffStateLoc);
-        for (index_t i = 0; i < N; ++i) {
-            loc.destDiffLoc[i] = result.mRate[i].value;
-        }
-    }
-    void algebraicUpdate(const IOdata& inputs,
-                         const StateData& data,
-                         double out[],
-                         const SolverMode& mode,
-                         double) override
-    {
-        if (!hasAlgebraic(mode)) {
-            return;
-        }
-        const auto loc = offsets.getLocations(data, out, mode, this);
-        const auto result = evaluateBlocks(inputs, loc.diffStateLoc);
-        for (index_t i = 0; i < O; ++i) {
-            loc.destLoc[i] = result.mOutput[i].value;
-        }
-    }
-    void jacobianElements(const IOdata& inputs,
-                          const StateData& data,
-                          MatrixData<double>& matrix,
-                          const IOlocs& inputLocs,
-                          const SolverMode& mode) override
-    {
-        const auto loc = offsets.getLocations(data, mode, this);
-        const auto result = constrained(inputs, loc.diffStateLoc);
-        const auto write = [&](index_t row, const GovernorSignal<N>& signal) {
-            if (!isAlgebraicOnly(mode)) {
-                for (index_t col = 0; col < N; ++col) {
-                    if (signal.state[col] != 0.0) {
-                        matrix.assign(row, loc.diffOffset + col, signal.state[col]);
-                    }
-                }
-            }
-            const auto inputCount =
-                static_cast<index_t>(std::min<std::size_t>(3, inputLocs.size()));
-            for (index_t col = 0; col < inputCount; ++col) {
-                if (signal.input[col] != 0.0) {
-                    matrix.assignCheckCol(row, inputLocs[col], signal.input[col]);
-                }
-            }
-        };
-        if (hasAlgebraic(mode)) {
-            for (index_t i = 0; i < O; ++i) {
-                write(loc.algOffset + i, result.mOutput[i]);
-                matrix.assign(loc.algOffset + i, loc.algOffset + i, -1.0);
-            }
-        }
-        if (hasDifferential(mode)) {
-            for (index_t i = 0; i < N; ++i) {
-                write(loc.diffOffset + i, result.mRate[i]);
-                matrix.assign(loc.diffOffset + i, loc.diffOffset + i, -data.cj);
-            }
-        }
-    }
-    void rootTest(const IOdata& inputs,
-                  const StateData& data,
-                  double roots[],
-                  const SolverMode& mode) override
-    {
-        const auto loc = offsets.getLocations(data, mode, this);
-        const auto result = evaluateBlocks(inputs, loc.diffStateLoc);
-        const auto root = offsets.getRootOffset(mode);
-        if (root == kNullLocation) {
-            return;
-        }
-        for (index_t i = 0; i < N; ++i) {
-            roots[root + i] = directions[i] != 0 ?
-                directions[i] * result.mRate[i].value + 1e-8 :
-                std::min(loc.diffStateLoc[i] - result.mLower[i],
-                         result.mUpper[i] - loc.diffStateLoc[i]) +
-                    1e-8;
-            if (!std::isfinite(roots[root + i])) {
-                roots[root + i] = 1.0;
-            }
-        }
+        this->m_inputSize = 3;
+        this->m_outputSize = O;
+        this->opFlags.set(Governor::IGNORE_DEADBAND);
+        this->opFlags.set(Governor::IGNORE_FILTER);
+        this->opFlags.set(Governor::IGNORE_THROTTLE);
     }
     void rootTrigger(CoreTime,
                      const IOdata& inputs,
@@ -268,40 +163,44 @@ class GovernorBlockDynamics: public Governor {
                          const SolverMode& mode,
                          CheckLevel) override
     {
-        const auto loc = offsets.getLocations(data, mode, this);
-        const auto result = evaluateBlocks(inputs, loc.diffStateLoc);
+        const auto loc = this->offsets.getLocations(data, mode, this);
+        const auto result = this->evaluateBlocks(inputs, loc.diffStateLoc);
         bool changed = false;
         for (index_t i = 0; i < N; ++i) {
-            const auto previous = directions[i];
-            const auto rate = result.mRate[i].value;
-            if ((previous > 0 && (rate < -1e-8 || loc.diffStateLoc[i] < result.mUpper[i] - 1e-8)) ||
-                (previous < 0 && (rate > 1e-8 || loc.diffStateLoc[i] > result.mLower[i] + 1e-8))) {
-                directions[i] = 0;
+            const auto previous = this->mLimitDirection[i];
+            const auto rate = result.mRates[i].value;
+            if ((previous > 0 &&
+                 (rate < -this->rootMargin ||
+                  loc.diffStateLoc[i] < result.mUpper[i] - this->rootMargin)) ||
+                (previous < 0 &&
+                 (rate > this->rootMargin ||
+                  loc.diffStateLoc[i] > result.mLower[i] + this->rootMargin))) {
+                this->mLimitDirection[i] = 0;
             } else if (previous == 0) {
                 if (loc.diffStateLoc[i] >= result.mUpper[i] && rate >= 0.0) {
-                    directions[i] = 1;
+                    this->mLimitDirection[i] = 1;
                 } else if (loc.diffStateLoc[i] <= result.mLower[i] && rate <= 0.0) {
-                    directions[i] = -1;
+                    this->mLimitDirection[i] = -1;
                 }
             }
-            if (directions[i] != 0) {
-                m_state[O + i] =
+            if (this->mLimitDirection[i] != 0) {
+                this->m_state[O + i] =
                     std::clamp(loc.diffStateLoc[i], result.mLower[i], result.mUpper[i]);
             }
-            changed |= previous != directions[i];
+            changed |= previous != this->mLimitDirection[i];
         }
         if (changed) {
-            alert(this, JAC_COUNT_CHANGE);
+            this->alert(this, JAC_COUNT_CHANGE);
         }
         return changed ? ChangeCode::JACOBIAN_CHANGE : ChangeCode::NO_CHANGE;
     }
     void timestep(CoreTime time, const IOdata& inputs, const SolverMode&) override
     {
-        const double elapsed = time - prevTime;
+        const double elapsed = time - this->prevTime;
         if (!std::isfinite(elapsed) || elapsed < 0.0) {
             throw InvalidParameterValue("governor timestep must advance time");
         }
-        double* states = m_state.data() + O;
+        double* states = this->m_state.data() + O;
         const auto count = std::max<std::size_t>(1,
                                                  static_cast<std::size_t>(
                                                      std::ceil(elapsed / explicitStepLimit())));
@@ -309,18 +208,18 @@ class GovernorBlockDynamics: public Governor {
         for (std::size_t i = 0; i < count; ++i) {
             rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
             advanceStates(inputs, states, step);
-            const auto result = evaluateBlocks(inputs, states);
+            const auto result = this->evaluateBlocks(inputs, states);
             for (index_t j = 0; j < N; ++j) {
                 states[j] = std::clamp(states[j], result.mLower[j], result.mUpper[j]);
             }
             rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
         }
         rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
-        const auto result = evaluateBlocks(inputs, states);
+        const auto result = this->evaluateBlocks(inputs, states);
         for (index_t i = 0; i < O; ++i) {
-            m_state[i] = result.mOutput[i].value;
+            this->m_state[i] = result.mOutput[i].value;
         }
-        prevTime = time;
+        this->prevTime = time;
     }
 
   protected:
@@ -328,76 +227,38 @@ class GovernorBlockDynamics: public Governor {
     using Signal = GovernorSignal<N>;
     /// Evaluation result for the governor block diagram.
     using Evaluation = GovernorBlockEvaluation<N, O>;
-    /// Evaluate the governor outputs, state rates, and bounds.
-    virtual Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const = 0;
     /// Return the maximum explicit integration step.
     virtual double explicitStepLimit() const = 0;
     /// Advance the governor states by the supplied explicit integration step.
     virtual void advanceStates(const IOdata& inputs, double states[], double step) const
     {
         advance<N>(states, N, step, explicitStepLimit(), [&](const double* trial) {
-            const auto result = evaluateBlocks(inputs, trial);
-            GovernorEvaluation<N> rate;
-            for (index_t j = 0; j < N; ++j) {
-                rate.mRate[j] = ((trial[j] >= result.mUpper[j] && result.mRate[j].value > 0.0) ||
-                                 (trial[j] <= result.mLower[j] && result.mRate[j].value < 0.0)) ?
-                    constant<N>(0.0) :
-                    result.mRate[j];
-            }
-            return rate;
+            return this->boundedEvaluation(inputs, trial);
         });
     }
     /// Allocate solver states and initialize the block dynamics.
     void initializeBlocks(CoreTime time, std::uint32_t flags)
     {
-        setInitialLimitPolicy(flags);
-        directions.fill(0);
-        prevTime = time;
+        this->setInitialLimitPolicy(flags);
+        this->mLimitDirection.fill(0);
+        this->prevTime = time;
     }
     /// Complete initialization using the supplied inputs and output targets.
     void finishInitialization(const IOdata& inputs, IOdata& fields)
     {
-        const auto result = evaluateBlocks(inputs, m_state.data() + O);
-        for (double value : m_state) {
-            if (!std::isfinite(value)) {
-                throw InvalidParameterValue("nonfinite governor initial state");
-            }
-        }
-        for (const auto& rate : result.mRate) {
-            if (!std::isfinite(rate.value)) {
-                throw InvalidParameterValue("nonfinite governor initial rate");
-            }
-        }
+        const auto result = this->evaluateBlocks(inputs, this->m_state.data() + O);
+        this->validateInitialization(result, "governor");
         for (index_t i = 0; i < O; ++i) {
-            m_state[i] = result.mOutput[i].value;
+            this->m_state[i] = result.mOutput[i].value;
         }
         rootCheck(inputs, emptyStateData, cLocalSolverMode, CheckLevel::FULL_CHECK);
-        std::fill(m_dstate_dt.begin(), m_dstate_dt.end(), 0.0);
-        fields = {Pset, Pset};
+        std::fill(this->m_dstate_dt.begin(), this->m_dstate_dt.end(), 0.0);
+        fields = {this->Pset, this->Pset};
     }
     /// Compute an explicit integration step limit from the model time constants.
     static double stepLimit(std::initializer_list<double> times)
     {
-        double step = 0.02;
-        for (double time : times) {
-            if (time > 0) {
-                step = std::min(step, 0.2 * time);
-            }
-        }
-        return step;
-    }
-
-  private:
-    std::array<int, N> directions{};
-    Evaluation constrained(const IOdata& inputs, const double states[]) const
-    {
-        auto result = evaluateBlocks(inputs, states);
-        for (index_t i = 0; i < N; ++i) {
-            if (directions[i] != 0) {
-                result.mRate[i] = constant<N>(0.0);
-            }
-        }
-        return result;
+        return block_dynamics::explicitStepSize(0.02, times);
     }
 };
 }  // namespace griddyn::governors::detail

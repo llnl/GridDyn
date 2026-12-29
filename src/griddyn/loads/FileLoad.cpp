@@ -70,8 +70,8 @@ CoreObject* FileLoad::clone(CoreObject* obj) const
         return obj;
     }
     nobj->inputUnits = inputUnits;
-    nobj->scaleFactor = scaleFactor;
     nobj->fileName_ = fileName_;
+    nobj->columnkey = columnkey;
 
     return nobj;
 }

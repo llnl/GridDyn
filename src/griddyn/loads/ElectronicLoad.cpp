@@ -134,9 +134,6 @@ CoreObject* ElectronicLoad::clone(CoreObject* obj) const
     auto* copy = cloneBase<ElectronicLoad, GridLoad>(this, obj);
     if (copy != nullptr) {
         copy->parameters = parameters;
-        copy->voltageTripStart = voltageTripStart;
-        copy->voltageTripComplete = voltageTripComplete;
-        copy->recoveryFraction = recoveryFraction;
         copy->powerFactor = powerFactor;
         copy->minimumVoltage = minimumVoltage;
         copy->usePowerFactor = usePowerFactor;

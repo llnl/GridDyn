@@ -104,21 +104,7 @@ ExciterESST2A::ExciterESST2A(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterESST2A::clone(CoreObject* obj) const
 {
-    auto* result = cloneBase<ExciterESST2A, Exciter>(this, obj);
-    if (result == nullptr) {
-        return obj;
-    }
-    result->Tr = Tr;
-    result->Kp = Kp;
-    result->Ki = Ki;
-    result->Kc = Kc;
-    result->Kf = Kf;
-    result->Tf = Tf;
-    result->Ke = Ke;
-    result->Te = Te;
-    result->Efdmax = Efdmax;
-    result->underSelectorEnabled = underSelectorEnabled;
-    return result;
+    return cloneModel<ExciterESST2A, Exciter>(this, obj);
 }
 
 void ExciterESST2A::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)

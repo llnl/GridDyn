@@ -81,10 +81,6 @@ CoreObject* GovernorTgov1Variant::clone(CoreObject* obj) const
     if (out != nullptr) {
         out->useDeadband = useDeadband;
         out->normalized = normalized;
-        out->dbL = dbL;
-        out->dbU = dbU;
-        out->Dt = Dt;
-        out->paux = paux;
         out->referenceOffset = referenceOffset;
     }
     return out;
@@ -104,15 +100,15 @@ GovernorTgov1NDB::GovernorTgov1NDB(const std::string& objName):
 }
 CoreObject* GovernorTgov1DB::clone(CoreObject* obj) const
 {
-    return cloneBase<GovernorTgov1DB, GovernorTgov1Variant>(this, obj);
+    return cloneModel<GovernorTgov1DB, GovernorTgov1Variant>(this, obj);
 }
 CoreObject* GovernorTgov1N::clone(CoreObject* obj) const
 {
-    return cloneBase<GovernorTgov1N, GovernorTgov1Variant>(this, obj);
+    return cloneModel<GovernorTgov1N, GovernorTgov1Variant>(this, obj);
 }
 CoreObject* GovernorTgov1NDB::clone(CoreObject* obj) const
 {
-    return cloneBase<GovernorTgov1NDB, GovernorTgov1Variant>(this, obj);
+    return cloneModel<GovernorTgov1NDB, GovernorTgov1Variant>(this, obj);
 }
 
 void GovernorTgov1Variant::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
@@ -295,10 +291,22 @@ void GovernorTgov1Variant::timestep(CoreTime time,
 }
 void GovernorTgov1Variant::set(std::string_view param, double value, units::unit unitType)
 {
+    if (param == "paux") {
+        value = units::convert(value, unitType, units::puMW, systemBasePower);
+        unitType = units::defunit;
+    }
     if (isSetHandled(
             GovernorTgov1Variant::getModelDescription().trySet(*this, param, value, unitType))) {
         return;
     }
     Governor::set(param, value, unitType);
+}
+
+double GovernorTgov1Variant::get(std::string_view param, units::unit unitType) const
+{
+    if (param == "paux") {
+        return units::convert(paux, units::puMW, unitType, systemBasePower);
+    }
+    return Governor::get(param, unitType);
 }
 }  // namespace griddyn::governors

@@ -122,8 +122,6 @@ CoreObject* GridBlock::clone(CoreObject* obj) const
         return obj;
     }
 
-    nobj->K = K;
-    nobj->bias = bias;
     nobj->Omax = Omax;
     nobj->Omin = Omin;
     nobj->rampMax = rampMax;

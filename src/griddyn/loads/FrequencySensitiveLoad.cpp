@@ -40,17 +40,7 @@ FrequencySensitiveLoad::FrequencySensitiveLoad(const std::string& objName): Grid
 
 CoreObject* FrequencySensitiveLoad::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<FrequencySensitiveLoad, GridLoad>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    // nobj->Psched = Psched;
-
-    nobj->dPdf = dPdf;
-    nobj->M = M;
-    nobj->H = H;
-
-    return nobj;
+    return cloneModel<FrequencySensitiveLoad, GridLoad>(this, obj);
 }
 
 void FrequencySensitiveLoad::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)

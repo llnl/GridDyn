@@ -68,29 +68,7 @@ const ModelDescription& ExciterST6B::getModelDescription() const
 }
 CoreObject* ExciterST6B::clone(CoreObject* object) const
 {
-    auto* target = cloneBase<ExciterST6B, Exciter>(this, object);
-    if (target == nullptr) {
-        return object;
-    }
-    target->mTr = mTr;
-    target->mKpa = mKpa;
-    target->mKia = mKia;
-    target->mKda = mKda;
-    target->mTda = mTda;
-    target->mVamax = mVamax;
-    target->mVamin = mVamin;
-    target->mKff = mKff;
-    target->mKm = mKm;
-    target->mKcl = mKcl;
-    target->mKlr = mKlr;
-    target->mIlr = mIlr;
-    target->mKg = mKg;
-    target->mTg = mTg;
-    target->mTs = mTs;
-    target->mOel = mOel;
-    target->mVrmult = mVrmult;
-    target->mAbsoluteLimiterInputs = mAbsoluteLimiterInputs;
-    return target;
+    return cloneModel<ExciterST6B, Exciter>(this, object);
 }
 void ExciterST6B::set(std::string_view parameter, double value, units::unit unit)
 {

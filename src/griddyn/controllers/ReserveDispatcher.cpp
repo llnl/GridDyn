@@ -11,6 +11,7 @@
 #include "AGControl.h"
 #include "Scheduler.h"
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include <algorithm>
 #include <string>
@@ -74,7 +75,7 @@ const ModelDescription& ReserveDispatcher::getModelDescription() const
                    "Threshold stop"),
          parameter({"dispatchinterval", "interval"},
                    &ReserveDispatcher::dispatchInterval,
-                   units::defunit,
+                   units::second,
                    "Dispatch interval")});
     return description;
 }
@@ -83,22 +84,12 @@ ReserveDispatcher::ReserveDispatcher(const std::string& objName): CoreObject(obj
 
 CoreObject* ReserveDispatcher::clone(CoreObject* obj) const
 {
-    ReserveDispatcher* nobj;
-    if (obj == nullptr) {
-        nobj = new ReserveDispatcher();
-    } else {
-        nobj = dynamic_cast<ReserveDispatcher*>(obj);
-        if (nobj == nullptr) {
-            // if we can't cast the pointer clone at the next lower level
-            CoreObject::clone(obj);
-            return obj;
-        }
+    auto* dispatcher = cloneBase<ReserveDispatcher, CoreObject>(this, obj);
+    if (dispatcher == nullptr) {
+        return obj;
     }
-    CoreObject::clone(nobj);
-    nobj->thresholdStart = thresholdStart;
-    nobj->thresholdStop = thresholdStop;
-    nobj->dispatchInterval = dispatchInterval;  // 5 minutes
-    return nobj;
+    dispatcher->thresholdStart = thresholdStart;
+    return dispatcher;
 }
 
 ReserveDispatcher::~ReserveDispatcher()

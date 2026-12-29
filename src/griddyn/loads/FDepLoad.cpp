@@ -116,10 +116,6 @@ CoreObject* FDepLoad::clone(CoreObject* obj) const
         return obj;
     }
 
-    clonedLoad->betaP = betaP;
-    clonedLoad->betaQ = betaQ;
-    clonedLoad->powerScaleP = powerScaleP;
-    clonedLoad->powerScaleQ = powerScaleQ;
     clonedLoad->voltageReference = voltageReference;
     clonedLoad->frequencyBus = frequencyBus;
     return clonedLoad;

@@ -6,6 +6,7 @@
 
 #include "GovernorIeeeG3.h"
 
+#include "../BlockDynamics.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -53,18 +54,6 @@ CoreObject* GovernorIeeeG3::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<GovernorIeeeG3, Governor>(this, obj);
     if (out != nullptr) {
-        out->mTg = mTg;
-        out->mTp = mTp;
-        out->mUo = mUo;
-        out->mUc = mUc;
-        out->mRperm = mRperm;
-        out->mRtemp = mRtemp;
-        out->mTr = mTr;
-        out->mTw = mTw;
-        out->mA11 = mA11;
-        out->mA13 = mA13;
-        out->mA21 = mA21;
-        out->mA23 = mA23;
         out->mWashState = mWashState;
         out->mPilotState = mPilotState;
         out->mWaterState = mWaterState;
@@ -155,16 +144,16 @@ detail::GovernorEvaluation<4> GovernorIeeeG3::evaluate(const IOdata& inputs,
         (mPilotState == kInvalidLocation) ? error : state<4>(states[mPilotState], mPilotState);
     // TGTypeIII limits the output of an unbounded gate integrator. Feedback
     // uses the limited gate, so accumulated overtravel delays release.
-    result.mRate[0] = clamp((1.0 / mTg) * pilot, mUc, mUo);
+    result.mRates[0] = clamp((1.0 / mTg) * pilot, mUc, mUo);
     if (mWashState != kInvalidLocation) {
-        result.mRate[mWashState] = (1.0 / mTr) * (gate - wash);
+        result.mRates[mWashState] = (1.0 / mTr) * (gate - wash);
     }
     if (mPilotState != kInvalidLocation) {
-        result.mRate[mPilotState] = (1.0 / mTp) * (error - pilot);
+        result.mRates[mPilotState] = (1.0 / mTp) * (error - pilot);
     }
     if (mWaterState != kInvalidLocation) {
         const auto water = state<4>(states[mWaterState], mWaterState);
-        result.mRate[mWaterState] = (1.0 / (mA11 * mTw)) * (gate - water);
+        result.mRates[mWaterState] = (1.0 / (mA11 * mTw)) * (gate - water);
         const double hydraulicGain = mA13 * mA21 / mA11;
         // Equivalent to TGTypeIII's turbine integrator, scaled to a gate lag:
         // Pm = (a23 - a13*a21/a11)*gate + (a13*a21/a11)*water.
@@ -193,7 +182,7 @@ void GovernorIeeeG3::residual(const IOdata& inputs,
     }
     if (hasDifferential(mode)) {
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = evaluation.mRate[index].value - loc.dstateLoc[index];
+            loc.destDiffLoc[index] = evaluation.mRates[index].value - loc.dstateLoc[index];
         }
     }
 }
@@ -208,7 +197,7 @@ void GovernorIeeeG3::derivative(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, deriv, mode, this);
     const auto evaluation = evaluate(inputs, loc.diffStateLoc);
     for (index_t index = 0; index < loc.diffSize; ++index) {
-        loc.destDiffLoc[index] = evaluation.mRate[index].value;
+        loc.destDiffLoc[index] = evaluation.mRates[index].value;
     }
 }
 void GovernorIeeeG3::algebraicUpdate(const IOdata& inputs,
@@ -230,7 +219,8 @@ void GovernorIeeeG3::jacobianElements(const IOdata& inputs,
                                       const SolverMode& mode)
 {
     const auto loc = offsets.getLocations(data, mode, this);
-    detail::writeJacobian(evaluate(inputs, loc.diffStateLoc), loc, data, matrix, inputLocs, mode);
+    block_dynamics::writeJacobian(
+        evaluate(inputs, loc.diffStateLoc), 1, loc.diffSize, loc, data.cj, matrix, inputLocs, mode);
 }
 void GovernorIeeeG3::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*mode*/)
 {

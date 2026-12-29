@@ -56,8 +56,6 @@ CoreObject* FunctionBlock::clone(CoreObject* obj) const
     nobj->mFunctionPtr = mFunctionPtr;
     nobj->mDerivativeFunctionPtr = mDerivativeFunctionPtr;
     nobj->mBinaryFunctionPtr = mBinaryFunctionPtr;
-    nobj->mGain = mGain;
-    nobj->mArg2 = mArg2;
     nobj->bias = bias;
     return nobj;
 }

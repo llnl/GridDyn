@@ -29,6 +29,8 @@ class ExciterAC3Base: public detail::ExciterBlockDynamics<5> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Saturation curve fitted from the declared points.
+    utilities::Saturation mSaturation{utilities::Saturation::SaturationType::CUTOFF_QUADRATIC};
     /// Construct an excitation model with the supplied object name.
     explicit ExciterAC3Base(const std::string& name);
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
@@ -41,8 +43,6 @@ class ExciterAC3Base: public detail::ExciterBlockDynamics<5> {
     virtual double minimumFieldVoltage() const = 0;
     /// Return the maximum field value.
     virtual double maximumFieldValue() const = 0;
-    /// Copy shared AC3 parameters into another AC3 model.
-    void copyParametersTo(ExciterAC3Base& target) const;
 
   private:
     struct Diagram {
@@ -67,12 +67,11 @@ class ExciterAC3Base: public detail::ExciterBlockDynamics<5> {
     double mEfdn = 1.0;
     double mKc = 0.1;
     double mKd = 0.0;
-    double make = 1.0;
+    double mKe = 1.0;
     double mE1 = 2.0;
     double mSe1 = 0.0;
     double mE2 = 3.0;
     double mSe2 = 0.0;
     bool mSpeedMultiplier = false;
-    utilities::Saturation mSaturation{utilities::Saturation::SaturationType::CUTOFF_QUADRATIC};
 };
 }  // namespace griddyn::exciters

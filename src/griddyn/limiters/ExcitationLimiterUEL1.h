@@ -32,7 +32,8 @@ class ExcitationLimiterUEL1 final: public detail::LimiterDynamics<3> {
 
   private:
     detail::Signal<3> characteristic(const IOdata& inputs) const;
-    detail::Evaluation<3> evaluate(const IOdata& inputs, const double states[]) const override;
+    detail::Evaluation<3> solverEvaluation(const IOdata& inputs,
+                                           const double states[]) const override;
 
     double kur = 1.95;
     double kuc = 1.38;

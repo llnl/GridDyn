@@ -35,12 +35,7 @@ VoltageCompensatorIeeeVC::VoltageCompensatorIeeeVC(const std::string& objName):
 
 CoreObject* VoltageCompensatorIeeeVC::clone(CoreObject* obj) const
 {
-    auto* compensatorClone = cloneBase<VoltageCompensatorIeeeVC, VoltageCompensator>(this, obj);
-    if (compensatorClone != nullptr) {
-        compensatorClone->RC = RC;
-        compensatorClone->XC = XC;
-    }
-    return (compensatorClone != nullptr) ? compensatorClone : obj;
+    return cloneModel<VoltageCompensatorIeeeVC, VoltageCompensator>(this, obj);
 }
 
 void VoltageCompensatorIeeeVC::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/)

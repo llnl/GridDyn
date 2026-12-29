@@ -208,11 +208,6 @@ CoreObject* PLLSensor::clone(CoreObject* obj) const
     auto* result = cloneBase<PLLSensor, BusMeasurementSensor>(this, obj);
     if (result != nullptr) {
         result->phaseDetector = phaseDetector;
-        result->Kp = Kp;
-        result->Ki = Ki;
-        result->Tf = Tf;
-        result->Tp = Tp;
-        result->fn = fn;
     }
     return result == nullptr ? obj : result;
 }
@@ -226,7 +221,7 @@ const ModelDescription& PLL1Sensor::getModelDescription() const
 
 CoreObject* PLL1Sensor::clone(CoreObject* obj) const
 {
-    return cloneBase<PLL1Sensor, PLLSensor>(this, obj);
+    return cloneModel<PLL1Sensor, PLLSensor>(this, obj);
 }
 
 const ModelDescription& PLL2Sensor::getModelDescription() const
@@ -238,7 +233,7 @@ const ModelDescription& PLL2Sensor::getModelDescription() const
 
 CoreObject* PLL2Sensor::clone(CoreObject* obj) const
 {
-    return cloneBase<PLL2Sensor, PLLSensor>(this, obj);
+    return cloneModel<PLL2Sensor, PLLSensor>(this, obj);
 }
 
 void PLLSensor::set(std::string_view param, double value, units::unit unitType)
@@ -479,10 +474,6 @@ CoreObject* BusROCOFSensor::clone(CoreObject* obj) const
 {
     auto* result = cloneBase<BusROCOFSensor, BusMeasurementSensor>(this, obj);
     if (result != nullptr) {
-        result->Tf = Tf;
-        result->Tw = Tw;
-        result->Tr = Tr;
-        result->fn = fn;
         result->initialAngle = initialAngle;
         result->lastAngle = lastAngle;
     }

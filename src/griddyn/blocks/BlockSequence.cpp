@@ -36,12 +36,7 @@ BlockSequence::BlockSequence(const std::string& objName): GridBlock(objName)
 }
 CoreObject* BlockSequence::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<BlockSequence, GridBlock>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-
-    return nobj;
+    return cloneModel<BlockSequence, GridBlock>(this, obj);
 }
 
 void BlockSequence::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

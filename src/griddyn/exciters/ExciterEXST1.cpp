@@ -87,19 +87,7 @@ ExciterEXST1::ExciterEXST1(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterEXST1::clone(CoreObject* obj) const
 {
-    auto* exciterClone = cloneBase<ExciterEXST1, Exciter>(this, obj);
-    if (exciterClone == nullptr) {
-        return obj;
-    }
-    exciterClone->Tr = Tr;
-    exciterClone->Vimax = Vimax;
-    exciterClone->Vimin = Vimin;
-    exciterClone->Tc = Tc;
-    exciterClone->Tb = Tb;
-    exciterClone->Kc = Kc;
-    exciterClone->Kf = Kf;
-    exciterClone->Tf = Tf;
-    return exciterClone;
+    return cloneModel<ExciterEXST1, Exciter>(this, obj);
 }
 
 void ExciterEXST1::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

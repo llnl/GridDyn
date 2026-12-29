@@ -83,16 +83,6 @@ CoreObject* GenModelCSVGN1::clone(CoreObject* obj) const
     if (modelClone == nullptr) {
         return obj;
     }
-    modelClone->K = K;
-    modelClone->T1 = T1;
-    modelClone->T2 = T2;
-    modelClone->T3 = T3;
-    modelClone->T4 = T4;
-    modelClone->T5 = T5;
-    modelClone->RMIN = RMIN;
-    modelClone->VMAX = VMAX;
-    modelClone->VMIN = VMIN;
-    modelClone->CBASE = CBASE;
     modelClone->m_voltageReference = m_voltageReference;
     return modelClone;
 }

@@ -90,15 +90,6 @@ CoreObject* TxThermalModel::clone(CoreObject* obj) const
         return obj;
     }
 
-    nobj->mOilTimeConstant = mOilTimeConstant;
-    nobj->mRatedHotSpotRise = mRatedHotSpotRise;
-    nobj->mRatedTopOilRise = mRatedTopOilRise;
-    nobj->mWindingTimeConstant = mWindingTimeConstant;
-    nobj->mLossRatio = mLossRatio;
-    nobj->mOilExponent = mOilExponent;
-    nobj->mWindingExponent = mWindingExponent;
-    nobj->mAmbientTemp = mAmbientTemp;
-    nobj->mTempRateOfChange = mTempRateOfChange;
     nobj->mRating = mRating;
     nobj->mRatedLoss = mRatedLoss;
     nobj->mThermalCapacity = mThermalCapacity;

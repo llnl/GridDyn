@@ -166,15 +166,20 @@ namespace {
 
 CoreObject* findMatchingObject(CoreObject* obj, CoreObject* root)
 {
+    if (obj == nullptr || root == nullptr) {
+        return nullptr;
+    }
     const CoreObject* par = obj;
 
     stringVec stackNames;
     while (par->getName() != root->getName()) {
         stackNames.push_back(par->getName());
-        par = par->getParent();
-        if (par == nullptr) {
-            break;
+        const CoreObject* next = par->getParent();
+        // the null object at the top of every tree is its own parent
+        if (next == nullptr || next == par) {
+            return nullptr;
         }
+        par = next;
     }
     // now trace back through the new root object
     CoreObject* matchObj = root;

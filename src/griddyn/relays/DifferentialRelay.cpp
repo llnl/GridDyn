@@ -27,7 +27,7 @@ const ModelDescription& DifferentialRelay::getModelDescription() const
         &Relay::getModelDescription(),
         {parameter({"delay"},
                    &DifferentialRelay::mDelayTime,
-                   units::defunit,
+                   units::second,
                    "The delay time from first onset to trigger action"),
          parameter({"level", "max_difference"},
                    &DifferentialRelay::mMaxDifferential,
@@ -57,15 +57,7 @@ DifferentialRelay::DifferentialRelay(const std::string& objName): Relay(objName)
 
 CoreObject* DifferentialRelay::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<DifferentialRelay, Relay>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    nobj->mMaxDifferential = mMaxDifferential;
-    nobj->mDelayTime = mDelayTime;
-    nobj->m_resetMargin = m_resetMargin;
-    nobj->mMinLevel = mMinLevel;
-    return nobj;
+    return cloneModel<DifferentialRelay, Relay>(this, obj);
 }
 
 void DifferentialRelay::set(std::string_view param, std::string_view val)

@@ -58,11 +58,6 @@ CoreObject* ExcitationLimiterOEL4C::clone(CoreObject* obj) const
 {
     auto* result = cloneBase<ExcitationLimiterOEL4C, ExcitationLimiter>(this, obj);
     if (result != nullptr) {
-        result->ki = ki;
-        result->kp = kp;
-        result->delay = delay;
-        result->minimum = minimum;
-        result->qRef = qRef;
         result->qRefSet = qRefSet;
         result->violating = false;
         result->delayElapsed = false;

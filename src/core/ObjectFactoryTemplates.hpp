@@ -8,6 +8,7 @@
 
 #include "ObjectFactory.hpp"
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/CoreOwningPtr.hpp"
 #include <array>
 #include <memory>
@@ -173,7 +174,7 @@ class ObjectPrepper {
         }
         if (ret == nullptr)  // if we fail on all counts just make a new object
         {
-            ret = (objName.empty()) ? (new Ntype()) : (new Ntype(std::string{objName}));
+            ret = (objName.empty()) ? (new Ntype()) : makeNamedObject<Ntype>(std::string{objName});
         }
         return ret;
     }
@@ -253,7 +254,7 @@ class TypeFactory: public ObjectFactory {
             return preparedObjects->getNewObject(objName);
         }
         if (!objName.empty()) {
-            return new Ntype(std::string{objName});
+            return makeNamedObject<Ntype>(std::string{objName});
         }
         return new Ntype();
     }
@@ -341,7 +342,7 @@ class ChildTypeFactory: public TypeFactory<Btype> {
             return preparedObjects->getNewObject(objName);
         }
         if (!objName.empty()) {
-            return new Ntype(std::string{objName});
+            return makeNamedObject<Ntype>(std::string{objName});
         }
         return new Ntype();
     }
@@ -419,6 +420,7 @@ class TypeFactoryArg: public ObjectFactory {
 
 /**
  * @brief template for cloneBase using an object Factory to make new objects instead of new
+ * @details Declared parameters and flags are copied as in cloneBase.
  * @param[in] bobj object of class A to be cloned
  * @param[in] obj an object to clone to, or a null pointer if a new object needs to be created
  * @param[in] cfact factory making the new object
@@ -451,6 +453,7 @@ A* cloneBaseFactory(const A* bobj, CoreObject* obj, ObjectFactory* cfact)
         }
     }
     bobj->B::clone(nobj);
+    copyDeclaredParameters<A, B>(*bobj, *nobj);
     return nobj;
 }
 

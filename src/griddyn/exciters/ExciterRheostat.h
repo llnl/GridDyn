@@ -59,14 +59,14 @@ class ExciterRheostat: public detail::ExciterBlockDynamics<3> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Saturation curve fitted from the declared points.
+    utilities::Saturation mSaturation{utilities::Saturation::SaturationType::NONE};
     /// Construct an excitation model with the supplied object name.
     explicit ExciterRheostat(const std::string& name);
     /// Determine whether the variant uses a filtered terminal voltage measurement.
     virtual bool filteredVoltage() const = 0;
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
-    /// Copy the rheostat exciter parameters to the target model.
-    void copyParametersTo(ExciterRheostat& target) const;
     /// Voltage-error rheostat deadband.
     double mKr = 0.02;
     /// Terminal-voltage transducer time (seconds).
@@ -81,7 +81,7 @@ class ExciterRheostat: public detail::ExciterBlockDynamics<3> {
     double mTrh = 20.0;
     double mKv = 0.05;
     double mTe = 1.0;
-    double make = 1.0;
+    double mKe = 1.0;
     double mE1 = 2.0;
     double mSe1 = 0.0;
     double mE2 = 3.0;
@@ -92,6 +92,5 @@ class ExciterRheostat: public detail::ExciterBlockDynamics<3> {
     bool mSpeedMultiplier = false;
     int mFastRegion = 0;
     int mDeadbandRegion = 0;
-    utilities::Saturation mSaturation{utilities::Saturation::SaturationType::NONE};
 };
 }  // namespace griddyn::exciters

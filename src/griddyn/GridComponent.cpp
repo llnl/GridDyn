@@ -73,6 +73,14 @@ GridComponent::~GridComponent()
     }
 }
 
+namespace {
+    /// Whether two subobjects fill the same location and have the same dynamic type.
+    bool isMatchingSubObject(const GridComponent& first, const GridComponent& second)
+    {
+        return first.locIndex == second.locIndex && typeid(first) == typeid(second);
+    }
+}  // namespace
+
 // NOLINTNEXTLINE(misc-no-recursion)
 CoreObject* GridComponent::clone(CoreObject* obj) const
 {
@@ -83,62 +91,29 @@ CoreObject* GridComponent::clone(CoreObject* obj) const
     nobj->m_inputSize = m_inputSize;
     nobj->m_outputSize = m_outputSize;
     nobj->opFlags = opFlags;
-    if (nobj->subObjectList.empty()) {
-        for (const auto& subobj : subObjectList) {
-            try {
-                nobj->add(subobj->clone());
-            }
-            catch (const UnrecognizedObjectException&) {
-                continue;
-            }
+    // Copy each subobject onto an existing one with the same location and type, or add a new copy.
+    // Models that hold one object per role replace a mismatched one when the copy is added.
+    const bool matchExisting = !nobj->subObjectList.empty();
+    std::vector<const GridComponent*> updated;
+    for (const auto* subObject : subObjectList) {
+        const auto& existing = nobj->subObjectList;
+        const auto match = std::ranges::find_if(existing, [&](const GridComponent* candidate) {
+            return matchExisting && isMatchingSubObject(*candidate, *subObject) &&
+                std::ranges::find(updated, candidate) == updated.end();
+        });
+        if (match != existing.end()) {
+            auto* target = *match;
+            subObject->clone(target);
+            updated.push_back(target);
+            continue;
         }
-    } else {
-        auto csz = nobj->subObjectList.size();
-        // clone the subObjects
-        for (size_t ii = 0; ii < subObjectList.size(); ++ii) {
-            if (subObjectList[ii]->locIndex != kNullLocation) {
-                bool fnd = false;
-                for (size_t kk = 0; kk < csz; ++kk) {
-                    if (nobj->subObjectList[kk]->locIndex == subObjectList[ii]->locIndex) {
-                        if (typeid(nobj->subObjectList[kk]) ==
-                            typeid(
-                                subObjectList[ii]))  // make sure the types are same before cloning
-                        {
-                            subObjectList[ii]->clone(nobj->subObjectList[kk]);
-                            fnd = true;
-                            break;
-                        }
-                    }
-                }
-                if (!fnd) {
-                    try {
-                        nobj->add(subObjectList[ii]->clone());
-                    }
-                    catch (const UnrecognizedObjectException&) {
-                        continue;
-                    }
-                }
-            } else {
-                if (ii >= csz) {
-                    try {
-                        nobj->add(subObjectList[ii]->clone());
-                    }
-                    catch (const UnrecognizedObjectException&) {
-                        continue;
-                    }
-                } else {
-                    if (typeid(subObjectList[ii]) == typeid(nobj->subObjectList[ii])) {
-                        subObjectList[ii]->clone(nobj->subObjectList[ii]);
-                    } else {
-                        try {
-                            nobj->add(subObjectList[ii]->clone());
-                        }
-                        catch (const UnrecognizedObjectException&) {
-                            continue;
-                        }
-                    }
-                }
-            }
+        try {
+            auto* copy = subObject->clone();
+            nobj->add(copy);
+            updated.push_back(dynamic_cast<const GridComponent*>(copy));
+        }
+        catch (const UnrecognizedObjectException&) {
+            continue;
         }
     }
 

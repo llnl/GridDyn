@@ -18,6 +18,8 @@
 #include "core/ObjectFactory.hpp"
 #include "core/coreDefinitions.hpp"
 #include "griddyn/allGridDynObjects.h"
+#include "griddyn/blocks/ControlBlock.h"
+#include "griddyn/generators/DynamicGenerator.h"
 #include "griddyn/links/AcLine.h"
 #include "griddyn/links/ThreeWindingTransformer.h"
 #include "units/units.hpp"
@@ -334,6 +336,69 @@ TEST(ParameterConsistencyTests, ThreeWindingCloneKeepsWindingData)
         }
     }
     EXPECT_DOUBLE_EQ(copy->getSubObject("link", 1)->get("x"), 0.2);
+}
+
+TEST(ParameterConsistencyTests, CloningOntoGeneratorReplacesMismatchedControllers)
+{
+    const auto addModel =
+        [](CoreObject& generator, const std::string& component, const std::string& type) {
+            auto model = createModel(component, type);
+            auto* added = model.get();
+            generator.add(model.release());
+            return added;
+        };
+    DynamicGenerator original("original");
+    addModel(original, "genmodel", "4");
+    addModel(original, "exciter", "type1")->set("ka", 37.0);
+    addModel(original, "governor", "tgov1")->set("r", 0.0375);
+
+    DynamicGenerator target("target");
+    addModel(target, "genmodel", "4");
+    addModel(target, "exciter", "dc1a");
+    addModel(target, "governor", "hygov");
+
+    ASSERT_EQ(original.clone(&target), &target);
+    ASSERT_EQ(target.getSubObjects().size(), original.getSubObjects().size());
+    for (const std::string component : {"genmodel", "exciter", "governor"}) {
+        const auto* expected = original.find(component);
+        const auto* actual = target.find(component);
+        ASSERT_NE(expected, nullptr) << component;
+        ASSERT_NE(actual, nullptr) << component;
+        EXPECT_NE(actual, expected) << component;
+        EXPECT_EQ(modelTypeName(*actual), modelTypeName(*expected)) << component;
+    }
+    EXPECT_DOUBLE_EQ(target.find("exciter")->get("ka"), 37.0);
+    EXPECT_DOUBLE_EQ(target.find("governor")->get("r"), 0.0375);
+}
+
+TEST(ParameterConsistencyTests, CloningMatchesSubObjectsByType)
+{
+    /** Minimal container whose sub-objects have no assigned location. */
+    class Container final: public GridComponent {
+      public:
+        using GridComponent::add;
+        using GridComponent::GridComponent;
+        void add(CoreObject* obj) override { addSubObject(dynamic_cast<GridComponent*>(obj)); }
+    };
+    Container original("original");
+    original.add(new blocks::ControlBlock(0.25, 0.125, "control"));
+    original.add(new GridBlock(3.0, "gain"));
+    Container target("target");
+    auto* gain = new GridBlock(1.0, "existing");
+    target.add(gain);
+
+    ASSERT_EQ(original.clone(&target), &target);
+    // The gain block is updated in place and the missing control block is added.
+    const auto subObjects = target.getSubObjects();
+    ASSERT_EQ(subObjects.size(), 2U);
+    EXPECT_EQ(subObjects[0], gain);
+    EXPECT_DOUBLE_EQ(gain->get("k"), 3.0);
+    EXPECT_EQ(modelTypeName(*subObjects[1]), typeid(blocks::ControlBlock).name());
+    EXPECT_DOUBLE_EQ(subObjects[1]->get("t1"), 0.25);
+
+    // A second pass finds every sub-object, so nothing is duplicated.
+    original.clone(&target);
+    EXPECT_EQ(target.getSubObjects().size(), 2U);
 }
 
 TEST(ParameterConsistencyTests, NamedModelsKeepTheirName)

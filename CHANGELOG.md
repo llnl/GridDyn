@@ -70,7 +70,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   sources, and three-winding transformers. Named function blocks and file
   sources can now be created and cloned, and matching objects across differently
   named trees no longer loops indefinitely. Cloned breakers keep their last
-  reclose time instead of its negative.
+  reclose time instead of its negative. Cloning onto an existing object now
+  replaces subobjects of a different type, such as a generator's governor,
+  instead of partially updating them.
 - IEEE Type 1, Type 2, DC1A, and DC2A exciters now reject non-finite saturation
   points and zero or negative time constants instead of dividing by zero.
 

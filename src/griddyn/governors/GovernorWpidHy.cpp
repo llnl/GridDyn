@@ -6,6 +6,7 @@
 
 #include "GovernorWpidHy.h"
 
+#include "../BlockDynamics.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -69,25 +70,6 @@ CoreObject* GovernorWpidHy::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<GovernorWpidHy, Governor>(this, obj);
     if (out != nullptr) {
-        out->mTreg = mTreg;
-        out->mReg = mReg;
-        out->mKp = mKp;
-        out->mKi = mKi;
-        out->mKd = mKd;
-        out->mTa = mTa;
-        out->mTb = mTb;
-        out->mTw = mTw;
-        out->mVelmax = mVelmax;
-        out->mVelmin = mVelmin;
-        out->mGatmax = mGatmax;
-        out->mGatmin = mGatmin;
-        out->mD = mD;
-        out->mG0 = mG0;
-        out->mG1 = mG1;
-        out->mG2 = mG2;
-        out->mP1 = mP1;
-        out->mP2 = mP2;
-        out->mP3 = mP3;
         out->mDerivativeTime = mDerivativeTime;
         out->mGateCurve = mGateCurve;
         out->mPowerReferenceOffset = mPowerReferenceOffset;
@@ -220,24 +202,24 @@ detail::GovernorEvaluation<8> GovernorWpidHy::evaluate(const IOdata& inputs,
     }
     const auto speed = input<8>(inputs, govOmegaInLocation) - constant<8>(1.0);
     const auto error = stateSignals[0] - speed;
-    result.mRate[0] = (1.0 / mTreg) *
+    result.mRates[0] = (1.0 / mTreg) *
         (mReg *
              (input<8>(inputs, govElectricalPowerInLocation) - input<8>(inputs, govpSetInLocation) +
               constant<8>(mPowerReferenceOffset)) -
          stateSignals[0]);
-    result.mRate[1] = mKi * error;
-    result.mRate[2] = (1.0 / mDerivativeTime) * (error - stateSignals[2]);
+    result.mRates[1] = mKi * error;
+    result.mRates[2] = (1.0 / mDerivativeTime) * (error - stateSignals[2]);
     const auto control =
         mKp * error + stateSignals[1] + (mKd / mDerivativeTime) * (error - stateSignals[2]);
-    result.mRate[3] = (1.0 / mTa) * (control - stateSignals[3]);
-    result.mRate[4] = (1.0 / mTa) * (stateSignals[3] - stateSignals[4]);
-    result.mRate[5] = (1.0 / mTb) * (stateSignals[4] - stateSignals[5]);
+    result.mRates[3] = (1.0 / mTa) * (control - stateSignals[3]);
+    result.mRates[4] = (1.0 / mTa) * (stateSignals[3] - stateSignals[4]);
+    result.mRates[5] = (1.0 / mTb) * (stateSignals[4] - stateSignals[5]);
     // OpenIPSL uses an unbounded gate integrator followed by a hard output limit.
-    result.mRate[6] = clamp((1.0 / mTb) * (stateSignals[4] - stateSignals[5]), mVelmin, mVelmax);
+    result.mRates[6] = clamp((1.0 / mTb) * (stateSignals[4] - stateSignals[5]), mVelmin, mVelmax);
     const auto gate = clamp(stateSignals[6], mGatmin, mGatmax);
     const auto [power, slope] = curve(gate.value);
     const auto turbineInput = constant<8>(power - (slope * gate.value)) + slope * gate;
-    result.mRate[7] = (2.0 / mTw) * (turbineInput - stateSignals[7]);
+    result.mRates[7] = (2.0 / mTw) * (turbineInput - stateSignals[7]);
     result.mOutput = clamp(3.0 * stateSignals[7] - 2.0 * turbineInput, Pmin, Pmax) - mD * speed;
     return result;
 }
@@ -260,7 +242,7 @@ void GovernorWpidHy::residual(const IOdata& inputs,
     }
     if (hasDifferential(mode)) {
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = evaluation.mRate[index].value - loc.dstateLoc[index];
+            loc.destDiffLoc[index] = evaluation.mRates[index].value - loc.dstateLoc[index];
         }
     }
 }
@@ -275,7 +257,7 @@ void GovernorWpidHy::derivative(const IOdata& inputs,
     const auto loc = offsets.getLocations(data, deriv, mode, this);
     const auto evaluation = evaluate(inputs, loc.diffStateLoc);
     for (index_t index = 0; index < loc.diffSize; ++index) {
-        loc.destDiffLoc[index] = evaluation.mRate[index].value;
+        loc.destDiffLoc[index] = evaluation.mRates[index].value;
     }
 }
 void GovernorWpidHy::algebraicUpdate(const IOdata& inputs,
@@ -297,7 +279,8 @@ void GovernorWpidHy::jacobianElements(const IOdata& inputs,
                                       const SolverMode& mode)
 {
     const auto loc = offsets.getLocations(data, mode, this);
-    detail::writeJacobian(evaluate(inputs, loc.diffStateLoc), loc, data, matrix, inputLocs, mode);
+    block_dynamics::writeJacobian(
+        evaluate(inputs, loc.diffStateLoc), 1, loc.diffSize, loc, data.cj, matrix, inputLocs, mode);
 }
 void GovernorWpidHy::timestep(CoreTime time, const IOdata& inputs, const SolverMode& /*mode*/)
 {

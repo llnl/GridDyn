@@ -87,12 +87,12 @@ const ModelDescription& WECCMotor3::getModelDescription() const
                    parameterValidators::positive),
          parameter({"tpo", "Tpo"},
                    &WECCMotor3::transientTimeConstant,
-                   units::one,
+                   units::second,
                    "Tpo",
                    parameterValidators::positive),
          parameter({"tppo", "Tppo"},
                    &WECCMotor3::subtransientTimeConstant,
-                   units::one,
+                   units::second,
                    "Tppo",
                    parameterValidators::nonnegative),
          parameter({"etrq", "Etrq"},
@@ -120,16 +120,9 @@ CoreObject* WECCMotor3::clone(CoreObject* obj) const
 {
     auto* copied = cloneBase<WECCMotor3, CIM6>(this, obj);
     if (copied != nullptr) {
-        copied->loadFactor = loadFactor;
-        copied->torqueExponent = torqueExponent;
         copied->torqueNominal = torqueNominal;
         copied->torqueNominalSet = torqueNominalSet;
         copied->explicitMotorBase = explicitMotorBase;
-        copied->synchronousReactance = synchronousReactance;
-        copied->transientReactance = transientReactance;
-        copied->subtransientReactance = subtransientReactance;
-        copied->transientTimeConstant = transientTimeConstant;
-        copied->subtransientTimeConstant = subtransientTimeConstant;
         copied->protectionParameters = protectionParameters;
         copied->protectionGroups = protectionGroups;
     }
@@ -155,10 +148,12 @@ void WECCMotor3::set(std::string_view param, double val, units::unit unitType)
         GridLoad::set(param, val, unitType);
     } else if (param == "vtr1" || param == "ttr1" || param == "ftr1" || param == "vrc1" ||
                param == "trc1") {
-        setProtectionParameter(0, param, val);
+        setProtectionParameter(
+            0, param, param.starts_with('t') ? units::convert(val, unitType, units::second) : val);
     } else if (param == "vtr2" || param == "ttr2" || param == "ftr2" || param == "vrc2" ||
                param == "trc2") {
-        setProtectionParameter(1, param, val);
+        setProtectionParameter(
+            1, param, param.starts_with('t') ? units::convert(val, unitType, units::second) : val);
     } else if ((param == "rs") || (param == "ra") || (param == "Rs")) {
         if (val < 0.0) {
             throw InvalidParameterValue("WECC motor stator resistance must be non-negative");
@@ -184,7 +179,7 @@ double WECCMotor3::get(std::string_view param, units::unit unitType) const
             return values.tripVoltage;
         }
         if (param == std::string("ttr") + suffix) {
-            return values.tripDelay;
+            return units::convert(values.tripDelay, units::second, unitType);
         }
         if (param == std::string("ftr") + suffix) {
             return values.tripFraction;
@@ -193,7 +188,7 @@ double WECCMotor3::get(std::string_view param, units::unit unitType) const
             return values.reconnectVoltage;
         }
         if (param == std::string("trc") + suffix) {
-            return values.reconnectDelay;
+            return units::convert(values.reconnectDelay, units::second, unitType);
         }
     }
     return CIM6::get(param, unitType);

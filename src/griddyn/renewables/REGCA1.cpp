@@ -82,22 +82,7 @@ CoreObject* REGCA1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<REGCA1, TerminalElectricalModel>(this, obj);
     if (out != nullptr) {
-        out->Tg = Tg;
-        out->Rrpwr = Rrpwr;
-        out->Brkpt = Brkpt;
-        out->Zerox = Zerox;
-        out->Lvpl1 = Lvpl1;
-        out->Volim = Volim;
-        out->Lvpnt1 = Lvpnt1;
-        out->Lvpnt0 = Lvpnt0;
-        out->Iolim = Iolim;
-        out->Tfltr = Tfltr;
-        out->Khv = Khv;
-        out->Iqrmax = Iqrmax;
-        out->Iqrmin = Iqrmin;
-        out->Accel = Accel;
         out->initialReactivePower = initialReactivePower;
-        out->Lvplsw = Lvplsw;
         out->heldIpCommand = heldIpCommand;
         out->heldIqCommand = heldIqCommand;
     }

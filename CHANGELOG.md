@@ -36,6 +36,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Consolidated controller scalar values and analytic derivatives in
   `SignalMath.h`. Governor, exciter, and excitation-limiter helpers use the
   shared `value`, `state`, `input`, and optional `algebraic` fields.
+- Cloning now copies declared parameters and flags from the model description,
+  replacing hand-written member lists. `cloneModel` covers models with no other
+  members to copy.
+- Block-diagram exciters, governors, and excitation limiters share their
+  residual, derivative, Jacobian, and limit handling in `BlockDynamics.h`.
+- Exciters share one saturation setup, which reports the model name for invalid
+  points. IEET1A and EXAC1A now reject negative saturation factors instead of
+  silently disabling saturation.
 
 ### Fixed
 
@@ -52,6 +60,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Fixed clang-tidy findings in controller readers, equations, factory
   registration, and regression fixtures, with explicit index conversions,
   arithmetic grouping, const declarations, and named checkpoint fields.
+- Fixed parameter values supplied with explicit units: MW `paux` in HYGOV4,
+  GPWSCC, and the TGOV1 variants and MW gate limits in HYGOV now use the system
+  power base; WSIEG1 `db1`/`err` and WEHGOV `speeddeadband` use the system
+  frequency base; ESST3A/ESST4B `thetap` is in degrees; and block, relay, PMU,
+  and motor time settings convert to seconds.
+- Fixed settings lost or models changed by cloning, including basic links,
+  three-phase, file, approximating, and SVD loads, deadband blocks, grabber
+  sources, and three-winding transformers. Named function blocks and file
+  sources can now be created and cloned, and matching objects across differently
+  named trees no longer loops indefinitely. Cloned breakers keep their last
+  reclose time instead of its negative. Cloning onto an existing object now
+  replaces subobjects of a different type, such as a generator's governor,
+  instead of partially updating them.
+- IEEE Type 1, Type 2, DC1A, and DC2A exciters now reject non-finite saturation
+  points and zero or negative time constants instead of dividing by zero.
 
 ## [0.13.0] - 2026-10-10
 

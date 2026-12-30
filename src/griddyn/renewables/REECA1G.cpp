@@ -61,7 +61,6 @@ CoreObject* REECA1G::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<REECA1G, REECA1>(this, obj);
     if (out != nullptr) {
-        out->Kf = Kf;
         out->generatorName = generatorName;
     }
     return out == nullptr ? obj : out;

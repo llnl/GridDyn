@@ -125,19 +125,6 @@ CoreObject* GovernorTgov3::clone(CoreObject* obj) const
     if (copy == nullptr) {
         return obj;
     }
-    copy->Uo = Uo;
-    copy->Uc = Uc;
-    copy->T4 = T4;
-    copy->K1 = K1;
-    copy->T5 = T5;
-    copy->K2 = K2;
-    copy->T6 = T6;
-    copy->K3 = K3;
-    copy->Ta = Ta;
-    copy->Tb = Tb;
-    copy->Tc = Tc;
-    copy->Prmax = Prmax;
-    copy->fastValveTime = fastValveTime;
     copy->referenceOffset = referenceOffset;
     return copy;
 }

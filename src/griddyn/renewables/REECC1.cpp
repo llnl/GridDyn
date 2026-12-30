@@ -52,10 +52,6 @@ CoreObject* REECC1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<REECC1, REECA1>(this, obj);
     if (out != nullptr) {
-        out->T = T;
-        out->SOCini = SOCini;
-        out->SOCmax = SOCmax;
-        out->SOCmin = SOCmin;
         out->minimumPowerConfigured = minimumPowerConfigured;
     }
     return out == nullptr ? obj : out;

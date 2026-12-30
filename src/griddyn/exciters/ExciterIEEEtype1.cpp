@@ -8,6 +8,7 @@
 
 #include "../Generator.h"
 #include "../GridBus.h"
+#include "ExciterSaturation.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -71,18 +72,7 @@ CoreObject* ExciterIEEEtype1::clone(CoreObject* obj) const
     if (gdE == nullptr) {
         return obj;
     }
-    gdE->Ke = Ke;
-    gdE->Te = Te;
-    gdE->Kf = Kf;
-    gdE->Tf = Tf;
-    gdE->Tr = Tr;
-    gdE->E1 = E1;
-    gdE->Se1 = Se1;
-    gdE->E2 = E2;
-    gdE->Se2 = Se2;
     gdE->saturation = saturation;
-    gdE->Aex = Aex;
-    gdE->Bex = Bex;
     gdE->hasTwoPointSaturationParameters = hasTwoPointSaturationParameters;
     return gdE;
 }
@@ -101,6 +91,7 @@ void ExciterIEEEtype1::dynObjectInitializeB(const IOdata& inputs,
                                             const IOdata& desiredOutput,
                                             IOdata& fieldSet)
 {
+    validateRegulatorParameters();
     const double originalUpperLimit = Vrmax;
     Exciter::dynObjectInitializeB(inputs,
                                   desiredOutput,
@@ -306,19 +297,7 @@ ChangeCode ExciterIEEEtype1::rootCheck(const IOdata& inputs,
 // set parameters
 void ExciterIEEEtype1::set(std::string_view param, double val, units::unit unitType)
 {
-    if (param == "e1") {
-        E1 = val;
-        hasTwoPointSaturationParameters = true;
-    } else if (param == "se1") {
-        Se1 = val;
-        hasTwoPointSaturationParameters = true;
-    } else if (param == "e2") {
-        E2 = val;
-        hasTwoPointSaturationParameters = true;
-    } else if (param == "se2") {
-        Se2 = val;
-        hasTwoPointSaturationParameters = true;
-    } else if (param == "limiter") {
+    if (param == "limiter") {
         if (val > 0.1) {
             opFlags.set(TRIGGER_HIGH);
             opFlags.set(OUTSIDE_VOLTAGE_LIMITS);
@@ -329,9 +308,22 @@ void ExciterIEEEtype1::set(std::string_view param, double val, units::unit unitT
             opFlags.reset(TRIGGER_HIGH);
             opFlags.reset(OUTSIDE_VOLTAGE_LIMITS);
         }
-    } else if (!isSetHandled(
+    } else if (isSetHandled(
                    ExciterIEEEtype1::getModelDescription().trySet(*this, param, val, unitType))) {
+        if (param == "e1" || param == "se1" || param == "e2" || param == "se2") {
+            hasTwoPointSaturationParameters = true;
+        }
+    } else {
         Exciter::set(param, val, unitType);
+    }
+}
+
+void ExciterIEEEtype1::validateRegulatorParameters() const
+{
+    const bool finite = std::isfinite(Ka) && std::isfinite(Ta) && std::isfinite(Ke) &&
+        std::isfinite(Te) && std::isfinite(Kf) && std::isfinite(Tf) && std::isfinite(Tr);
+    if (!finite || (Ka == 0.0) || (Ta <= 0.0) || (Te <= 0.0) || (Tf <= 0.0) || (Tr < 0.0)) {
+        throw InvalidParameterValue("IEEE Type 1 exciter gains or time constants");
     }
 }
 
@@ -340,15 +332,11 @@ void ExciterIEEEtype1::configureSaturation()
     if (!hasTwoPointSaturationParameters) {
         return;
     }
-    if (Se2 == 0.0) {
-        saturation.setType(utilities::Saturation::SaturationType::NONE);
-        return;
-    }
-    if ((E1 < 0.0) || (E2 <= 0.0) || (Se1 < 0.0) || (Se2 < 0.0)) {
-        throw InvalidParameterValue("IEEE Type 1 saturation points");
-    }
-    saturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-    saturation.setParam(E1, E1 * Se1, E2, E2 * Se2);
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mDisabled = detail::SaturationDisabled::SECOND_ZERO,
+                                 .mOrder = detail::SaturationOrder::ANY},
+                                "IEEE Type 1");
 }
 
 double ExciterIEEEtype1::saturationFeedback(double fieldVoltage) const

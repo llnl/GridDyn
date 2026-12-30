@@ -59,8 +59,6 @@ CoreObject* GovernorIeeeSimple::clone(CoreObject* obj) const
         return obj;
     }
     gov->T3 = T3;
-    gov->Pup = Pup;
-    gov->Pdown = Pdown;
     gov->rampLimitsEnabled = rampLimitsEnabled;
     return gov;
 }

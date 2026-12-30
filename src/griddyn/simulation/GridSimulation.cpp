@@ -115,25 +115,16 @@ CoreObject* GridSimulation::clone(CoreObject* obj) const
     if (sim == nullptr) {
         return obj;
     }
-    sim->stopTime = stopTime;
     sim->currentTime = currentTime;
-    sim->startTime = startTime;
-    sim->stepTime = stepTime;
-    sim->recordStart = recordStart;
-    sim->recordStop = recordStop;
     sim->nextRecordTime = nextRecordTime;
     sim->alertCount = alertCount;
     sim->pState = pState;
-    sim->state_record_period = state_record_period;
     sim->consolePrintLevel = consolePrintLevel;
     sim->errorCode = errorCode;
 
-    sim->sourceFile = sourceFile;  // main source file  name
     sim->minUpdateTime =
         minUpdateTime;  // minimum time period to go between updates; for the hybrid simultaneous
     // partitioned solution
-    sim->maxUpdateTime = maxUpdateTime;  //(s) max time period to go between updates
-    sim->absTime = absTime;  // [s] seconds in UNIX time;
 
     EvQ->cloneTo(sim->EvQ.get());
     sim->EvQ->mapObjectsOnto(sim);

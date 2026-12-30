@@ -5,6 +5,7 @@
  */
 
 #include "core/CoreExceptions.h"
+#include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include <algorithm>
 #include <array>
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <limits>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -839,6 +841,98 @@ TEST(ModelParameterTests, SnapshotRestoresParametersTogetherWithExactRuntimeStat
     EXPECT_EQ(model.getString("label"), "original");
     saved.restore(model);
     EXPECT_DOUBLE_EQ(model.get("gain"), 2.0);
+}
+
+namespace {
+    /** A shared base whose settings are cloned by its derived models. */
+    class CloneBaseModel: public CoreObject {
+      public:
+        using CoreObject::CoreObject;
+        double mGain = 1.0;
+        std::array<double, 2> mCurve{0.0, 1.0};
+        std::bitset<32> mOptions;
+        double mUndeclared = 0.0;
+        double mHistory = 0.0;
+
+        [[nodiscard]] const ModelDescription& getModelDescription() const override
+        {
+            static const auto description = ModelDescription::define<CloneBaseModel>(
+                "CloneBaseModel",
+                &CoreObject::getModelDescription(),
+                {parameter({"gain"},
+                           &CloneBaseModel::mGain,
+                           units::one,
+                           "Gain",
+                           parameterValidators::positive),
+                 parameter({"curve1"}, &CloneBaseModel::mCurve, 1, units::one, "Curve point"),
+                 flag({"option"}, &CloneBaseModel::mOptions, 3, "Packed option"),
+                 localState("history", &CloneBaseModel::mHistory, "Retained history")});
+            return description;
+        }
+    };
+
+    class CloneDerivedModel final: public CloneBaseModel {
+      public:
+        using CloneBaseModel::CloneBaseModel;
+        CoreTime mDelay = timeZero;
+        std::string mLabel;
+        bool mSwitch = false;
+
+        [[nodiscard]] const ModelDescription& getModelDescription() const override
+        {
+            static const auto description = ModelDescription::define<CloneDerivedModel>(
+                "CloneDerivedModel",
+                &CloneBaseModel::getModelDescription(),
+                {parameter({"delay"}, &CloneDerivedModel::mDelay, units::second, "Delay"),
+                 parameter({"label"}, &CloneDerivedModel::mLabel, units::defunit, "Label"),
+                 flag({"switch"}, &CloneDerivedModel::mSwitch, "Switch")});
+            return description;
+        }
+        // NOLINTNEXTLINE(google-default-arguments)
+        CoreObject* clone(CoreObject* obj = nullptr) const override
+        {
+            return cloneModel<CloneDerivedModel, CoreObject>(this, obj);
+        }
+    };
+}  // namespace
+
+TEST(ModelParameterTests, ClonesCopyDeclaredSettingsThroughIntermediateClasses)
+{
+    CloneDerivedModel original("source");
+    original.mGain = -std::numeric_limits<double>::infinity();  // copied without validation
+    original.mCurve = {5.0, 6.0};
+    original.mOptions.set(3);
+    original.mOptions.set(4);
+    original.mUndeclared = 7.0;
+    original.mHistory = 8.0;
+    original.mDelay = CoreTime(0.25);
+    original.mLabel = "text";
+    original.mSwitch = true;
+
+    const std::unique_ptr<CoreObject> copy(original.clone());
+    const auto* model = dynamic_cast<const CloneDerivedModel*>(copy.get());
+    ASSERT_NE(model, nullptr);
+    EXPECT_EQ(model->getName(), "source");
+    EXPECT_EQ(model->mGain, original.mGain);
+    EXPECT_EQ(model->mDelay, original.mDelay);
+    EXPECT_EQ(model->mLabel, "text");
+    EXPECT_TRUE(model->mSwitch);
+    // Only the declared element and bit are copied from shared storage.
+    EXPECT_EQ(model->mCurve, (std::array<double, 2>{0.0, 6.0}));
+    EXPECT_TRUE(model->mOptions.test(3));
+    EXPECT_FALSE(model->mOptions.test(4));
+    // Undeclared members and retained state stay with the class's own clone method.
+    EXPECT_EQ(model->mUndeclared, 0.0);
+    EXPECT_EQ(model->mHistory, 0.0);
+}
+
+TEST(ModelParameterTests, CloneOntoAnotherTypeReturnsThatObject)
+{
+    CloneDerivedModel original("source");
+    original.mGain = 3.0;
+    CloneBaseModel target("target");
+    EXPECT_EQ(original.clone(&target), &target);
+    EXPECT_EQ(target.mGain, 1.0);
 }
 
 TEST(ModelParameterTests, StateOnlyRestoreRetainsCurrentConfiguration)

@@ -93,19 +93,8 @@ CoreObject* AcLine::clone(CoreObject* obj) const
         return obj;
     }
 
-    lnk->length = length;
-    lnk->r = r;
-    lnk->x = x;
-    lnk->mp_B1 = mp_B1;
-    lnk->mp_G1 = mp_G1;
-    lnk->mp_B2 = mp_B2;
-    lnk->mp_G2 = mp_G2;
     lnk->g = g;
     lnk->b = b;
-    lnk->tap = tap;
-    lnk->tapAngle = tapAngle;
-    lnk->minAngle = minAngle;
-    lnk->maxAngle = maxAngle;
     return lnk;
 }
 

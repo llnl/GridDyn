@@ -64,12 +64,6 @@ CoreObject* WTDTA1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WTDTA1, RenewableComponent>(this, obj);
     if (out != nullptr) {
-        out->H = H;
-        out->DAMP = DAMP;
-        out->Htfrac = Htfrac;
-        out->Freq1 = Freq1;
-        out->Dshaft = Dshaft;
-        out->w0 = w0;
         out->initialPower = initialPower;
         out->operatingSpeed = operatingSpeed;
     }

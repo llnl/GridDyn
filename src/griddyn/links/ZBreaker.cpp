@@ -34,11 +34,7 @@ ZBreaker::ZBreaker(const std::string& objName): Link(objName), merged(CoreObject
 }
 CoreObject* ZBreaker::clone(CoreObject* obj) const
 {
-    auto* lnk = cloneBase<ZBreaker, Link>(this, obj);
-    if (lnk == nullptr) {
-        return obj;
-    }
-    return lnk;
+    return cloneModel<ZBreaker, Link>(this, obj);
 }
 // parameter set functions
 

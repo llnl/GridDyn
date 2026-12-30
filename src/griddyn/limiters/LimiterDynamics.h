@@ -5,11 +5,9 @@
  */
 #pragma once
 
+#include "../BlockDynamics.h"
 #include "../ExcitationLimiter.h"
-#include "../GridComponentHelperClasses.h"
 #include "../SignalMath.h"
-#include "solvers/SolverMode.hpp"
-#include "utilities/MatrixData.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -96,100 +94,15 @@ struct Evaluation {
     std::array<Signal<N>, N> mRates{};
 };
 
-/** Shared DAE, partitioned, and analytic-Jacobian implementation. */
+/** Solver equations of a limiter with one algebraic output and N differential states. */
 template<count_t N>
-class LimiterDynamics: public ExcitationLimiter {
+class LimiterDynamics:
+    public block_dynamics::BlockEquations<ExcitationLimiter, Evaluation<N>, N, 1> {
   public:
     /// Construct a limiter model with the supplied object name.
-    explicit LimiterDynamics(const std::string& name): ExcitationLimiter(name)
+    explicit LimiterDynamics(const std::string& name):
+        block_dynamics::BlockEquations<ExcitationLimiter, Evaluation<N>, N, 1>(name)
     {
-        offsets.local().local.algSize = 1;
-        offsets.local().local.diffSize = N;
-        offsets.local().local.jacSize = (N + 1) * (N + 1 + excitationLimiterInputCount);
     }
-
-    void residual(const IOdata& inputs,
-                  const StateData& data,
-                  double residual[],
-                  const SolverMode& mode) override
-    {
-        const auto loc = offsets.getLocations(data, residual, mode, this);
-        const auto result = evaluate(inputs, loc.diffStateLoc);
-        if (hasAlgebraic(mode)) {
-            loc.destLoc[0] = result.mOutput.value - loc.algStateLoc[0];
-        }
-        if (hasDifferential(mode)) {
-            for (index_t index = 0; index < N; ++index) {
-                loc.destDiffLoc[index] = result.mRates[index].value - loc.dstateLoc[index];
-            }
-        }
-    }
-
-    void derivative(const IOdata& inputs,
-                    const StateData& data,
-                    double derivative[],
-                    const SolverMode& mode) override
-    {
-        if (hasDifferential(mode)) {
-            const auto loc = offsets.getLocations(data, derivative, mode, this);
-            const auto result = evaluate(inputs, loc.diffStateLoc);
-            for (index_t index = 0; index < N; ++index) {
-                loc.destDiffLoc[index] = result.mRates[index].value;
-            }
-        }
-    }
-
-    void algebraicUpdate(const IOdata& inputs,
-                         const StateData& data,
-                         double update[],
-                         const SolverMode& mode,
-                         double /*alpha*/) override
-    {
-        if (hasAlgebraic(mode)) {
-            const auto loc = offsets.getLocations(data, update, mode, this);
-            loc.destLoc[0] = evaluate(inputs, loc.diffStateLoc).mOutput.value;
-        }
-    }
-
-    void jacobianElements(const IOdata& inputs,
-                          const StateData& data,
-                          MatrixData<double>& matrix,
-                          const IOlocs& inputLocs,
-                          const SolverMode& mode) override
-    {
-        const auto loc = offsets.getLocations(data, mode, this);
-        const auto result = evaluate(inputs, loc.diffStateLoc);
-        auto write = [&](index_t row, const Signal<N>& signal, bool differential) {
-            if (!isAlgebraicOnly(mode)) {
-                for (index_t column = 0; column < N; ++column) {
-                    if (signal.state[column] != 0.0 &&
-                        (!differential || row != loc.diffOffset + column)) {
-                        matrix.assign(row, loc.diffOffset + column, signal.state[column]);
-                    }
-                }
-            }
-            for (index_t input = 0; input < excitationLimiterInputCount; ++input) {
-                if (signal.input[input] != 0.0) {
-                    matrix.assignCheckCol(row, inputLocs[input], signal.input[input]);
-                }
-            }
-        };
-        if (hasAlgebraic(mode)) {
-            matrix.assign(loc.algOffset, loc.algOffset, -1.0);
-            write(loc.algOffset, result.mOutput, false);
-        }
-        if (hasDifferential(mode)) {
-            for (index_t row = 0; row < N; ++row) {
-                write(loc.diffOffset + row, result.mRates[row], true);
-                matrix.assign(loc.diffOffset + row,
-                              loc.diffOffset + row,
-                              result.mRates[row].state[row] - data.cj);
-            }
-        }
-    }
-
-  private:
-    virtual ::griddyn::limiters::detail::Evaluation<N> evaluate(const IOdata& inputs,
-                                                                const double states[]) const = 0;
 };
 }  // namespace griddyn::limiters::detail

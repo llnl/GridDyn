@@ -250,7 +250,6 @@ CoreObject* SchedulerRamp::clone(CoreObject* obj) const
     nobj->rampUp = rampUp;
     nobj->rampDown = rampDown;
     nobj->pRampCurr = pRampCurr;
-    nobj->rampTime = rampTime;
     nobj->dpdt = dpdt;
     nobj->lastTargetTime = lastTargetTime;
     nobj->mode = mode;

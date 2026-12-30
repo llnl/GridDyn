@@ -20,8 +20,8 @@ const ModelDescription& LeadLagBlock::getModelDescription() const
     static const auto description = ModelDescription::define<LeadLagBlock>(
         "LeadLagBlock",
         &GridBlock::getModelDescription(),
-        {command({"ta"}, units::defunit, "Lead time constant"),
-         command({"tb", "t"}, units::defunit, "Lag time constant"),
+        {command({"ta"}, units::second, "Lead time constant"),
+         command({"tb", "t"}, units::second, "Lag time constant"),
          command({"k", "gain"}, units::defunit, "Gain"),
          state<LeadLagBlock>(
              {"output"},
@@ -200,12 +200,17 @@ void LeadLagBlock::set(std::string_view param, double val, units::unit unitType)
         return;
     }
     if (param == "ta") {
-        section.setParameters(val, section.lagTime(), section.gain());
+        const double leadTime = units::convert(val, unitType, units::second);
+        if (!std::isfinite(leadTime)) {
+            throw InvalidParameterValue("lead-lag Ta must be finite");
+        }
+        section.setParameters(leadTime, section.lagTime(), section.gain());
     } else if ((param == "tb") || (param == "t")) {
-        if (!std::isfinite(val) || (val <= 0.0)) {
+        const double lagTime = units::convert(val, unitType, units::second);
+        if (!std::isfinite(lagTime) || (lagTime <= 0.0)) {
             throw InvalidParameterValue("lead-lag Tb must be positive and finite");
         }
-        section.setParameters(section.leadTime(), val, section.gain());
+        section.setParameters(section.leadTime(), lagTime, section.gain());
     } else if ((param == "k") || (param == "gain")) {
         GridBlock::set(param, val, unitType);
         section.setParameters(section.leadTime(), section.lagTime(), val);

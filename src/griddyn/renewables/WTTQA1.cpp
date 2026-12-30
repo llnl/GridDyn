@@ -87,14 +87,6 @@ CoreObject* WTTQA1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WTTQA1, RenewableComponent>(this, obj);
     if (out != nullptr) {
-        out->Tflag = Tflag;
-        out->Kpp = Kpp;
-        out->Kip = Kip;
-        out->Tp = Tp;
-        out->Twref = Twref;
-        out->Temax = Temax;
-        out->Temin = Temin;
-        out->TRATE = TRATE;
         out->power = power;
         out->speed = speed;
         out->curvePoints = curvePoints;

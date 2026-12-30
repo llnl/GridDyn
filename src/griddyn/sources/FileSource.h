@@ -32,6 +32,8 @@ class FileSource: public RampSource {
     index_t m_column = 0;  //!< the column of the file to use
     // 4 byte structure hole here
   public:
+    /// The string constructor takes a file name, so object names are assigned separately.
+    static constexpr bool stringConstructorSetsName = false;
     /// Construct the source using a file and a selected data column.
     FileSource(const std::string& fileName = "", int column = 0);
 

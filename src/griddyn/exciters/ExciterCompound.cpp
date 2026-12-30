@@ -49,7 +49,7 @@ const ModelDescription& ExciterCompound::getModelDescription() const
         &Exciter::getModelDescription(),
         {parameter({"tr"}, &ExciterCompound::mTr, units::second, "Sensing-voltage transducer"),
          parameter({"te"}, &ExciterCompound::mTe, units::second, "Field time constant"),
-         parameter({"ke"}, &ExciterCompound::make, units::one, "Field resistance coefficient"),
+         parameter({"ke"}, &ExciterCompound::mKe, units::one, "Field resistance coefficient"),
          parameter({"kf"}, &ExciterCompound::mKf, units::one, "Stabilizing washout gain"),
          parameter({"tf"}, &ExciterCompound::mTf, units::second, "Stabilizing washout time"),
          parameter({"kp"}, &ExciterCompound::mKp, units::one, "Potential-source gain"),
@@ -91,44 +91,17 @@ const ModelDescription& ExciterEXST2A::getModelDescription() const
          parameter({"tc"}, &ExciterEXST2A::mTc, units::second, "Lead-lag numerator")});
     return description;
 }
-void ExciterCompound::copyParametersTo(ExciterCompound& target) const
-{
-    target.mTr = mTr;
-    target.mTe = mTe;
-    target.make = make;
-    target.mKf = mKf;
-    target.mTf = mTf;
-    target.mKp = mKp;
-    target.mKi = mKi;
-    target.mKc = mKc;
-    target.mEfdmax = mEfdmax;
-    target.mVbmax = mVbmax;
-    target.mTb = mTb;
-    target.mTc = mTc;
-}
 CoreObject* ExciterIEEEX3::clone(CoreObject* object) const
 {
-    auto* result = cloneBase<ExciterIEEEX3, Exciter>(this, object);
-    if (result != nullptr) {
-        copyParametersTo(*result);
-    }
-    return result == nullptr ? object : result;
+    return cloneModel<ExciterIEEEX3, Exciter>(this, object);
 }
 CoreObject* ExciterEXST2::clone(CoreObject* object) const
 {
-    auto* result = cloneBase<ExciterEXST2, Exciter>(this, object);
-    if (result != nullptr) {
-        copyParametersTo(*result);
-    }
-    return result == nullptr ? object : result;
+    return cloneModel<ExciterEXST2, Exciter>(this, object);
 }
 CoreObject* ExciterEXST2A::clone(CoreObject* object) const
 {
-    auto* result = cloneBase<ExciterEXST2A, Exciter>(this, object);
-    if (result != nullptr) {
-        copyParametersTo(*result);
-    }
-    return result == nullptr ? object : result;
+    return cloneModel<ExciterEXST2A, Exciter>(this, object);
 }
 void ExciterCompound::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
 {
@@ -140,7 +113,7 @@ void ExciterCompound::dynObjectInitializeA(CoreTime time, std::uint32_t flags)
                                Vrmin,
                                mTr,
                                mTe,
-                               make,
+                               mKe,
                                mKf,
                                mTf,
                                mKp,
@@ -253,7 +226,7 @@ ExciterCompound::Evaluation ExciterCompound::evaluateBlocks(const IOdata& inputs
         detail::multiplySignals(regulator, source) :
         detail::addSignals(regulator, source);
     result.mRates[fieldState] =
-        detail::scaleSignal(detail::subtractSignals(excitation, detail::scaleSignal(field, make)),
+        detail::scaleSignal(detail::subtractSignals(excitation, detail::scaleSignal(field, mKe)),
                             1.0 / mTe);
     result.mOutput = field;
     return result;
@@ -290,7 +263,7 @@ void ExciterCompound::dynObjectInitializeB(const IOdata& inputs,
         throw InvalidParameterValue("compound exciter initial source voltage is unavailable");
     }
     const double regulator =
-        mCoupling == Coupling::ST2A ? make * field / source : (make * field) - source;
+        mCoupling == Coupling::ST2A ? mKe * field / source : (mKe * field) - source;
     if (!std::isfinite(regulator) || regulator < Vrmin - 1e-8 ||
         !adjustInitialUpperLimit(regulator, Vrmax, "Compound initial regulator")) {
         throw InvalidParameterValue("compound exciter initial regulator violates limits");
@@ -324,9 +297,9 @@ double ExciterCompound::inputStepLimit(const IOdata& inputs) const
     double fastest = 2.0 / mTf;
     if (Ta > 0.0) {
         fastest = std::max(fastest, (1.0 + regulatorCoupling) / Ta);
-        fastest = std::max(fastest, (std::abs(make) + sourceGain) / mTe);
+        fastest = std::max(fastest, (std::abs(mKe) + sourceGain) / mTe);
     } else {
-        fastest = std::max(fastest, (std::abs(make) + (sourceGain * regulatorCoupling)) / mTe);
+        fastest = std::max(fastest, (std::abs(mKe) + (sourceGain * regulatorCoupling)) / mTe);
     }
     if (mTb > 0.0) {
         fastest = std::max(fastest, (1.0 + (2.0 * feedback)) / mTb);

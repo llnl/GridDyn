@@ -17,6 +17,7 @@
 #include "gmlc/utilities/stringConversion.h"
 #include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <format>
 #include <memory>
 #include <string>
@@ -67,11 +68,8 @@ CoreObject* ZonalRelay::clone(CoreObject* obj) const
     }
 
     nobj->mZoneCount = mZoneCount;
-    nobj->m_terminal = m_terminal;
     nobj->mZoneLevels = mZoneLevels;
     nobj->mZoneDelays = mZoneDelays;
-    nobj->mResetMargin = mResetMargin;
-    nobj->mAutoName = mAutoName;
     nobj->mConditionLevel = mConditionLevel;
     return nobj;
 }
@@ -148,6 +146,10 @@ void ZonalRelay::set(std::string_view param, double val, units::unit unitType)
                 throw InvalidParameterValue(param);
             }
         }
+        const double delay = settingLevel ? 0.0 : units::convert(val, unitType, units::second);
+        if (!std::isfinite(delay)) {
+            throw InvalidParameterValue(param);
+        }
         if (zoneIndex >= mZoneCount) {
             ensureZoneStorage(zoneIndex + 1);
         }
@@ -156,7 +158,7 @@ void ZonalRelay::set(std::string_view param, double val, units::unit unitType)
             mZoneLevels[zoneIndex] = val;
         } else {
             ensureSizeAtLeast(mZoneDelays, zoneIndex + 1);
-            mZoneDelays[zoneIndex] = val;
+            mZoneDelays[zoneIndex] = delay;
         }
     } else {
         Relay::set(param, val, unitType);

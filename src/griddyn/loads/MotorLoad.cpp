@@ -87,10 +87,6 @@ CoreObject* MotorLoad::clone(CoreObject* obj) const
     clonedLoad->r = r;
     clonedLoad->x = x;
     clonedLoad->Pmot = Pmot;
-    clonedLoad->r1 = r1;
-    clonedLoad->x1 = x1;
-    clonedLoad->xm = xm;
-    clonedLoad->H = H;
     clonedLoad->a = a;
     clonedLoad->b = b;
     clonedLoad->c = c;

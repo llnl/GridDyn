@@ -85,14 +85,7 @@ CoreObject* AGControl::clone(CoreObject* obj) const
     if (result == nullptr) {
         return obj;
     }
-    result->ki = ki;
-    result->kp = kp;
-    result->bias = bias;
     result->deadband = deadband;
-    result->tf = tf;
-    result->tr = tr;
-    result->fixedFrequency = fixedFrequency;
-    result->targetFrequency = targetFrequency;
     result->frequencySensorName = frequencySensorName;
     result->frequencyOutput = frequencyOutput;
     result->frequencyIsDeviation = frequencyIsDeviation;

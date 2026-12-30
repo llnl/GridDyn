@@ -70,10 +70,6 @@ CoreObject* GovernorGast::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<GovernorGast, Governor>(this, obj);
     if (out != nullptr) {
-        out->R = R;
-        out->AT = AT;
-        out->KT = KT;
-        out->Dt = Dt;
         out->effectiveT1 = effectiveT1;
         out->effectiveT2 = effectiveT2;
         out->effectiveT3 = effectiveT3;

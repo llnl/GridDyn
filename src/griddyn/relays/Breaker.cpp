@@ -14,6 +14,7 @@
 #include "../measurement/GrabberSet.h"
 #include "../measurement/GridGrabbers.h"
 #include "../measurement/StateGrabber.h"
+#include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "utilities/MatrixDataSparse.hpp"
@@ -31,17 +32,16 @@ const ModelDescription& Breaker::getModelDescription() const
         "Breaker",
         &Relay::getModelDescription(),
         {flag({"nondirectional"}, &Breaker::opFlags, NONDIRECTIONAL_FLAG, "Nondirectional"),
-         command({"reclosetime"}, units::defunit, "Set both reclose delays"),
-         parameter({"reclosetime1"}, &Breaker::mRecloseTime1, units::defunit, "First reclose time"),
-         parameter(
-             {"reclosetime2"}, &Breaker::mRecloseTime2, units::defunit, "Second reclose time"),
+         command({"reclosetime"}, units::second, "Set both reclose delays"),
+         parameter({"reclosetime1"}, &Breaker::mRecloseTime1, units::second, "First reclose time"),
+         parameter({"reclosetime2"}, &Breaker::mRecloseTime2, units::second, "Second reclose time"),
          parameter({"maxrecloseattempts", "reclosers"},
                    &Breaker::mMaxRecloseAttempts,
                    units::defunit,
                    "Total number of recloses"),
          parameter({"minclearingtime", "cleartime"},
                    &Breaker::mMinClearingTime,
-                   units::defunit,
+                   units::second,
                    "Minimum clearing time for from bus breaker"),
          command({"limit"}, units::defunit, "Operating limit"),
          parameter({"reclosertap", "tap"},
@@ -51,7 +51,7 @@ const ModelDescription& Breaker::getModelDescription() const
          parameter({"terminal"}, &Breaker::m_terminal, units::defunit, "Link terminal"),
          parameter({"recloserresettime", "resettime"},
                    &Breaker::mRecloserResetTime,
-                   units::defunit,
+                   units::second,
                    "Time the breaker has to be on before the recloser count resets"),
          state<Breaker>(
              {"trigger_proximity"},
@@ -77,15 +77,7 @@ CoreObject* Breaker::clone(CoreObject* obj) const
     }
 
     nobj->mLimit = mLimit;
-    nobj->mMinClearingTime = mMinClearingTime;
-    nobj->mRecloseTime1 = mRecloseTime1;
-    nobj->mRecloseTime2 = mRecloseTime2;
-    nobj->mRecloserTap = mRecloserTap;
-    nobj->mRecloserResetTime = mRecloserResetTime;
-    nobj->mLastRecloseTime = -mLastRecloseTime;
-    nobj->mMaxRecloseAttempts = mMaxRecloseAttempts;
-    nobj->mLimit = mLimit;
-    nobj->m_terminal = m_terminal;
+    nobj->mLastRecloseTime = mLastRecloseTime;
     nobj->mRecloseAttempts = mRecloseAttempts;
     nobj->mCti = mCti;
 
@@ -112,8 +104,12 @@ void Breaker::set(std::string_view param, double val, units::unit unitType)
         return;
     }
     if (param == "reclosetime") {
-        mRecloseTime1 = val;
-        mRecloseTime2 = val;
+        const double delay = convert(val, unitType, units::second);
+        if (!std::isfinite(delay)) {
+            throw(InvalidParameterValue(param));
+        }
+        mRecloseTime1 = delay;
+        mRecloseTime2 = delay;
     } else if (param == "limit") {
         const double configuredBase = get("basevoltage", units::kV);
         const double voltageBase = configuredBase > 0.0 ? configuredBase : mVoltageBase;

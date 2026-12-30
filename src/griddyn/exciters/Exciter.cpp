@@ -176,12 +176,6 @@ CoreObject* Exciter::clone(CoreObject* obj) const
         return obj;
     }
 
-    gdE->Ka = Ka;
-    gdE->Ta = Ta;
-    gdE->Vrmin = Vrmin;
-    gdE->Vrmax = Vrmax;
-    gdE->Vref = Vref;
-    gdE->initialBias = initialBias;
     gdE->vBias = vBias;
     gdE->limitState = limitState;
     gdE->strictInitialLimitChecking = strictInitialLimitChecking;

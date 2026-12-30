@@ -34,7 +34,7 @@ const ModelDescription& ControlRelay::getModelDescription() const
              {"autoname"}, &ControlRelay::autoName, units::defunit, "Variable for autonaming"),
          parameter({"delay"},
                    &ControlRelay::actionDelay,
-                   units::defunit,
+                   units::second,
                    "The delay between comm signal and action"),
          command({"terminal"}, units::defunit, "Terminal")});
     return description;
@@ -49,8 +49,6 @@ CoreObject* ControlRelay::clone(CoreObject* obj) const
         return obj;
     }
 
-    nobj->autoName = autoName;
-    nobj->actionDelay = actionDelay;
     nobj->measureDelay = measureDelay;
     nobj->m_terminal = m_terminal;
     return nobj;

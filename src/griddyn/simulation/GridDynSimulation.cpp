@@ -342,13 +342,10 @@ CoreObject* GridDynSimulation::clone(CoreObject* obj) const
         return obj;
     }
     sim->controlFlags = controlFlags;
-    sim->max_Vadjust_iterations = max_Vadjust_iterations;
-    sim->max_Padjust_iterations = max_Padjust_iterations;
 
     sim->probeStepTime = probeStepTime;
     sim->powerAdjustThreshold = powerAdjustThreshold;
     sim->swingPowerAllowancePercent = swingPowerAllowancePercent;
-    sim->powerFlowStartTime = powerFlowStartTime;
     sim->tols = tols;
 
     sim->actionQueue = actionQueue;

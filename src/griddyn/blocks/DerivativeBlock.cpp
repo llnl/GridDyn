@@ -22,7 +22,7 @@ const ModelDescription& DerivativeBlock::getModelDescription() const
         &GridBlock::getModelDescription(),
         {parameter({"t1", "t"},
                    &DerivativeBlock::mT1,
-                   units::defunit,
+                   units::second,
                    "Delay time constant for the derivative filtering operation",
                    [](double value) { return !(std::abs(value) < kMin_Res); }),
          state<DerivativeBlock>(
@@ -50,13 +50,7 @@ DerivativeBlock::DerivativeBlock(double timeConstant, const std::string& objName
 
 CoreObject* DerivativeBlock::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<DerivativeBlock, GridBlock>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    nobj->mT1 = mT1;
-
-    return nobj;
+    return cloneModel<DerivativeBlock, GridBlock>(this, obj);
 }
 
 void DerivativeBlock::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

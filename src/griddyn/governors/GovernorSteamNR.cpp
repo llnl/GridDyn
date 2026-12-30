@@ -59,12 +59,7 @@ const ModelDescription& GovernorSteamNR::getModelDescription() const
 
 CoreObject* GovernorSteamNR::clone(CoreObject* obj) const
 {
-    auto* gov = cloneBase<GovernorSteamNR, GovernorIeeeSimple>(this, obj);
-    if (gov == nullptr) {
-        return obj;
-    }
-    gov->Tch = Tch;
-    return gov;
+    return cloneModel<GovernorSteamNR, GovernorIeeeSimple>(this, obj);
 }
 
 GovernorSteamNR::~GovernorSteamNR() = default;

@@ -147,7 +147,6 @@ CoreObject* AcBus::clone(CoreObject* obj) const
     }
 
     nobj->vTarget = vTarget;
-    nobj->aTarget = aTarget;
 
     nobj->Vmin = Vmin;
     nobj->Vmax = Vmax;
@@ -160,7 +159,6 @@ CoreObject* AcBus::clone(CoreObject* obj) const
     nobj->lastSetTime = lastSetTime;
     nobj->lastAcceptedVoltage = lastAcceptedVoltage;
     nobj->lastAcceptedAngle = lastAcceptedAngle;
-    nobj->participation = participation;
     nobj->Tw = Tw;
     nobj->frequencyFilterTf = frequencyFilterTf;
     nobj->frequencyFilterTw = frequencyFilterTw;

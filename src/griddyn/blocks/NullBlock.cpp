@@ -33,11 +33,7 @@ NullBlock::NullBlock(const std::string& objName): GridBlock(objName)
 
 CoreObject* NullBlock::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<NullBlock, GridSubModel>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    return nobj;
+    return cloneModel<NullBlock, GridSubModel>(this, obj);
 }
 
 void NullBlock::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

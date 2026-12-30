@@ -5,6 +5,7 @@
  */
 #include "ExciterAC7B.h"
 
+#include "ExciterSaturation.h"
 #include "ExciterSignalHelper.h"
 #include "StaticExciterRectifier.h"
 #include "core/CoreExceptions.h"
@@ -119,31 +120,6 @@ CoreObject* ExciterAC7B::clone(CoreObject* obj) const
     if (result == nullptr) {
         return obj;
     }
-    result->Tr = Tr;
-    result->Kpr = Kpr;
-    result->Kir = Kir;
-    result->Kdr = Kdr;
-    result->Tdr = Tdr;
-    result->Kpa = Kpa;
-    result->Kia = Kia;
-    result->Vamax = Vamax;
-    result->Vamin = Vamin;
-    result->Kp = Kp;
-    result->Kl = Kl;
-    result->Te = Te;
-    result->Kc = Kc;
-    result->Kd = Kd;
-    result->Ke = Ke;
-    result->Kf1 = Kf1;
-    result->Kf2 = Kf2;
-    result->Kf3 = Kf3;
-    result->Tf3 = Tf3;
-    result->Vemax = Vemax;
-    result->Vemin = Vemin;
-    result->E1 = E1;
-    result->Se1 = Se1;
-    result->E2 = E2;
-    result->Se2 = Se2;
     result->saturation = saturation;
     return result;
 }
@@ -155,22 +131,22 @@ void ExciterAC7B::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)
                                             Kpa,   Kia,   Vamax, Vamin, Kp,  Kl,    Te,
                                             Kc,    Kd,    Ke,    Kf1,   Kf2, Kf3,   Tf3,
                                             Vemax, Vemin, E1,    Se1,   E2,  Se2};
-    const bool disabledSaturation = (Se1 == 0.0) && (Se2 == 0.0);
-    const bool invalidSaturation = !disabledSaturation &&
-        ((E1 <= 0.0) || (E2 <= 0.0) || (E1 == E2) || (Se1 <= 0.0) || (Se2 <= 0.0));
     if (std::any_of(parameters.begin(),
                     parameters.end(),
                     [](double value) { return !std::isfinite(value); }) ||
         (Tr < 0.0) || (Tdr < 0.0) || (Te <= 0.0) || (Tf3 < 0.0) || (Vrmax < Vrmin) ||
-        (Vamax < Vamin) || (Vemax < Vemin) || invalidSaturation) {
-        throw InvalidParameterValue("AC7B gains, time constants, limits, or saturation points");
+        (Vamax < Vamin) || (Vemax < Vemin)) {
+        throw InvalidParameterValue("AC7B gains, time constants, or limits");
     }
-    saturation.setType(disabledSaturation ?
-                           utilities::Saturation::SaturationType::NONE :
-                           utilities::Saturation::SaturationType::CUTOFF_SCALED_QUADRATIC);
-    if (!disabledSaturation) {
-        saturation.setParam(E1, Se1, E2, Se2);
-    }
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mQuantity = detail::SaturationQuantity::FACTOR,
+                                 .mType =
+                                     utilities::Saturation::SaturationType::CUTOFF_SCALED_QUADRATIC,
+                                 .mOrder = detail::SaturationOrder::DISTINCT,
+                                 .mPositiveVoltages = true,
+                                 .mPositiveFactors = true},
+                                "AC7B");
     offsets.local().local.algSize = 1;
     offsets.local().local.diffSize = stateCount;
     offsets.local().local.jacSize = 120;

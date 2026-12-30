@@ -30,7 +30,7 @@ GrabberSource::~GrabberSource() = default;
 
 CoreObject* GrabberSource::clone(CoreObject* obj) const
 {
-    auto src = cloneBase<GrabberSource, Source>(this, obj);
+    auto src = cloneBase<GrabberSource, RampSource>(this, obj);
     if (src == nullptr) {
         return obj;
     }

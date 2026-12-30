@@ -80,12 +80,7 @@ Hvdc::Hvdc(const std::string& objName): Subsystem(4, objName)
 
 CoreObject* Hvdc::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<Hvdc, Subsystem>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-
-    return nobj;
+    return cloneModel<Hvdc, Subsystem>(this, obj);
 }
 
 // set properties

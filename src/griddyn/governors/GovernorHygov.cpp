@@ -14,6 +14,7 @@
 #include <cmath>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace griddyn::governors {
@@ -35,6 +36,18 @@ namespace {
     constexpr double rateLimitSpeedNoiseTolerance = 1e-5;
     constexpr double rateLimitReleaseMargin = 2.0;
     constexpr double positionLimitRootTolerance = 1e-3;
+
+    /// Map the gate-limit names onto the base-governor power limits they share.
+    std::string_view canonicalGateLimitName(std::string_view param)
+    {
+        if (param == "gmax") {
+            return "pmax";
+        }
+        if (param == "gmin") {
+            return "pmin";
+        }
+        return param;
+    }
 }  // namespace
 
 GovernorHygov::GovernorHygov(const std::string& objName): Governor(objName)
@@ -111,21 +124,7 @@ const ModelDescription& GovernorHygov::getModelDescription() const
 
 CoreObject* GovernorHygov::clone(CoreObject* obj) const
 {
-    auto* governorClone = cloneBase<GovernorHygov, Governor>(this, obj);
-    if (governorClone == nullptr) {
-        return obj;
-    }
-    governorClone->temporaryDroop = temporaryDroop;
-    governorClone->Tr = Tr;
-    governorClone->Tf = Tf;
-    governorClone->Tg = Tg;
-    governorClone->Tw = Tw;
-    governorClone->VELM = VELM;
-    governorClone->At = At;
-    governorClone->Dturb = Dturb;
-    governorClone->qNL = qNL;
-    governorClone->h0 = h0;
-    return governorClone;
+    return cloneModel<GovernorHygov, Governor>(this, obj);
 }
 
 GovernorHygov::~GovernorHygov() = default;
@@ -655,13 +654,7 @@ void GovernorHygov::set(std::string_view param, double val, units::unit unitType
     if (param == "r" && !parameterValidators::positive(val)) {
         throw InvalidParameterValue("HYGOV R must be positive");
     }
-    if ((param == "gmax") || (param == "pmax")) {
-        Pmax = val;
-    } else if ((param == "gmin") || (param == "pmin")) {
-        Pmin = val;
-    } else {
-        Governor::set(param, val, unitType);
-    }
+    Governor::set(canonicalGateLimitName(param), val, unitType);
 }
 
 double GovernorHygov::get(std::string_view param, units::unit unitType) const
@@ -669,13 +662,10 @@ double GovernorHygov::get(std::string_view param, units::unit unitType) const
     if (const auto result = GovernorHygov::getModelDescription().tryGet(*this, param, unitType)) {
         return *result;
     }
-    if ((param == "gmax") || (param == "gmin")) {
-        return (param == "gmax") ? Pmax : Pmin;
-    }
     if (param == "head") {
         return turbineHead(m_state.data() + offsets.getDiffOffset(cLocalSolverMode));
     }
-    return Governor::get(param, unitType);
+    return Governor::get(canonicalGateLimitName(param), unitType);
 }
 
 // NOLINTEND(readability-math-missing-parentheses)

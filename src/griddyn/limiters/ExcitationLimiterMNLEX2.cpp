@@ -44,17 +44,7 @@ ExcitationLimiterMNLEX2::ExcitationLimiterMNLEX2(const std::string& objName):
 
 CoreObject* ExcitationLimiterMNLEX2::clone(CoreObject* obj) const
 {
-    auto* result = cloneBase<ExcitationLimiterMNLEX2, ExcitationLimiter>(this, obj);
-    if (result != nullptr) {
-        result->kF2 = kF2;
-        result->tF2 = tF2;
-        result->kM = kM;
-        result->tM = tM;
-        result->melMax = melMax;
-        result->q0 = q0;
-        result->radius = radius;
-    }
-    return (result != nullptr) ? result : obj;
+    return cloneModel<ExcitationLimiterMNLEX2, ExcitationLimiter>(this, obj);
 }
 
 void ExcitationLimiterMNLEX2::set(std::string_view param, double val, units::unit unitType)

@@ -80,12 +80,6 @@ CoreObject* ExciterEXAC4::clone(CoreObject* obj) const
     if (clone == nullptr) {
         return obj;
     }
-    clone->Tr = Tr;
-    clone->Vimax = Vimax;
-    clone->Vimin = Vimin;
-    clone->Tc = Tc;
-    clone->Tb = Tb;
-    clone->Kc = Kc;
     clone->vref0 = vref0;
     return clone;
 }

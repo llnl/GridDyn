@@ -52,7 +52,6 @@ CoreObject* PulseSource::clone(CoreObject* obj) const
     nobj->cycleTime = cycleTime;
     nobj->baseValue = baseValue;
     nobj->shift = shift;
-    nobj->period = period;
     return nobj;
 }
 

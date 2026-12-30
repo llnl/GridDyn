@@ -54,9 +54,6 @@ CoreObject* LoadRelay::clone(CoreObject* obj) const
 
     nobj->mCutoutVoltage = mCutoutVoltage;
     nobj->mCutoutFrequency = mCutoutFrequency;
-    nobj->mVoltageDelay = mVoltageDelay;
-    nobj->mFrequencyDelay = mFrequencyDelay;
-    nobj->mOffTime = mOffTime;
     return nobj;
 }
 

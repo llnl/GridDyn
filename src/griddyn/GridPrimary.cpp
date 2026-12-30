@@ -30,12 +30,7 @@ const ModelDescription& GridPrimary::getModelDescription() const
 GridPrimary::GridPrimary(const std::string& objName): GridComponent(objName) {}
 CoreObject* GridPrimary::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<GridPrimary, GridComponent>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    nobj->zone = zone;
-    return nobj;
+    return cloneModel<GridPrimary, GridComponent>(this, obj);
 }
 
 void GridPrimary::pFlowInitializeA(CoreTime time0, std::uint32_t flags)

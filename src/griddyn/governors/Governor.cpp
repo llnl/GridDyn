@@ -138,16 +138,7 @@ CoreObject* Governor::clone(CoreObject* obj) const
     if (gov == nullptr) {
         return obj;
     }
-    gov->K = K;
-    gov->T1 = T1;
-    gov->T2 = T2;
-    gov->T3 = T3;
-    gov->Pmax = Pmax;
-    gov->Pmin = Pmin;
     gov->Pset = Pset;
-    gov->Wref = Wref;
-    gov->deadbandHigh = deadbandHigh;
-    gov->deadbandLow = deadbandLow;
     gov->machineBasePower = machineBasePower;
     gov->strictInitialLimitChecking = strictInitialLimitChecking;
     gov->initialSetpointOverdrive = initialSetpointOverdrive;

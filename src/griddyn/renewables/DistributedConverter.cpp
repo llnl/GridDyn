@@ -553,51 +553,11 @@ ChangeCode DistributedConverter::rootCheck(const IOdata& inputs,
         ChangeCode::NON_STATE_CHANGE :
         ChangeCode::NO_CHANGE;
 }
-void DistributedConverter::copyParametersTo(DistributedConverter* target) const
+void DistributedConverter::copyStatusTo(DistributedConverter* target) const
 {
-    target->fn = fn;
-    target->xc = xc;
-    target->pqflag = pqflag;
-    target->qmx = qmx;
-    target->qmn = qmn;
-    target->pmx = pmx;
-    target->pmn = pmn;
-    target->v0 = v0;
-    target->v1 = v1;
-    target->dqdv = dqdv;
-    target->fdbd = fdbd;
-    target->ddn = ddn;
-    target->ialim = ialim;
-    target->vt0 = vt0;
-    target->vt1 = vt1;
-    target->vt2 = vt2;
-    target->vt3 = vt3;
-    target->ft0 = ft0;
-    target->ft1 = ft1;
-    target->ft2 = ft2;
-    target->ft3 = ft3;
-    target->vrflag = vrflag;
-    target->frflag = frflag;
-    target->recflag = recflag;
-    target->tip = tip;
-    target->tiq = tiq;
-    target->pref = pref;
-    target->qref = qref;
-    target->paux = paux;
-    target->pcap = pcap;
-    target->tf = tf;
-    target->socmin = socmin;
-    target->socmax = socmax;
-    target->socinit = socinit;
-    target->en = en;
-    target->etac = etac;
-    target->etad = etad;
     target->systemMva = systemMva;
-    target->blocked = blocked;
     target->voltageLatched = voltageLatched;
     target->frequencyLatched = frequencyLatched;
-    target->frequencySensor = frequencySensor;
-    target->regulationBus = regulationBus;
     target->prefConfigured = prefConfigured;
     target->qrefConfigured = qrefConfigured;
 }
@@ -606,9 +566,9 @@ void DistributedConverter::copyParametersTo(DistributedConverter* target) const
     Model::Model(const std::string& objName): DistributedConverter(Variant::kind, objName) {}      \
     CoreObject* Model::clone(CoreObject* obj) const                                                \
     {                                                                                              \
-        auto* out = cloneBase<Model, DistributedConverter>(this, obj);                             \
+        auto* out = cloneBase<Model, TerminalElectricalModel>(this, obj);                          \
         if (out != nullptr) {                                                                      \
-            copyParametersTo(out);                                                                 \
+            copyStatusTo(out);                                                                     \
         }                                                                                          \
         return out == nullptr ? obj : out;                                                         \
     }

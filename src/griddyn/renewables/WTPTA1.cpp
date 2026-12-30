@@ -75,21 +75,10 @@ CoreObject* WTPTA1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WTPTA1, RenewableComponent>(this, obj);
     if (out != nullptr) {
-        out->Kiw = Kiw;
-        out->Kpw = Kpw;
-        out->Kic = Kic;
-        out->Kpc = Kpc;
-        out->Kcc = Kcc;
-        out->Tp = Tp;
-        out->thetaMax = thetaMax;
-        out->thetaMin = thetaMin;
-        out->rateMax = rateMax;
-        out->rateMin = rateMin;
         out->initialSpeed = initialSpeed;
         out->Pset = Pset;
         out->configuredPset = configuredPset;
         out->hasFixedPset = hasFixedPset;
-        out->alignInitialPset = alignInitialPset;
     }
     return out;
 }

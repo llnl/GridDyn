@@ -92,6 +92,7 @@ set(generator_component_gtest_sources
     componentTests/testExciterDescription.cpp
     componentTests/testVoltageCompensators.cpp
     componentTests/testExplicitTimestep.cpp
+    componentTests/testParameterConsistency.cpp
 )
 
 set(event_component_gtest_sources

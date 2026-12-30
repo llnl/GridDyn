@@ -75,7 +75,6 @@ CoreObject* Source::clone(CoreObject* obj) const
     }
     gS->m_tempOut = m_tempOut;
     gS->lastTime = lastTime;
-    gS->purpose_ = purpose_;
     gS->outputUnits_ = outputUnits_;
     return gS;
 }

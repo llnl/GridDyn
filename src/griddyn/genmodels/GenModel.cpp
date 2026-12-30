@@ -108,15 +108,7 @@ const ModelDescription& GenModel::getModelDescription() const
 
 CoreObject* GenModel::clone(CoreObject* obj) const
 {
-    auto* genModelClone = cloneBase<GenModel, GridSubModel>(this, obj);
-    if (genModelClone == nullptr) {
-        return obj;
-    }
-
-    genModelClone->Rs = Rs;
-    genModelClone->Xd = Xd;
-    genModelClone->machineBasePower = machineBasePower;
-    return genModelClone;
+    return cloneModel<GenModel, GridSubModel>(this, obj);
 }
 
 // initial conditions

@@ -41,7 +41,7 @@ const ModelDescription& Fuse::getModelDescription() const
                                                   &Fuse::m_terminal,
                                                   units::defunit,
                                                   "Line terminal  (typically 1 or 2)"),
-                                        command({"minblowtime"}, units::defunit, "Minblowtime"),
+                                        command({"minblowtime"}, units::second, "Minblowtime"),
                                         state<Fuse>(
                                             {"I2T"},
                                             units::one,
@@ -70,7 +70,6 @@ CoreObject* Fuse::clone(CoreObject* obj) const
     nobj->mp_I2T = mp_I2T;
     nobj->minBlowTime = minBlowTime;
     nobj->Vbase = Vbase;
-    nobj->m_terminal = m_terminal;
     return nobj;
 }
 
@@ -108,8 +107,9 @@ void Fuse::set(std::string_view param, double val, units::unit unitType)
             mp_I2T = convert(val, unitType, puA, currentBase);
         }
     } else if (param == "minblowtime") {
-        if (val > 0.001) {
-            minBlowTime = val;
+        const double seconds = convert(val, unitType, units::second);
+        if (seconds > 0.001) {
+            minBlowTime = seconds;
         } else {
             logging::warning(this, "minimum blow time must be greater or equal to 0.001");
             throw(InvalidParameterValue(param));

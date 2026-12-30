@@ -30,7 +30,7 @@ REECB1::REECB1(const std::string& objName): REECA1(objName)
 
 CoreObject* REECB1::clone(CoreObject* obj) const
 {
-    return cloneBase<REECB1, REECA1>(this, obj);
+    return cloneModel<REECB1, REECA1>(this, obj);
 }
 
 void REECB1::set(std::string_view param, double val, units::unit unitType)

@@ -483,6 +483,28 @@ not yet implement the full simulation coordinator, solver history, event queues,
 topology or persistent manifest. Compatible structure must remain in place;
 persistent numerical storage should reuse the shared HDF5 writer.
 
+## Cloning
+
+`cloneBase<Model, Parent>` and `cloneBaseFactory<Model, Parent>` copy every
+`parameter` and `flag` declared by `Model`, and by any class between `Model` and
+`Parent`. `Parent::clone` remains responsible for its own settings. Values are
+assigned directly, so validators and setter side effects do not run. Array and
+bitset declarations copy only the declared element or bit.
+
+A model whose settings are all declared needs no copying code:
+
+```cpp
+CoreObject* MyModel::clone(CoreObject* obj) const
+{
+    return cloneModel<MyModel, ParentModel>(this, obj);
+}
+```
+
+Copy other members in the class's `clone` method after calling `cloneBase`. This
+includes `localState` members, values set only through a `command`, and derived
+data. Do not repeat declared members there. `ParameterConsistencyTests` checks
+that clones of every registered model keep their declared settings.
+
 ## Inheritance and coverage
 
 The worked description chain is CoreObject -> GridComponent -> GridLoad ->

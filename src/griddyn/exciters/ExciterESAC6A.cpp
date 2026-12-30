@@ -6,6 +6,7 @@
 
 #include "ExciterESAC6A.h"
 
+#include "ExciterSaturation.h"
 #include "ExciterSignalHelper.h"
 #include "StaticExciterRectifier.h"
 #include "core/CoreExceptions.h"
@@ -102,26 +103,6 @@ CoreObject* ExciterESAC6A::clone(CoreObject* obj) const
     if (exciterClone == nullptr) {
         return obj;
     }
-    exciterClone->Tr = Tr;
-    exciterClone->Tk = Tk;
-    exciterClone->Tb = Tb;
-    exciterClone->Tc = Tc;
-    exciterClone->Vamax = Vamax;
-    exciterClone->Vamin = Vamin;
-    exciterClone->Te = Te;
-    exciterClone->Vfelim = Vfelim;
-    exciterClone->Kh = Kh;
-    exciterClone->Vhmax = Vhmax;
-    exciterClone->Th = Th;
-    exciterClone->Tj = Tj;
-    exciterClone->Kc = Kc;
-    exciterClone->Kd = Kd;
-    exciterClone->Ke = Ke;
-    exciterClone->E1 = E1;
-    exciterClone->Se1 = Se1;
-    exciterClone->E2 = E2;
-    exciterClone->Se2 = Se2;
-    exciterClone->speedMultiplier = speedMultiplier;
     exciterClone->saturation = saturation;
     return exciterClone;
 }
@@ -149,29 +130,22 @@ void ExciterESAC6A::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
     const std::array<double, 23> parameters{Tr,    Ka,    Ta, Tk,     Tb,  Tc,    Vamax, Vamin,
                                             Vrmax, Vrmin, Te, Vfelim, Kh,  Vhmax, Th,    Tj,
                                             Kc,    Kd,    Ke, E1,     Se1, E2,    Se2};
-    const bool disabledSaturation = (Se1 == 0.0) && (Se2 == 0.0);
-    const bool invalidSaturation =
-        !disabledSaturation && ((E1 <= 0.0) || (E2 <= E1) || (Se1 <= 0.0) || (Se2 <= 0.0));
     if (std::any_of(parameters.begin(),
                     parameters.end(),
                     [](double value) { return !std::isfinite(value); }) ||
         (Ka <= 0.0) || (Tr < 0.0) || (Ta <= 0.0) || (Tk < 0.0) || (Tb < 0.0) || (Tc < 0.0) ||
         (Te <= 0.0) || (Th < 0.0) || (Tj < 0.0) || (Vamin > Vamax) || (Vrmin > Vrmax) ||
-        (Vhmax < 0.0) || ((Tb == 0.0) && (Tc != 0.0)) || ((Th == 0.0) && (Tj != 0.0)) ||
-        invalidSaturation) {
-        throw InvalidParameterValue("ESAC6A gains, time constants, limits, or saturation points");
+        (Vhmax < 0.0) || ((Tb == 0.0) && (Tc != 0.0)) || ((Th == 0.0) && (Tj != 0.0))) {
+        throw InvalidParameterValue("ESAC6A gains, time constants, or limits");
     }
 
-    saturation.setType(disabledSaturation ?
-                           utilities::Saturation::SaturationType::NONE :
-                           utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-    if (!disabledSaturation) {
-        saturation.setParam(E1, Se1, E2, Se2);
-        if (!std::isfinite(saturation(E1)) || !std::isfinite(saturation(E2)) ||
-            (std::abs(saturation(E1) - Se1) > 1e-10) || (std::abs(saturation(E2) - Se2) > 1e-10)) {
-            throw InvalidParameterValue("ESAC6A saturation fit");
-        }
-    }
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mQuantity = detail::SaturationQuantity::FACTOR,
+                                 .mPositiveVoltages = true,
+                                 .mPositiveFactors = true,
+                                 .mFitTolerance = 1e-10},
+                                "ESAC6A");
 
     const auto layout = stateLayout();
     auto& local = offsets.local().local;

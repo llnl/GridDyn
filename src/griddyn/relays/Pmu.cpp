@@ -38,26 +38,26 @@ const ModelDescription& Pmu::getModelDescription() const
          flag({"current_active", "current"}, &Pmu::opFlags, CURRENT_ACTIVE, "Current active"),
          parameter({"tv", "voltagedelay"},
                    &Pmu::mVoltageFilterTime,
-                   units::defunit,
+                   units::second,
                    "Filter time constant for the voltage measurement"),
          parameter({"ttheta", "tangle", "angledelay"},
                    &Pmu::mAngleFilterTime,
-                   units::defunit,
+                   units::second,
                    "Filter time constant for the angle measurement"),
          parameter({"trocof"},
                    &Pmu::mRocofFilterTime,
-                   units::defunit,
+                   units::second,
                    "Filter time constant for computing the ROCOF"),
          parameter({"tcurrent", "tI", "currentdelay"},
                    &Pmu::mCurrentFilterTime,
-                   units::defunit,
+                   units::second,
                    "Filter time constant for the current measurement"),
-         command({"transmitrate", "rate"}, units::defunit, "Transmitrate"),
+         command({"transmitrate", "rate"}, units::Hz, "Transmitrate"),
          parameter({"transmitperiod", "period"},
                    &Pmu::mTransmissionPeriod,
                    units::second,
                    "The rate of data transmission"),
-         parameter({"samplerate"}, &Pmu::mSampleRate, units::defunit, "The actual sample time"),
+         parameter({"samplerate"}, &Pmu::mSampleRate, units::Hz, "Sample rate"),
          command({"three_phase", "3phase", "three_phase_active"},
                  units::defunit,
                  "Three phase",
@@ -72,18 +72,7 @@ Pmu::Pmu(const std::string& objName): Sensor(objName)
 
 CoreObject* Pmu::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<Pmu, Sensor>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-
-    nobj->mVoltageFilterTime = mVoltageFilterTime;
-    nobj->mAngleFilterTime = mAngleFilterTime;
-    nobj->mRocofFilterTime = mRocofFilterTime;
-    nobj->mCurrentFilterTime = mCurrentFilterTime;
-    nobj->mTransmissionPeriod = mTransmissionPeriod;
-    nobj->mSampleRate = mSampleRate;
-    return nobj;
+    return cloneModel<Pmu, Sensor>(this, obj);
 }
 
 void Pmu::setFlag(std::string_view flag, bool val)
@@ -116,7 +105,11 @@ void Pmu::set(std::string_view param, double val, units::unit unitType)
         return;
     }
     if ((param == "transmitrate") || (param == "rate")) {
-        mTransmissionPeriod = (val >= kMin_Res) ? 1.0 / val : kBigNum;
+        const double rate = units::convert(val, unitType, units::Hz);
+        if (!std::isfinite(rate)) {
+            throw(InvalidParameterValue(param));
+        }
+        mTransmissionPeriod = (rate >= kMin_Res) ? 1.0 / rate : kBigNum;
     } else {
         Sensor::set(param, val, unitType);
     }
@@ -128,7 +121,7 @@ double Pmu::get(std::string_view param, units::unit unitType) const
         return *value;
     }
     if ((param == "transmitrate") || (param == "rate")) {
-        return 1.0 / mTransmissionPeriod;
+        return units::convert(1.0 / static_cast<double>(mTransmissionPeriod), units::Hz, unitType);
     }
 
     return Sensor::get(param, unitType);

@@ -110,7 +110,7 @@ Link::Link(const std::string& objName): GridPrimary(objName)
 
 CoreObject* Link::clone(CoreObject* obj) const
 {
-    auto* lnk = cloneBaseFactory<Link, GridPrimary>(this, obj, &gLf);
+    auto* lnk = cloneBaseFactory<Link, GridPrimary>(this, obj, &gBlf);
     if (lnk == nullptr) {
         return obj;
     }
@@ -120,7 +120,6 @@ CoreObject* Link::clone(CoreObject* obj) const
     lnk->ratingB = ratingB;
     lnk->ratingA = ratingA;
     lnk->lossFraction = lossFraction;
-    lnk->circuitNum = circuitNum;
     lnk->zone = zone;
     return lnk;
 }

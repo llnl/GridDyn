@@ -89,26 +89,6 @@ CoreObject* GovernorWehgov::clone(CoreObject* object) const
 {
     auto* copy = cloneBase<GovernorWehgov, Governor>(this, object);
     if (copy != nullptr) {
-        copy->feedback = feedback;
-        copy->rGate = rGate;
-        copy->rPower = rPower;
-        copy->tPower = tPower;
-        copy->kp = kp;
-        copy->ki = ki;
-        copy->kd = kd;
-        copy->td = td;
-        copy->tp = tp;
-        copy->tValve = tValve;
-        copy->tGate = tGate;
-        copy->opening = opening;
-        copy->closing = closing;
-        copy->gateMax = gateMax;
-        copy->gateMin = gateMin;
-        copy->damping = damping;
-        copy->tWater = tWater;
-        copy->speedBand = speedBand;
-        copy->pilotMargin = pilotMargin;
-        copy->integralMargin = integralMargin;
         copy->gate = gate;
         copy->gateFlow = gateFlow;
         copy->flow = flow;
@@ -122,9 +102,23 @@ CoreObject* GovernorWehgov::clone(CoreObject* object) const
 }
 void GovernorWehgov::set(std::string_view parameter, double value, units::unit unitType)
 {
+    if (parameter == "speeddeadband") {
+        value = units::convert(value, unitType, units::puHz, get("basefrequency", units::Hz));
+        unitType = units::defunit;
+    }
     if (!isSetHandled(getModelDescription().trySet(*this, parameter, value, unitType))) {
         Governor::set(parameter, value, unitType);
     }
+}
+double GovernorWehgov::get(std::string_view parameter, units::unit unitType) const
+{
+    if (parameter == "speeddeadband") {
+        return units::convert(speedBand,
+                              units::puHz,
+                              unitType,
+                              Governor::get("basefrequency", units::Hz));
+    }
+    return Governor::get(parameter, unitType);
 }
 void GovernorWehgov::validateParameters()
 {
@@ -201,7 +195,7 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     const auto reference = command + constant<7>(referenceOffset);
     const auto electric = tPower == 0.0 ? input<7>(inputs, 2) : stored(0);
     if (tPower > 0) {
-        result.mRate[0] = (1.0 / tPower) * (input<7>(inputs, 2) - stored(0));
+        result.mRates[0] = (1.0 / tPower) * (input<7>(inputs, 2) - stored(0));
     }
     const auto gateState = stored(5);
     // The lower-bound derivative follows an opening trial, including restart
@@ -243,25 +237,25 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
         error = constant<7>(0.0);
     }
     const auto proportional = kp * error;
-    result.mRate[1] = ki * error;
+    result.mRates[1] = ki * error;
     result.mLower[1] = gateMin - integralMargin;
     result.mUpper[1] = gateMax + integralMargin;
     auto controller = proportional + stored(1);
     if (td > 0.0) {
-        result.mRate[2] = (1.0 / td) * (error - stored(2));
+        result.mRates[2] = (1.0 / td) * (error - stored(2));
         controller = controller + derivativeGain * (error - stored(2));
     }
     auto pilot = clamp(controller, gateMin - pilotMargin, gateMax + pilotMargin);
     if (tp > 0.0) {
-        result.mRate[3] = (1.0 / tp) * (controller - stored(3));
+        result.mRates[3] = (1.0 / tp) * (controller - stored(3));
         result.mLower[3] = gateMin - pilotMargin;
         result.mUpper[3] = gateMax + pilotMargin;
         pilot = clamp(stored(3), result.mLower[3], result.mUpper[3]);
     }
-    result.mRate[4] = (1.0 / tValve) * (pilot - position - stored(4));
+    result.mRates[4] = (1.0 / tValve) * (pilot - position - stored(4));
     result.mLower[4] = closing * tGate;
     result.mUpper[4] = opening * tGate;
-    result.mRate[5] = (1.0 / tGate) * clamp(stored(4), result.mLower[4], result.mUpper[4]);
+    result.mRates[5] = (1.0 / tGate) * clamp(stored(4), result.mLower[4], result.mUpper[4]);
     result.mLower[5] = gateMin;
     result.mUpper[5] = gateMax;
     const auto gateWater = gateCurve.apply(position);
@@ -276,7 +270,7 @@ GovernorWehgov::Evaluation GovernorWehgov::evaluateBlocks(const IOdata& inputs,
     const auto denominator = gateWater.value < minimumFlow ? constant<7>(minimumFlow) : gateWater;
     const auto ratio = quotient(water, denominator);
     const auto head = product(ratio, ratio);
-    result.mRate[6] = (1.0 / tWater) * (constant<7>(1.0) - head);
+    result.mRates[6] = (1.0 / tWater) * (constant<7>(1.0) - head);
     result.mOutput[0] = product(powerCurve.apply(water), head) - damping * product(speed, position);
     return result;
 }
@@ -324,22 +318,11 @@ ChangeCode GovernorWehgov::rootCheck(const IOdata& inputs,
 void GovernorWehgov::advanceStates(const IOdata& inputs, double states[], double step) const
 {
     using detail::advance;
-    using detail::constant;
-    using detail::GovernorEvaluation;
     const double water = std::max(states[6], 0.0);
     const double initialGate = gateCurve.evaluate(std::clamp(states[5], gateMin, gateMax)).first;
     // The six servo/PID states do not depend on the internal water-flow state.
     advance<7>(states, 6, step, explicitStepLimit(), [&](const double* trial) {
-        const auto result = evaluateBlocks(inputs, trial);
-        GovernorEvaluation<7> rates;
-        for (index_t index = 0; index < 6; ++index) {
-            rates.mRate[index] =
-                ((trial[index] >= result.mUpper[index] && result.mRate[index].value > 0.0) ||
-                 (trial[index] <= result.mLower[index] && result.mRate[index].value < 0.0)) ?
-                constant<7>(0.0) :
-                result.mRate[index];
-        }
-        return rates;
+        return boundedEvaluation(inputs, trial);
     });
     const double finalGate = gateCurve.evaluate(std::clamp(states[5], gateMin, gateMax)).first;
     const double gateWater = std::max(0.0, 0.5 * (initialGate + finalGate));

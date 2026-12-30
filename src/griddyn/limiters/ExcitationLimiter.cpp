@@ -68,9 +68,6 @@ CoreObject* ExcitationLimiter::clone(CoreObject* obj) const
     auto* result = cloneBase<ExcitationLimiter, GridSubModel>(this, obj);
     if (result != nullptr) {
         result->limiterRole = limiterRole;
-        result->threshold = threshold;
-        result->gain = gain;
-        result->maximumAction = maximumAction;
         result->thresholdSet = thresholdSet;
         result->roleInitialized = false;
     }

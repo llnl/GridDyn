@@ -158,9 +158,6 @@ CoreObject* GovernorIeeeG1::clone(CoreObject* obj) const
     if (governorClone == nullptr) {
         return obj;
     }
-    governorClone->Uo = Uo;
-    governorClone->Uc = Uc;
-    governorClone->auxiliaryPower = auxiliaryPower;
     governorClone->turbineTime = turbineTime;
     governorClone->powerFraction = powerFraction;
     governorClone->initializationTarget = initializationTarget;

@@ -78,11 +78,6 @@ CoreObject* WT3G1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WT3G1, TerminalElectricalModel>(this, obj);
     if (out != nullptr) {
-        out->Xeq = Xeq;
-        out->Kpll = Kpll;
-        out->Kipll = Kipll;
-        out->Pllmax = Pllmax;
-        out->Prated = Prated;
         out->heldIp = heldIp;
         out->heldEq = heldEq;
     }

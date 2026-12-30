@@ -70,7 +70,7 @@ const ModelDescription& ExciterESST3A::getModelDescription() const
          parameter({"xl"}, &ExciterESST3A::Xl, units::one, "Xl model setting"),
          parameter({"vgmax"}, &ExciterESST3A::Vgmax, units::one, "Vgmax upper limit"),
          parameter(
-             {"thetap", "theta_p"}, &ExciterESST3A::ThetaP, units::rad, "ThetaP model setting"),
+             {"thetap", "theta_p"}, &ExciterESST3A::ThetaP, units::deg, "Potential-source phase"),
          parameter({"tm"},
                    &ExciterESST3A::Tm,
                    units::second,
@@ -125,28 +125,7 @@ ExciterESST3A::ExciterESST3A(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterESST3A::clone(CoreObject* obj) const
 {
-    auto* exciterClone = cloneBase<ExciterESST3A, Exciter>(this, obj);
-    if (exciterClone == nullptr) {
-        return obj;
-    }
-    exciterClone->Tr = Tr;
-    exciterClone->Vimax = Vimax;
-    exciterClone->Vimin = Vimin;
-    exciterClone->Km = Km;
-    exciterClone->Tc = Tc;
-    exciterClone->Tb = Tb;
-    exciterClone->Kg = Kg;
-    exciterClone->Kp = Kp;
-    exciterClone->Ki = Ki;
-    exciterClone->Vbmax = Vbmax;
-    exciterClone->Kc = Kc;
-    exciterClone->Xl = Xl;
-    exciterClone->Vgmax = Vgmax;
-    exciterClone->ThetaP = ThetaP;
-    exciterClone->Tm = Tm;
-    exciterClone->Vmmax = Vmmax;
-    exciterClone->Vmmin = Vmmin;
-    return exciterClone;
+    return cloneModel<ExciterESST3A, Exciter>(this, obj);
 }
 
 void ExciterESST3A::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)

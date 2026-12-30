@@ -88,6 +88,8 @@ class ExciterIEEEtype1: public Exciter {
   protected:
     /// Adjust the regulator limit to accommodate the initialized operating point.
     virtual bool adjustInitialRegulatorLimit(double initialValue, double terminalVoltage);
+    /// Reject gains and time constants the model equations divide by or cannot integrate.
+    void validateRegulatorParameters() const;
     /// Configure the exciter saturation curve from the model parameters.
     void configureSaturation();
     /// Evaluate the saturation feedback at the given field voltage.

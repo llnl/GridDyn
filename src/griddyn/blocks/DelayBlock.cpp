@@ -18,7 +18,7 @@ const ModelDescription& DelayBlock::getModelDescription() const
     static const auto description = ModelDescription::define<DelayBlock>(
         "DelayBlock",
         &GridBlock::getModelDescription(),
-        {command({"t1", "t"}, units::defunit, "Time constant")});
+        {command({"t1", "t"}, units::second, "Time constant")});
     return description;
 }
 
@@ -167,15 +167,19 @@ void DelayBlock::set(std::string_view param, double val, units::unit unitType)
     }
     // param = GridDynSimulation::toLower(param);
     if ((param == "t1") || (param == "t")) {
+        const double timeConstant = units::convert(val, unitType, units::second);
+        if (!std::isfinite(timeConstant)) {
+            throw(InvalidParameterValue(param));
+        }
         if (opFlags[DYN_INITIALIZED]) {
             if (!opFlags[SIMPLIFIED_MODE]) {
                 // parameter doesn't get used in simplified mode
-                if (std::abs(val) < kMin_Res) {
+                if (std::abs(timeConstant) < kMin_Res) {
                     throw(InvalidParameterValue(param));
                 }
             }
         }
-        mT1 = val;
+        mT1 = timeConstant;
     } else {
         GridBlock::set(param, val, unitType);
     }

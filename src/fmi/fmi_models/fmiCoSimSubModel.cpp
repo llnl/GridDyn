@@ -35,12 +35,7 @@ FmiCoSimSubModel::~FmiCoSimSubModel() = default;
 
 CoreObject* FmiCoSimSubModel::clone(CoreObject* obj) const
 {
-    auto* gco = cloneBase<FmiCoSimSubModel, GridSubModel>(this, obj);
-    if (gco == nullptr) {
-        return obj;
-    }
-
-    return gco;
+    return cloneModel<FmiCoSimSubModel, GridSubModel>(this, obj);
 }
 
 bool FmiCoSimSubModel::isLoaded() const

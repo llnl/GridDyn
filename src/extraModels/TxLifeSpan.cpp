@@ -59,9 +59,6 @@ CoreObject* TxLifeSpan::clone(CoreObject* obj) const
         return obj;
     }
 
-    nobj->mInitialLife = mInitialLife;
-    nobj->mAgingConstant = mAgingConstant;
-    nobj->mBaseTemp = mBaseTemp;
     nobj->mAgingFactor = mAgingFactor;
     return nobj;
 }

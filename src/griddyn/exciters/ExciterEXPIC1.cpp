@@ -6,6 +6,7 @@
 
 #include "ExciterEXPIC1.h"
 
+#include "ExciterSaturation.h"
 #include "ExciterSignalHelper.h"
 #include "StaticExciterRectifier.h"
 #include "core/CoreExceptions.h"
@@ -122,27 +123,6 @@ CoreObject* ExciterEXPIC1::clone(CoreObject* obj) const
     if (exciterClone == nullptr) {
         return obj;
     }
-    exciterClone->Tr = Tr;
-    exciterClone->Ta1 = Ta1;
-    exciterClone->Vr1 = Vr1;
-    exciterClone->Vr2 = Vr2;
-    exciterClone->Ta2 = Ta2;
-    exciterClone->Ta3 = Ta3;
-    exciterClone->Ta4 = Ta4;
-    exciterClone->Kf = Kf;
-    exciterClone->Tf1 = Tf1;
-    exciterClone->Tf2 = Tf2;
-    exciterClone->Efdmax = Efdmax;
-    exciterClone->Efdmin = Efdmin;
-    exciterClone->Ke = Ke;
-    exciterClone->Te = Te;
-    exciterClone->E1 = E1;
-    exciterClone->Se1 = Se1;
-    exciterClone->E2 = E2;
-    exciterClone->Se2 = Se2;
-    exciterClone->Kp = Kp;
-    exciterClone->Ki = Ki;
-    exciterClone->Kc = Kc;
     exciterClone->saturation = saturation;
     return exciterClone;
 }
@@ -185,30 +165,24 @@ void ExciterEXPIC1::dynObjectInitializeA(CoreTime time0, std::uint32_t /*flags*/
                                             Te,    E1,    Se1, E2,  Se2, Kp,     Ki,     Kc};
     const bool partialRegulatorBypass = hasRegulatorFilter() && ((Ta2 <= 0.0) || (Ta4 <= 0.0));
     const bool invalidFeedback = hasFeedbackFilter() && ((Tf1 <= 0.0) || (Tf2 <= 0.0));
-    const bool disabledSaturation = (Se1 == 0.0) && (Se2 == 0.0);
-    const bool invalidSaturation =
-        !disabledSaturation && ((E1 <= 0.0) || (E2 <= E1) || (Se1 <= 0.0) || (Se2 <= 0.0));
     if (std::any_of(parameters.begin(),
                     parameters.end(),
                     [](double value) { return !std::isfinite(value); }) ||
         (Ka <= 0.0) || (Tr < 0.0) || (Ta1 < 0.0) || (Ta2 < 0.0) || (Ta3 < 0.0) || (Ta4 < 0.0) ||
         (Tf1 < 0.0) || (Tf2 < 0.0) || (Te < 0.0) || (Vr1 < Vr2) || (Vrmax < Vrmin) ||
-        (Efdmax < Efdmin) || partialRegulatorBypass || invalidFeedback || invalidSaturation) {
-        throw InvalidParameterValue("EXPIC1 gains, time constants, limits, or saturation points");
+        (Efdmax < Efdmin) || partialRegulatorBypass || invalidFeedback) {
+        throw InvalidParameterValue("EXPIC1 gains, time constants, or limits");
     }
 
-    saturation.setType(disabledSaturation ?
-                           utilities::Saturation::SaturationType::NONE :
-                           utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-    if (!disabledSaturation) {
-        // EXPIC1 supplies S_E(E), not the already multiplied E*S_E(E) used by
-        // several other exciter models.
-        saturation.setParam(E1, Se1, E2, Se2);
-        if (!std::isfinite(saturation(E1)) || !std::isfinite(saturation(E2)) ||
-            (std::abs(saturation(E1) - Se1) > 1e-10) || (std::abs(saturation(E2) - Se2) > 1e-10)) {
-            throw InvalidParameterValue("EXPIC1 saturation fit");
-        }
-    }
+    // EXPIC1 supplies S_E(E), not the already multiplied E*S_E(E) used by
+    // several other exciter models.
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mQuantity = detail::SaturationQuantity::FACTOR,
+                                 .mPositiveVoltages = true,
+                                 .mPositiveFactors = true,
+                                 .mFitTolerance = 1e-10},
+                                "EXPIC1");
 
     const auto layout = stateLayout();
     auto& local = offsets.local().local;

@@ -229,21 +229,13 @@ CoreObject* Generator::clone(CoreObject* obj) const
     gen->dPdt = dPdt;
     gen->dQdt = dQdt;
     gen->machineBasePower = machineBasePower;
-    gen->participation = participation;
-    gen->rampAgc = rampAgc;
-    gen->ramp10 = ramp10;
-    gen->ramp30 = ramp30;
-    gen->rampQ = rampQ;
     gen->capabilityPowerPoints = capabilityPowerPoints;
     gen->capabilityQminPoints = capabilityQminPoints;
     gen->capabilityQmaxPoints = capabilityQmaxPoints;
     if (bounds) {
         gen->bounds = std::make_unique<utilities::OperatingBoundary>(*bounds);
     }
-    gen->m_Rs = m_Rs;
-    gen->m_Xs = m_Xs;
     gen->m_Vtarget = m_Vtarget;
-    gen->vRegFraction = vRegFraction;
     gen->remoteBus = remoteBus;
     return gen;
 }

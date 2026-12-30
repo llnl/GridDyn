@@ -59,11 +59,7 @@ const ModelDescription& GovernorIeeeG2::getModelDescription() const
 
 CoreObject* GovernorIeeeG2::clone(CoreObject* obj) const
 {
-    auto* governorClone = cloneBase<GovernorIeeeG2, Governor>(this, obj);
-    if (governorClone != nullptr) {
-        governorClone->T4 = T4;
-    }
-    return (governorClone != nullptr) ? governorClone : obj;
+    return cloneModel<GovernorIeeeG2, Governor>(this, obj);
 }
 
 void GovernorIeeeG2::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

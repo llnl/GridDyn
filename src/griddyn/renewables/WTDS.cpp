@@ -55,9 +55,6 @@ CoreObject* WTDS::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WTDS, RenewableComponent>(this, obj);
     if (out != nullptr) {
-        out->H = H;
-        out->D = D;
-        out->w0 = w0;
         out->initialPower = initialPower;
         out->operatingSpeed = operatingSpeed;
     }

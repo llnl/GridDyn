@@ -18,8 +18,8 @@ const ModelDescription& ControlBlock::getModelDescription() const
     static const auto description = ModelDescription::define<ControlBlock>(
         "ControlBlock",
         &GridBlock::getModelDescription(),
-        {parameter({"t1", "t"}, &ControlBlock::mT1, units::defunit, "Delay time constant"),
-         parameter({"t2"}, &ControlBlock::mT2, units::defunit, "Upper time constant"),
+        {parameter({"t1", "t"}, &ControlBlock::mT1, units::second, "Delay time constant"),
+         parameter({"t2"}, &ControlBlock::mT2, units::second, "Upper time constant"),
          state<ControlBlock>(
              {"output"},
              units::defunit,
@@ -66,13 +66,7 @@ ControlBlock::ControlBlock(double timeConstant,
 
 CoreObject* ControlBlock::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<ControlBlock, GridBlock>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    nobj->mT2 = mT2;
-    nobj->mT1 = mT1;
-    return nobj;
+    return cloneModel<ControlBlock, GridBlock>(this, obj);
 }
 // set up the number of states
 void ControlBlock::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

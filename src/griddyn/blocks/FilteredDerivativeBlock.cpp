@@ -23,11 +23,11 @@ const ModelDescription& FilteredDerivativeBlock::getModelDescription() const
         &GridBlock::getModelDescription(),
         {parameter({"t1"},
                    &FilteredDerivativeBlock::mT1,
-                   units::defunit,
+                   units::second,
                    "Delay time constant for the derivative filtering operation"),
          parameter({"t2"},
                    &FilteredDerivativeBlock::mT2,
-                   units::defunit,
+                   units::second,
                    "Filter on the derivative of block 1",
                    [](double value) { return !(std::abs(value) < kMin_Res); }),
          state<FilteredDerivativeBlock>(
@@ -75,13 +75,7 @@ FilteredDerivativeBlock::FilteredDerivativeBlock(double preDerivativeTimeConstan
 
 CoreObject* FilteredDerivativeBlock::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<FilteredDerivativeBlock, GridBlock>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    nobj->mT1 = mT1;
-    nobj->mT2 = mT2;
-    return nobj;
+    return cloneModel<FilteredDerivativeBlock, GridBlock>(this, obj);
 }
 
 void FilteredDerivativeBlock::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

@@ -68,7 +68,6 @@ CoreObject* ApproximatingLoad::clone(CoreObject* obj) const
         return obj;
     }
     loadClone->triggerBound = triggerBound;
-    loadClone->spread = spread;
 
     loadClone->cDetail = cDetail;
     loadClone->dynCoupling = dynCoupling;

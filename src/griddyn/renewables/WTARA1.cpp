@@ -51,8 +51,6 @@ CoreObject* WTARA1::clone(CoreObject* obj) const
 {
     auto* out = cloneBase<WTARA1, RenewableComponent>(this, obj);
     if (out != nullptr) {
-        out->Ka = Ka;
-        out->theta0 = theta0;
         out->initialPower = initialPower;
     }
     return out;

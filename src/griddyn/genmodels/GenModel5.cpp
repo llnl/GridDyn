@@ -49,16 +49,7 @@ double GenModel5::get(std::string_view param, units::unit unitType) const
 
 CoreObject* GenModel5::clone(CoreObject* obj) const
 {
-    auto* clonedModel = cloneBase<GenModel5, GenModel4>(this, obj);
-    if (clonedModel == nullptr) {
-        return obj;
-    }
-    clonedModel->Tqopp = Tqopp;
-    clonedModel->Taa = Taa;
-    clonedModel->Tdopp = Tdopp;
-    clonedModel->Xdpp = Xdpp;
-    clonedModel->Xqpp = Xqpp;
-    return clonedModel;
+    return cloneModel<GenModel5, GenModel4>(this, obj);
 }
 
 void GenModel5::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

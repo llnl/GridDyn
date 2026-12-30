@@ -129,9 +129,7 @@ CoreObject* GridLabDLoad::clone(CoreObject* obj) const
     }
     clonedLoad->gridlabDfile = gridlabDfile;
     clonedLoad->workdir = workdir;
-    clonedLoad->m_mult = m_mult;
     clonedLoad->triggerBound = triggerBound;
-    clonedLoad->spread = spread;
     clonedLoad->task_id.resize(task_id.size());
     clonedLoad->forward_task_id.resize(task_id.size());
 

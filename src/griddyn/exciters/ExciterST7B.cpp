@@ -84,47 +84,17 @@ const ModelDescription& ExciterESST7B::getModelDescription() const
                                                 {});
     return description;
 }
-void ExciterST7B::copyParametersTo(ExciterST7B& target) const
-{
-    target.mTr = mTr;
-    target.mTg = mTg;
-    target.mTf = mTf;
-    target.mVmax = mVmax;
-    target.mVmin = mVmin;
-    target.mKpa = mKpa;
-    target.mKh = mKh;
-    target.mKl = mKl;
-    target.mTc = mTc;
-    target.mTb = mTb;
-    target.mKia = mKia;
-    target.mTia = mTia;
-    target.mOel = mOel;
-    target.mUel = mUel;
-    target.mAbsoluteLimiterInputs = mAbsoluteLimiterInputs;
-}
 CoreObject* ExciterST7B::clone(CoreObject* object) const
 {
-    auto* target = cloneBase<ExciterST7B, Exciter>(this, object);
-    if (target != nullptr) {
-        copyParametersTo(*target);
-    }
-    return target == nullptr ? object : target;
+    return cloneModel<ExciterST7B, Exciter>(this, object);
 }
 CoreObject* ExciterST7C::clone(CoreObject* object) const
 {
-    auto* target = cloneBase<ExciterST7C, Exciter>(this, object);
-    if (target != nullptr) {
-        copyParametersTo(*target);
-    }
-    return target == nullptr ? object : target;
+    return cloneModel<ExciterST7C, Exciter>(this, object);
 }
 CoreObject* ExciterESST7B::clone(CoreObject* object) const
 {
-    auto* target = cloneBase<ExciterESST7B, Exciter>(this, object);
-    if (target != nullptr) {
-        copyParametersTo(*target);
-    }
-    return target == nullptr ? object : target;
+    return cloneModel<ExciterESST7B, Exciter>(this, object);
 }
 void ExciterST7B::set(std::string_view parameter, double value, units::unit unit)
 {

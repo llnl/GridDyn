@@ -86,6 +86,9 @@ CoreObject* Svd::clone(CoreObject* obj) const
         return obj;
     }
 
+    // Svd::setLoad dispatches bank steps, so copy the constant-power terms directly.
+    load->setP(getP());
+    load->setQ(getQ());
     load->Qmin = Qmin;
     load->Qmax = Qmax;
     load->Vmin = Vmin;
@@ -110,15 +113,10 @@ CoreObject* Svd::clone(CoreObject* obj) const
     load->overshootBlockedSteps = overshootBlockedSteps;
     load->overshootHeldOnHighSide = overshootHeldOnHighSide;
     load->overshootHoldVoltage = overshootHoldVoltage;
-    load->adjustmentMethod = adjustmentMethod;
-    load->participation = participation;
     load->andesBankMode = andesBankMode;
     load->andesGs = andesGs;
     load->andesBs = andesBs;
     load->andesNs = andesNs;
-    load->andesVref = andesVref;
-    load->andesDv = andesDv;
-    load->andesDt = andesDt;
     load->andesBaseG = andesBaseG;
     load->andesBaseB = andesBaseB;
     load->andesStep = andesStep;

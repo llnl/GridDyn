@@ -5,6 +5,7 @@
  */
 #include "GovernorGast2A.h"
 
+#include "../BlockDynamics.h"
 #include "../Generator.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
@@ -305,8 +306,8 @@ GovernorGast2A::Signal GovernorGast2A::delayOutput(const Signal& input,
     // Second-order Pade delay with x at unity DC gain and rate = seconds * dx/dt.
     const auto position = detail::state<stateCount>(states[slot], slot);
     const auto rate = detail::state<stateCount>(states[slot + 1], slot + 1);
-    result.mRate[slot] = (1.0 / seconds) * rate;
-    result.mRate[slot + 1] = (12.0 / seconds) * (input - position - (0.5 * rate));
+    result.mRates[slot] = (1.0 / seconds) * rate;
+    result.mRates[slot + 1] = (12.0 / seconds) * (input - position - (0.5 * rate));
     return input - rate;
 }
 
@@ -348,7 +349,7 @@ GovernorGast2A::Diagram GovernorGast2A::evaluate(const IOdata& inputs,
         // Only the saturated lead-lag has a pole at 1/X. In the interior its pole is at 1/Y.
         speedRate = (1.0 / params.X) * (diagram.speedOutput - speedState);
     }
-    result.mRate[speedGovernor] = speedRate;
+    result.mRates[speedGovernor] = speedRate;
 
     const auto fuelState = detail::state<stateCount>(states[fuel], fuel);
     const auto combustion = delayOutput(fuelState, states, combustionDelay, params.Ecr, result);
@@ -357,12 +358,12 @@ GovernorGast2A::Diagram GovernorGast2A::evaluate(const IOdata& inputs,
         (params.Bf1 * slip);
     const auto shield = detail::state<stateCount>(states[radiationShield], radiationShield);
     const auto measured = detail::state<stateCount>(states[thermocouple], thermocouple);
-    result.mRate[radiationShield] = (1.0 / params.T3) * ((params.K5 * exhaust) - shield);
-    result.mRate[thermocouple] = (1.0 / params.T4) * ((params.K4 * exhaust) + shield - measured);
+    result.mRates[radiationShield] = (1.0 / params.T3) * ((params.K5 * exhaust) - shield);
+    result.mRates[thermocouple] = (1.0 / params.T4) * ((params.K4 * exhaust) + shield - measured);
     diagram.temperatureError = constant<stateCount>(params.Tc) - measured;
     const auto integral =
         detail::state<stateCount>(states[temperatureIntegral], temperatureIntegral);
-    result.mRate[temperatureIntegral] = (1.0 / params.Tt) * diagram.temperatureError;
+    result.mRates[temperatureIntegral] = (1.0 / params.Tt) * diagram.temperatureError;
     const auto temperatureRequest = integral + ((params.T5 / params.Tt) * diagram.temperatureError);
     const auto selected = temperatureRequest.value < diagram.speedOutput.value ?
         temperatureRequest :
@@ -372,13 +373,14 @@ GovernorGast2A::Diagram GovernorGast2A::evaluate(const IOdata& inputs,
     const auto valvePosition = detail::state<stateCount>(states[valve], valve);
     const auto valveDrive =
         requestedFuel + constant<stateCount>(params.K6) - (params.Kf * fuelState);
-    result.mRate[valve] = (1.0 / params.B) * ((params.A * valveDrive) - (params.C * valvePosition));
-    result.mRate[fuel] = (1.0 / params.Tf) * (valvePosition - fuelState);
+    result.mRates[valve] =
+        (1.0 / params.B) * ((params.A * valveDrive) - (params.C * valvePosition));
+    result.mRates[fuel] = (1.0 / params.Tf) * (valvePosition - fuelState);
 
     auto turbineFlow = combustion;
     if (params.Tcd > 0.0) {
         turbineFlow = detail::state<stateCount>(states[turbine], turbine);
-        result.mRate[turbine] = (1.0 / params.Tcd) * (combustion - turbineFlow);
+        result.mRates[turbine] = (1.0 / params.Tcd) * (combustion - turbineFlow);
     }
     const auto torque =
         constant<stateCount>(params.Af2) + (params.Bf2 * turbineFlow) - (params.Cf2 * slip);
@@ -398,7 +400,7 @@ void GovernorGast2A::residual(const IOdata& inputs,
     }
     if (hasDifferential(mode)) {
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = result.mRate[index].value - loc.dstateLoc[index];
+            loc.destDiffLoc[index] = result.mRates[index].value - loc.dstateLoc[index];
         }
     }
 }
@@ -412,7 +414,7 @@ void GovernorGast2A::derivative(const IOdata& inputs,
         const auto loc = offsets.getLocations(data, derivative, mode, this);
         const auto result = evaluate(inputs, loc.diffStateLoc).equations;
         for (index_t index = 0; index < loc.diffSize; ++index) {
-            loc.destDiffLoc[index] = result.mRate[index].value;
+            loc.destDiffLoc[index] = result.mRates[index].value;
         }
     }
 }
@@ -436,7 +438,14 @@ void GovernorGast2A::jacobianElements(const IOdata& inputs,
                                       const SolverMode& mode)
 {
     const auto loc = offsets.getLocations(data, mode, this);
-    writeJacobian(evaluate(inputs, loc.diffStateLoc).equations, loc, data, matrix, inputLocs, mode);
+    block_dynamics::writeJacobian(evaluate(inputs, loc.diffStateLoc).equations,
+                                  1,
+                                  loc.diffSize,
+                                  loc,
+                                  data.cj,
+                                  matrix,
+                                  inputLocs,
+                                  mode);
 }
 
 void GovernorGast2A::rootTest(const IOdata& /*inputs*/,

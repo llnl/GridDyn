@@ -41,7 +41,8 @@ class ExcitationLimiterUEL2C final: public detail::LimiterDynamics<9> {
         double slope = 0.0;
     };
     CurveEvaluation curve(double normalizedP) const;
-    detail::Evaluation<9> evaluate(const IOdata& inputs, const double states[]) const override;
+    detail::Evaluation<9> solverEvaluation(const IOdata& inputs,
+                                           const double states[]) const override;
 
     std::array<double, 10> pPoints{};
     std::array<double, 10> qPoints{};

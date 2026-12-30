@@ -35,12 +35,7 @@ const ModelDescription& MotorLoad3::getModelDescription() const
 MotorLoad3::MotorLoad3(const std::string& objName): MotorLoad(objName) {}
 CoreObject* MotorLoad3::clone(CoreObject* obj) const
 {
-    auto* load = cloneBase<MotorLoad3, MotorLoad>(this, obj);
-    if (load == nullptr) {
-        return obj;
-    }
-
-    return load;
+    return cloneModel<MotorLoad3, MotorLoad>(this, obj);
 }
 
 void MotorLoad3::pFlowObjectInitializeA(CoreTime time0, std::uint32_t flags)

@@ -28,12 +28,7 @@ const ModelDescription& RampSource::getModelDescription() const
 RampSource::RampSource(const std::string& objName, double startVal): Source(objName, startVal) {}
 CoreObject* RampSource::clone(CoreObject* obj) const
 {
-    auto ld = cloneBase<RampSource, Source>(this, obj);
-    if (ld == nullptr) {
-        return obj;
-    }
-    ld->mp_dOdt = mp_dOdt;
-    return ld;
+    return cloneModel<RampSource, Source>(this, obj);
 }
 
 // set properties

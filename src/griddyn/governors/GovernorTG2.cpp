@@ -44,15 +44,7 @@ const ModelDescription& GovernorTG2::getModelDescription() const
 }
 CoreObject* GovernorTG2::clone(CoreObject* obj) const
 {
-    auto* out = cloneBase<GovernorTG2, Governor>(this, obj);
-    if (out != nullptr) {
-        out->dbL = dbL;
-        out->dbU = dbU;
-        out->dbC = dbC;
-        out->deadbandEnabled = deadbandEnabled;
-        out->hardLimitEnabled = hardLimitEnabled;
-    }
-    return out;
+    return cloneModel<GovernorTG2, Governor>(this, obj);
 }
 void GovernorTG2::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
 {

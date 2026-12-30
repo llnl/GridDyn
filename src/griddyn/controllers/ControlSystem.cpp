@@ -29,11 +29,7 @@ ControlSystem::~ControlSystem() = default;
 
 CoreObject* ControlSystem::clone(CoreObject* obj) const
 {
-    auto* controlSystemClone = cloneBase<ControlSystem, GridSubModel>(this, obj);
-    if (controlSystemClone == nullptr) {
-        return obj;
-    }
-    return controlSystemClone;
+    return cloneModel<ControlSystem, GridSubModel>(this, obj);
 }
 
 void ControlSystem::add(CoreObject* obj)

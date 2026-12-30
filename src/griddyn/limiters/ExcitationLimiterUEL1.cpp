@@ -61,21 +61,6 @@ CoreObject* ExcitationLimiterUEL1::clone(CoreObject* obj) const
 {
     auto* result = cloneBase<ExcitationLimiterUEL1, ExcitationLimiter>(this, obj);
     if (result != nullptr) {
-        result->kur = kur;
-        result->kuc = kuc;
-        result->vurMax = vurMax;
-        result->vucMax = vucMax;
-        result->kuI = kuI;
-        result->kuL = kuL;
-        result->vuiMax = vuiMax;
-        result->vuiMin = vuiMin;
-        result->tu1 = tu1;
-        result->tu2 = tu2;
-        result->tu3 = tu3;
-        result->tu4 = tu4;
-        result->vulMax = vulMax;
-        result->vulMin = vulMin;
-        result->kuf = kuf;
         result->prevTime = 0.0;
     }
     return (result != nullptr) ? result : obj;
@@ -162,8 +147,8 @@ detail::Signal<3> ExcitationLimiterUEL1::characteristic(const IOdata& inputs) co
     return error;
 }
 
-detail::Evaluation<3> ExcitationLimiterUEL1::evaluate(const IOdata& inputs,
-                                                      const double states[]) const
+detail::Evaluation<3> ExcitationLimiterUEL1::solverEvaluation(const IOdata& inputs,
+                                                              const double states[]) const
 {
     detail::Evaluation<3> result;
     const auto error = characteristic(inputs);
@@ -197,7 +182,7 @@ void ExcitationLimiterUEL1::dynObjectInitializeB(const IOdata& inputs,
     m_state[1] = 0.0;
     m_state[2] = std::clamp(kuL * characteristic(inputs).value, vuiMin, vuiMax);
     m_state[3] = m_state[2];
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
+    m_state[0] = solverEvaluation(inputs, m_state.data() + 1).mOutput.value;
     fieldSet = {m_state[0]};
 }
 
@@ -205,12 +190,12 @@ void ExcitationLimiterUEL1::timestep(CoreTime time,
                                      const IOdata& inputs,
                                      const SolverMode& /*mode*/)
 {
-    const auto result = evaluate(inputs, m_state.data() + 1);
+    const auto result = solverEvaluation(inputs, m_state.data() + 1);
     const double step = time - prevTime;
     for (index_t index = 0; index < 3; ++index) {
         m_state[index + 1] += step * result.mRates[index].value;
     }
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
+    m_state[0] = solverEvaluation(inputs, m_state.data() + 1).mOutput.value;
     prevTime = time;
 }
 }  // namespace griddyn::limiters

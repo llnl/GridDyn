@@ -38,13 +38,7 @@ ExciterIEEEtype2::ExciterIEEEtype2(const std::string& objName): ExciterIEEEtype1
 // cloning function
 CoreObject* ExciterIEEEtype2::clone(CoreObject* obj) const
 {
-    auto* gdE = cloneBase<ExciterIEEEtype2, ExciterIEEEtype1>(this, obj);
-    if (gdE == nullptr) {
-        return obj;
-    }
-
-    gdE->Tf2 = Tf2;
-    return gdE;
+    return cloneModel<ExciterIEEEtype2, ExciterIEEEtype1>(this, obj);
 }
 
 void ExciterIEEEtype2::dynObjectInitializeA(CoreTime /*time*/, std::uint32_t flags)
@@ -60,6 +54,10 @@ void ExciterIEEEtype2::dynObjectInitializeB(const IOdata& inputs,
                                             const IOdata& desiredOutput,
                                             IOdata& fieldSet)
 {
+    validateRegulatorParameters();
+    if (!std::isfinite(Tf2) || (Tf2 <= 0.0)) {
+        throw InvalidParameterValue("IEEE Type 2 exciter Tf2 must be positive");
+    }
     const double originalUpperLimit = Vrmax;
     Exciter::dynObjectInitializeB(inputs,
                                   desiredOutput,

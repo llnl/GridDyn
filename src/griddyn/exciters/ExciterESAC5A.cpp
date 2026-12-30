@@ -5,6 +5,7 @@
  */
 #include "ExciterESAC5A.h"
 
+#include "ExciterSaturation.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
@@ -77,18 +78,6 @@ CoreObject* ExciterESAC5A::clone(CoreObject* obj) const
     if (result == nullptr) {
         return obj;
     }
-    Exciter::clone(result);
-    result->Tr = Tr;
-    result->Te = Te;
-    result->Kf = Kf;
-    result->Tf1 = Tf1;
-    result->Tf2 = Tf2;
-    result->Tf3 = Tf3;
-    result->Ke = Ke;
-    result->E1 = E1;
-    result->Se1 = Se1;
-    result->E2 = E2;
-    result->Se2 = Se2;
     result->saturation = saturation;
     return result;
 }
@@ -121,17 +110,8 @@ void ExciterESAC5A::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)
         (Se2 < 0.0) || ((Se1 > 0.0) && (Se2 == 0.0))) {
         throw InvalidParameterValue("ESAC5A gains, time constants, limits, or saturation points");
     }
-    const bool noSaturation = (Se1 == 0.0) && (Se2 == 0.0);
-    saturation.setType(noSaturation ? utilities::Saturation::SaturationType::NONE :
-                                      utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-    if (!noSaturation) {
-        // ANDES ExcQuadSat fits S(E1)=E1*SE1 and S(E2)=E2*SE2.
-        saturation.setParam(E1, E1 * Se1, E2, E2 * Se2);
-        if (!std::isfinite(saturation(E2)) || (std::abs(saturation(E2) - (E2 * Se2)) > 1e-9) ||
-            (std::abs(saturation(E1) - (E1 * Se1)) > 1e-9)) {
-            throw InvalidParameterValue("ESAC5A saturation fit");
-        }
-    }
+    // ANDES ExcQuadSat fits S(E1)=E1*SE1 and S(E2)=E2*SE2.
+    detail::configureSaturation(saturation, {E1, Se1, E2, Se2}, {.mFitTolerance = 1e-9}, "ESAC5A");
     auto& local = offsets.local().local;
     local.algSize = 1;
     local.diffSize = layout().count;

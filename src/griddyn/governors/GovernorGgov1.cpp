@@ -148,7 +148,7 @@ const ModelDescription& GovernorGgov1::getModelDescription() const
                    units::second,
                    "Acceleration filter time",
                    parameterValidators::positive),
-         parameter({"trate"}, &GovernorGgov1::Trate, units::one, "Turbine rating"),
+         parameter({"trate"}, &GovernorGgov1::Trate, units::MW, "Turbine rating"),
          parameter({"db"}, &GovernorGgov1::db, units::one, "Speed deadband"),
          parameter({"tsa"}, &GovernorGgov1::Tsa, units::second, "Temperature lead time"),
          parameter({"tsb"},
@@ -180,43 +180,8 @@ CoreObject* GovernorGgov1::clone(CoreObject* obj) const
     if (out == nullptr) {
         return obj;
     }
-#define COPY(x) out->x = x
-    COPY(Rselect);
-    COPY(fuelFlag);
-    COPY(R);
-    COPY(Tpelec);
-    COPY(maxerr);
-    COPY(minerr);
-    COPY(Kpgov);
-    COPY(Kigov);
-    COPY(Kdgov);
-    COPY(Tdgov);
-    COPY(Tact);
-    COPY(Kturb);
-    COPY(Wfnl);
-    COPY(Tb);
-    COPY(Tc);
-    COPY(Teng);
-    COPY(Tfload);
-    COPY(Kpload);
-    COPY(Kiload);
-    COPY(Ldref);
-    COPY(Dm);
-    COPY(Ropen);
-    COPY(Rclose);
-    COPY(Kimw);
-    COPY(Aset);
-    COPY(Ka);
-    COPY(TaAccel);
-    COPY(Trate);
-    COPY(db);
-    COPY(Tsa);
-    COPY(Tsb);
-    COPY(Rup);
-    COPY(Rdown);
-    COPY(powerReference);
-    COPY(initialValveOverdrive);
-#undef COPY
+    out->powerReference = powerReference;
+    out->initialValveOverdrive = initialValveOverdrive;
     return out;
 }
 

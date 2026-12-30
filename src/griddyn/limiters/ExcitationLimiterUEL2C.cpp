@@ -132,32 +132,6 @@ CoreObject* ExcitationLimiterUEL2C::clone(CoreObject* obj) const
 {
     auto* result = cloneBase<ExcitationLimiterUEL2C, ExcitationLimiter>(this, obj);
     if (result != nullptr) {
-        result->tup = tup;
-        result->tuq = tuq;
-        result->tuv = tuv;
-        result->vBias = vBias;
-        result->kuf = kuf;
-        result->tqref = tqref;
-        result->kfix = kfix;
-        result->tadj = tadj;
-        result->kuI = kuI;
-        result->kuL = kuL;
-        result->vuiMax = vuiMax;
-        result->vuiMin = vuiMin;
-        result->tu1 = tu1;
-        result->tu2 = tu2;
-        result->tu3 = tu3;
-        result->tu4 = tu4;
-        result->kfb = kfb;
-        result->tul = tul;
-        result->xq = xq;
-        result->vulMax1 = vulMax1;
-        result->vulMin1 = vulMin1;
-        result->vulMax2 = vulMax2;
-        result->vulMin2 = vulMin2;
-        result->k1 = k1;
-        result->k2 = k2;
-        result->sw1 = sw1;
         result->pPoints = pPoints;
         result->qPoints = qPoints;
         result->pointCount = pointCount;
@@ -227,8 +201,8 @@ ExcitationLimiterUEL2C::CurveEvaluation ExcitationLimiterUEL2C::curve(double nor
     return {.qLimit = qPoints[pointCount - 1]};
 }
 
-detail::Evaluation<9> ExcitationLimiterUEL2C::evaluate(const IOdata& inputs,
-                                                       const double states[]) const
+detail::Evaluation<9> ExcitationLimiterUEL2C::solverEvaluation(const IOdata& inputs,
+                                                               const double states[]) const
 {
     if (inputs.size() < limiterMachineInputCount) {
         throw InvalidParameterValue("UEL2C input vector");
@@ -360,7 +334,7 @@ void ExcitationLimiterUEL2C::dynObjectInitializeB(const IOdata& inputs,
     const double norm = std::hypot(axis, realPower);
     m_state[gainState + 1] = std::clamp(norm > 1e-14 ? axis / norm : 0.0, 0.1, 1.0);
     // Evaluate once before accessing optional feedback inputs to validate them.
-    evaluate(inputs, m_state.data() + 1);
+    solverEvaluation(inputs, m_state.data() + 1);
     const double gainReduction = sw1 == 1 ? kfix : m_state[gainState + 1];
     const double error = m_state[referenceState + 1] - reactivePower -
         (kuf != 0.0 ? kuf * inputs[limiterStabilizingFeedbackInLocation] : 0.0);
@@ -368,7 +342,7 @@ void ExcitationLimiterUEL2C::dynObjectInitializeB(const IOdata& inputs,
     m_state[feedbackState + 1] = feedback;
     m_state[firstLagState + 1] = std::clamp(kuL * gainReduction * error, vuiMin, vuiMax) - feedback;
     m_state[secondLagState + 1] = std::clamp(m_state[firstLagState + 1], vulMin2, vulMax2);
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
+    m_state[0] = solverEvaluation(inputs, m_state.data() + 1).mOutput.value;
     fieldSet = {m_state[0]};
 }
 
@@ -376,13 +350,13 @@ void ExcitationLimiterUEL2C::timestep(CoreTime time,
                                       const IOdata& inputs,
                                       const SolverMode& /*mode*/)
 {
-    const auto result = evaluate(inputs, m_state.data() + 1);
+    const auto result = solverEvaluation(inputs, m_state.data() + 1);
     const double step = time - prevTime;
     for (index_t index = 0; index < 9; ++index) {
         m_state[index + 1] += step * result.mRates[index].value;
     }
     m_state[gainState + 1] = std::clamp(m_state[gainState + 1], 0.1, 1.0);
-    m_state[0] = evaluate(inputs, m_state.data() + 1).mOutput.value;
+    m_state[0] = solverEvaluation(inputs, m_state.data() + 1).mOutput.value;
     prevTime = time;
 }
 }  // namespace griddyn::limiters

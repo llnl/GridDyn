@@ -57,26 +57,7 @@ const ModelDescription& ExciterEXST3::getModelDescription() const
 
 CoreObject* ExciterEXST3::clone(CoreObject* object) const
 {
-    auto* result = cloneBase<ExciterEXST3, Exciter>(this, object);
-    if (result == nullptr) {
-        return object;
-    }
-    result->mTr = mTr;
-    result->mVimax = mVimax;
-    result->mVimin = mVimin;
-    result->mKj = mKj;
-    result->mTb = mTb;
-    result->mTc = mTc;
-    result->mKg = mKg;
-    result->mKp = mKp;
-    result->mKi = mKi;
-    result->mEfdmax = mEfdmax;
-    result->mKc = mKc;
-    result->mXl = mXl;
-    result->mVgmax = mVgmax;
-    result->mThetaP = mThetaP;
-    result->mSpeedMultiplier = mSpeedMultiplier;
-    return result;
+    return cloneModel<ExciterEXST3, Exciter>(this, object);
 }
 
 void ExciterEXST3::set(std::string_view parameter, double value, units::unit unit)

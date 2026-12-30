@@ -69,12 +69,7 @@ CoreObject* RandomSource::clone(CoreObject* obj) const
     if (src == nullptr) {
         return obj;
     }
-    src->param1_t = param1_t;
-    src->param2_t = param2_t;
-    src->param1_L = param1_L;
-    src->param2_L = param2_L;
     src->opFlags.reset(TRIGGERED_FLAG);
-    src->zbias = zbias;
     src->opFlags.reset(OBJECT_ARMED_FLAG);
     src->keyTime = keyTime;
     src->timeDistribution = timeDistribution;

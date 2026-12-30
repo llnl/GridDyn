@@ -131,8 +131,6 @@ CoreObject* AcDcConverter::clone(CoreObject* obj) const
     if (nobj == nullptr) {
         return obj;
     }
-    nobj->r = r;
-    nobj->x = x;
     nobj->Idcmax = Idcmax;
     nobj->Idcmin = Idcmin;
     nobj->mp_Ki = mp_Ki;
@@ -145,7 +143,6 @@ CoreObject* AcDcConverter::clone(CoreObject* obj) const
     nobj->type = type;
     nobj->dirMult = dirMult;
     nobj->tap = tap;
-    nobj->angle = angle;
     nobj->maxAngle = maxAngle;
     nobj->minAngle = minAngle;
     firingAngleControl->clone(nobj->firingAngleControl.get());

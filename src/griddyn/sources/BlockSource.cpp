@@ -21,7 +21,7 @@ const ModelDescription& BlockSource::getModelDescription() const
         &Source::getModelDescription(),
         {parameter({"maxstepsize"},
                    &BlockSource::maxStepSize,
-                   units::defunit,
+                   units::second,
                    "Calculation for the maximum step size that should be taken in a timestep")});
     return description;
 }
@@ -29,12 +29,7 @@ const ModelDescription& BlockSource::getModelDescription() const
 BlockSource::BlockSource(const std::string& objName): Source(objName) {}
 CoreObject* BlockSource::clone(CoreObject* obj) const
 {
-    auto blkSrc = cloneBase<BlockSource, Source>(this, obj);
-    if (blkSrc == nullptr) {
-        return obj;
-    }
-    blkSrc->maxStepSize = maxStepSize;
-    return blkSrc;
+    return cloneModel<BlockSource, Source>(this, obj);
 }
 
 void BlockSource::add(CoreObject* obj)

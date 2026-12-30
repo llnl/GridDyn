@@ -60,12 +60,12 @@ class ExciterIEEET5: public detail::ExciterBlockDynamics<2> {
                                            const SolverMode& mode) const override;
 
   protected:
+    /// Saturation curve fitted from the declared points.
+    utilities::Saturation mSaturation{utilities::Saturation::SaturationType::NONE};
     /// Determine whether the regulator is realized as a lag.
     virtual bool lagRegulator() const { return false; }
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
-    /// Copy shared type 5 excitation parameters to another model.
-    void copyParametersTo(ExciterIEEET5& target) const;
     /// Field-output ceiling.
     double mEfdmax = 6.0;
     /// Field-output floor.
@@ -80,7 +80,7 @@ class ExciterIEEET5: public detail::ExciterBlockDynamics<2> {
     double mTrh = 20.0;
     double mKv = 0.05;
     double mTe = 1.0;
-    double make = 1.0;
+    double mKe = 1.0;
     double mE1 = 2.0;
     double mSe1 = 0.0;
     double mE2 = 3.0;
@@ -90,6 +90,5 @@ class ExciterIEEET5: public detail::ExciterBlockDynamics<2> {
     double mEffectiveMinimum = -5.1;
     double mContactVoltage = 1.0;
     int mFastRegion = 0;
-    utilities::Saturation mSaturation{utilities::Saturation::SaturationType::NONE};
 };
 }  // namespace griddyn::exciters

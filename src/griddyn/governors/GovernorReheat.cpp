@@ -74,18 +74,7 @@ const ModelDescription& GovernorReheat::getModelDescription() const
 
 CoreObject* GovernorReheat::clone(CoreObject* obj) const
 {
-    auto* gov = cloneBase<GovernorReheat, Governor>(this, obj);
-    if (gov == nullptr) {
-        return obj;
-    }
-
-    gov->T4 = T4;
-    gov->T5 = T5;
-    gov->T6 = T6;
-    gov->K2 = K2;
-    gov->K3 = K3;
-
-    return gov;
+    return cloneModel<GovernorReheat, Governor>(this, obj);
 }
 
 // destructor

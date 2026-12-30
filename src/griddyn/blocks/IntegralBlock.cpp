@@ -6,10 +6,12 @@
 
 #include "IntegralBlock.h"
 
+#include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
 #include "core/ModelParameter.hpp"
 #include "gmlc/utilities/vectorOps.hpp"
 #include "utilities/MatrixData.hpp"
+#include <cmath>
 #include <string>
 namespace griddyn::blocks {
 const ModelDescription& IntegralBlock::getModelDescription() const
@@ -21,7 +23,7 @@ const ModelDescription& IntegralBlock::getModelDescription() const
                    &IntegralBlock::iv,
                    units::defunit,
                    "The initial value(current value) of the integral"),
-         command({"t"}, units::defunit, "T")});
+         command({"t"}, units::second, "Integration time constant")});
     return description;
 }
 
@@ -39,12 +41,7 @@ IntegralBlock::IntegralBlock(double gain, const std::string& objName): GridBlock
 
 CoreObject* IntegralBlock::clone(CoreObject* obj) const
 {
-    auto* nobj = cloneBase<IntegralBlock, GridBlock>(this, obj);
-    if (nobj == nullptr) {
-        return obj;
-    }
-    nobj->iv = iv;
-    return nobj;
+    return cloneModel<IntegralBlock, GridBlock>(this, obj);
 }
 
 // initial conditions
@@ -137,8 +134,12 @@ void IntegralBlock::set(std::string_view param, double val, units::unit unitType
         return;
     }
     if (param == "t") {
-        if (val != 0) {
-            K = 1.0 / val;
+        const double timeConstant = units::convert(val, unitType, units::second);
+        if (!std::isfinite(timeConstant)) {
+            throw(InvalidParameterValue(param));
+        }
+        if (timeConstant != 0) {
+            K = 1.0 / timeConstant;
         }
     } else {
         GridBlock::set(param, val, unitType);

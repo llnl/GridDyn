@@ -38,8 +38,6 @@ class ExciterST7B: public detail::StaticExciterDynamics<5> {
     Evaluation evaluateBlocks(const IOdata& inputs, const double states[]) const override;
     double explicitStepLimit() const override;
     double inputStepLimit(const IOdata& inputs) const override;
-    /// Copy shared parameters to the target ST7 model.
-    void copyParametersTo(ExciterST7B& target) const;
 
     /// Determine whether the specified limiter uses a takeover gate.
     bool usesTakeoverGate(ExciterLimiterSignal signal) const override;

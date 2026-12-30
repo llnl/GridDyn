@@ -60,15 +60,7 @@ const ModelDescription& StabilizerPss2b::getModelDescription() const
 
 CoreObject* StabilizerPss2b::clone(CoreObject* obj) const
 {
-    auto* copy = cloneBase<StabilizerPss2b, StabilizerPss2a>(this, obj);
-    if (copy == nullptr) {
-        return obj;
-    }
-    copy->Vs1max = Vs1max;
-    copy->Vs1min = Vs1min;
-    copy->Vs2max = Vs2max;
-    copy->Vs2min = Vs2min;
-    return copy;
+    return cloneModel<StabilizerPss2b, StabilizerPss2a>(this, obj);
 }
 
 void StabilizerPss2b::dynObjectInitializeA(CoreTime time0, std::uint32_t flags)

@@ -5,6 +5,7 @@
  */
 #include "ExciterAC8B.h"
 
+#include "ExciterSaturation.h"
 #include "ExciterSignalHelper.h"
 #include "StaticExciterRectifier.h"
 #include "core/CoreExceptions.h"
@@ -113,23 +114,6 @@ CoreObject* ExciterAC8B::clone(CoreObject* obj) const
     if (result == nullptr) {
         return obj;
     }
-    result->Tr = Tr;
-    result->Kpr = Kpr;
-    result->Kir = Kir;
-    result->Kdr = Kdr;
-    result->Tdr = Tdr;
-    result->Vpmax = Vpmax;
-    result->Vpmin = Vpmin;
-    result->Vemax = Vemax;
-    result->Vemin = Vemin;
-    result->Te = Te;
-    result->Kc = Kc;
-    result->Kd = Kd;
-    result->Ke = Ke;
-    result->E1 = E1;
-    result->Se1 = Se1;
-    result->E2 = E2;
-    result->Se2 = Se2;
     result->saturation = saturation;
     return result;
 }
@@ -140,22 +124,22 @@ void ExciterAC8B::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)
     const std::array<double, 20> parameters{Tr,    Kpr,   Kir,   Kdr,   Tdr, Vpmax, Vpmin,
                                             Vrmax, Vrmin, Vemax, Vemin, Ta,  Ka,    Te,
                                             Kc,    Kd,    Ke,    E1,    Se1, E2};
-    const bool disabledSaturation = (Se1 == 0.0) && (Se2 == 0.0);
-    const bool invalidSaturation = !disabledSaturation &&
-        ((E1 <= 0.0) || (E2 <= 0.0) || (E1 == E2) || (Se1 <= 0.0) || (Se2 <= 0.0));
     if (std::any_of(parameters.begin(),
                     parameters.end(),
                     [](double value) { return !std::isfinite(value); }) ||
         !std::isfinite(Se2) || (Tr < 0.0) || (Tdr < 0.0) || (Ta <= 0.0) || (Te <= 0.0) ||
-        (Ka <= 0.0) || (Vpmax < Vpmin) || (Vrmax < Vrmin) || (Vemax < Vemin) || invalidSaturation) {
-        throw InvalidParameterValue("AC8B gains, time constants, limits, or saturation points");
+        (Ka <= 0.0) || (Vpmax < Vpmin) || (Vrmax < Vrmin) || (Vemax < Vemin)) {
+        throw InvalidParameterValue("AC8B gains, time constants, or limits");
     }
-    saturation.setType(disabledSaturation ?
-                           utilities::Saturation::SaturationType::NONE :
-                           utilities::Saturation::SaturationType::CUTOFF_SCALED_QUADRATIC);
-    if (!disabledSaturation) {
-        saturation.setParam(E1, Se1, E2, Se2);
-    }
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mQuantity = detail::SaturationQuantity::FACTOR,
+                                 .mType =
+                                     utilities::Saturation::SaturationType::CUTOFF_SCALED_QUADRATIC,
+                                 .mOrder = detail::SaturationOrder::DISTINCT,
+                                 .mPositiveVoltages = true,
+                                 .mPositiveFactors = true},
+                                "AC8B");
     offsets.local().local.algSize = 1;
     offsets.local().local.diffSize = stateCount;
     offsets.local().local.jacSize = 96;

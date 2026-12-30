@@ -6,6 +6,7 @@
 
 #include "ExciterEXAC1.h"
 
+#include "ExciterSaturation.h"
 #include "StaticExciterRectifier.h"
 #include "core/CoreExceptions.h"
 #include "core/CoreObjectTemplates.hpp"
@@ -149,19 +150,6 @@ CoreObject* ExciterEXAC1::clone(CoreObject* obj) const
     if (clone == nullptr) {
         return obj;
     }
-    clone->Tr = Tr;
-    clone->Tb = Tb;
-    clone->Tc = Tc;
-    clone->Te = Te;
-    clone->Kf = Kf;
-    clone->Tf = Tf;
-    clone->Kc = Kc;
-    clone->Kd = Kd;
-    clone->Ke = Ke;
-    clone->E1 = E1;
-    clone->Se1 = Se1;
-    clone->E2 = E2;
-    clone->Se2 = Se2;
     clone->saturation = saturation;
     clone->leadLag = leadLag;
     clone->rootTransitionPending = rootTransitionPending;
@@ -207,28 +195,20 @@ void ExciterEXAC1::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t flags)
     rootRearmTime = 0.0;
     opFlags.reset(REGULATOR_LIMITED);
     opFlags.reset(REGULATOR_LIMIT_HIGH);
-    // ANDES disables ExcQuadSat when SE2 is zero.  Saturation::QUADRATIC
-    // intentionally does not infer that convention, because its generic
-    // two-point fit permits no zero denominator.
-    if (Se2 == 0.0) {
-        saturation.setType(utilities::Saturation::SaturationType::NONE);
-    } else {
-        if ((E1 <= 0.0) || (E2 <= 0.0) || (Se1 < 0.0) || (Se2 <= 0.0)) {
-            throw InvalidParameterValue("EXAC1 enabled saturation points");
-        }
-        if (Se1 == 0.0) {
-            if (E2 <= E1) {
-                throw InvalidParameterValue(
-                    "EXAC1 zero-first saturation requires E2 greater than E1");
-            }
-            // A zero first saturation point is a cutoff curve: saturation
-            // remains zero through E1 and rises to the second specified point.
-            saturation.setType(utilities::Saturation::SaturationType::CUTOFF_QUADRATIC);
-        } else {
-            saturation.setType(utilities::Saturation::SaturationType::QUADRATIC);
-        }
-        saturation.setParam(E1, E1 * Se1, E2, E2 * Se2);
-    }
+    // ANDES disables ExcQuadSat when SE2 is zero. A zero first saturation point
+    // is a cutoff curve: saturation remains zero through E1 and rises to the
+    // second specified point.
+    const bool zeroFirstPoint = Se1 == 0.0;
+    detail::configureSaturation(saturation,
+                                {E1, Se1, E2, Se2},
+                                {.mDisabled = detail::SaturationDisabled::SECOND_ZERO,
+                                 .mType = zeroFirstPoint ?
+                                     utilities::Saturation::SaturationType::CUTOFF_QUADRATIC :
+                                     utilities::Saturation::SaturationType::QUADRATIC,
+                                 .mOrder = zeroFirstPoint ? detail::SaturationOrder::INCREASING :
+                                                            detail::SaturationOrder::ANY,
+                                 .mPositiveVoltages = true},
+                                "EXAC1");
     const bool hasVoltageTransducer = (Tr > 0.0);
     const bool leadLagEnabled = hasLeadLag();
     const bool dynamicRegulator = hasDynamicRegulator();

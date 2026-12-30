@@ -666,6 +666,16 @@ std::optional<bool> ModelDescription::tryGetFlagLocal(const CoreObject& object,
     return std::get<bool>(field->mRead(object));
 }
 
+void ModelDescription::copyParameters(const CoreObject& source, CoreObject& target) const
+{
+    for (const auto& field : mFields) {
+        if ((field.kind() == ModelFieldKind::PARAMETER || field.kind() == ModelFieldKind::FLAG) &&
+            field.mRead && field.mRestore) {
+            field.mRestore(target, field.mRead(source))();
+        }
+    }
+}
+
 ModelFieldSnapshot ModelFieldSnapshot::capture(const CoreObject& object, FieldSnapshotLevel level)
 {
     const auto& description = object.getModelDescription();

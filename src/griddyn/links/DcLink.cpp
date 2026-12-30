@@ -93,12 +93,7 @@ CoreObject* DcLink::clone(CoreObject* obj) const
     if (nobj == nullptr) {
         return obj;
     }
-    nobj->r = r;
-    nobj->x = x;
-    nobj->c = c;
-    nobj->length = length;
     nobj->topology = topology;
-    nobj->currentBalance = currentBalance;
 
     return nobj;
 }

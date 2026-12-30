@@ -55,15 +55,10 @@ CoreObject* RawDcLine::clone(CoreObject* obj) const
     if (line == nullptr) {
         return obj;
     }
-    line->fromVoltageTarget = fromVoltageTarget;
-    line->toVoltageTarget = toVoltageTarget;
     line->fromReactivePower = fromReactivePower;
     line->toReactivePower = toReactivePower;
-    line->constantLossMW = constantLossMW;
     line->reactiveLimits = reactiveLimits;
     line->activeLimits = activeLimits;
-    line->controlFromVoltage = controlFromVoltage;
-    line->controlToVoltage = controlToVoltage;
     return line;
 }
 

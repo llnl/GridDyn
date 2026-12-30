@@ -26,7 +26,7 @@ const ModelDescription& PidBlock::getModelDescription() const
          command({"d", "derivative"}, units::defunit, "D"),
          parameter({"t", "t1"},
                    &PidBlock::m_T1,
-                   units::defunit,
+                   units::second,
                    "Filtering delay on the input for the differential calculation"),
          parameter({"iv", "initial_value"},
                    &PidBlock::iv,
@@ -70,11 +70,7 @@ CoreObject* PidBlock::clone(CoreObject* obj) const
     if (nobj == nullptr) {
         return obj;
     }
-    nobj->m_P = m_P;
-    nobj->m_I = m_I;
     nobj->m_D = m_D;
-    nobj->m_T1 = m_T1;
-    nobj->iv = iv;
     nobj->no_D = no_D;
     nobj->m_Td = m_Td;
     return nobj;

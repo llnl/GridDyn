@@ -79,19 +79,7 @@ ExciterIEEET3::ExciterIEEET3(const std::string& objName): Exciter(objName)
 
 CoreObject* ExciterIEEET3::clone(CoreObject* obj) const
 {
-    auto* result = cloneBase<ExciterIEEET3, Exciter>(this, obj);
-    if (result == nullptr) {
-        return obj;
-    }
-    result->Tr = Tr;
-    result->Vbmax = Vbmax;
-    result->Ke = Ke;
-    result->Te = Te;
-    result->Kf = Kf;
-    result->Tf = Tf;
-    result->Kp = Kp;
-    result->Ki = Ki;
-    return result;
+    return cloneModel<ExciterIEEET3, Exciter>(this, obj);
 }
 
 void ExciterIEEET3::dynObjectInitializeA(CoreTime /*time0*/, std::uint32_t /*flags*/)

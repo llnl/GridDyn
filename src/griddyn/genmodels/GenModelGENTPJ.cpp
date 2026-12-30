@@ -161,7 +161,6 @@ CoreObject* GenModelGENTPJ::clone(CoreObject* obj) const
 {
     auto* c = cloneBase<GenModelGENTPJ, GenModel5>(this, obj);
     if (c) {
-        c->Kis = Kis;
         c->sat = sat;
     }
     return c ? c : obj;

@@ -102,20 +102,6 @@ CoreObject* VSCShunt::clone(CoreObject* obj) const
         return obj;
     }
     nobj->control = control;
-    nobj->v0 = v0;
-    nobj->p0 = p0;
-    nobj->q0 = q0;
-    nobj->vdc0 = vdc0;
-    nobj->k0 = k0;
-    nobj->k1 = k1;
-    nobj->k2 = k2;
-    nobj->droop = droop;
-    nobj->droopK = droopK;
-    nobj->vhigh = vhigh;
-    nobj->vlow = vlow;
-    nobj->vshmax = vshmax;
-    nobj->vshmin = vshmin;
-    nobj->ishmax = ishmax;
     nobj->currentBalance = currentBalance;
     nobj->ash = ash;
     nobj->vsh = vsh;
